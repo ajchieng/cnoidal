@@ -56,6 +56,8 @@ struct UnisonLayout
 };
 
 // =============================================================================================
+struct EdgeTable;                           // how Sync and Flip spread their jumps (Oscillator.cpp)
+
 class WavetableOsc
 {
 public:
@@ -69,6 +71,7 @@ public:
         int   xmodMode = XmodMode::Off;
         float xmod = 0.0f;
         const float* xmodSignal = nullptr;  // modulator, numSamples long
+        float xmodFreq = 0.0f;              // Hz the modulator is pitched at, 0 if it has no pitch
         bool  selfMod = false;              // modulator is this oscillator (feedback)
         int   voices = 1;
         float detune = 0.0f, blend = 0.7f, width = 1.0f;
@@ -88,10 +91,16 @@ public:
 
 private:
     float sr = 48000.0f, invSr = 1.0f / 48000.0f, limit = 0.5f;
+    float edgeLimit = 0.5f;                 // as limit, for the warp modes that jump
+    float audible = 20000.0f / 48000.0f;    // top of what can be heard, as a share of the sample rate
+    const EdgeTable* edge = nullptr;
+    bool  smoothEdges = false;              // whether Sync Smooth gets its jumps spread too
     bool  fresh = true;
     uint32_t phase[kMaxUnison] {}, inc[kMaxUnison] {};
     float gL[kMaxUnison] {}, gR[kMaxUnison] {};
     float fb1[kMaxUnison] {}, fb2[kMaxUnison] {};
+    float mipPos[kMaxUnison] {};            // which band-limited copy each voice last read: 2.25 is a quarter of the way from copy 2 to copy 3
+    float spanPrev[kMaxUnison] {};          // share of the cycle each voice last spread a jump over
     float posPrev = 0.0f, warpPrev = 0.0f, xmodPrev = 0.0f;
     UnisonLayout layout;
     int   layoutVoices = -1;
@@ -139,7 +148,8 @@ private:
 class GranularOsc
 {
 public:
-    static constexpr int kMaxGrains = 48;
+    static constexpr int   kMaxGrains = 48;         // grains one voice can run at once
+    static constexpr float kMaxOverlap = 44.0f;     // density x size is held to this, just under the above
 
     struct Settings
     {

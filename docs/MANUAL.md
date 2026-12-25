@@ -195,7 +195,11 @@ Warp modes:
 - **Flip**: turns part of the cycle upside down.
 - **Quantize**: reduces the wave to steps, for a digital edge.
 
-There are 63 wavetables built in. To use your own, choose **Import wavetable** from the list,
+Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
+[Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
+up picks up tones that do not belong to the note.
+
+There are 66 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Soliton reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -286,6 +290,10 @@ keeps them in one place.
 
 Short grains at high density sound smooth and pitched; long grains at low density let you
 hear the pieces.
+
+A note plays up to 44 grains at once. SIZE times DENSITY is how many a setting asks for, so
+with long grains DENSITY stops making a difference once that number is reached: at a SIZE of
+1 s, from 44 grains per second.
 
 ### Cross modulation
 

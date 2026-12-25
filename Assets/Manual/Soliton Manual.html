@@ -105,7 +105,8 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 </tbody></table>
 <p>Warp modes:</p>
 <ul><li><strong>Sync, Sync Smooth</strong>: the wave restarts inside each cycle, like oscillator hard sync; Smooth softens the edge where it restarts.</li><li><strong>Bend +, Bend -, Bend +/-</strong>: pushes the wave towards the start or the end of the cycle.</li><li><strong>PWM</strong>: squeezes the wave into part of the cycle, like pulse width modulation.</li><li><strong>Asym</strong>: stretches one half of the cycle and shrinks the other.</li><li><strong>Mirror</strong>: plays the wave forwards, then backwards.</li><li><strong>Flip</strong>: turns part of the cycle upside down.</li><li><strong>Quantize</strong>: reduces the wave to steps, for a digital edge.</li></ul>
-<p>There are 63 wavetables built in. To use your own, choose <strong>Import wavetable</strong> from the list, or drop a file onto the oscillator's picture. Soliton reads:</p>
+<p>Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see <a href="#voices-and-global-settings">Voices and global settings</a>). At 1x, Sync on notes from about C4 up picks up tones that do not belong to the note.</p>
+<p>There are 66 wavetables built in. To use your own, choose <strong>Import wavetable</strong> from the list, or drop a file onto the oscillator's picture. Soliton reads:</p>
 <ul><li>files made for Serum and other synthesizers that mark their frame length in the file,</li><li>audio files made of 2048-sample cycles one after another (up to 256 of them),</li><li>any short audio file, which is taken as one single cycle.</li></ul>
 <p>An imported wavetable is stored inside the preset, so a preset that uses it works on any computer. When you import through the list, a copy of the file is also kept in your Wavetables folder, so it is in the list next time.</p>
 <h3 id="the-wavetable-editor">The wavetable editor</h3>
@@ -151,6 +152,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>ROOT</td><td>The key at which the grains play at original pitch</td></tr>
 </tbody></table>
 <p>Short grains at high density sound smooth and pitched; long grains at low density let you hear the pieces.</p>
+<p>A note plays up to 44 grains at once. SIZE times DENSITY is how many a setting asks for, so with long grains DENSITY stops making a difference once that number is reached: at a SIZE of 1 s, from 44 grains per second.</p>
 <h3 id="cross-modulation">Cross modulation</h3>
 <p><strong>X-MOD</strong> lets another source shape this oscillator. <strong>FROM</strong> chooses the source (another oscillator, the sub or the noise) and <strong>MODE</strong> how:</p>
 <ul><li><strong>FM</strong>: the source bends this oscillator's phase. Bell, metal and growl sounds. Needs this oscillator to be a wavetable.</li><li><strong>AM</strong>: the source changes this oscillator's volume at audio rate; adds sidebands.</li><li><strong>RM</strong>: ring modulation; like AM, but the original pitch disappears.</li></ul>

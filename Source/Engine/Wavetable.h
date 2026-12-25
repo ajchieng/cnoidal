@@ -48,6 +48,10 @@ public:
     int numFrames() const noexcept                { return frames; }
     const Mip& mip (int level) const noexcept     { return mips[(size_t) level]; }
     const float* sourceFrame (int f) const noexcept { return source.data() + (size_t) f * kFrameSize; }
+
+    // The highest harmonic of a frame that matters: all the harmonics above it together hold
+    // less than a millionth of the frame's power. 1 for a sine, 1023 for a saw.
+    int topHarmonic (int f) const noexcept        { return tops[(size_t) f]; }
     const std::vector<float>& sourceData() const noexcept { return source; }
 
     // Smallest mip index whose harmonics all fit below maxHarmonics.
@@ -69,6 +73,7 @@ private:
     int frames = 0;
     std::array<Mip, kNumMips> mips;
     std::vector<float> source;
+    std::vector<int> tops;
 };
 
 using WavetablePtr = std::shared_ptr<const Wavetable>;

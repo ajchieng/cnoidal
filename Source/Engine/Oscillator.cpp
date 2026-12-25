@@ -132,6 +132,10 @@ inline float warpSlope (int mode, float a) noexcept
 }
 
 // Reshapes the phase (0..1). gain receives a multiplier for the modes that also change level.
+//
+// `Use` only tells one place that calls this from another. Each then gets a copy of the function
+// to itself, which the compiler builds into the loop around it instead of calling it.
+template <int Use>
 inline float applyWarp (int mode, float p, float a, float steps, float& gain) noexcept
 {
     switch (mode)
@@ -225,6 +229,144 @@ const HannTable& hannTable() noexcept
     static const HannTable t;
     return t;
 }
+
+// Phase modulation spreads every harmonic of the carrier into side bands. Harmonic h swings
+// h * depth cycles either way, at the modulator's rate, which puts side bands around it out to
+// roughly h * swing, plus a tail of a few more that are still loud enough to matter. This is that
+// tail, counted in side bands, for a table whose harmonics run up to `lim` (a share of the sample
+// rate). carrier and modInc are in cycles per sample, depth in cycles.
+inline float fmTail (float lim, float carrier, float modInc, float depth) noexcept
+{
+    const float step = carrier + kTwoPiF * depth * modInc;       // per harmonic, cycles per sample
+    const float beta = kTwoPiF * depth * (lim / step);           // modulation index of the highest harmonic
+    return (2.0f + 2.5f * std::cbrt (beta)) * beta / (beta + 0.02f);
+}
+
+// How many of the table's harmonics then fit below `lim`.
+inline float harmonicsUnderFm (float lim, float carrier, float modInc, float depth, float tail) noexcept
+{
+    return std::max (lim - tail * modInc, 0.0f) / (carrier + kTwoPiF * depth * modInc);
+}
+
+// A modulated oscillator fades between two neighbouring band-limited copies of its table as the
+// depth moves (see WavetableOsc::render). This is the share of the brighter one, `past` (0..1) of
+// the way to the duller. It plays alone for most of the way, so that a depth which stays where
+// it is usually costs one read of the table and not two.
+constexpr float kOneCopyUntil = 0.75f;
+inline float brighterShare (float past) noexcept { return clamp01 ((1.0f - past) * (1.0f / (1.0f - kOneCopyUntil))); }
+} // namespace
+
+// =============================================================================================
+// Sync restarts the wave and Flip turns it upside down, in no time at all. Played like that, the
+// jump holds frequencies far above anything the sample rate can carry, and they come back as
+// tones that do not belong to the note. So a jump is spread over a few samples: the wave before
+// and the wave after are crossfaded along this curve, the running sum of a low-pass kernel. What
+// the kernel passes of the jump is kept, and the rest is never made.
+//
+// The curve is stored once, for a kernel that cuts off at half the sample rate. Spreading a jump
+// over more samples than `length` lowers the cut-off in proportion, and the oscillator picks the
+// spread for every voice (see WavetableOsc::render).
+struct EdgeTable
+{
+    static constexpr int kSize = 1024;
+    float v[kSize + 2] {};
+    float length = 16.0f;                                        // samples a jump is spread over, at the least
+    float cutoff = 0.5f, pass = 0.42f, stop = 0.58f;             // of the kernel at that length, cycles per sample
+    float perPass = 1.0f, perStop = 1.0f;                        // cutoff / pass and cutoff / stop
+
+    EdgeTable() noexcept
+    {
+        // A Kaiser-windowed sinc. It holds what lies past `stop` down by this many dB, which sets
+        // the window and, with the length, how wide the band between `pass` and `stop` is.
+        const double rejection = 46.0;
+        const double beta = 0.5842 * std::pow (rejection - 21.0, 0.4) + 0.07886 * (rejection - 21.0);
+        const double transition = (rejection - 8.0) / (2.285 * kTwoPi * (double) length);
+        pass = (float) ((double) cutoff - 0.5 * transition);
+        stop = (float) ((double) cutoff + 0.5 * transition);
+        perPass = cutoff / pass;
+        perStop = cutoff / stop;
+
+        auto bessel = [] (double x)
+        {
+            double sum = 1.0, term = 1.0;
+            for (int k = 1; k < 40; ++k) { term *= (x / (2.0 * k)) * (x / (2.0 * k)); sum += term; }
+            return sum;
+        };
+        auto kernel = [&] (double u)                             // u: -0.5 .. 0.5 across the kernel
+        {
+            const double t = u * (double) length;
+            const double sinc = std::abs (t) < 1.0e-9 ? 2.0 * (double) cutoff : std::sin (kTwoPi * (double) cutoff * t) / (kPi * t);
+            return sinc * bessel (beta * std::sqrt (std::max (0.0, 1.0 - 4.0 * u * u)));
+        };
+
+        constexpr int sub = 16;
+        std::array<double, kSize + 1> sum {};
+        double total = 0.0;
+        for (int i = 0; i < kSize; ++i)
+        {
+            for (int j = 0; j < sub; ++j)
+                total += kernel (((double) i + ((double) j + 0.5) / sub) / kSize - 0.5);
+            sum[(size_t) i + 1] = total;
+        }
+        for (int i = 0; i <= kSize; ++i) v[i] = (float) (sum[(size_t) i] / total);
+        v[kSize + 1] = 1.0f;
+    }
+
+    float at (float x) const noexcept                            // x: -0.5 (not yet) .. 0.5 (done)
+    {
+        const float f = clamp ((x + 0.5f) * (float) kSize, 0.0f, (float) kSize);
+        const int i = (int) f;
+        return v[i] + (v[i + 1] - v[i]) * (f - (float) i);
+    }
+};
+
+namespace
+{
+const EdgeTable& edgeTable() noexcept
+{
+    static const EdgeTable t;
+    return t;
+}
+
+// A jump is never spread over more than this many times the table's own length.
+constexpr float kMaxEdgeStretch = 8.0f;
+
+// Reads the wave at a phase: from one band-limited copy of the table or from two neighbouring
+// copies mixed, and in either case from one frame of the table or from two.
+//
+// `Use` is there for the same reason as in applyWarp.
+struct WaveReader
+{
+    struct Copy { const float* a; const float* b; float sizeF; int size; };
+    Copy bright, dull;
+    bool oneFrame, oneCopy;
+
+    // p within 0..1. brightMix is the share of the brighter copy.
+    template <int Use>
+    float within (float p, float frameMix, float brightMix) const noexcept
+    {
+        float x = p * bright.sizeF;
+        int idx = std::min ((int) x, bright.size);
+        float t = x - (float) idx;
+        float v = hermite (bright.a + idx, t);
+        if (! oneFrame) v += (hermite (bright.b + idx, t) - v) * frameMix;
+        if (oneCopy) return v;
+
+        x = p * dull.sizeF;
+        idx = std::min ((int) x, dull.size);
+        t = x - (float) idx;
+        float w = hermite (dull.a + idx, t);
+        if (! oneFrame) w += (hermite (dull.b + idx, t) - w) * frameMix;
+        return w + (v - w) * brightMix;
+    }
+
+    // p anywhere
+    template <int Use>
+    float at (float p, float frameMix, float brightMix) const noexcept
+    {
+        return within<Use> (p - std::floor (p), frameMix, brightMix);
+    }
+};
 } // namespace
 
 // =============================================================================================
@@ -234,7 +376,7 @@ float WavetableOsc::preview (const Wavetable& table, float pos, int warpMode, fl
     const float a = clamp01 (warp);
     float p = clamp (phase01, 0.0f, 0.999999f);
     if (warpMode != WarpMode::None)
-        p = clamp (applyWarp (warpMode, p, a, std::exp2 (8.0f - 7.0f * a), gain), 0.0f, 0.999999f);
+        p = clamp (applyWarp<0> (warpMode, p, a, std::exp2 (8.0f - 7.0f * a), gain), 0.0f, 0.999999f);
     return table.lookup (clamp01 (pos), p) * gain;
 }
 
@@ -244,6 +386,20 @@ void WavetableOsc::prepare (float engineRate) noexcept
     invSr = 1.0f / engineRate;
     // Harmonics may run up to the point where their alias would land back below ~21 kHz.
     limit = std::max (0.5f, 1.0f - 21000.0f / engineRate);
+
+    // Sync and Flip (see EdgeTable) need room above the table's highest harmonic for what their
+    // jumps add to it. So the table may reach a little past twice the top of hearing, which
+    // leaves every harmonic that can be heard in place whichever copy is read, and never past
+    // half the sample rate.
+    audible = std::min (20000.0f / engineRate, 0.45f);
+    edge = &edgeTable();
+    edgeLimit = std::min ({ limit, 0.5f, 2.2f * audible });
+
+    // Sync Smooth fades each cycle out before the restart, which hides most of the jump already.
+    // Spreading what is left pays off only with oversampling: without it, there is no room for
+    // what the spreading itself adds, and the mode sounds cleaner left alone.
+    smoothEdges = engineRate >= 70000.0f;
+
     fresh = true;
     layoutVoices = -1;
 }
@@ -302,8 +458,19 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
     const float fmStart = fresh ? fmEnd : xmodPrev;
     const bool fmOn = fmWanted && (fmEnd > 0.0f || fmStart > 0.0f);
 
-    const float slope = (warped ? warpSlope (s.warpMode, std::max (warpStart, warpEnd)) : 1.0f) * (fmOn ? 1.0f + 4.0f * xm : 1.0f);
+    const bool syncSmooth = s.warpMode == WarpMode::SyncSmooth && smoothEdges;
+    const bool sync = s.warpMode == WarpMode::Sync || syncSmooth, flip = s.warpMode == WarpMode::Flip;
+    const int topHarmonic = single ? wt.topHarmonic (fA) : std::max (wt.topHarmonic (fA), wt.topHarmonic (fB));
+    const float slope = warped ? warpSlope (s.warpMode, std::max (warpStart, warpEnd)) : 1.0f;
+    const float lim = (sync || flip) ? edgeLimit : limit;
     const float baseInc = clamp (s.freq * invSr, 0.0f, 0.49f);
+    const int lastMip = Wavetable::kNumMips - 1;
+
+    // What phase modulation costs in harmonics (see fmTail). The unison voices are close enough
+    // in pitch to share the tail; each then counts its own harmonics.
+    const bool ownPitch = s.selfMod || s.xmodFreq <= 0.0f;       // the modulator moves with this oscillator
+    const float modIncBase = ownPitch ? baseInc : std::min (s.xmodFreq * invSr, 0.5f);
+    const float tail = fmEnd > 0.0f ? fmTail (lim, std::max (baseInc * slope, 1.0e-9f), modIncBase, fmEnd) : 0.0f;
 
     for (int u = 0; u < voices; ++u)
     {
@@ -312,9 +479,9 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
         const uint32_t incS = (fresh || inc[u] == 0) ? incT : inc[u];
         const int32_t dInc = (int32_t) (((int64_t) incT - (int64_t) incS) / n);
 
-        const auto& mip = wt.mip (Wavetable::mipForHarmonics (limit / std::max (incF * slope, 1.0e-9f)));
-        const float* a = mip.frame (fA);
-        const float* b = mip.frame (fB);
+        // the brightest copy of the table whose harmonics all stay below the limit
+        const float carrier = std::max (incF * slope, 1.0e-9f);
+        const int strict = Wavetable::mipForHarmonics (lim / carrier);
 
         float pl, pr;
         panGains (s.pan + layout.panPos[u] * s.width, pl, pr);
@@ -328,6 +495,11 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
 
         if (! warped && ! fmOn)
         {
+            const auto& mip = wt.mip (strict);
+            const float* a = mip.frame (fA);
+            const float* b = mip.frame (fB);
+            mipPos[u] = (float) strict;
+
             const int shift = 32 - mip.bits;
             const uint32_t mask = (1u << shift) - 1u;
             const float scale = 1.0f / (float) (1u << shift);
@@ -359,36 +531,268 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
         }
         else
         {
-            const int size = mip.size;
-            const float sizeF = (float) size;
+            // ---- which copies of the table ----
+            // Phase modulation leaves room for fewer harmonics the deeper it goes. Stepping from
+            // one copy to the next as the depth moves would be heard, so the oscillator fades
+            // between two neighbouring copies, both of which fit: it aims one copy past the
+            // count. While the modulation costs under a fiftieth of the harmonics it eases in
+            // from the copy an unmodulated oscillator reads, so that turning the depth up from
+            // nothing is not a step either.
+            float posEnd = (float) strict;
+            if (fmEnd > 0.0f)
+            {
+                const float fit = harmonicsUnderFm (lim, carrier, ownPitch ? incF : modIncBase, fmEnd, tail);
+                const float target = clamp (std::log2 (1024.0f / std::max (fit, 0.5f)) + 1.0f, (float) strict, (float) lastMip);
+                const float lost = 1.0f - fit * carrier / lim;
+                posEnd += (target - (float) strict) * clamp01 (lost * 50.0f);
+            }
+            float posStart = fresh ? posEnd : std::max (mipPos[u], (float) strict);
+
+            // One pair of copies per block: a move that would leave the pair stops at its edge
+            // and carries on in the next block.
+            const int mipA = posEnd >= posStart ? std::min ((int) posStart, lastMip)
+                                                : std::max ((int) std::ceil (posStart) - 1, strict);
+            const int mipB = std::min (mipA + 1, lastMip);
+            posStart = clamp (posStart, (float) mipA, (float) mipB);
+            posEnd = clamp (posEnd, (float) mipA, (float) mipB);
+            mipPos[u] = posEnd;
+
+            float mixA = mipA == mipB ? 1.0f : brighterShare (posStart - (float) mipA);
+            const float mixAEnd = mipA == mipB ? 1.0f : brighterShare (posEnd - (float) mipA);
+            const float dMixA = (mixAEnd - mixA) * inv;
+            const bool onlyA = mixA >= 1.0f && mixAEnd >= 1.0f;
+            const bool onlyB = mixA <= 0.0f && mixAEnd <= 0.0f;
+
+            const auto& finer = wt.mip (onlyB ? mipB : mipA);
+            const auto& coarser = wt.mip (mipB);
+            const bool twoCopies = ! onlyA && ! onlyB && topHarmonic > coarser.maxHarmonic;    // else both hold the whole wave
+            const WaveReader wave { { finer.frame (fA), finer.frame (fB), (float) finer.size, finer.size },
+                                    { coarser.frame (fA), coarser.frame (fB), (float) coarser.size, coarser.size },
+                                    single, ! twoCopies };
+
             float wa = warpStart, fd = fmStart;
             const float dwa = (warpEnd - warpStart) * inv, dfd = (fmEnd - fmStart) * inv;
             float f1 = fb1[u], f2 = fb2[u];
 
-            for (int i = 0; i < n; ++i)
+            // ---- how far Sync and Flip spread their jumps (see EdgeTable) ----
+            // A jump puts side bands around every harmonic of the wave it cuts, and the kernel
+            // decides how far out they reach. Around the highest harmonic they must end before
+            // the frequency that would fold back into hearing (stopBy). But they must last as far
+            // as the next harmonic along, and to the top of hearing if the wave itself ends
+            // below it, or the sound changes (passTo). Where both cannot be had, the sound wins.
+            const EdgeTable& curve = *edge;
+            const uint64_t whole = (uint64_t) 1 << 32;
+            float span = 1.0f, dSpan = 0.0f;
+            uint64_t reach = whole;
+            uint32_t stepMax = 1;
+            int nearRun = n;
+            if (sync || flip)
             {
-                ph += ic; ic += (uint32_t) dInc;
-                float p = (float) ph * (1.0f / 4294967296.0f);
-                float g = 1.0f;
-                wa += dwa;
-                if (warped) p = applyWarp (s.warpMode, p, wa, steps, g);
-                if (fmOn)
-                {
-                    fd += dfd;
-                    p += (s.selfMod ? 0.5f * (f1 + f2) : s.xmodSignal[i]) * fd;
-                    p -= std::floor (p);
-                }
-                const float x = p * sizeF;
-                const int idx = std::min ((int) x, size);
-                const float t = x - (float) idx;
-                float v = hermite (a + idx, t);
-                fr += dFrac;
-                if (! single) v += (hermite (b + idx, t) - v) * fr;
-                v *= g;
-                f2 = f1; f1 = v;
-                gl += dgl; gr += dgr;
-                outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                const float lowest = sync ? (1.0f + 15.0f * warpEnd) * incF : incF;
+                const float highest = (float) std::min (topHarmonic, wt.mip (strict).maxHarmonic) * lowest;
+                const float stopBy = (1.0f - audible) - highest;
+                const float passTo = std::max (lowest, audible - highest);
+                const float cutoff = clamp (std::max (stopBy * curve.perStop, passTo * curve.perPass),
+                                            curve.cutoff * (1.0f / kMaxEdgeStretch), curve.cutoff);
+                const float samples = curve.length * (curve.cutoff / cutoff);      // that a jump is spread over
+                const float spanEnd = clamp (samples * incF, 1.0e-9f, 1.0f);
+                span = (fresh || spanPrev[u] <= 0.0f) ? spanEnd : spanPrev[u];
+                dSpan = (spanEnd - span) * inv;
+                spanPrev[u] = spanEnd;
+
+                // Most samples are nowhere near a jump. Those are made in loops of their own,
+                // which do not look for one. Within `reach` of a jump (a phase, 2^32 to the
+                // cycle) the loops that do take over, for `nearRun` samples at a time.
+                reach = (uint64_t) (std::min (0.5 * (double) std::max (span, spanEnd) + 1.0e-6, 0.5) * 4294967296.0);
+                stepMax = std::max (incS, incT) + (uint32_t) n;                    // no sample moves the phase further
+                nearRun = std::min ((int) samples + 3, n);
             }
+
+            const int warpMode = s.warpMode;
+            const bool selfMod = s.selfMod;
+            const float* const modulator = s.xmodSignal;
+
+            // The loops below differ only in how they make the sample (v) from the phase of the
+            // note (p, 0..1) and the push from the modulator (fm, in cycles).
+            if (sync)
+            {
+                // The wave runs `rate` times through each cycle and starts again with the next.
+                // Near that restart, play the cycle on the other side of it as well, carried on
+                // as if it had not been cut off, and fade from the earlier one to the later.
+                // Sync Smooth also turns each cycle down to nothing at both its ends; carried on
+                // past an end, that fade keeps its slope and goes below zero.
+                for (int i = 0; i < n;)
+                {
+                    // far from the restart
+                    const uint64_t at = ph;
+                    const bool away = (at >= reach) & (at + reach < whole);
+                    const uint32_t room = (uint32_t) (whole - reach - at);         // means nothing unless away
+                    const int clear = away ? (int) std::min (room / stepMax, (uint32_t) (n - i)) : 0;
+
+                    for (const int end = i + clear; i < end; ++i)
+                    {
+                        ph += ic; ic += (uint32_t) dInc;
+                        const float p = (float) (ph >> 8) * (1.0f / 16777216.0f);  // always below 1
+                        wa += dwa; fr += dFrac; mixA += dMixA;
+                        float fm = 0.0f;
+                        if (fmOn) { fd += dfd; fm = (selfMod ? 0.5f * (f1 + f2) : modulator[i]) * fd; }
+
+                        float v = wave.at<0> ((1.0f + 15.0f * wa) * p + fm, fr, mixA);
+                        if (syncSmooth)
+                        {
+                            float w = 2.0f * p - 1.0f;
+                            w *= w; w *= w; w *= w;
+                            v *= 1.0f - w;
+                        }
+
+                        f2 = f1; f1 = v;
+                        gl += dgl; gr += dgr;
+                        outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                    }
+
+                    // near it
+                    float sp = span + dSpan * (float) i;
+                    for (const int end = std::min (i + nearRun, n); i < end; ++i)
+                    {
+                        ph += ic; ic += (uint32_t) dInc;
+                        const float p = (float) (ph >> 8) * (1.0f / 16777216.0f);
+                        wa += dwa; fr += dFrac; mixA += dMixA; sp += dSpan;
+                        float fm = 0.0f;
+                        if (fmOn) { fd += dfd; fm = (selfMod ? 0.5f * (f1 + f2) : modulator[i]) * fd; }
+
+                        const float rate = 1.0f + 15.0f * wa;
+                        float v = wave.at<1> (rate * p + fm, fr, mixA);
+                        if (syncSmooth)
+                        {
+                            float w = 2.0f * p - 1.0f;
+                            w *= w; w *= w; w *= w;
+                            v *= 1.0f - w;
+                        }
+
+                        const float half = 0.5f * sp;
+                        if (p < half || p > 1.0f - half)
+                        {
+                            const float d = p < half ? p : p - 1.0f;               // from the restart: past it, or still before
+                            float other = wave.at<2> (rate * (d >= 0.0f ? d + 1.0f : d) + fm, fr, mixA);
+                            if (syncSmooth) other *= -fastTanh (16.0f * std::abs (d));
+                            const float later = curve.at (d / sp);                 // share of the later of the two cycles
+                            v += (other - v) * (d >= 0.0f ? 1.0f - later : later);
+                        }
+
+                        f2 = f1; f1 = v;
+                        gl += dgl; gr += dgr;
+                        outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                    }
+                }
+            }
+            else if (flip)
+            {
+                // Upside down from 1 - wa to the end of the cycle. Where it turns over may move
+                // during the block: it stays between turnLo and turnHi, `reach` included.
+                const double turn0 = 1.0 - (double) warpStart, turn1 = 1.0 - (double) warpEnd;
+                const double reachCycles = (double) reach * (1.0 / 4294967296.0);
+                const uint64_t turnLo = (uint64_t) (std::clamp (std::min (turn0, turn1) - reachCycles, 0.0, 1.0) * 4294967296.0);
+                const uint64_t turnHi = (uint64_t) (std::clamp (std::max (turn0, turn1) + reachCycles, 0.0, 1.0) * 4294967296.0);
+
+                for (int i = 0; i < n;)
+                {
+                    // far from both turning points: the wave is one way up all the while
+                    const uint64_t at = ph;
+                    const bool before = at < turnLo, after = at > turnHi;
+                    const bool away = (at >= reach) & (at + reach < whole) & (before | after);
+                    const uint32_t room = (uint32_t) ((before ? turnLo : whole - reach) - at);    // means nothing unless away
+                    const int clear = away ? (int) std::min (room / stepMax, (uint32_t) (n - i)) : 0;
+                    const float way = after ? -1.0f : 1.0f;
+
+                    for (const int end = i + clear; i < end; ++i)
+                    {
+                        ph += ic; ic += (uint32_t) dInc;
+                        const float p = (float) (ph >> 8) * (1.0f / 16777216.0f);
+                        fr += dFrac; mixA += dMixA;
+                        float fm = 0.0f;
+                        if (fmOn) { fd += dfd; fm = (selfMod ? 0.5f * (f1 + f2) : modulator[i]) * fd; }
+
+                        const float v = (fmOn ? wave.at<3> (p + fm, fr, mixA) : wave.within<4> (p, fr, mixA)) * way;
+
+                        f2 = f1; f1 = v;
+                        gl += dgl; gr += dgr;
+                        outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                    }
+
+                    // near one. `turned` is how far over the wave is: 0 or 1 away from the two
+                    // turning points, in between near them.
+                    float sp = span + dSpan * (float) i, w = warpStart + dwa * (float) i;
+                    for (const int end = std::min (i + nearRun, n); i < end; ++i)
+                    {
+                        ph += ic; ic += (uint32_t) dInc;
+                        const float p = (float) (ph >> 8) * (1.0f / 16777216.0f);
+                        w += dwa; fr += dFrac; mixA += dMixA; sp += dSpan;
+                        float fm = 0.0f;
+                        if (fmOn) { fd += dfd; fm = (selfMod ? 0.5f * (f1 + f2) : modulator[i]) * fd; }
+
+                        const float half = 0.5f * sp;
+                        const float over = p - (1.0f - w);
+                        float turned = over >= 0.0f ? 1.0f : 0.0f;
+                        float d = over - std::floor (over + 0.5f);                 // from where it turns over
+                        if (std::abs (d) < half) turned += curve.at (d / sp) - (d >= 0.0f ? 1.0f : 0.0f);
+                        d = p < 0.5f ? p : p - 1.0f;                               // from where it turns back
+                        if (std::abs (d) < half) turned -= curve.at (d / sp) - (d >= 0.0f ? 1.0f : 0.0f);
+                        const float v = (fmOn ? wave.at<5> (p + fm, fr, mixA) : wave.within<6> (p, fr, mixA)) * (1.0f - 2.0f * turned);
+
+                        f2 = f1; f1 = v;
+                        gl += dgl; gr += dgr;
+                        outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                    }
+                }
+            }
+            else if (! fmOn && ! twoCopies)
+            {
+                // the other warps, on their own
+                const float* const a = finer.frame (fA);
+                const float* const b = finer.frame (fB);
+                const int size = finer.size;
+                const float sizeF = (float) size;
+
+                for (int i = 0; i < n; ++i)
+                {
+                    ph += ic; ic += (uint32_t) dInc;
+                    const float p = (float) (ph >> 8) * (1.0f / 16777216.0f);
+                    wa += dwa; fr += dFrac;
+
+                    float g = 1.0f;
+                    const float x = applyWarp<1> (warpMode, p, wa, steps, g) * sizeF;
+                    const int idx = std::min ((int) x, size);
+                    const float t = x - (float) idx;
+                    float v = hermite (a + idx, t);
+                    if (! single) v += (hermite (b + idx, t) - v) * fr;
+                    v *= g;
+
+                    f2 = f1; f1 = v;
+                    gl += dgl; gr += dgr;
+                    outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                }
+            }
+            else
+            {
+                // phase modulation, with any of the other warps
+                for (int i = 0; i < n; ++i)
+                {
+                    ph += ic; ic += (uint32_t) dInc;
+                    const float p = (float) (ph >> 8) * (1.0f / 16777216.0f);
+                    wa += dwa; fr += dFrac; mixA += dMixA;
+                    float fm = 0.0f;
+                    if (fmOn) { fd += dfd; fm = (selfMod ? 0.5f * (f1 + f2) : modulator[i]) * fd; }
+
+                    float g = 1.0f;
+                    const float q = warped ? applyWarp<2> (warpMode, p, wa, steps, g) : p;
+                    const float v = wave.at<7> (q + fm, fr, mixA) * g;
+
+                    f2 = f1; f1 = v;
+                    gl += dgl; gr += dgr;
+                    outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
+                }
+            }
+
             fb1[u] = f1; fb2[u] = f2;
         }
 
@@ -563,8 +967,11 @@ void GranularOsc::render (float* outL, float* outR, float* raw, int n, const Set
     const double srRatio = smp.sampleRate / (double) sr;
     const auto& hann = hannTable();
 
-    const float density = clamp (s.density, 0.5f, 400.0f);
+    // Density times size is how many grains sound at once, and a voice has room for kMaxGrains.
+    // Asked for more, it would have to drop grains while still turning each one down as if all
+    // of them played. So the rate is held where the grains fit, and the level stays where it was.
     const float sizeSec = clamp (s.size, 0.002f, 2.0f);
+    const float density = std::min (clamp (s.density, 0.5f, 400.0f), kMaxOverlap / sizeSec);
     const float norm = 1.3f / std::sqrt (std::max (1.0f, density * sizeSec));
     const float interval = sr / density;
 

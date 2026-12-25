@@ -5,11 +5,13 @@
 //   SolitonEngineTests --quick    fewer random patches
 
 #include "Engine/Engine.h"
+#include "Engine/Fft.h"
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -106,6 +108,41 @@ double frequencyOf (const std::vector<float>& x, size_t from, size_t to, double 
             ++count;
         }
     return count > 1 ? (count - 1) * sr / (last - first) : 0.0;
+}
+
+// Everything in a held note that does not sit on one of its harmonics, below 20 kHz, in dB
+// against the harmonics. Tones that fold back from above half the sample rate land there.
+// topEnd, if given, receives the level of the harmonics from 5 to 18 kHz (dB, from any zero).
+double strayTones (const std::vector<float>& x, size_t from, double f0, double sr, double* topEnd = nullptr)
+{
+    const int N = 1 << 16;
+    std::vector<std::complex<double>> bins ((size_t) N);
+    for (int k = 0; k < N; ++k)                                   // a 4-term Blackman-Harris window: side lobes at -92 dB
+    {
+        const double a = kTwoPi * k / (N - 1);
+        const double w = 0.35875 - 0.48829 * std::cos (a) + 0.14128 * std::cos (2.0 * a) - 0.01168 * std::cos (3.0 * a);
+        bins[(size_t) k] = (double) x[from + (size_t) k] * w;
+    }
+    fft (bins.data(), N, false);
+
+    const double binHz = sr / N;
+    std::vector<char> onHarmonic ((size_t) N / 2, 0);
+    for (int h = 1; h * f0 < sr * 0.5; ++h)
+    {
+        const int centre = (int) std::lround (h * f0 / binHz);
+        for (int k = std::max (0, centre - 10); k <= std::min (N / 2 - 1, centre + 10); ++k) onHarmonic[(size_t) k] = 1;
+    }
+
+    double strays = 0.0, harmonics = 0.0, top = 0.0;
+    for (int k = (int) (30.0 / binHz); k < (int) (20000.0 / binHz); ++k)
+    {
+        const double power = std::norm (bins[(size_t) k]);
+        if (! onHarmonic[(size_t) k]) { strays += power; continue; }
+        harmonics += power;
+        if (k * binHz >= 5000.0 && k * binHz < 18000.0) top += power;
+    }
+    if (topEnd != nullptr) *topEnd = 10.0 * std::log10 (top + 1.0e-30);
+    return 10.0 * std::log10 (strays / (harmonics + 1.0e-30) + 1.0e-30);
 }
 
 struct Random
@@ -296,6 +333,14 @@ void waveTools()
     float worst = 0.0f;
     for (int n = 0; n < N; ++n) worst = std::max (worst, std::abs (table->sourceFrame (0)[n] - f[(size_t) n]));
     expect (table->numFrames() == 1 && worst < 1.0e-5f, "a table built from an edited frame keeps its shape", num (worst));
+
+    // and knows how far up its harmonics go, which the oscillator needs for Sync, Flip and FM
+    wave::makeShape (wave::Shape::Sine, f.data());
+    const auto sine = Wavetable::fromFrames ("sine", f.data(), 1, Wavetable::Normalize::None);
+    wave::makeShape (wave::Shape::Saw, f.data());
+    const auto saw = Wavetable::fromFrames ("saw", f.data(), 1, Wavetable::Normalize::None);
+    expect (sine->topHarmonic (0) == 1 && saw->topHarmonic (0) > 900, "a table knows its highest harmonic",
+            "sine " + num (sine->topHarmonic (0)) + " saw " + num (saw->topHarmonic (0)));
 }
 
 void tuning()
@@ -430,6 +475,184 @@ void voiceLimit()
     expect (engine->display().activeVoices.load() == 0, "no voices left after all-notes-off");
 }
 
+// ---------------------------------------------------------------------------------------------
+// One oscillator, one voice, a note held: what the measurements below listen to.
+struct Tone
+{
+    int quality;            // 0 = 1x, 1 = 2x, 2 = 4x
+    const char* table;
+    int note;
+    int warpMode;
+    float warp;
+    float fm;               // depth of phase modulation by a sine at the same pitch, 0 for none
+};
+
+double strayTonesOf (const Tone& t, double* topEnd = nullptr)
+{
+    auto engine = std::make_unique<Engine>();
+    engine->prepare (48000.0);
+    engine->setResources (resources (t.table, "Sine", "Sine"));
+
+    ParamValues p;
+    p[pid::Oversample] = (float) t.quality;
+    p[pid::LimiterOn] = 0.0f;
+    p[oscParam (0, OscP::UniVoices)] = 1.0f;
+    p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+    p[oscParam (0, OscP::WarpMode)] = (float) t.warpMode;
+    p[oscParam (0, OscP::Warp)] = t.warp;
+    if (t.fm > 0.0f)
+    {
+        p[oscParam (0, OscP::XmodMode)] = (float) XmodMode::FM;
+        p[oscParam (0, OscP::XmodSrc)] = (float) XmodSrc::OscB;
+        p[oscParam (0, OscP::Xmod)] = t.fm;
+        p[oscParam (1, OscP::On)] = 1.0f;                      // the modulator, not heard itself
+        p[oscParam (1, OscP::Level)] = 0.0f;
+        p[oscParam (1, OscP::UniVoices)] = 1.0f;
+        p[oscParam (1, OscP::PhaseRand)] = 0.0f;
+    }
+    engine->params() = p;
+    engine->reset();
+
+    const Audio a = render (*engine, { on (0, t.note) }, 110000);
+    return strayTones (a.l, 24000, 440.0 * std::exp2 ((t.note - 69) / 12.0), 48000.0, topEnd);
+}
+
+std::string describe (const Tone& t)
+{
+    const char* const qualities[] = { "1x", "2x", "4x" };
+    return std::string (qualities[t.quality]) + " " + t.table + " note " + num (t.note)
+         + (t.warpMode != WarpMode::None ? " warp mode " + num (t.warpMode) + " at " + num (t.warp) : std::string())
+         + (t.fm > 0.0f ? " FM " + num (t.fm) : std::string());
+}
+
+// Sync restarts the wave and Flip turns it over, in no time at all, and phase modulation spreads
+// the harmonics of a bright table far up. Played as they stand, all three put tones into the
+// note that do not belong to it: at -30 to -45 dB before the oscillator learned better.
+void cleanWarpsAndFm()
+{
+    const Tone tones[] = {
+        { 1, "Saw",    48, WarpMode::Sync, 0.41f, 0.0f }, { 1, "Saw",    60, WarpMode::Sync, 0.41f, 0.0f }, { 1, "Saw",  72, WarpMode::Sync, 0.41f, 0.0f },
+        { 1, "Vowels", 55, WarpMode::Sync, 0.23f, 0.0f }, { 1, "Sine",   60, WarpMode::Sync, 0.61f, 0.0f },
+        { 1, "Saw",    48, WarpMode::Flip, 0.23f, 0.0f }, { 1, "Saw",    60, WarpMode::Flip, 0.23f, 0.0f }, { 1, "Saw",  72, WarpMode::Flip, 0.23f, 0.0f },
+        { 1, "Vowels", 55, WarpMode::Flip, 0.61f, 0.0f }, { 1, "Sine",   60, WarpMode::Flip, 0.41f, 0.0f },
+        { 1, "Saw",    48, WarpMode::None, 0.0f,  0.5f }, { 1, "Saw",    60, WarpMode::None, 0.0f,  0.5f }, { 1, "Saw",  72, WarpMode::None, 0.0f,  0.5f },
+        { 1, "Vowels", 55, WarpMode::None, 0.0f,  0.3f }, { 1, "Saw",    60, WarpMode::None, 0.0f,  1.0f },
+        { 1, "Saw",    60, WarpMode::SyncSmooth, 0.41f, 0.0f },
+        { 0, "Saw",    48, WarpMode::Sync, 0.41f, 0.0f }, { 0, "Saw",    48, WarpMode::Flip, 0.23f, 0.0f }, { 0, "Saw",  48, WarpMode::None, 0.0f,  0.5f },
+        { 2, "Saw",    72, WarpMode::Sync, 0.41f, 0.0f }, { 2, "Saw",    72, WarpMode::Flip, 0.23f, 0.0f }, { 2, "Saw",  72, WarpMode::None, 0.0f,  0.5f },
+    };
+    for (const Tone& t : tones)
+    {
+        // They measure -83 to -105 dB. Without oversampling there is less room to work in.
+        const double strays = strayTonesOf (t), limit = t.quality == 0 ? -70.0 : -80.0;
+        expect (strays < limit, "Sync, Flip and FM add no tones of their own", describe (t) + ": " + num (strays) + " dB");
+    }
+
+    // The cure is not to dull the sound. What 2x plays above 5 kHz is what 4x plays.
+    for (const int mode : { (int) WarpMode::Sync, (int) WarpMode::Flip })
+        for (const int note : { 48, 72 })
+        {
+            double at2x = 0.0, at4x = 0.0;
+            strayTonesOf ({ 1, "Saw", note, mode, 0.41f, 0.0f }, &at2x);
+            strayTonesOf ({ 2, "Saw", note, mode, 0.41f, 0.0f }, &at4x);
+            expect (std::abs (at2x - at4x) < 0.5, "Sync and Flip keep their top end", "warp mode " + num (mode) + " note " + num (note) + ": " + num (at2x - at4x) + " dB");
+        }
+
+    // Phase modulation costs a bright table some of its harmonics. A modulator that is switched
+    // off must cost it none: the note sounds as it does with the modulation at nothing.
+    Audio fromNothing[2];
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        auto engine = std::make_unique<Engine>();
+        engine->prepare (48000.0);
+        engine->setResources (resources ("Saw", "Sine", "Sine"));
+        ParamValues p;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[oscParam (0, OscP::XmodMode)] = (float) XmodMode::FM;
+        p[oscParam (0, OscP::XmodSrc)] = (float) XmodSrc::OscB;
+        p[oscParam (0, OscP::Xmod)] = pass == 0 ? 0.0f : 0.8f;
+        p[oscParam (1, OscP::On)] = 0.0f;
+        engine->params() = p;
+        engine->reset();
+        fromNothing[pass] = render (*engine, { on (0, 48) }, 24000);
+    }
+    expect (fromNothing[0].rms() > 0.01 && fromNothing[0].l == fromNothing[1].l && fromNothing[0].r == fromNothing[1].r,
+            "FM from an oscillator that is switched off changes nothing");
+}
+
+// New wavetables or samples can arrive while notes sound. Every voice is then told to work out
+// its modulation afresh at once, in the middle of audio it had made ahead, and used to drop the
+// rest of that audio: a hole of up to 15 samples in every note. The same tables handed over
+// again must change nothing.
+void tableSwap()
+{
+    for (const int quality : { 0, 1 })
+        for (const int block : { 37, 256, 441 })
+        {
+            const int total = 4800;
+            Audio out[2];
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                auto engine = std::make_unique<Engine>();
+                engine->prepare (48000.0);
+                const auto res = resources ("Sine");
+                engine->setResources (res);
+                ParamValues p;
+                p[pid::Oversample] = (float) quality;
+                p[pid::LimiterOn] = 0.0f;
+                p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+                engine->params() = p;
+                engine->reset();
+
+                out[pass].l.assign ((size_t) total, 0.0f);
+                out[pass].r.assign ((size_t) total, 0.0f);
+                const Event note = on (0, 69);
+                Transport tr;
+                for (int pos = 0; pos < total; pos += block)
+                {
+                    if (pass == 1 && pos >= 2000 && pos < 2000 + block)
+                        engine->setResources (std::make_shared<Resources> (*res));      // the same tables and samples, as a new set
+                    engine->process (out[pass].l.data() + pos, out[pass].r.data() + pos, std::min (block, total - pos), pos == 0 ? &note : nullptr, pos == 0 ? 1 : 0, tr);
+                }
+            }
+
+            float worst = 0.0f;
+            for (int i = 0; i < total; ++i)
+                worst = std::max ({ worst, std::abs (out[1].l[(size_t) i] - out[0].l[(size_t) i]), std::abs (out[1].r[(size_t) i] - out[0].r[(size_t) i]) });
+            expect (out[0].peak() > 0.05f && worst <= 1.0e-4f * out[0].peak(), "new tables arriving leave no hole in a held note",
+                    "quality " + num (quality) + " block " + num (block) + ": differs by " + num (worst) + " of a peak of " + num (out[0].peak()));
+        }
+}
+
+// Density times size is how many grains sound at once. A voice has room for 48, and past that
+// the level used to fall by up to 5 dB: every grain was turned down for company that never came.
+void granularDensity()
+{
+    const auto level = [] (float size, float density)
+    {
+        auto engine = std::make_unique<Engine>();
+        engine->prepare (48000.0);
+        engine->setResources (resources());
+        ParamValues p;
+        p[pid::LimiterOn] = 0.0f;
+        p[oscParam (0, OscP::Type)] = (float) OscType::Granular;
+        p[oscParam (0, OscP::GrnSize)] = size;
+        p[oscParam (0, OscP::GrnDensity)] = density;
+        p[oscParam (0, OscP::GrnSpray)] = 0.5f;
+        engine->params() = p;
+        engine->reset();
+        const Audio a = render (*engine, { on (0, 60) }, 48000 * 6);
+        return 20.0 * std::log10 (a.rms (48000 * 2) + 1.0e-12);
+    };
+
+    for (const float size : { 0.5f, 1.0f })
+    {
+        const double sparse = level (size, 20.0f), dense = level (size, 200.0f);
+        expect (sparse > -60.0 && std::abs (dense - sparse) < 1.0, "granular holds its level however dense the grains",
+                "size " + num (size) + " s: " + num (sparse) + " dB at 20 grains a second, " + num (dense) + " dB at 200");
+    }
+}
+
 // Random settings for every parameter, random routes, random notes. Whatever the patch, the
 // output has to stay finite and (with the limiter on) inside full scale.
 void randomPatches (int patches)
@@ -502,6 +725,9 @@ int main (int argc, char** argv)
     silenceAndRelease();
     blockSizes();
     voiceLimit();
+    cleanWarpsAndFm();
+    tableSwap();
+    granularDensity();
     randomPatches (quick ? 40 : 250);
 
     std::printf ("%d checks, %d failed\n", checks, failures);

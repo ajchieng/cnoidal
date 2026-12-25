@@ -226,6 +226,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
 
     // ---- oscillators ----
     bool xmodOn[kNumOscs];
+    float oscHz[kNumOscs] {};
     for (int o = 0; o < kNumOscs; ++o)
     {
         const float* p = val + oscParam (o, 0);
@@ -241,6 +242,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
 
         const float oscPitch = (isOn (p[OscP::KeyTrack]) ? pitch : 60.0f)
                              + p[OscP::Octave] * 12.0f + p[OscP::Semi] + p[OscP::Fine] * 0.01f + p[OscP::Coarse];
+        oscHz[o] = clamp (midiToHz (oscPitch), 0.01f, maxFreq);
         const float level = p[OscP::Level] * p[OscP::Level];
         const int voices = clampi (toInt (p[OscP::UniVoices]), 1, kMaxUnison);
 
@@ -276,7 +278,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
             {
                 auto& s = wtSet[o];
                 s.table = ctx.res != nullptr ? ctx.res->table[o].get() : nullptr;
-                s.freq = clamp (midiToHz (oscPitch), 0.01f, maxFreq);
+                s.freq = oscHz[o];
                 s.pos = p[OscP::Pos];
                 s.warpMode = toInt (p[OscP::WarpMode]); s.warp = p[OscP::Warp];
                 s.xmodMode = oscXmodMode[o]; s.xmod = oscXmod[o];
@@ -316,6 +318,14 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         subDirect = isOn (val[pid::SubDirect]);
     }
     bal[RawSub] = clamp01 (val[pid::SubFilterBal]);
+
+    // A phase-modulated wavetable keeps fewer harmonics the higher its modulator is pitched, so
+    // it is told where the modulator sits. Noise has no pitch.
+    for (int o = 0; o < kNumOscs; ++o)
+    {
+        const int from = oscXmodSrc[o];
+        wtSet[o].xmodFreq = from < kNumOscs ? oscHz[from] : (from == RawSub && subOn ? subFreq : 0.0f);
+    }
 
     noiseOn = isOn (val[pid::NoiseOn]);
     if (noiseOn)
@@ -378,29 +388,36 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
 // end of that tick and then hands the audio out piece by piece. The ramps inside a tick therefore
 // always span the whole tick, however the host's blocks and incoming events cut it up, and the
 // sound does not depend on the host's buffer size.
+//
+// A control tick can also start early (new wavetables or samples arrived), while audio rendered
+// for the tick before is still waiting here. That audio is played out first and the rest of the
+// request is rendered for the new tick, so the voice always delivers every sample asked for.
 void Voice::render (float* mixL, float* mixR, int n, int tickRemaining) noexcept
 {
-    if (! active || n <= 0)
-        return;
-
-    if (aheadLeft <= 0)
+    while (active && n > 0)
     {
-        aheadLeft = clampi (tickRemaining, n, kMaxEngineBlock);
-        aheadPos = 0;
-        std::fill (aheadL, aheadL + aheadLeft, 0.0f);
-        std::fill (aheadR, aheadR + aheadLeft, 0.0f);
-        renderAhead (aheadL, aheadR, aheadLeft);
+        if (aheadLeft <= 0)
+        {
+            aheadLeft = clampi (tickRemaining, n, kMaxEngineBlock);
+            aheadPos = 0;
+            std::fill (aheadL, aheadL + aheadLeft, 0.0f);
+            std::fill (aheadR, aheadR + aheadLeft, 0.0f);
+            renderAhead (aheadL, aheadR, aheadLeft);
+        }
+
+        const int take = std::min (n, aheadLeft);
+        const float* l = aheadL + aheadPos;
+        const float* r = aheadR + aheadPos;
+        for (int i = 0; i < take; ++i) { mixL[i] += l[i]; mixR[i] += r[i]; }
+        aheadPos += take;
+        aheadLeft -= take;
+        mixL += take; mixR += take;
+        n -= take;
+        tickRemaining -= take;
+
+        if (aheadLeft <= 0 && finished)
+            active = false;
     }
-
-    n = std::min (n, aheadLeft);
-    const float* l = aheadL + aheadPos;
-    const float* r = aheadR + aheadPos;
-    for (int i = 0; i < n; ++i) { mixL[i] += l[i]; mixR[i] += r[i]; }
-    aheadPos += n;
-    aheadLeft -= n;
-
-    if (aheadLeft <= 0 && finished)
-        active = false;
 }
 
 void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
@@ -475,9 +492,15 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
 
         if (oscType[o] == OscType::Wavetable)
         {
+            // A source that is switched off modulates nothing. For phase modulation the
+            // oscillator is told so: it makes room for the modulation by playing fewer of its
+            // table's harmonics, and would do that for a modulator that is not there.
+            const bool silent = xs < kNumOscs ? ! oscOn[xs] : (xs == RawSub ? ! subOn : ! noiseOn);
+            const bool absent = silent && oscXmodMode[o] == XmodMode::FM;
+
             auto& s = wtSet[o];
             s.selfMod = xmod && xs == o;
-            s.xmodSignal = (xmod && xs != o) ? raw[xs] : nullptr;
+            s.xmodSignal = (xmod && xs != o && ! absent) ? raw[xs] : nullptr;
             wt[o].render (tL, tR, raw[o], n, s);
         }
         else

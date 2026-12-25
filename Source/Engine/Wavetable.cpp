@@ -67,12 +67,24 @@ std::shared_ptr<Wavetable> Wavetable::fromFrames (std::string name, const float*
 
     std::vector<std::complex<double>> spec ((size_t) kFrameSize), buf (4096);
     const double scale = 1.0 / kFrameSize;
+    wt->tops.assign ((size_t) numFrames, 1);
 
     for (int f = 0; f < numFrames; ++f)
     {
         const float* x = wt->source.data() + (size_t) f * kFrameSize;
         for (int n = 0; n < kFrameSize; ++n) spec[(size_t) n] = { (double) x[n], 0.0 };
         fft (spec.data(), kFrameSize, false);
+
+        // where the frame's spectrum ends, for the oscillator (see topHarmonic)
+        {
+            const int last = kFrameSize / 2 - 1;
+            double total = 0.0;
+            for (int h = 1; h <= last; ++h) total += std::norm (spec[(size_t) h]);
+            double above = 0.0;
+            int top = last;
+            while (top > 1 && above + std::norm (spec[(size_t) top]) <= total * 1.0e-6) above += std::norm (spec[(size_t) top--]);
+            wt->tops[(size_t) f] = top;
+        }
 
         for (int k = 0; k < kNumMips; ++k)
         {
