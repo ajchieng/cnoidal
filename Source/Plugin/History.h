@@ -1,4 +1,4 @@
-// Soliton - the list of changes behind undo and redo.
+// Cnoidal - the list of changes behind undo and redo.
 // An edit holds what one step changed: parameter values before and after, and the patch before
 // and after where something other than a parameter changed. The processor makes the edits and
 // puts them back; this class only keeps them in order and decides which belong together.
@@ -8,7 +8,7 @@
 
 #include <deque>
 
-namespace soliton
+namespace cnoidal
 {
 
 struct ParamChange
@@ -66,4 +66,4 @@ private:
     bool boundary = true, held = false;
 };
 
-} // namespace soliton
+} // namespace cnoidal

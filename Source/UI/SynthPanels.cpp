@@ -2,7 +2,7 @@
 
 #include "Plugin/Library.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -44,29 +44,29 @@ namespace
         void mouseDoubleClick (const juce::MouseEvent&) override   { if (onDoubleClick) onDoubleClick(); }
     };
 
-    sol::LfoShape stairs (int count, bool up)
+    cno::LfoShape stairs (int count, bool up)
     {
         float levels[16];
         count = juce::jlimit (2, 16, count);
         for (int i = 0; i < count; ++i)
             levels[i] = (float) (up ? i : count - 1 - i) / (float) (count - 1);
-        return sol::LfoShape::steps (count, levels);
+        return cno::LfoShape::steps (count, levels);
     }
 
-    sol::LfoShape randomSteps (int count)
+    cno::LfoShape randomSteps (int count)
     {
         float levels[16];
         count = juce::jlimit (2, 16, count);
         auto& random = juce::Random::getSystemRandom();
         for (int i = 0; i < count; ++i)
             levels[i] = std::round (random.nextFloat() * 8.0f) / 8.0f;
-        return sol::LfoShape::steps (count, levels);
+        return cno::LfoShape::steps (count, levels);
     }
 
-    sol::LfoShape gate (int count)
+    cno::LfoShape gate (int count)
     {
         // short notes with a quick fade, for rhythmic chopping
-        sol::LfoShape s;
+        cno::LfoShape s;
         count = juce::jlimit (1, 8, count);
         for (int i = 0; i < count; ++i)
         {
@@ -79,10 +79,10 @@ namespace
         return s;
     }
 
-    sol::LfoShape pump()
+    cno::LfoShape pump()
     {
         // the side-chain shape: ducked on the beat, back up before the next one
-        sol::LfoShape s;
+        cno::LfoShape s;
         s.add (0.0f, 0.0f, -0.42f);
         s.add (0.62f, 1.0f);
         s.add (1.0f, 1.0f);
@@ -121,12 +121,12 @@ void GridPanel::showModes (int mask)
 
 // =============================================================================================
 OscPanel::OscPanel (UiContext& c, int oscIndex)
-    : GridPanel (c, "OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + oscIndex)), sol::oscParam (oscIndex, sol::OscP::On)),
+    : GridPanel (c, "OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + oscIndex)), cno::oscParam (oscIndex, cno::OscP::On)),
       osc (oscIndex),
-      type (c, sol::oscParam (oscIndex, sol::OscP::Type), { "WAVE", "SAMPLE", "GRAIN" }),
+      type (c, cno::oscParam (oscIndex, cno::OscP::Type), { "WAVE", "SAMPLE", "GRAIN" }),
       display (c, oscIndex)
 {
-    using namespace sol;
+    using namespace cno;
     const auto id = [this] (int p) { return oscParam (osc, p); };
     setGrid (8, 120, 50, 50, 51);
 
@@ -219,7 +219,7 @@ OscPanel::~OscPanel()
 
 bool OscPanel::isWavetable() const
 {
-    return juce::roundToInt (type.value()) == sol::OscType::Wavetable;
+    return juce::roundToInt (type.value()) == cno::OscType::Wavetable;
 }
 
 void OscPanel::resized()
@@ -239,7 +239,7 @@ void OscPanel::typeChanged()
 {
     const int t = juce::jlimit (0, 2, juce::roundToInt (type.value()));
     showModes (1 << t);
-    edit.setVisible (t == sol::OscType::Wavetable);
+    edit.setVisible (t == cno::OscType::Wavetable);
     patchChanged();
 }
 
@@ -287,17 +287,17 @@ void OscPanel::stepSource (int delta)
     const auto& src = ctx.patch().osc[osc];
     if (isWavetable())
     {
-        const int n = sol::numFactoryTables();
-        int i = src.table.startsWith ("factory:") ? sol::findFactoryTable (src.table.substring (8).toStdString()) : -1;
+        const int n = cno::numFactoryTables();
+        int i = src.table.startsWith ("factory:") ? cno::findFactoryTable (src.table.substring (8).toStdString()) : -1;
         i = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n;
-        loadTable ("factory:" + juce::String (sol::factoryTableInfo (i).name));
+        loadTable ("factory:" + juce::String (cno::factoryTableInfo (i).name));
     }
     else
     {
-        const int n = sol::numFactorySamples();
-        int i = src.sample.startsWith ("factory:") ? sol::findFactorySample (src.sample.substring (8).toStdString()) : -1;
+        const int n = cno::numFactorySamples();
+        int i = src.sample.startsWith ("factory:") ? cno::findFactorySample (src.sample.substring (8).toStdString()) : -1;
         i = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n;
-        loadSample ("factory:" + juce::String (sol::factorySampleInfo (i).name));
+        loadSample ("factory:" + juce::String (cno::factorySampleInfo (i).name));
     }
 }
 
@@ -310,9 +310,9 @@ void OscPanel::showSourceMenu()
 
     // the built-in library, by category
     juce::StringArray categories;
-    const int count = wavetable ? sol::numFactoryTables() : sol::numFactorySamples();
-    const auto entryName = [wavetable] (int i) { return juce::String (wavetable ? sol::factoryTableInfo (i).name : sol::factorySampleInfo (i).name); };
-    const auto entryCategory = [wavetable] (int i) { return juce::String (wavetable ? sol::factoryTableInfo (i).category : sol::factorySampleInfo (i).category); };
+    const int count = wavetable ? cno::numFactoryTables() : cno::numFactorySamples();
+    const auto entryName = [wavetable] (int i) { return juce::String (wavetable ? cno::factoryTableInfo (i).name : cno::factorySampleInfo (i).name); };
+    const auto entryCategory = [wavetable] (int i) { return juce::String (wavetable ? cno::factoryTableInfo (i).category : cno::factorySampleInfo (i).category); };
     for (int i = 0; i < count; ++i)
         categories.addIfNotAlreadyThere (entryCategory (i));
 
@@ -413,12 +413,12 @@ void OscPanel::chooseFile (bool wavetable)
 
 // =============================================================================================
 FilterPanel::FilterPanel (UiContext& c, int f)
-    : GridPanel (c, "FILTER " + juce::String (f + 1), sol::filterParam (f, sol::FltP::On)),
-      type (c, sol::filterParam (f, sol::FltP::Type)),
-      display (c, FilterIds { sol::filterParam (f, sol::FltP::On), sol::filterParam (f, sol::FltP::Type), sol::filterParam (f, sol::FltP::Cutoff),
-                              sol::filterParam (f, sol::FltP::Res), sol::filterParam (f, sol::FltP::Drive), sol::filterParam (f, sol::FltP::Morph) })
+    : GridPanel (c, "FILTER " + juce::String (f + 1), cno::filterParam (f, cno::FltP::On)),
+      type (c, cno::filterParam (f, cno::FltP::Type)),
+      display (c, FilterIds { cno::filterParam (f, cno::FltP::On), cno::filterParam (f, cno::FltP::Type), cno::filterParam (f, cno::FltP::Cutoff),
+                              cno::filterParam (f, cno::FltP::Res), cno::filterParam (f, cno::FltP::Drive), cno::filterParam (f, cno::FltP::Morph) })
 {
-    using namespace sol;
+    using namespace cno;
     setGrid (8, 106, 44, 50);
     knob (0, 0, filterParam (f, FltP::Cutoff));
     knob (0, 1, filterParam (f, FltP::Res));
@@ -447,13 +447,13 @@ void FilterPanel::typeChanged()
 {
     // the morph control only does something for some of the types
     if (morph != nullptr)
-        morph->setAlpha (sol::MultiFilter::usesMorph (juce::roundToInt (type.value())) ? 1.0f : 0.35f);
+        morph->setAlpha (cno::MultiFilter::usesMorph (juce::roundToInt (type.value())) ? 1.0f : 0.35f);
 }
 
 // =============================================================================================
 EnvPanel::EnvPanel (UiContext& c) : Panel (c, {}), display (c)
 {
-    using namespace sol;
+    using namespace cno;
     static const int stages[6] = { EnvP::Delay, EnvP::Attack, EnvP::Hold, EnvP::Decay, EnvP::Sustain, EnvP::Release };
 
     for (int e = 0; e < kNumEnvs; ++e)
@@ -478,7 +478,7 @@ EnvPanel::EnvPanel (UiContext& c) : Panel (c, {}), display (c)
 
 void EnvPanel::select (int index)
 {
-    selected = juce::jlimit (0, sol::kNumEnvs - 1, index);
+    selected = juce::jlimit (0, cno::kNumEnvs - 1, index);
     for (int e = 0; e < tabs.size(); ++e)
     {
         tabs[e]->selected = e == selected;
@@ -513,7 +513,7 @@ void EnvPanel::resized()
 // =============================================================================================
 LfoPanel::LfoPanel (UiContext& c) : Panel (c, {}), editor (c)
 {
-    using namespace sol;
+    using namespace cno;
     for (int l = 0; l < kNumLfos; ++l)
     {
         auto* chip = tabs.add (new ModChip (c, ModSrc::Lfo1 + l));
@@ -559,7 +559,7 @@ LfoPanel::LfoPanel (UiContext& c) : Panel (c, {}), editor (c)
 
 void LfoPanel::select (int index)
 {
-    selected = juce::jlimit (0, sol::kNumLfos - 1, index);
+    selected = juce::jlimit (0, cno::kNumLfos - 1, index);
     for (int l = 0; l < tabs.size(); ++l)
     {
         tabs[l]->selected = l == selected;
@@ -571,7 +571,7 @@ void LfoPanel::select (int index)
 
 void LfoPanel::updateVisibility()
 {
-    for (int l = 0; l < sol::kNumLfos; ++l)
+    for (int l = 0; l < cno::kNumLfos; ++l)
     {
         auto& s = sets[l];
         if (s.smooth == nullptr)
@@ -590,7 +590,7 @@ void LfoPanel::updateVisibility()
     }
 
     if (sets[selected].type != nullptr)
-        shapes.setEnabled (juce::roundToInt (sets[selected].type->value()) == sol::LfoType::Shape);
+        shapes.setEnabled (juce::roundToInt (sets[selected].type->value()) == cno::LfoType::Shape);
 }
 
 void LfoPanel::resized()
@@ -621,20 +621,20 @@ void LfoPanel::showShapeMenu()
 {
     juce::PopupMenu m;
     juce::Component::SafePointer<LfoPanel> self (this);
-    const auto add = [&m, self] (const char* name, const sol::LfoShape& shape)
+    const auto add = [&m, self] (const char* name, const cno::LfoShape& shape)
     {
         m.addItem (name, [self, shape] { if (self != nullptr) self->editor.setShape (shape); });
     };
 
     m.addSectionHeader ("Waves");
-    add ("Sine", sol::LfoShape::sine());
-    add ("Triangle", sol::LfoShape::triangle());
-    add ("Ramp up", sol::LfoShape::sawUp());
-    add ("Ramp down", sol::LfoShape::sawDown());
-    add ("Square", sol::LfoShape::square());
+    add ("Sine", cno::LfoShape::sine());
+    add ("Triangle", cno::LfoShape::triangle());
+    add ("Ramp up", cno::LfoShape::sawUp());
+    add ("Ramp down", cno::LfoShape::sawDown());
+    add ("Square", cno::LfoShape::square());
     m.addSectionHeader ("Curves");
-    add ("Decay", sol::LfoShape::pulseDecay());
-    add ("Swell", sol::LfoShape::attackSwell());
+    add ("Decay", cno::LfoShape::pulseDecay());
+    add ("Swell", cno::LfoShape::attackSwell());
     add ("Pump", pump());
     m.addSectionHeader ("Steps");
     add ("Stairs up, 4", stairs (4, true));
@@ -651,13 +651,13 @@ void LfoPanel::showShapeMenu()
 // =============================================================================================
 MacroPanel::MacroPanel (UiContext& c) : Panel (c, "MACROS")
 {
-    for (int i = 0; i < sol::kNumMacros; ++i)
+    for (int i = 0; i < cno::kNumMacros; ++i)
     {
-        auto* k = knobs.add (new Knob (c, sol::pid::Macro1 + i, " ", 36.0f));
-        k->colour = modColour (sol::ModSrc::Macro1 + i);
+        auto* k = knobs.add (new Knob (c, cno::pid::Macro1 + i, " ", 36.0f));
+        k->colour = modColour (cno::ModSrc::Macro1 + i);
         addAndMakeVisible (k);
 
-        auto* chip = new MacroChip (c, sol::ModSrc::Macro1 + i, c.patch().macroName[i].toUpperCase());
+        auto* chip = new MacroChip (c, cno::ModSrc::Macro1 + i, c.patch().macroName[i].toUpperCase());
         chip->setTooltip ("Drag onto a knob to control it with this macro. Double-click to rename.");
         chip->onDoubleClick = [this, i] { beginRename (i); };
         chips.add (chip);
@@ -740,12 +740,12 @@ void MacroPanel::endRename (bool keep)
 // =============================================================================================
 ModBar::ModBar (UiContext& c)
 {
-    static const char* const names[sol::ModSrc::Count] = {
+    static const char* const names[cno::ModSrc::Count] = {
         "", "ENV 1", "ENV 2", "ENV 3", "ENV 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4",
         "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4",
         "VELOCITY", "KEY", "WHEEL", "AFTERTOUCH", "BEND", "RANDOM", "SLIDE" };
 
-    for (int s = 1; s < sol::ModSrc::Count; ++s)
+    for (int s = 1; s < cno::ModSrc::Count; ++s)
     {
         auto* chip = chips.add (new ModChip (c, s, names[s]));
         chip->onClick = [this, s] { if (onSourceClicked) onSourceClicked (s); };
@@ -778,7 +778,7 @@ void ModBar::resized()
     {
         const float w = chip->idealWidth() + extra;
         chip->setBounds (juce::roundToInt (x), 3, juce::roundToInt (w), getHeight() - 6);
-        const bool endOfGroup = chip->source == sol::ModSrc::Env4 || chip->source == sol::ModSrc::Lfo4 || chip->source == sol::ModSrc::Macro4;
+        const bool endOfGroup = chip->source == cno::ModSrc::Env4 || chip->source == cno::ModSrc::Lfo4 || chip->source == cno::ModSrc::Macro4;
         x += w + (endOfGroup ? groupGap : gap);
     }
     chipsLeft = juce::roundToInt (labelWidth);
@@ -787,7 +787,7 @@ void ModBar::resized()
 // =============================================================================================
 SynthPage::SynthPage (UiContext& c) : modBar (c), envs (c), lfos (c), macros (c)
 {
-    using namespace sol;
+    using namespace cno;
 
     for (int o = 0; o < kNumOscs; ++o)
     {
@@ -854,7 +854,7 @@ void SynthPage::resized()
 {
     const int m = 8;
     int y = 0;
-    for (int o = 0; o < sol::kNumOscs; ++o)
+    for (int o = 0; o < cno::kNumOscs; ++o)
         oscs[o]->setBounds (m + o * 424, y, 416, 278);
 
     y += 286;
@@ -879,7 +879,7 @@ KeyboardStrip::KeyboardStrip (UiContext& c)
     : voice (c, {}),
       keyboard (c.proc.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
-    using namespace sol;
+    using namespace cno;
     voice.setGrid (8, 11, 47, 50);
     voice.choice (0, 0, 2, pid::VoiceMode);
     voice.num (0, 2, pid::PolyVoices);
@@ -909,4 +909,4 @@ void KeyboardStrip::resized()
     keyboard.setBlackNoteLengthProportion (0.62f);
 }
 
-} // namespace soliton
+} // namespace cnoidal

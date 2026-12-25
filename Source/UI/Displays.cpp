@@ -1,6 +1,6 @@
 #include "Displays.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -37,14 +37,14 @@ OscDisplay::~OscDisplay()
 
 float OscDisplay::live (int offset) const
 {
-    const int id = sol::oscParam (osc, offset);
+    const int id = cno::oscParam (osc, offset);
     const float n = ctx.display().modNorm[id].load (std::memory_order_relaxed);
-    return n >= 0.0f ? sol::paramInfo (id).toValue (n) : ctx.value (id);
+    return n >= 0.0f ? cno::paramInfo (id).toValue (n) : ctx.value (id);
 }
 
 OscDisplay::State OscDisplay::readState() const
 {
-    using namespace sol;
+    using namespace cno;
     State s;
     s.v[0] = p (OscP::On);
     s.v[1] = p (OscP::Type);
@@ -81,7 +81,7 @@ void OscDisplay::tick()
     }
 }
 
-void OscDisplay::buildOverview (const sol::SampleData& smp)
+void OscDisplay::buildOverview (const cno::SampleData& smp)
 {
     overviewFor = &smp;
     const int columns = juce::jmax (8, (int) plot().getWidth());
@@ -131,7 +131,7 @@ void OscDisplay::paintWavetable (juce::Graphics& g, const State& s)
     for (int i = 0; i <= n; ++i)
     {
         const float phase = (float) i / (float) n;
-        const float v = sol::WavetableOsc::preview (*table, s.v[2], juce::roundToInt (s.v[3]), s.v[4], phase);
+        const float v = cno::WavetableOsc::preview (*table, s.v[2], juce::roundToInt (s.v[3]), s.v[4], phase);
         const float x = pl.getX() + phase * pl.getWidth();
         const float y = mid - juce::jlimit (-1.0f, 1.0f, v) * amp * 0.94f;
         if (i == 0) wave.startNewSubPath (x, y); else wave.lineTo (x, y);
@@ -183,7 +183,7 @@ void OscDisplay::paintSample (juce::Graphics& g, const State& s, bool granular)
         buildOverview (*sample);
 
     auto xOf = [&] (float v01) { return pl.getX() + juce::jlimit (0.0f, 1.0f, v01) * pl.getWidth(); };
-    const bool looped = ! granular && juce::roundToInt (s.v[5]) != sol::LoopMode::OneShot;
+    const bool looped = ! granular && juce::roundToInt (s.v[5]) != cno::LoopMode::OneShot;
 
     if (looped)
     {
@@ -238,10 +238,10 @@ void OscDisplay::paint (juce::Graphics& g)
     shown = readState();
     const int type = juce::roundToInt (shown.v[1]);
 
-    if (type == sol::OscType::Wavetable)
+    if (type == cno::OscType::Wavetable)
         paintWavetable (g, shown);
     else
-        paintSample (g, shown, type == sol::OscType::Granular);
+        paintSample (g, shown, type == cno::OscType::Granular);
 
     if (fileOver)
     {
@@ -249,13 +249,13 @@ void OscDisplay::paint (juce::Graphics& g)
         g.fillRoundedRectangle (b, 4.0f);
         g.setColour (colour);
         g.drawRoundedRectangle (b.reduced (1.0f), 4.0f, 1.5f);
-        drawText (g, type == sol::OscType::Wavetable ? "Drop to import as a wavetable" : "Drop to load this sample", b, col::text, 12.0f, Weight::Medium);
+        drawText (g, type == cno::OscType::Wavetable ? "Drop to import as a wavetable" : "Drop to load this sample", b, col::text, 12.0f, Weight::Medium);
     }
 }
 
 void OscDisplay::mouseDown (const juce::MouseEvent& e)
 {
-    using namespace sol;
+    using namespace cno;
     const int type = juce::roundToInt (p (OscP::Type));
     const auto pl = plot();
     const float x01 = juce::jlimit (0.0f, 1.0f, (e.position.x - pl.getX()) / pl.getWidth());
@@ -277,7 +277,7 @@ void OscDisplay::mouseDown (const juce::MouseEvent& e)
 
 void OscDisplay::mouseDrag (const juce::MouseEvent& e)
 {
-    using namespace sol;
+    using namespace cno;
     if (dragHandle < 0)
         return;
     const int type = juce::roundToInt (p (OscP::Type));
@@ -293,7 +293,7 @@ void OscDisplay::mouseDrag (const juce::MouseEvent& e)
 
 void OscDisplay::mouseUp (const juce::MouseEvent&)
 {
-    using namespace sol;
+    using namespace cno;
     if (dragHandle < 0)
         return;
     const int offset = dragHandle == 1 ? OscP::SmpLoopStart : (dragHandle == 2 ? OscP::SmpLoopEnd : OscP::Pos);
@@ -303,7 +303,7 @@ void OscDisplay::mouseUp (const juce::MouseEvent&)
 
 void OscDisplay::mouseDoubleClick (const juce::MouseEvent&)
 {
-    if (juce::roundToInt (p (sol::OscP::Type)) == sol::OscType::Wavetable && ctx.openWavetableEditor)
+    if (juce::roundToInt (p (cno::OscP::Type)) == cno::OscType::Wavetable && ctx.openWavetableEditor)
         ctx.openWavetableEditor (osc, false);
 }
 
@@ -323,7 +323,7 @@ void OscDisplay::filesDropped (const juce::StringArray& files, int, int)
         const juce::File f (name);
         if (! f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;m4a;caf;w64;bwf"))
             continue;
-        const bool wavetable = juce::roundToInt (p (sol::OscP::Type)) == sol::OscType::Wavetable;
+        const bool wavetable = juce::roundToInt (p (cno::OscP::Type)) == cno::OscType::Wavetable;
         const juce::String error = wavetable ? ctx.proc.importWavetable (osc, f) : ctx.proc.importSample (osc, f);
         if (error.isNotEmpty() && ctx.showMessage)
             ctx.showMessage (error);
@@ -348,12 +348,12 @@ FilterDisplay::~FilterDisplay()
 float FilterDisplay::live (int id) const
 {
     const float n = ctx.display().modNorm[id].load (std::memory_order_relaxed);
-    return n >= 0.0f ? sol::paramInfo (id).toValue (n) : ctx.value (id);
+    return n >= 0.0f ? cno::paramInfo (id).toValue (n) : ctx.value (id);
 }
 
-sol::MultiFilter::Settings FilterDisplay::settings() const
+cno::MultiFilter::Settings FilterDisplay::settings() const
 {
-    sol::MultiFilter::Settings s;
+    cno::MultiFilter::Settings s;
     s.type = juce::roundToInt (ctx.value (ids.type));
     s.cutoff = live (ids.cutoff);
     s.res = live (ids.res);
@@ -395,7 +395,7 @@ void FilterDisplay::paint (juce::Graphics& g)
     for (int i = 0; i <= n; ++i)
     {
         const float hz = 20.0f * std::pow (1000.0f, (float) i / (float) n);
-        const float mag = sol::MultiFilter::magnitude (shown, hz, 48000.0f);
+        const float mag = cno::MultiFilter::magnitude (shown, hz, 48000.0f);
         const float db = 20.0f * std::log10 (juce::jmax (1.0e-5f, mag));
         const float x = pl.getX() + (float) i / (float) n * pl.getWidth();
         const float y = juce::jlimit (pl.getY() - 1.0f, b.getBottom() + 2.0f, yOf (db));
@@ -421,7 +421,7 @@ void FilterDisplay::paint (juce::Graphics& g)
 void FilterDisplay::mouseDown (const juce::MouseEvent&)
 {
     dragging = true;
-    startCutoffNorm = sol::paramInfo (ids.cutoff).toNorm (ctx.value (ids.cutoff));
+    startCutoffNorm = cno::paramInfo (ids.cutoff).toNorm (ctx.value (ids.cutoff));
     startRes = ctx.value (ids.res);
     ctx.beginGesture (ids.cutoff);
     ctx.beginGesture (ids.res);
@@ -432,7 +432,7 @@ void FilterDisplay::mouseDrag (const juce::MouseEvent& e)
     if (! dragging)
         return;
     const float w = (float) juce::jmax (1, getWidth()), h = (float) juce::jmax (1, getHeight());
-    ctx.setParam (ids.cutoff, sol::paramInfo (ids.cutoff).toValue (juce::jlimit (0.0f, 1.0f, startCutoffNorm + (float) e.getDistanceFromDragStartX() / w)));
+    ctx.setParam (ids.cutoff, cno::paramInfo (ids.cutoff).toValue (juce::jlimit (0.0f, 1.0f, startCutoffNorm + (float) e.getDistanceFromDragStartX() / w)));
     ctx.setParam (ids.res, juce::jlimit (0.0f, 1.0f, startRes - (float) e.getDistanceFromDragStartY() / h));
 }
 
@@ -459,7 +459,7 @@ EnvDisplay::~EnvDisplay()
 
 void EnvDisplay::setEnvelope (int index)
 {
-    env = juce::jlimit (0, sol::kNumEnvs - 1, index);
+    env = juce::jlimit (0, cno::kNumEnvs - 1, index);
     hover = drag = -1;
     liveX = -1.0f;
     repaint();
@@ -467,7 +467,7 @@ void EnvDisplay::setEnvelope (int index)
 
 EnvDisplay::Geo EnvDisplay::geo() const
 {
-    using namespace sol;
+    using namespace cno;
     const auto a = getLocalBounds().toFloat().reduced (10.0f, 9.0f);
     Geo q;
     q.width = a.getWidth();
@@ -490,7 +490,7 @@ EnvDisplay::Geo EnvDisplay::geo() const
 juce::Point<float> EnvDisplay::handlePos (const Geo& q, int handle) const
 {
     const float h = q.bottom - q.top;
-    auto shape = [] (float t, float c) { return sol::Envelope::shape (t, c); };
+    auto shape = [] (float t, float c) { return cno::Envelope::shape (t, c); };
     switch (handle)
     {
         case Attack:        return { q.xAttack, q.top };
@@ -524,7 +524,7 @@ int EnvDisplay::handleAt (juce::Point<float> p) const
 void EnvDisplay::tick()
 {
     bool changed = false;
-    for (int i = 0; i < sol::EnvP::Count; ++i)
+    for (int i = 0; i < cno::EnvP::Count; ++i)
     {
         const float v = pv (i);
         if (! juce::exactlyEqual (v, shownValues[i])) { shownValues[i] = v; changed = true; }
@@ -534,16 +534,16 @@ void EnvDisplay::tick()
     const int stage = d.envStage[env].load (std::memory_order_relaxed);
     const float pos = juce::jlimit (0.0f, 1.0f, d.envPos[env].load (std::memory_order_relaxed));
     float x = -1.0f, y = 0.0f;
-    if (stage != sol::Envelope::Idle && d.activeVoices.load (std::memory_order_relaxed) > 0)
+    if (stage != cno::Envelope::Idle && d.activeVoices.load (std::memory_order_relaxed) > 0)
     {
         const Geo q = geo();
         switch (stage)
         {
-            case sol::Envelope::Delay:   x = q.x0 + pos * (q.xDelay - q.x0); break;
-            case sol::Envelope::Attack:  x = q.xDelay + pos * (q.xAttack - q.xDelay); break;
-            case sol::Envelope::Hold:    x = q.xAttack + pos * (q.xHold - q.xAttack); break;
-            case sol::Envelope::Decay:   x = q.xHold + pos * (q.xDecay - q.xHold); break;
-            case sol::Envelope::Sustain: x = 0.5f * (q.xDecay + q.xSustain); break;
+            case cno::Envelope::Delay:   x = q.x0 + pos * (q.xDelay - q.x0); break;
+            case cno::Envelope::Attack:  x = q.xDelay + pos * (q.xAttack - q.xDelay); break;
+            case cno::Envelope::Hold:    x = q.xAttack + pos * (q.xHold - q.xAttack); break;
+            case cno::Envelope::Decay:   x = q.xHold + pos * (q.xDecay - q.xHold); break;
+            case cno::Envelope::Sustain: x = 0.5f * (q.xDecay + q.xSustain); break;
             default:                     x = q.xSustain + pos * (q.xRelease - q.xSustain); break;
         }
         y = q.bottom - juce::jlimit (0.0f, 1.0f, d.envLevel[env].load (std::memory_order_relaxed)) * (q.bottom - q.top);
@@ -565,8 +565,8 @@ void EnvDisplay::paint (juce::Graphics& g)
     fillDisplay (g, getLocalBounds().toFloat());
     const Geo q = geo();
     const float h = q.bottom - q.top;
-    const juce::Colour c = modColour (sol::ModSrc::Env1 + env);
-    auto shape = [] (float t, float curve) { return sol::Envelope::shape (t, curve); };
+    const juce::Colour c = modColour (cno::ModSrc::Env1 + env);
+    auto shape = [] (float t, float curve) { return cno::Envelope::shape (t, curve); };
 
     g.setColour (col::grid);
     g.fillRect (q.x0, q.bottom, q.width, 1.0f);
@@ -642,7 +642,7 @@ void EnvDisplay::paint (juce::Graphics& g)
     const int shownHandle = drag >= 0 ? drag : hover;
     if (shownHandle >= 0)
     {
-        using namespace sol;
+        using namespace cno;
         static const int which[6] = { EnvP::Attack, EnvP::Decay, EnvP::Release, EnvP::AtkCurve, EnvP::DecCurve, EnvP::RelCurve };
         const auto& info = paramInfo (envParam (env, which[shownHandle]));
         juce::String text = toJuce (info.name).fromFirstOccurrenceOf (" ", false, false).fromFirstOccurrenceOf (" ", false, false)
@@ -666,7 +666,7 @@ void EnvDisplay::mouseMove (const juce::MouseEvent& e)
 
 void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 {
-    using namespace sol;
+    using namespace cno;
     drag = handleAt (e.position);
     downAt = e.position;
     switch (drag)
@@ -685,7 +685,7 @@ void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 
 void EnvDisplay::mouseDrag (const juce::MouseEvent& e)
 {
-    using namespace sol;
+    using namespace cno;
     if (drag < 0)
         return;
     const Geo q = geo();
@@ -712,7 +712,7 @@ void EnvDisplay::mouseDrag (const juce::MouseEvent& e)
 
 void EnvDisplay::mouseUp (const juce::MouseEvent&)
 {
-    using namespace sol;
+    using namespace cno;
     switch (drag)
     {
         case Attack:       ctx.endGesture (envParam (env, EnvP::Attack)); break;
@@ -729,7 +729,7 @@ void EnvDisplay::mouseUp (const juce::MouseEvent&)
 
 void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    using namespace sol;
+    using namespace cno;
     const int h = handleAt (e.position);
     const int offset = h == AttackCurve ? EnvP::AtkCurve : (h == DecayCurve ? EnvP::DecCurve : (h == ReleaseCurve ? EnvP::RelCurve : -1));
     if (offset >= 0)
@@ -751,14 +751,14 @@ LfoEditor::~LfoEditor()
 
 void LfoEditor::setLfo (int index)
 {
-    lfo = juce::jlimit (0, sol::kNumLfos - 1, index);
+    lfo = juce::jlimit (0, cno::kNumLfos - 1, index);
     dragPoint = dragSegment = hoverPoint = hoverSegment = -1;
     shape = ctx.patch().lfos.shape[lfo];
-    shownType = juce::roundToInt (ctx.value (sol::lfoParam (lfo, sol::LfoP::Type)));
+    shownType = juce::roundToInt (ctx.value (cno::lfoParam (lfo, cno::LfoP::Type)));
     repaint();
 }
 
-void LfoEditor::setShape (const sol::LfoShape& s)
+void LfoEditor::setShape (const cno::LfoShape& s)
 {
     shape = s;
     commit();
@@ -781,7 +781,7 @@ void LfoEditor::commit()
 
 void LfoEditor::tick()
 {
-    const int type = juce::roundToInt (ctx.value (sol::lfoParam (lfo, sol::LfoP::Type)));
+    const int type = juce::roundToInt (ctx.value (cno::lfoParam (lfo, cno::LfoP::Type)));
     const float phase = ctx.display().lfoPhase[lfo].load (std::memory_order_relaxed);
     if (type != shownType || std::abs (phase - livePhase) > 0.002f)
     {
@@ -825,7 +825,7 @@ void LfoEditor::paint (juce::Graphics& g)
 {
     fillDisplay (g, getLocalBounds().toFloat());
     const auto pl = plot();
-    const juce::Colour c = modColour (sol::ModSrc::Lfo1 + lfo);
+    const juce::Colour c = modColour (cno::ModSrc::Lfo1 + lfo);
 
     for (int i = 0; i <= 8; ++i)
     {
@@ -836,17 +836,17 @@ void LfoEditor::paint (juce::Graphics& g)
     for (int i = 0; i <= 4; ++i)
         g.fillRect (pl.getX(), pl.getY() + pl.getHeight() * (float) i / 4.0f - 0.5f, pl.getWidth(), 1.0f);
 
-    if (shownType != sol::LfoType::Shape)
+    if (shownType != cno::LfoType::Shape)
     {
         // random types have no shape to draw: show what they do
         juce::Path path;
-        juce::Random random (shownType == sol::LfoType::SampleHold ? 11 : 23);
+        juce::Random random (shownType == cno::LfoType::SampleHold ? 11 : 23);
         float previous = random.nextFloat();
         for (int i = 0; i < 8; ++i)
         {
             const float next = random.nextFloat();
             const float xa = (float) i / 8.0f, xb = (float) (i + 1) / 8.0f;
-            if (shownType == sol::LfoType::SampleHold)
+            if (shownType == cno::LfoType::SampleHold)
             {
                 const auto a = toScreen (xa, previous), b = toScreen (xb, previous);
                 if (i == 0) path.startNewSubPath (a); else path.lineTo (a);
@@ -865,7 +865,7 @@ void LfoEditor::paint (juce::Graphics& g)
         }
         g.setColour (c.withAlpha (0.75f));
         g.fillPath (strokePath (path, 1.6f));
-        drawText (g, shownType == sol::LfoType::SampleHold ? "RANDOM STEPS" : "RANDOM GLIDE", pl.reduced (4.0f, 2.0f).removeFromTop (12.0f),
+        drawText (g, shownType == cno::LfoType::SampleHold ? "RANDOM STEPS" : "RANDOM GLIDE", pl.reduced (4.0f, 2.0f).removeFromTop (12.0f),
                   col::textFaint, 9.5f, Weight::SemiBold, juce::Justification::centredLeft, 0.08f);
         if (livePhase >= 0.0f)
         {
@@ -890,7 +890,7 @@ void LfoEditor::paint (juce::Graphics& g)
             for (int k = 1; k < 16; ++k)
             {
                 const float t = (float) k / 16.0f;
-                path.lineTo (toScreen (shape.x[i] + w * t, shape.y[i] + (shape.y[i + 1] - shape.y[i]) * sol::LfoShape::curveMap (t, shape.curve[i])));
+                path.lineTo (toScreen (shape.x[i] + w * t, shape.y[i] + (shape.y[i + 1] - shape.y[i]) * cno::LfoShape::curveMap (t, shape.curve[i])));
             }
     }
     path.lineTo (toScreen (shape.x[shape.numPoints - 1], shape.y[shape.numPoints - 1]));
@@ -942,7 +942,7 @@ void LfoEditor::mouseMove (const juce::MouseEvent& e)
 
 void LfoEditor::mouseDown (const juce::MouseEvent& e)
 {
-    if (shownType != sol::LfoType::Shape)
+    if (shownType != cno::LfoType::Shape)
         return;
     downAt = e.position;
     dragPoint = pointAt (e.position);
@@ -988,7 +988,7 @@ void LfoEditor::mouseUp (const juce::MouseEvent&)
 
 void LfoEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (shownType != sol::LfoType::Shape)
+    if (shownType != cno::LfoType::Shape)
         return;
 
     const int i = pointAt (e.position);
@@ -1003,7 +1003,7 @@ void LfoEditor::mouseDoubleClick (const juce::MouseEvent& e)
         --shape.numPoints;
         commit();
     }
-    else if (i < 0 && shape.numPoints < sol::kMaxLfoPoints && shape.numPoints >= 2)
+    else if (i < 0 && shape.numPoints < cno::kMaxLfoPoints && shape.numPoints >= 2)
     {
         const auto pl = plot();
         const float x = juce::jlimit (0.0f, 1.0f, (e.position.x - pl.getX()) / pl.getWidth());
@@ -1039,8 +1039,8 @@ Scope::~Scope()
 void Scope::tick()
 {
     const auto& d = ctx.display();
-    constexpr int size = sol::kScopeSize, window = size / 2;
-    float buffer[sol::kScopeSize];
+    constexpr int size = cno::kScopeSize, window = size / 2;
+    float buffer[cno::kScopeSize];
     const int writePos = d.scopePos.load (std::memory_order_relaxed);
     float peak = 0.0f;
     for (int i = 0; i < size; ++i)
@@ -1171,4 +1171,4 @@ void Meter::paint (juce::Graphics& g)
     }
 }
 
-} // namespace soliton
+} // namespace cnoidal

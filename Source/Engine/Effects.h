@@ -1,4 +1,4 @@
-// Soliton engine - the effects rack. Eleven stereo effects that can be reordered freely,
+// Cnoidal engine - the effects rack. Eleven stereo effects that can be reordered freely,
 // plus the master limiter. Everything here runs at the host sample rate.
 #pragma once
 
@@ -7,7 +7,7 @@
 #include "Params.h"
 #include <vector>
 
-namespace sol
+namespace cno
 {
 
 namespace Fx { enum : int { Distortion, Filter, Hyper, Chorus, Flanger, Phaser, Delay, Reverb, Eq, Compressor, Multiband, Count }; }
@@ -303,4 +303,4 @@ private:
     float dryL[kMaxChunk], dryR[kMaxChunk];
 };
 
-} // namespace sol
+} // namespace cno

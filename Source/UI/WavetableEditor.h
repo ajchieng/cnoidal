@@ -1,4 +1,4 @@
-// Soliton - the wavetable editor: draw the frames of a wavetable, shape them by their harmonics,
+// Cnoidal - the wavetable editor: draw the frames of a wavetable, shape them by their harmonics,
 // add, remove and reorder frames, and hear the oscillator play the result while you work.
 // It opens over the editor and leaves the on-screen keyboard free. Nothing in the sound changes
 // until APPLY is pressed.
@@ -7,7 +7,7 @@
 #include "Header.h"
 #include "Plugin/TableDraft.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 class WavetableEditor : public Overlay, private UiContext::Listener
@@ -74,4 +74,4 @@ private:
     FlatButton saveButton { "SAVE AS FILE" }, cancelButton { "CANCEL" }, applyButton { "APPLY" };
 };
 
-} // namespace soliton
+} // namespace cnoidal

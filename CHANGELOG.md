@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+The synth is now called Cnoidal. It was called Soliton before.
+
+- Presets end in `.cnopreset` and your own sounds are kept in `~/Music/Cnoidal`. A preset saved
+  under the old name still loads: import it, or drop the `.solpreset` file on the window. To
+  keep your own sounds, wavetables and samples, rename the folder `~/Music/Soliton` to
+  `~/Music/Cnoidal` and change the ending of the files in `Presets` to `.cnopreset`.
+- A host sees Cnoidal as a new plug-in, so a project that used Soliton does not pick it up by
+  itself.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 
@@ -47,7 +56,7 @@ First release.
 - Arpeggiator, MPE, mono / legato with glide.
 - Eleven effects in any order, master limiter.
 - 63 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
-- Preset browser with search; your own presets are kept as files in `~/Music/Soliton/Presets`.
+- Preset browser with search; your own presets are kept as files in `~/Music/Cnoidal/Presets`.
 - Resizable window, 75 % to 200 %.
 - User manual and the licence texts of the third-party software built into the plug-in.
 - Audio Unit, VST3, CLAP and standalone application for macOS 10.15 and later (Apple silicon and Intel).

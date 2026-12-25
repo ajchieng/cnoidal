@@ -1,4 +1,4 @@
-// Soliton - which MIDI controller moves which parameter ("MIDI learn").
+// Cnoidal - which MIDI controller moves which parameter ("MIDI learn").
 // The assignments describe the controller on the desk, not a sound, so there is one map for the
 // whole process: every instance follows it, and it is kept in the settings file. Reading it is
 // safe on the audio thread; changing it belongs to the message thread.
@@ -8,7 +8,7 @@
 
 #include <atomic>
 
-namespace soliton
+namespace cnoidal
 {
 
 class ControllerMap
@@ -44,4 +44,4 @@ private:
     std::atomic<int> changes { 0 };
 };
 
-} // namespace soliton
+} // namespace cnoidal

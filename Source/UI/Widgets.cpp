@@ -2,7 +2,7 @@
 
 #include "Plugin/Controllers.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -26,7 +26,7 @@ namespace
 }
 
 // =============================================================================================
-UiContext::UiContext (SolitonProcessor& p) : proc (p)
+UiContext::UiContext (CnoidalProcessor& p) : proc (p)
 {
     cached = proc.patch();
     res = proc.resources();
@@ -62,8 +62,8 @@ void UiContext::timerCallback()
     {
         seenLearns = learns;
         const int param = proc.lastLearnedParam();
-        if (showMessage && juce::isPositiveAndBelow (param, sol::kNumParams))
-            showMessage ("MIDI controller " + juce::String (proc.lastLearnedController()) + " now moves " + toJuce (sol::paramInfo (param).name));
+        if (showMessage && juce::isPositiveAndBelow (param, cno::kNumParams))
+            showMessage ("MIDI controller " + juce::String (proc.lastLearnedController()) + " now moves " + toJuce (cno::paramInfo (param).name));
     }
 
     listeners.call ([] (Listener& l) { l.tick(); });
@@ -94,7 +94,7 @@ void UiContext::redo()
         showMessage ("Redo: " + what);
 }
 
-void UiContext::setMatrix (const sol::ModMatrix& m)
+void UiContext::setMatrix (const cno::ModMatrix& m)
 {
     cached.matrix = m;
     proc.setModMatrix (m);
@@ -103,15 +103,15 @@ void UiContext::setMatrix (const sol::ModMatrix& m)
 
 bool UiContext::connect (int source, int dest)
 {
-    if (source <= sol::ModSrc::None || source >= sol::ModSrc::Count || dest < 0 || dest >= sol::kNumParams
-         || ! sol::paramInfo (dest).isModulatable())
+    if (source <= cno::ModSrc::None || source >= cno::ModSrc::Count || dest < 0 || dest >= cno::kNumParams
+         || ! cno::paramInfo (dest).isModulatable())
         return false;
 
-    sol::ModMatrix m = cached.matrix;
+    cno::ModMatrix m = cached.matrix;
     if (m.find (source, dest) >= 0)
         return false;
 
-    const bool bipolar = sol::modSourceIsBipolar (source);
+    const bool bipolar = cno::modSourceIsBipolar (source);
     if (m.add (source, dest, bipolar ? 0.25f : 0.35f, bipolar) < 0)
     {
         if (showMessage) showMessage ("The modulation matrix is full");
@@ -123,7 +123,7 @@ bool UiContext::connect (int source, int dest)
 
 void UiContext::setAmount (int source, int dest, float amount)
 {
-    sol::ModMatrix m = cached.matrix;
+    cno::ModMatrix m = cached.matrix;
     const int i = m.find (source, dest);
     if (i < 0) return;
     m.c[i].amount = juce::jlimit (-1.0f, 1.0f, amount);
@@ -132,7 +132,7 @@ void UiContext::setAmount (int source, int dest, float amount)
 
 void UiContext::setBipolar (int source, int dest, bool bipolar)
 {
-    sol::ModMatrix m = cached.matrix;
+    cno::ModMatrix m = cached.matrix;
     const int i = m.find (source, dest);
     if (i < 0) return;
     m.c[i].bipolar = bipolar;
@@ -141,16 +141,16 @@ void UiContext::setBipolar (int source, int dest, bool bipolar)
 
 void UiContext::setVia (int source, int dest, int via)
 {
-    sol::ModMatrix m = cached.matrix;
+    cno::ModMatrix m = cached.matrix;
     const int i = m.find (source, dest);
     if (i < 0) return;
-    m.c[i].via = (int16_t) juce::jlimit (0, sol::ModSrc::Count - 1, via);
+    m.c[i].via = (int16_t) juce::jlimit (0, cno::ModSrc::Count - 1, via);
     setMatrix (m);
 }
 
 void UiContext::disconnect (int source, int dest)
 {
-    sol::ModMatrix m = cached.matrix;
+    cno::ModMatrix m = cached.matrix;
     const int i = m.find (source, dest);
     if (i < 0) return;
     m.remove (i);
@@ -161,7 +161,7 @@ void UiContext::disconnect (int source, int dest)
 ParamControl::ParamControl (UiContext& c, int paramId, juce::String labelOverride)
     : ctx (c),
       id (paramId),
-      info (sol::paramInfo (paramId)),
+      info (cno::paramInfo (paramId)),
       param (c.proc.param (paramId)),
       label (labelOverride.isNotEmpty() ? labelOverride : toJuce (info.label)),
       attachment (param, [this] (float v)
@@ -245,7 +245,7 @@ void ParamControl::addBasicMenuItems (juce::PopupMenu& m)
     juce::Component::SafePointer<ParamControl> self (this);
     m.addSectionHeader (toJuce (info.name));
     m.addItem ("Reset to " + toJuce (info.format (info.def)), [self] { if (self != nullptr) self->resetToDefault(); });
-    if (info.type == sol::PType::Float || info.type == sol::PType::Int)
+    if (info.type == cno::PType::Float || info.type == cno::PType::Int)
         m.addItem ("Enter value...", [self] { if (self != nullptr) self->startTextEntry(); });
 
     // a knob, fader or button on a MIDI controller for this parameter
@@ -367,7 +367,7 @@ juce::String Knob::getTooltip()
     if (hoverHandle >= 0 && hoverHandle < (int) routes.size())
     {
         const auto& r = routes[(size_t) hoverHandle];
-        return juce::String (sol::modSourceName (r.source)) + " to " + toJuce (info.name) + ": " + amountText (r.amount)
+        return juce::String (cno::modSourceName (r.source)) + " to " + toJuce (info.name) + ": " + amountText (r.amount)
              + "  (drag to change, double-click to remove)";
     }
     return describe();
@@ -378,7 +378,7 @@ void Knob::patchChanged()
     std::vector<Route> found;
     const auto& m = ctx.patch().matrix;
     for (int i = 0; i < m.count; ++i)
-        if (m.c[i].dest == id && m.c[i].source > sol::ModSrc::None)
+        if (m.c[i].dest == id && m.c[i].source > cno::ModSrc::None)
             found.push_back ({ m.c[i].source, m.c[i].via, m.c[i].amount, m.c[i].bipolar });
 
     bool same = found.size() == routes.size();
@@ -619,7 +619,7 @@ void Knob::itemDropped (const SourceDetails& d)
     dropHover = false;
     const int source = ModChip::sourceFromDescription (d.description);
     if (source != 0 && ! ctx.connect (source, id) && ctx.showMessage)
-        ctx.showMessage (juce::String (sol::modSourceName (source)) + " already modulates " + toJuce (info.name));
+        ctx.showMessage (juce::String (cno::modSourceName (source)) + " already modulates " + toJuce (info.name));
     repaint();
 }
 
@@ -634,12 +634,12 @@ void Knob::showMenu()
     {
         m.addSeparator();
         juce::PopupMenu add;
-        for (int s = 1; s < sol::ModSrc::Count; ++s)
+        for (int s = 1; s < cno::ModSrc::Count; ++s)
         {
             bool exists = false;
             for (const auto& rt : routes) exists = exists || rt.source == s;
-            add.addItem (sol::modSourceName (s), ! exists, false, [self, s, dest] { if (self != nullptr) self->ctx.connect (s, dest); });
-            if (s == sol::ModSrc::Env4 || s == sol::ModSrc::Lfo4 || s == sol::ModSrc::Macro4) add.addSeparator();
+            add.addItem (cno::modSourceName (s), ! exists, false, [self, s, dest] { if (self != nullptr) self->ctx.connect (s, dest); });
+            if (s == cno::ModSrc::Env4 || s == cno::ModSrc::Lfo4 || s == cno::ModSrc::Macro4) add.addSeparator();
         }
         m.addSubMenu ("Add modulation", add);
 
@@ -649,14 +649,14 @@ void Knob::showMenu()
             const bool bipolar = rt.bipolar;
             juce::PopupMenu sub, via;
             sub.addItem ("Bipolar", true, bipolar, [self, s, dest, bipolar] { if (self != nullptr) self->ctx.setBipolar (s, dest, ! bipolar); });
-            via.addItem ("Nothing", true, rt.via == sol::ModSrc::None, [self, s, dest] { if (self != nullptr) self->ctx.setVia (s, dest, 0); });
+            via.addItem ("Nothing", true, rt.via == cno::ModSrc::None, [self, s, dest] { if (self != nullptr) self->ctx.setVia (s, dest, 0); });
             via.addSeparator();
-            for (int v = 1; v < sol::ModSrc::Count; ++v)
+            for (int v = 1; v < cno::ModSrc::Count; ++v)
                 if (v != s)
-                    via.addItem (sol::modSourceName (v), true, rt.via == v, [self, s, dest, v] { if (self != nullptr) self->ctx.setVia (s, dest, v); });
+                    via.addItem (cno::modSourceName (v), true, rt.via == v, [self, s, dest, v] { if (self != nullptr) self->ctx.setVia (s, dest, v); });
             sub.addSubMenu ("Scaled by", via);
             sub.addItem ("Remove", [self, s, dest] { if (self != nullptr) self->ctx.disconnect (s, dest); });
-            m.addSubMenu (juce::String (sol::modSourceName (s)) + "   " + amountText (rt.amount), sub);
+            m.addSubMenu (juce::String (cno::modSourceName (s)) + "   " + amountText (rt.amount), sub);
         }
     }
 
@@ -946,7 +946,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 ModChip::ModChip (UiContext& c, int modSource, juce::String chipText)
     : source (modSource), ctx (c), text (chipText.isNotEmpty() ? chipText : modShortName (modSource))
 {
-    setTooltip ("Drag onto a knob to modulate it with " + juce::String (sol::modSourceName (modSource)));
+    setTooltip ("Drag onto a knob to modulate it with " + juce::String (cno::modSourceName (modSource)));
     setMouseCursor (juce::MouseCursor::DraggingHandCursor);
 }
 
@@ -956,7 +956,7 @@ int ModChip::sourceFromDescription (const juce::var& description)
     if (! s.startsWith ("mod:"))
         return 0;
     const int source = s.substring (4).getIntValue();
-    return source > sol::ModSrc::None && source < sol::ModSrc::Count ? source : 0;
+    return source > cno::ModSrc::None && source < cno::ModSrc::Count ? source : 0;
 }
 
 float ModChip::idealWidth() const
@@ -1075,4 +1075,4 @@ juce::Rectangle<int> Panel::cell (juce::Rectangle<int> row, int index, int count
     return { x0, row.getY(), x1 - x0, row.getHeight() };
 }
 
-} // namespace soliton
+} // namespace cnoidal

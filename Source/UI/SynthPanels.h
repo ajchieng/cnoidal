@@ -1,9 +1,9 @@
-// Soliton - the panels of the SYNTH page.
+// Cnoidal - the panels of the SYNTH page.
 #pragma once
 
 #include "Displays.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 // A panel whose controls sit on a regular grid.
@@ -116,7 +116,7 @@ private:
     void showShapeMenu();
 
     juce::OwnedArray<ModChip> tabs;
-    Set sets[sol::kNumLfos];
+    Set sets[cno::kNumLfos];
     LfoEditor editor;
     FlatButton shapes { "SHAPES" };
     int selected = 0;
@@ -163,9 +163,9 @@ public:
     void resized() override;
 
 private:
-    std::unique_ptr<OscPanel> oscs[sol::kNumOscs];
+    std::unique_ptr<OscPanel> oscs[cno::kNumOscs];
     std::unique_ptr<GridPanel> sub, noise, amp, arp;
-    std::unique_ptr<FilterPanel> filters[sol::kNumFilters];
+    std::unique_ptr<FilterPanel> filters[cno::kNumFilters];
     ModBar modBar;
     EnvPanel envs;
     LfoPanel lfos;
@@ -184,4 +184,4 @@ private:
     juce::MidiKeyboardComponent keyboard;
 };
 
-} // namespace soliton
+} // namespace cnoidal

@@ -1,6 +1,6 @@
-# Soliton user manual
+# Cnoidal user manual
 
-Soliton is a synthesizer with three oscillators that can each be a wavetable, a sample or a
+Cnoidal is a synthesizer with three oscillators that can each be a wavetable, a sample or a
 granular source, two filters, a drag-and-drop modulation system and eleven effects. It runs as
 an Audio Unit, VST3 and CLAP plug-in and as an application of its own.
 
@@ -29,28 +29,28 @@ an Audio Unit, VST3 and CLAP plug-in and as an application of its own.
 
 ## Installing
 
-Soliton needs macOS 10.15 or later, on Apple silicon or Intel.
+Cnoidal needs macOS 10.15 or later, on Apple silicon or Intel.
 
-Open `Soliton-<version>-macOS.pkg` and follow the installer. The Customize page lets you leave
+Open `Cnoidal-<version>-macOS.pkg` and follow the installer. The Customize page lets you leave
 out formats you do not use:
 
 | Choice | Installed to | For |
 | --- | --- | --- |
-| Audio Unit | `/Library/Audio/Plug-Ins/Components/Soliton.component` | Logic Pro, GarageBand, MainStage |
-| VST3 | `/Library/Audio/Plug-Ins/VST3/Soliton.vst3` | Ableton Live, Cubase, FL Studio, Studio One, Reaper, Bitwig Studio |
-| CLAP | `/Library/Audio/Plug-Ins/CLAP/Soliton.clap` | Bitwig Studio, Reaper, Studio One, FL Studio |
-| Standalone application | `/Applications/Soliton.app` | playing without a host |
+| Audio Unit | `/Library/Audio/Plug-Ins/Components/Cnoidal.component` | Logic Pro, GarageBand, MainStage |
+| VST3 | `/Library/Audio/Plug-Ins/VST3/Cnoidal.vst3` | Ableton Live, Cubase, FL Studio, Studio One, Reaper, Bitwig Studio |
+| CLAP | `/Library/Audio/Plug-Ins/CLAP/Cnoidal.clap` | Bitwig Studio, Reaper, Studio One, FL Studio |
+| Standalone application | `/Applications/Cnoidal.app` | playing without a host |
 
-Then start your host. Most hosts scan for new plug-ins when they start; Soliton appears among
+Then start your host. Most hosts scan for new plug-ins when they start; Cnoidal appears among
 the instruments under the maker name **Chieng**.
 
 - **Logic Pro, GarageBand, MainStage**: create a software instrument track, click the
-  instrument slot and choose AU Instruments > Chieng > Soliton > Stereo.
+  instrument slot and choose AU Instruments > Chieng > Cnoidal > Stereo.
 - **Ableton Live**: Plug-Ins > VST3 > Chieng in the browser. If it is missing, check that VST3
   is switched on under Settings > Plug-Ins and press Rescan.
 - **Other hosts**: look under instruments, or run the host's plug-in scan.
 
-To remove Soliton, delete the four items in the table. Your own presets, wavetables and
+To remove Cnoidal, delete the four items in the table. Your own presets, wavetables and
 samples are kept in a different place ([Files and folders](#files-and-folders)) and stay.
 
 ## A first sound
@@ -77,7 +77,7 @@ MASTER volume.
 
 The `•••` menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open
 preset folder, Window size, MIDI controllers, Stop all notes, User manual (this text, opened
-in your browser), Licences (of the third-party software Soliton is built with), and About.
+in your browser), Licences (of the third-party software Cnoidal is built with), and About.
 
 **SYNTH** is where a sound is built. Top row: oscillators A, B and C. Middle row: sub
 oscillator and noise, the two filters, the amp. Then the MODULATORS bar. Bottom row: envelopes,
@@ -92,7 +92,7 @@ whole sound: quality, limiter, tuning, MPE, and the author and notes of the pres
 **The strip along the bottom** has the voice settings and a keyboard you can click.
 
 The window can be resized by dragging its bottom right corner, or to a fixed size with
-`•••` > Window size (75 % to 200 %). A size picked from the menu is also the size new Soliton
+`•••` > Window size (75 % to 200 %). A size picked from the menu is also the size new Cnoidal
 windows open at from then on.
 
 ## Working the controls
@@ -125,7 +125,7 @@ While a knob is being modulated, a white dot on its ring shows where the value i
 The two curved arrows in the top bar take back the last change and bring it back again. Hold
 the pointer over one to see what it would act on ("Undo: Filter 1 Cutoff"); a note at the
 bottom of the window says what was undone, since the change may be on another page. The same
-two commands are in the `•••` menu. Soliton remembers the last 100 steps.
+two commands are in the `•••` menu. Cnoidal remembers the last 100 steps.
 
 A step is one action: one drag of a knob, one drag of a modulation depth or of a point in an
 LFO shape, one choice from a list, one sample or wavetable loaded. Undo covers every part of a
@@ -141,7 +141,7 @@ not un-save or un-delete a preset). The history belongs to the plug-in while it 
 project; it starts empty when the project is loaded again.
 
 In a host, the keyboard shortcuts for undo are the host's and act on the host's own history.
-In the standalone application Cmd-Z and Shift-Cmd-Z are Soliton's undo and redo.
+In the standalone application Cmd-Z and Shift-Cmd-Z are Cnoidal's undo and redo.
 
 ## Oscillators
 
@@ -200,7 +200,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 up picks up tones that do not belong to the note.
 
 There are 66 wavetables built in. To use your own, choose **Import wavetable** from the list,
-or drop a file onto the oscillator's picture. Soliton reads:
+or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
 - audio files made of 2048-sample cycles one after another (up to 256 of them),
@@ -546,13 +546,13 @@ factory preset under its own name does not replace the original: both are listed
 **Deleting.** Select one of your own presets in the browser and click DELETE, then confirm. It
 goes to the Trash. Factory presets cannot be deleted.
 
-**Sharing.** A preset is one small file ending in `.solpreset`. `•••` > Export preset writes
+**Sharing.** A preset is one small file ending in `.cnopreset`. `•••` > Export preset writes
 one anywhere you like; `•••` > Import preset or dropping the file onto the window loads one.
 SHOW FILE in the browser reveals a preset of yours in the Finder. A preset contains every
 setting, its modulation routes and LFO shapes, and any wavetables you imported for it. It does
 not contain samples of your own: send those along with it.
 
-**In a host.** The host saves the complete state of every Soliton in the project, including
+**In a host.** The host saves the complete state of every Cnoidal in the project, including
 sounds you never saved as presets. Nothing is lost if a preset is later renamed or deleted.
 
 ## Automation and MIDI
@@ -561,7 +561,7 @@ Almost every control can be automated by the host; the parameters carry the name
 the window ("Filter 1 Cutoff", "Osc A Position"). A few settings that cannot change smoothly
 while a note sounds are left out: oscillator kind, polyphony, bend range, quality and MPE.
 
-Soliton responds to:
+Cnoidal responds to:
 
 | MIDI | Effect |
 | --- | --- |
@@ -596,7 +596,7 @@ the controller's travel, and a list is spread evenly across it.
 Good to know:
 
 - Assignments describe your controller, not a sound. They stay when you change presets, they
-  apply to every Soliton in every project, and they are kept in the settings file
+  apply to every Cnoidal in every project, and they are kept in the settings file
   ([Files and folders](#files-and-folders)), not in presets or projects.
 - One controller moves one control, and one control follows one controller. Teaching a
   controller something new takes it away from the control it moved before.
@@ -616,7 +616,7 @@ offers it, it is under **Host** in a control's right-click menu.
 
 ## The standalone application
 
-Soliton.app plays without a host. Click **Options** in its title bar and choose Audio/MIDI
+Cnoidal.app plays without a host. Click **Options** in its title bar and choose Audio/MIDI
 Settings to pick the audio output, the sample rate and buffer size, and to switch on your MIDI
 keyboard. The same menu can save and reload the complete state of the application.
 
@@ -639,9 +639,9 @@ Effects cost little and only once per instance, however many notes are played.
 
 ## If something goes wrong
 
-**Logic, GarageBand or MainStage does not list Soliton.** Quit and reopen the host; Audio
+**Logic, GarageBand or MainStage does not list Cnoidal.** Quit and reopen the host; Audio
 Units are scanned at start. If it is still missing, open Logic's Settings > Plug-in Manager,
-find Soliton under Chieng and press Reset & Rescan Selection. Restarting the Mac clears the
+find Cnoidal under Chieng and press Reset & Rescan Selection. Restarting the Mac clears the
 system's Audio Unit cache, which fixes most remaining cases.
 
 **The installer or the application will not open ("unidentified developer").** That copy was
@@ -679,10 +679,10 @@ folder. Export the preset from the `•••` menu and import it in the other h
 
 | What | Where |
 | --- | --- |
-| Your presets | `~/Music/Soliton/Presets`, one folder per category |
-| Your wavetables | `~/Music/Soliton/Wavetables` |
-| Your samples | `~/Music/Soliton/Samples` |
-| Window size, author name and MIDI controller assignments | `~/Library/Application Support/Soliton/Settings.json` |
+| Your presets | `~/Music/Cnoidal/Presets`, one folder per category |
+| Your wavetables | `~/Music/Cnoidal/Wavetables` |
+| Your samples | `~/Music/Cnoidal/Samples` |
+| Window size, author name and MIDI controller assignments | `~/Library/Application Support/Cnoidal/Settings.json` |
 
 The folders are made the first time they are needed. Anything you put into them by hand shows
 up in the lists: preset files in the browser (a file placed directly in `Presets` appears under
@@ -690,15 +690,15 @@ User), audio files in the oscillators' User menus (wavetables saved from the wav
 are put in `Wavetables` for you). `•••` > Open preset folder, and Open
 wavetable folder / Open sample folder in an oscillator's list, take you there.
 
-Back these folders up with the rest of your music. Removing or reinstalling Soliton does not
+Back these folders up with the rest of your music. Removing or reinstalling Cnoidal does not
 touch them.
 
 ## Acknowledgements
 
-Soliton is built with JUCE and uses the Inter typeface and the VST 3, Audio Unit and CLAP
+Cnoidal is built with JUCE and uses the Inter typeface and the VST 3, Audio Unit and CLAP
 plug-in SDKs. `•••` > Licences shows the licences of these and of the other third-party
-software inside Soliton.
+software inside Cnoidal.
 
 VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units, Logic Pro,
 GarageBand and MainStage are trademarks of Apple Inc. All other product names belong to their
-owners and are mentioned only to say what Soliton works with.
+owners and are mentioned only to say what Cnoidal works with.

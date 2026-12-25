@@ -2,7 +2,7 @@
 
 #include <complex>
 
-namespace sol
+namespace cno
 {
 namespace
 {
@@ -452,4 +452,4 @@ float MultiFilter::magnitude (const Settings& s, float freqHz, float sampleRate)
     return 1.0f;
 }
 
-} // namespace sol
+} // namespace cno

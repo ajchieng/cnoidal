@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # ---------------------------------------------------------------------------------------------
-# Soliton - hybrid wavetable / sample / granular synthesizer
+# Cnoidal - hybrid wavetable / sample / granular synthesizer
 #
 #   AU (Logic, GarageBand, MainStage) . VST3 (Ableton Live, FL Studio, Cubase, Studio One,
 #   Reaper, Bitwig ...) . CLAP (Bitwig, Reaper, Studio One, FL Studio) . Standalone
@@ -10,21 +10,21 @@ cmake_minimum_required(VERSION 3.22)
 # release, never change the two four-character codes or the bundle id: hosts key saved
 # sessions and automation on them.
 # ---------------------------------------------------------------------------------------------
-set(SOLITON_PRODUCT_NAME      "Soliton"             CACHE STRING "Name shown in hosts and in the UI")
-set(SOLITON_COMPANY_NAME      "Chieng"              CACHE STRING "Manufacturer name shown in hosts")
-set(SOLITON_BUNDLE_ID         "com.chieng.soliton"  CACHE STRING "Bundle identifier / CLAP id")
-set(SOLITON_MANUFACTURER_CODE "Chng"                CACHE STRING "4 characters, at least one upper case")
-set(SOLITON_PLUGIN_CODE       "Sltn"                CACHE STRING "4 characters, at least one upper case")
-set(SOLITON_COPYRIGHT         "Copyright (c) 2026 ${SOLITON_COMPANY_NAME}" CACHE STRING "Copyright line written into the bundles")
+set(CNOIDAL_PRODUCT_NAME      "Cnoidal"             CACHE STRING "Name shown in hosts and in the UI")
+set(CNOIDAL_COMPANY_NAME      "Chieng"              CACHE STRING "Manufacturer name shown in hosts")
+set(CNOIDAL_BUNDLE_ID         "com.chieng.cnoidal"  CACHE STRING "Bundle identifier / CLAP id")
+set(CNOIDAL_MANUFACTURER_CODE "Chng"                CACHE STRING "4 characters, at least one upper case")
+set(CNOIDAL_PLUGIN_CODE       "Cnoi"                CACHE STRING "4 characters, at least one upper case")
+set(CNOIDAL_COPYRIGHT         "Copyright (c) 2026 ${CNOIDAL_COMPANY_NAME}" CACHE STRING "Copyright line written into the bundles")
 
-option(SOLITON_UNIVERSAL   "Build a universal (arm64 + x86_64) binary on macOS"             OFF)
-option(SOLITON_BUILD_CLAP  "Also build the CLAP format (needs ./clap-juce-extensions)"      ON)
-option(SOLITON_BUILD_TESTS "Build the engine tests, the offline renderer and the UI snapshot tool" ON)
-option(SOLITON_COPY_AFTER_BUILD "Install the plug-ins into the user's plug-in folders after each build" OFF)
+option(CNOIDAL_UNIVERSAL   "Build a universal (arm64 + x86_64) binary on macOS"             OFF)
+option(CNOIDAL_BUILD_CLAP  "Also build the CLAP format (needs ./clap-juce-extensions)"      ON)
+option(CNOIDAL_BUILD_TESTS "Build the engine tests, the offline renderer and the UI snapshot tool" ON)
+option(CNOIDAL_COPY_AFTER_BUILD "Install the plug-ins into the user's plug-in folders after each build" OFF)
 
 # These two must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version")
-if(SOLITON_UNIVERSAL)
+if(CNOIDAL_UNIVERSAL)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
 endif()
 
@@ -32,7 +32,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-project(Soliton VERSION 1.1.0 LANGUAGES C CXX)
+project(Cnoidal VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,9 +50,9 @@ endif()
 add_subdirectory("${JUCE_PATH}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
 
 if(APPLE)
-    set(SOLITON_FORMATS AU VST3 Standalone)
+    set(CNOIDAL_FORMATS AU VST3 Standalone)
 else()
-    set(SOLITON_FORMATS VST3 Standalone)
+    set(CNOIDAL_FORMATS VST3 Standalone)
 endif()
 
 # ---------------------------------------------------------------------------------------------
@@ -60,13 +60,13 @@ endif()
 # ---------------------------------------------------------------------------------------------
 include(cmake/Sources.cmake)
 
-add_library(soliton_engine STATIC ${SOLITON_ENGINE_SOURCES})
-target_include_directories(soliton_engine PUBLIC Source)
-target_compile_features(soliton_engine PUBLIC cxx_std_20)
+add_library(cnoidal_engine STATIC ${CNOIDAL_ENGINE_SOURCES})
+target_include_directories(cnoidal_engine PUBLIC Source)
+target_compile_features(cnoidal_engine PUBLIC cxx_std_20)
 if(MSVC)
-    target_compile_options(soliton_engine PRIVATE /W4 /fp:fast)
+    target_compile_options(cnoidal_engine PRIVATE /W4 /fp:fast)
 else()
-    target_compile_options(soliton_engine PRIVATE
+    target_compile_options(cnoidal_engine PRIVATE
         -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
         -fno-math-errno -fno-trapping-math -ffp-contract=fast)
 endif()
@@ -75,34 +75,34 @@ endif()
 # Assets
 # ---------------------------------------------------------------------------------------------
 include(cmake/Licences.cmake)
-file(GLOB_RECURSE SOLITON_PRESET_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Presets/*.solpreset")
-juce_add_binary_data(SolitonAssets
-    NAMESPACE SolitonAssets
-    HEADER_NAME SolitonAssets.h
+file(GLOB_RECURSE CNOIDAL_PRESET_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Presets/*.cnopreset")
+juce_add_binary_data(CnoidalAssets
+    NAMESPACE CnoidalAssets
+    HEADER_NAME CnoidalAssets.h
     SOURCES
         Assets/Fonts/Inter-Regular.ttf
         Assets/Fonts/Inter-Medium.ttf
         Assets/Fonts/Inter-SemiBold.ttf
         Assets/Fonts/Inter-Bold.ttf
-        "Assets/Manual/Soliton Manual.html"
-        "${SOLITON_LICENCES_FILE}"
-        ${SOLITON_PRESET_FILES})
-set_target_properties(SolitonAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        "Assets/Manual/Cnoidal Manual.html"
+        "${CNOIDAL_LICENCES_FILE}"
+        ${CNOIDAL_PRESET_FILES})
+set_target_properties(CnoidalAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ---------------------------------------------------------------------------------------------
 # Plug-in
 # ---------------------------------------------------------------------------------------------
-juce_add_plugin(Soliton
+juce_add_plugin(Cnoidal
     VERSION                     ${PROJECT_VERSION}
-    COMPANY_NAME                "${SOLITON_COMPANY_NAME}"
-    PRODUCT_NAME                "${SOLITON_PRODUCT_NAME}"
-    BUNDLE_ID                   ${SOLITON_BUNDLE_ID}
-    PLUGIN_MANUFACTURER_CODE    ${SOLITON_MANUFACTURER_CODE}
-    PLUGIN_CODE                 ${SOLITON_PLUGIN_CODE}
-    COMPANY_COPYRIGHT           "${SOLITON_COPYRIGHT}"
+    COMPANY_NAME                "${CNOIDAL_COMPANY_NAME}"
+    PRODUCT_NAME                "${CNOIDAL_PRODUCT_NAME}"
+    BUNDLE_ID                   ${CNOIDAL_BUNDLE_ID}
+    PLUGIN_MANUFACTURER_CODE    ${CNOIDAL_MANUFACTURER_CODE}
+    PLUGIN_CODE                 ${CNOIDAL_PLUGIN_CODE}
+    COMPANY_COPYRIGHT           "${CNOIDAL_COPYRIGHT}"
     DESCRIPTION                 "Hybrid wavetable, sample and granular synthesizer"
-    ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Icon/Soliton.png"
-    FORMATS                     ${SOLITON_FORMATS}
+    ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Icon/Cnoidal.png"
+    FORMATS                     ${CNOIDAL_FORMATS}
     IS_SYNTH                    TRUE
     NEEDS_MIDI_INPUT            TRUE
     NEEDS_MIDI_OUTPUT           FALSE
@@ -112,12 +112,12 @@ juce_add_plugin(Soliton
     VST3_CATEGORIES             Instrument Synth
     MICROPHONE_PERMISSION_ENABLED FALSE
     PLIST_TO_MERGE              "<plist><dict><key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string></dict></plist>"
-    COPY_PLUGIN_AFTER_BUILD     ${SOLITON_COPY_AFTER_BUILD})
+    COPY_PLUGIN_AFTER_BUILD     ${CNOIDAL_COPY_AFTER_BUILD})
 
-target_sources(Soliton PRIVATE ${SOLITON_PLUGIN_SOURCES} ${SOLITON_UI_SOURCES})
-target_include_directories(Soliton PRIVATE Source)
+target_sources(Cnoidal PRIVATE ${CNOIDAL_PLUGIN_SOURCES} ${CNOIDAL_UI_SOURCES})
+target_include_directories(Cnoidal PRIVATE Source)
 
-target_compile_definitions(Soliton PUBLIC
+target_compile_definitions(Cnoidal PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -126,35 +126,35 @@ target_compile_definitions(Soliton PUBLIC
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_USE_FLAC=1
     JUCE_USE_OGGVORBIS=1
-    SOLITON_VERSION_STRING="${PROJECT_VERSION}"
-    SOLITON_PRODUCT_NAME="${SOLITON_PRODUCT_NAME}"
-    SOLITON_COMPANY_NAME="${SOLITON_COMPANY_NAME}")
+    CNOIDAL_VERSION_STRING="${PROJECT_VERSION}"
+    CNOIDAL_PRODUCT_NAME="${CNOIDAL_PRODUCT_NAME}"
+    CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}")
 
-target_link_libraries(Soliton
+target_link_libraries(Cnoidal
     PRIVATE
-        soliton_engine
-        SolitonAssets
+        cnoidal_engine
+        CnoidalAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
 
-if(SOLITON_BUILD_CLAP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/clap-juce-extensions/CMakeLists.txt")
+if(CNOIDAL_BUILD_CLAP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/clap-juce-extensions/CMakeLists.txt")
     add_subdirectory(clap-juce-extensions EXCLUDE_FROM_ALL)
-    clap_juce_extensions_plugin(TARGET Soliton
-        CLAP_ID "${SOLITON_BUNDLE_ID}"
+    clap_juce_extensions_plugin(TARGET Cnoidal
+        CLAP_ID "${CNOIDAL_BUNDLE_ID}"
         CLAP_FEATURES instrument synthesizer stereo)
-    if(APPLE AND TARGET Soliton_CLAP)
-        set_target_properties(Soliton_CLAP PROPERTIES
-            MACOSX_BUNDLE_COPYRIGHT   "${SOLITON_COPYRIGHT}"
-            MACOSX_BUNDLE_INFO_STRING "${SOLITON_PRODUCT_NAME} ${PROJECT_VERSION}")
+    if(APPLE AND TARGET Cnoidal_CLAP)
+        set_target_properties(Cnoidal_CLAP PROPERTIES
+            MACOSX_BUNDLE_COPYRIGHT   "${CNOIDAL_COPYRIGHT}"
+            MACOSX_BUNDLE_INFO_STRING "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}")
     endif()
 endif()
 
 # ---------------------------------------------------------------------------------------------
 # Tests and tools
 # ---------------------------------------------------------------------------------------------
-if(SOLITON_BUILD_TESTS)
+if(CNOIDAL_BUILD_TESTS)
     include(cmake/Tests.cmake)
 endif()

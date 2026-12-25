@@ -1,6 +1,6 @@
 #include "Oscillator.h"
 
-namespace sol
+namespace cno
 {
 
 // =============================================================================================
@@ -1220,4 +1220,4 @@ void NoiseOsc::render (float* outL, float* outR, float* raw, int n, int type, fl
     fresh = false;
 }
 
-} // namespace sol
+} // namespace cno

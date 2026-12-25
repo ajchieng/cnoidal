@@ -1,4 +1,4 @@
-// Soliton engine - shared constants and small math helpers.
+// Cnoidal engine - shared constants and small math helpers.
 // The engine is plain C++20 with no framework dependency so it can be unit-tested and
 // rendered offline without a plug-in host.
 #pragma once
@@ -13,10 +13,10 @@
 #if defined(__SSE2__) || defined(_M_X64) || defined(__x86_64__)
  #include <xmmintrin.h>
  #include <pmmintrin.h>
- #define SOL_X86 1
+ #define CNO_X86 1
 #endif
 
-namespace sol
+namespace cno
 {
 
 constexpr double kPi    = 3.14159265358979323846;
@@ -99,7 +99,7 @@ class ScopedNoDenormals
 public:
     ScopedNoDenormals() noexcept
     {
-       #if defined(SOL_X86)
+       #if defined(CNO_X86)
         saved = _mm_getcsr();
         _mm_setcsr ((unsigned int) saved | 0x8040u);
        #elif defined(__aarch64__)
@@ -111,7 +111,7 @@ public:
     }
     ~ScopedNoDenormals() noexcept
     {
-       #if defined(SOL_X86)
+       #if defined(CNO_X86)
         _mm_setcsr ((unsigned int) saved);
        #elif defined(__aarch64__)
         uint64_t v = saved;
@@ -175,4 +175,4 @@ inline double divisionBeats (int index) noexcept
     return b[clampi (index, 0, kNumDivisions - 1)];
 }
 
-} // namespace sol
+} // namespace cno

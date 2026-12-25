@@ -4,7 +4,7 @@
 #include "Plugin/Library.h"
 #include "Plugin/Settings.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -25,7 +25,7 @@ namespace
 
     juce::String oscSummary (UiContext& ctx, int osc)
     {
-        using namespace sol;
+        using namespace cno;
         const int type = juce::roundToInt (ctx.value (oscParam (osc, OscP::Type)));
         const auto& src = ctx.patch().osc[osc];
         const juce::String reference = type == OscType::Wavetable ? src.table : src.sample;
@@ -39,7 +39,7 @@ namespace
 
 // =============================================================================================
 Header::Header (UiContext& c)
-    : ctx (c), scope (c), meter (c), master (c, sol::pid::MasterVolume, "MASTER", 30.0f)
+    : ctx (c), scope (c), meter (c), master (c, cno::pid::MasterVolume, "MASTER", 30.0f)
 {
     tabs.underline = true;
     tabs.onSelect = [this] (int i) { if (onTab) onTab (i); };
@@ -120,7 +120,7 @@ void Header::paint (juce::Graphics& g)
     g.fillRect (b.removeFromBottom (1.0f));
 
     icon::logo (g, juce::Rectangle<float> (16.0f, 15.0f, 36.0f, 22.0f), col::accent);
-    drawText (g, juce::String (SOLITON_PRODUCT_NAME).toUpperCase(), juce::Rectangle<float> (60.0f, 0.0f, 112.0f, (float) getHeight()), col::text, 15.0f,
+    drawText (g, juce::String (CNOIDAL_PRODUCT_NAME).toUpperCase(), juce::Rectangle<float> (60.0f, 0.0f, 112.0f, (float) getHeight()), col::text, 15.0f,
               Weight::Bold, juce::Justification::centredLeft, 0.22f);
 
     // what the engine is doing
@@ -213,19 +213,19 @@ void Header::showMenu()
         const int learning = ctx.proc.learningParam();
         if (learning >= 0)
         {
-            controllers.addItem ("Stop learning (" + toJuce (sol::paramInfo (learning).name) + ")", [self] { if (self != nullptr) self->ctx.proc.learnController (-1); });
+            controllers.addItem ("Stop learning (" + toJuce (cno::paramInfo (learning).name) + ")", [self] { if (self != nullptr) self->ctx.proc.learnController (-1); });
             controllers.addSeparator();
         }
         int assigned = 0;
         for (int number = 0; number < 128; ++number)
         {
             const int param = map.paramFor (number);
-            if (! juce::isPositiveAndBelow (param, sol::kNumParams))
+            if (! juce::isPositiveAndBelow (param, cno::kNumParams))
                 continue;
             ++assigned;
             juce::PopupMenu one;
             one.addItem ("Forget", [param] { ControllerMap::shared().forget (param); });
-            controllers.addSubMenu ("Controller " + juce::String (number) + " moves " + toJuce (sol::paramInfo (param).name), one);
+            controllers.addSubMenu ("Controller " + juce::String (number) + " moves " + toJuce (cno::paramInfo (param).name), one);
         }
         if (assigned == 0)
             controllers.addItem ("None yet: right-click a control and choose Learn MIDI controller", false, false, [] {});
@@ -255,7 +255,7 @@ void Header::showMenu()
         if (! (page.existsAsFile() && page.startAsProcess()) && self != nullptr && self->ctx.showMessage)
             self->ctx.showMessage ("Could not open the licences");
     });
-    m.addItem ("About " + juce::String (SOLITON_PRODUCT_NAME), [self] { if (self != nullptr && self->onAbout) self->onAbout(); });
+    m.addItem ("About " + juce::String (CNOIDAL_PRODUCT_NAME), [self] { if (self != nullptr && self->onAbout) self->onAbout(); });
 
     m.showMenuAsync (menuOptions (&menu));
 }
@@ -263,7 +263,7 @@ void Header::showMenu()
 void Header::importPreset()
 {
     chooser = std::make_unique<juce::FileChooser> ("Import a preset", juce::File::getSpecialLocation (juce::File::userHomeDirectory),
-                                                   "*" + PresetManager::fileExtension());
+                                                   "*" + PresetManager::fileExtension() + ";*" + PresetManager::oldFileExtension());
     juce::Component::SafePointer<Header> self (this);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [self] (const juce::FileChooser& fc)
@@ -565,9 +565,9 @@ void PresetBrowser::paint (juce::Graphics& g)
     d.removeFromTop (16.0f);
 
     label ("SOURCES");
-    for (int o = 0; o < sol::kNumOscs; ++o)
+    for (int o = 0; o < cno::kNumOscs; ++o)
     {
-        if (ctx.value (sol::oscParam (o, sol::OscP::On)) < 0.5f)
+        if (ctx.value (cno::oscParam (o, cno::OscP::On)) < 0.5f)
             continue;
         auto row = d.removeFromTop (19.0f);
         drawText (g, "OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + o)), row.removeFromLeft (52.0f), col::textDim, 10.0f, Weight::SemiBold,
@@ -575,8 +575,8 @@ void PresetBrowser::paint (juce::Graphics& g)
         drawText (g, oscSummary (ctx, o), row, col::text.withAlpha (0.85f), 12.0f, Weight::Regular, juce::Justification::centredLeft);
     }
     juce::StringArray extras;
-    if (ctx.value (sol::pid::SubOn) > 0.5f) extras.add ("Sub");
-    if (ctx.value (sol::pid::NoiseOn) > 0.5f) extras.add ("Noise");
+    if (ctx.value (cno::pid::SubOn) > 0.5f) extras.add ("Sub");
+    if (ctx.value (cno::pid::NoiseOn) > 0.5f) extras.add ("Noise");
     if (! extras.isEmpty())
     {
         auto row = d.removeFromTop (19.0f);
@@ -587,11 +587,11 @@ void PresetBrowser::paint (juce::Graphics& g)
 
     label ("EFFECTS");
     juce::StringArray effects;
-    for (int i = 0; i < sol::Fx::Count; ++i)
+    for (int i = 0; i < cno::Fx::Count; ++i)
     {
         const int fx = patch.fxOrder.slot[i];
-        if (ctx.value (sol::fxOnParam (fx)) > 0.5f)
-            effects.add (sol::fxName (fx));
+        if (ctx.value (cno::fxOnParam (fx)) > 0.5f)
+            effects.add (cno::fxName (fx));
     }
     g.setColour (col::text.withAlpha (0.85f));
     g.setFont (uiFont (12.0f));
@@ -833,8 +833,8 @@ void AboutBox::paint (juce::Graphics& g)
     auto c = card.toFloat().reduced (28.0f, 24.0f);
     icon::logo (g, c.removeFromTop (40.0f).withWidth (64.0f), col::accent);
     c.removeFromTop (10.0f);
-    drawText (g, juce::String (SOLITON_PRODUCT_NAME).toUpperCase(), c.removeFromTop (30.0f), col::text, 24.0f, Weight::Bold, juce::Justification::centredLeft, 0.22f);
-    drawText (g, juce::String::fromUTF8 ("Version " SOLITON_VERSION_STRING "   \xc2\xb7   " SOLITON_COMPANY_NAME), c.removeFromTop (20.0f), col::textDim, 12.0f, Weight::Medium,
+    drawText (g, juce::String (CNOIDAL_PRODUCT_NAME).toUpperCase(), c.removeFromTop (30.0f), col::text, 24.0f, Weight::Bold, juce::Justification::centredLeft, 0.22f);
+    drawText (g, juce::String::fromUTF8 ("Version " CNOIDAL_VERSION_STRING "   \xc2\xb7   " CNOIDAL_COMPANY_NAME), c.removeFromTop (20.0f), col::textDim, 12.0f, Weight::Medium,
               juce::Justification::centredLeft);
     c.removeFromTop (16.0f);
 
@@ -892,4 +892,4 @@ void Toast::paint (juce::Graphics& g)
     drawText (g, text, b.reduced (14.0f, 0.0f), col::text, 13.0f, Weight::Medium);
 }
 
-} // namespace soliton
+} // namespace cnoidal

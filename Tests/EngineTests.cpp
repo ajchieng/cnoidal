@@ -1,8 +1,8 @@
-// Soliton - engine tests. Plain C++, no framework: every check prints a line when it fails and
+// Cnoidal - engine tests. Plain C++, no framework: every check prints a line when it fails and
 // the program returns the number of failures.
 //
-//   SolitonEngineTests            run everything
-//   SolitonEngineTests --quick    fewer random patches
+//   CnoidalEngineTests            run everything
+//   CnoidalEngineTests --quick    fewer random patches
 
 #include "Engine/Engine.h"
 #include "Engine/Fft.h"
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-using namespace sol;
+using namespace cno;
 
 namespace
 {

@@ -1,11 +1,11 @@
-// Soliton - colours, fonts, icons and the look of the standard JUCE widgets.
+// Cnoidal - colours, fonts, icons and the look of the standard JUCE widgets.
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "Engine/Modulation.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 // The editor is laid out at this size and scaled as a whole.
@@ -64,11 +64,11 @@ namespace icon
 juce::Component* uiRoot (juce::Component* anyChild);
 juce::PopupMenu::Options menuOptions (juce::Component* target);
 
-class SolitonLookAndFeel : public juce::LookAndFeel_V4
+class CnoidalLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    SolitonLookAndFeel();
-    ~SolitonLookAndFeel() override;
+    CnoidalLookAndFeel();
+    ~CnoidalLookAndFeel() override;
 
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font&) override;
 
@@ -99,4 +99,4 @@ private:
     std::unique_ptr<Fonts> fonts;       // keeps the embedded typefaces loaded while an editor is open
 };
 
-} // namespace soliton
+} // namespace cnoidal

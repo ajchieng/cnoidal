@@ -1,10 +1,10 @@
-// Soliton - the editor's building blocks: parameter controls, buttons, chips and panels.
+// Cnoidal - the editor's building blocks: parameter controls, buttons, chips and panels.
 #pragma once
 
 #include "Plugin/PluginProcessor.h"
 #include "Theme.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 // =============================================================================================
@@ -21,14 +21,14 @@ public:
         virtual void tick() {}                  // about 30 times a second
     };
 
-    explicit UiContext (SolitonProcessor&);
+    explicit UiContext (CnoidalProcessor&);
     ~UiContext() override;
 
-    SolitonProcessor& proc;
+    CnoidalProcessor& proc;
 
     const Patch& patch() const noexcept                         { return cached; }
-    const sol::EngineDisplay& display() const noexcept          { return proc.engine().display(); }
-    const std::shared_ptr<const sol::Resources>& resources() const noexcept { return res; }
+    const cno::EngineDisplay& display() const noexcept          { return proc.engine().display(); }
+    const std::shared_ptr<const cno::Resources>& resources() const noexcept { return res; }
     float value (int paramId) const noexcept                    { return proc.value (paramId); }
 
     void addListener (Listener* l)                              { listeners.add (l); }
@@ -46,7 +46,7 @@ public:
     void setBipolar (int source, int dest, bool bipolar);
     void setVia (int source, int dest, int via);
     void disconnect (int source, int dest);
-    void setMatrix (const sol::ModMatrix& m);
+    void setMatrix (const cno::ModMatrix& m);
 
     // undo and redo, with a brief note saying what it was (the change may be on another page)
     void undo();
@@ -61,7 +61,7 @@ private:
     void timerCallback() override;
 
     Patch cached;
-    std::shared_ptr<const sol::Resources> res;
+    std::shared_ptr<const cno::Resources> res;
     juce::ListenerList<Listener> listeners;
     int ticks = 0, seenLearns = 0;
 };
@@ -98,7 +98,7 @@ protected:
 
     UiContext& ctx;
     const int id;
-    const sol::ParamInfo& info;
+    const cno::ParamInfo& info;
     juce::RangedAudioParameter& param;
     juce::String label;
     float current = 0.0f;
@@ -311,4 +311,4 @@ protected:
     std::unique_ptr<Toggle> power;
 };
 
-} // namespace soliton
+} // namespace cnoidal

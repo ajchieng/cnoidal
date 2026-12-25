@@ -1,11 +1,11 @@
-// Soliton engine - arpeggiator. Sits between the keyboard and the voices: keys go in, a timed
+// Cnoidal engine - arpeggiator. Sits between the keyboard and the voices: keys go in, a timed
 // stream of notes comes out. Locks to the host's bar grid while the transport runs and free-runs
 // (starting on the first key) when it is stopped.
 #pragma once
 
 #include "Params.h"
 
-namespace sol
+namespace cno
 {
 
 class Arp
@@ -264,4 +264,4 @@ private:
     Rng    rng { kSeed };
 };
 
-} // namespace sol
+} // namespace cno

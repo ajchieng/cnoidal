@@ -1,6 +1,6 @@
 #include "Voice.h"
 
-namespace sol
+namespace cno
 {
 
 namespace
@@ -613,4 +613,4 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
         finished = true;
 }
 
-} // namespace sol
+} // namespace cno

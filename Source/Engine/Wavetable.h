@@ -1,4 +1,4 @@
-// Soliton engine - wavetables.
+// Cnoidal engine - wavetables.
 // A wavetable is a stack of single-cycle frames. Each frame is stored at several band-limited
 // resolutions ("mips") so that an oscillator can always pick a version whose harmonics stay
 // below the point where they would alias audibly. Tables are immutable once built, so they can
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace sol
+namespace cno
 {
 
 class Wavetable
@@ -131,4 +131,4 @@ namespace wave
     std::vector<float> morph (const float* frames, int numIn, int numOut, bool spectral);
 }
 
-} // namespace sol
+} // namespace cno

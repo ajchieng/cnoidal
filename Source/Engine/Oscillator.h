@@ -1,10 +1,10 @@
-// Soliton engine - sound sources: wavetable, sample and granular oscillators, sub and noise.
+// Cnoidal engine - sound sources: wavetable, sample and granular oscillators, sub and noise.
 #pragma once
 
 #include "Params.h"
 #include "Wavetable.h"
 
-namespace sol
+namespace cno
 {
 
 // =============================================================================================
@@ -224,4 +224,4 @@ private:
     bool fresh = true;
 };
 
-} // namespace sol
+} // namespace cno

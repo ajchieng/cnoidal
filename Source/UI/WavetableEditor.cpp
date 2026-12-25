@@ -2,7 +2,7 @@
 
 #include "Plugin/Library.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -337,7 +337,7 @@ private:
 class WavetableEditor::Builder : private juce::Thread
 {
 public:
-    Builder() : juce::Thread ("Soliton wavetable preview") {}
+    Builder() : juce::Thread ("Cnoidal wavetable preview") {}
     ~Builder() override   { stopThread (10000); }
 
     bool busy() const
@@ -359,7 +359,7 @@ public:
     }
 
     // true (once) when a table has been finished since the last call
-    bool take (sol::WavetablePtr& out)
+    bool take (cno::WavetablePtr& out)
     {
         const juce::ScopedLock sl (lock);
         if (built == nullptr)
@@ -388,7 +388,7 @@ private:
                 continue;
             }
 
-            sol::WavetablePtr table = request->onlyFrame >= 0 ? request->draft.buildFrame (request->onlyFrame, request->name)
+            cno::WavetablePtr table = request->onlyFrame >= 0 ? request->draft.buildFrame (request->onlyFrame, request->name)
                                                                : request->draft.build (request->name);
             const juce::ScopedLock sl (lock);
             built = std::move (table);
@@ -398,13 +398,13 @@ private:
 
     juce::CriticalSection lock;
     std::unique_ptr<Request> waiting;
-    sol::WavetablePtr built;
+    cno::WavetablePtr built;
     bool working = false;
 };
 
 // =============================================================================================
 WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
-    : ctx (c), osc (juce::jlimit (0, sol::kNumOscs - 1, oscIndex))
+    : ctx (c), osc (juce::jlimit (0, cno::kNumOscs - 1, oscIndex))
 {
     scrim = 0.8f;
     tableAtOpen = ctx.patch().osc[osc].table;
@@ -414,7 +414,7 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     // what to start from, and what to call it
     juce::String name;
     const auto resources = ctx.resources();
-    const sol::WavetablePtr current = resources != nullptr ? resources->table[osc] : nullptr;
+    const cno::WavetablePtr current = resources != nullptr ? resources->table[osc] : nullptr;
     if (startBlank || current == nullptr)
     {
         name = "My Wavetable";
@@ -428,7 +428,7 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
         name = tableAtOpen.startsWith ("user:") ? shown : shown + " (edited)";
 
         // open on the frame the oscillator is set to
-        const float position = ctx.value (sol::oscParam (osc, sol::OscP::Pos));
+        const float position = ctx.value (cno::oscParam (osc, cno::OscP::Pos));
         frame = juce::jlimit (0, draft.numFrames() - 1, juce::roundToInt (position * (float) (draft.numFrames() - 1)));
     }
     original = draft;
@@ -490,8 +490,8 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     closeButton.onClick = [this] { cancel(); };
 
     static const char* const shapeNames[6] = { "SINE", "TRIANGLE", "SAW", "SQUARE", "PULSE", "CLEAR" };
-    static const sol::wave::Shape shapes[6] = { sol::wave::Shape::Sine, sol::wave::Shape::Triangle, sol::wave::Shape::Saw,
-                                                sol::wave::Shape::Square, sol::wave::Shape::Pulse, sol::wave::Shape::Silence };
+    static const cno::wave::Shape shapes[6] = { cno::wave::Shape::Sine, cno::wave::Shape::Triangle, cno::wave::Shape::Saw,
+                                                cno::wave::Shape::Square, cno::wave::Shape::Pulse, cno::wave::Shape::Silence };
     for (int i = 0; i < 6; ++i)
     {
         shapeButtons[i].setButtonText (shapeNames[i]);
@@ -795,7 +795,7 @@ void WavetableEditor::tick()
     if (! isVisible())
         return;                                 // applied or cancelled, and about to go
 
-    sol::WavetablePtr table;
+    cno::WavetablePtr table;
     if (builder->take (table))
     {
         ctx.proc.previewTable (osc, std::move (table));
@@ -908,4 +908,4 @@ void WavetableEditor::showMorphMenu()
     m.showMenuAsync (menuOptions (&morph));
 }
 
-} // namespace soliton
+} // namespace cnoidal

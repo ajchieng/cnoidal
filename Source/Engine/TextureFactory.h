@@ -1,11 +1,11 @@
-// Soliton engine - the built-in sample library for the sample and granular oscillators.
+// Cnoidal engine - the built-in sample library for the sample and granular oscillators.
 // Every sound is synthesised from scratch (spectral pad synthesis, modal and physical models,
 // shaped noise), so the plug-in ships without any audio files.
 #pragma once
 
 #include "Oscillator.h"
 
-namespace sol
+namespace cno
 {
 
 struct FactorySampleInfo
@@ -24,4 +24,4 @@ int findFactorySample (const std::string& name) noexcept;        // -1 if unknow
 // time, so call it away from the audio thread. Thread-safe.
 SamplePtr buildFactorySample (int index);
 
-} // namespace sol
+} // namespace cno

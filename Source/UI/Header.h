@@ -1,10 +1,10 @@
-// Soliton - the bar across the top of the window, and the panels that open over the editor:
+// Cnoidal - the bar across the top of the window, and the panels that open over the editor:
 // the preset browser, the save dialog and the about box.
 #pragma once
 
 #include "Displays.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 class Header : public juce::Component, private UiContext::Listener
@@ -134,4 +134,4 @@ private:
     juce::String text;
 };
 
-} // namespace soliton
+} // namespace cnoidal

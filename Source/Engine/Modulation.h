@@ -1,9 +1,9 @@
-// Soliton engine - modulation sources: envelopes, LFOs and the modulation matrix.
+// Cnoidal engine - modulation sources: envelopes, LFOs and the modulation matrix.
 #pragma once
 
 #include "Params.h"
 
-namespace sol
+namespace cno
 {
 
 // =============================================================================================
@@ -395,4 +395,4 @@ struct ModPlan
     }
 };
 
-} // namespace sol
+} // namespace cno

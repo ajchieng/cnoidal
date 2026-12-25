@@ -2,13 +2,13 @@
 
 #include <set>
 
-namespace soliton
+namespace cnoidal
 {
 
 // Checks that apply to every sound in the bank, so a slip in one preset cannot ship.
 static void validate (const bank::Sound& sound)
 {
-    using namespace sol;
+    using namespace cno;
     const auto& patch = sound.p.patch;
     const auto& name = patch.name;
 
@@ -78,4 +78,4 @@ std::vector<FactoryPreset> buildFactoryPresets()
     return result;
 }
 
-} // namespace soliton
+} // namespace cnoidal

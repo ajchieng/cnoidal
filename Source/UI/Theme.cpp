@@ -1,8 +1,8 @@
 #include "Theme.h"
 
-#include "SolitonAssets.h"
+#include "CnoidalAssets.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -11,10 +11,10 @@ namespace
     {
         Typefaces()
         {
-            face[0] = juce::Typeface::createSystemTypefaceFor (SolitonAssets::InterRegular_ttf, (size_t) SolitonAssets::InterRegular_ttfSize);
-            face[1] = juce::Typeface::createSystemTypefaceFor (SolitonAssets::InterMedium_ttf, (size_t) SolitonAssets::InterMedium_ttfSize);
-            face[2] = juce::Typeface::createSystemTypefaceFor (SolitonAssets::InterSemiBold_ttf, (size_t) SolitonAssets::InterSemiBold_ttfSize);
-            face[3] = juce::Typeface::createSystemTypefaceFor (SolitonAssets::InterBold_ttf, (size_t) SolitonAssets::InterBold_ttfSize);
+            face[0] = juce::Typeface::createSystemTypefaceFor (CnoidalAssets::InterRegular_ttf, (size_t) CnoidalAssets::InterRegular_ttfSize);
+            face[1] = juce::Typeface::createSystemTypefaceFor (CnoidalAssets::InterMedium_ttf, (size_t) CnoidalAssets::InterMedium_ttfSize);
+            face[2] = juce::Typeface::createSystemTypefaceFor (CnoidalAssets::InterSemiBold_ttf, (size_t) CnoidalAssets::InterSemiBold_ttfSize);
+            face[3] = juce::Typeface::createSystemTypefaceFor (CnoidalAssets::InterBold_ttf, (size_t) CnoidalAssets::InterBold_ttfSize);
         }
 
         juce::Typeface::Ptr face[4];
@@ -28,7 +28,7 @@ namespace
     }
 }
 
-struct SolitonLookAndFeel::Fonts
+struct CnoidalLookAndFeel::Fonts
 {
     juce::SharedResourcePointer<Typefaces> faces;
 };
@@ -41,22 +41,22 @@ juce::Font uiFont (float height, Weight weight, float tracking)
 
 juce::Colour modColour (int s)
 {
-    static const juce::uint32 colours[sol::ModSrc::Count] = {
+    static const juce::uint32 colours[cno::ModSrc::Count] = {
         0xff8d96a8,
         0xffffb020, 0xffff8a3c, 0xffff5d5d, 0xfff062a8,         // envelopes: warm
         0xffa78bfa, 0xff7c8cff, 0xff4ea8ff, 0xff35c9e0,         // LFOs: violet to cyan
         0xff3ddc84, 0xff9bd94a, 0xffe6d24a, 0xff2dd4bf,         // macros: greens
         0xffd4b483, 0xffb9a6e0, 0xff9db9e0, 0xffe0a3bd, 0xff9fd8c2, 0xffcfd487, 0xffb4bccb };   // performance sources: pastels
-    return juce::Colour (colours[juce::jlimit (0, sol::ModSrc::Count - 1, s)]);
+    return juce::Colour (colours[juce::jlimit (0, cno::ModSrc::Count - 1, s)]);
 }
 
 juce::String modShortName (int s)
 {
-    static const char* const names[sol::ModSrc::Count] = {
+    static const char* const names[cno::ModSrc::Count] = {
         "-", "ENV 1", "ENV 2", "ENV 3", "ENV 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4",
         "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4",
         "VELOCITY", "KEY TRACK", "MOD WHEEL", "AFTERTOUCH", "PITCH BEND", "RANDOM", "SLIDE" };
-    return names[juce::jlimit (0, sol::ModSrc::Count - 1, s)];
+    return names[juce::jlimit (0, cno::ModSrc::Count - 1, s)];
 }
 
 void drawText (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Colour colour,
@@ -177,7 +177,7 @@ namespace icon
             g.fillEllipse (a.getCentreX() + (float) i * 6.0f - d * 0.5f, a.getCentreY() - d * 0.5f, d, d);
     }
 
-    // The mark: a single solitary wave, sech^2 (x).
+    // The mark: one crest of a cnoidal wave. Drawn at its longest wavelength, where the crest is sech^2 (x).
     void logo (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
     {
         juce::Path p;
@@ -200,7 +200,7 @@ namespace icon
 juce::Component* uiRoot (juce::Component* c)
 {
     for (auto* p = c; p != nullptr; p = p->getParentComponent())
-        if (p->getComponentID() == "solitonRoot")
+        if (p->getComponentID() == "cnoidalRoot")
             return p;
     return c != nullptr ? c->getTopLevelComponent() : nullptr;
 }
@@ -214,7 +214,7 @@ juce::PopupMenu::Options menuOptions (juce::Component* target)
 }
 
 // =============================================================================================
-SolitonLookAndFeel::SolitonLookAndFeel()
+CnoidalLookAndFeel::CnoidalLookAndFeel()
     : fonts (std::make_unique<Fonts>())
 {
     setDefaultSansSerifTypeface (fonts->faces->face[0]);
@@ -254,28 +254,28 @@ SolitonLookAndFeel::SolitonLookAndFeel()
     setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, col::textDim);
 }
 
-SolitonLookAndFeel::~SolitonLookAndFeel() = default;
+CnoidalLookAndFeel::~CnoidalLookAndFeel() = default;
 
-juce::Typeface::Ptr SolitonLookAndFeel::getTypefaceForFont (const juce::Font& f)
+juce::Typeface::Ptr CnoidalLookAndFeel::getTypefaceForFont (const juce::Font& f)
 {
     if (f.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
         return fonts->faces->face[f.isBold() ? 2 : 0];
     return juce::LookAndFeel_V4::getTypefaceForFont (f);
 }
 
-juce::Font SolitonLookAndFeel::getPopupMenuFont()
+juce::Font CnoidalLookAndFeel::getPopupMenuFont()
 {
     return uiFont (13.0f);
 }
 
-void SolitonLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
+void CnoidalLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
 {
     g.fillAll (col::menu);
     g.setColour (col::controlHi);
     g.drawRect (0, 0, width, height, 1);
 }
 
-void SolitonLookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int, int& idealWidth, int& idealHeight)
+void CnoidalLookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int, int& idealWidth, int& idealHeight)
 {
     if (isSeparator)
     {
@@ -287,7 +287,7 @@ void SolitonLookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bo
     idealWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (getPopupMenuFont(), text)) + 52;
 }
 
-void SolitonLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
+void CnoidalLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
                                             bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
                                             const juce::String& shortcutKeyText, const juce::Drawable*, const juce::Colour* textColour)
 {
@@ -321,13 +321,13 @@ void SolitonLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Recta
         icon::chevron (g, juce::Rectangle<float> (r.getRight() - 16.0f, r.getCentreY() - 5.0f, 10.0f, 10.0f), 1, col::textDim, 1.3f);
 }
 
-void SolitonLookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& sectionName)
+void CnoidalLookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& sectionName)
 {
     drawText (g, sectionName.toUpperCase(), area.toFloat().withTrimmedLeft (12.0f), col::textFaint, 10.5f, Weight::SemiBold,
               juce::Justification::centredLeft, 0.08f);
 }
 
-juce::Rectangle<int> SolitonLookAndFeel::getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea)
+juce::Rectangle<int> CnoidalLookAndFeel::getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos, juce::Rectangle<int> parentArea)
 {
     const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (12.5f), tipText)) + 18;
     const int h = 24;
@@ -336,7 +336,7 @@ juce::Rectangle<int> SolitonLookAndFeel::getTooltipBounds (const juce::String& t
                .constrainedWithin (parentArea);
 }
 
-void SolitonLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height)
+void CnoidalLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height)
 {
     const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height);
     g.setColour (col::menu);
@@ -346,7 +346,7 @@ void SolitonLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& tex
     drawText (g, text, r, col::text, 12.5f);
 }
 
-void SolitonLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int y, int width, int height, bool isVertical,
+void CnoidalLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x, int y, int width, int height, bool isVertical,
                                         int thumbStart, int thumbSize, bool isMouseOver, bool isMouseDown)
 {
     if (thumbSize <= 0)
@@ -357,7 +357,7 @@ void SolitonLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int
     g.fillRoundedRectangle (r, 2.0f);
 }
 
-void SolitonLookAndFeel::drawCornerResizer (juce::Graphics& g, int width, int height, bool isMouseOver, bool isMouseDragging)
+void CnoidalLookAndFeel::drawCornerResizer (juce::Graphics& g, int width, int height, bool isMouseOver, bool isMouseDragging)
 {
     // three dots along the diagonal
     g.setColour (isMouseOver || isMouseDragging ? col::textDim : col::textFaint.withAlpha (0.7f));
@@ -367,17 +367,17 @@ void SolitonLookAndFeel::drawCornerResizer (juce::Graphics& g, int width, int he
             g.fillEllipse (w - 4.5f - (float) j * 4.0f, h - 4.5f - (float) (i - j) * 4.0f, 1.8f, 1.8f);
 }
 
-void SolitonLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& e)
+void CnoidalLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& e)
 {
     g.setColour (e.findColour (juce::TextEditor::backgroundColourId));
     g.fillRoundedRectangle (0.0f, 0.0f, (float) width, (float) height, 4.0f);
 }
 
-void SolitonLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& e)
+void CnoidalLookAndFeel::drawTextEditorOutline (juce::Graphics& g, int width, int height, juce::TextEditor& e)
 {
     const bool focused = e.hasKeyboardFocus (true) && ! e.isReadOnly();
     g.setColour (e.findColour (focused ? juce::TextEditor::focusedOutlineColourId : juce::TextEditor::outlineColourId));
     g.drawRoundedRectangle (0.5f, 0.5f, (float) width - 1.0f, (float) height - 1.0f, 4.0f, 1.0f);
 }
 
-} // namespace soliton
+} // namespace cnoidal

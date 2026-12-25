@@ -1,4 +1,4 @@
-// Soliton - a patch: everything in a sound that is not a host parameter (modulation routes, LFO
+// Cnoidal - a patch: everything in a sound that is not a host parameter (modulation routes, LFO
 // shapes, effect order, wavetable and sample choices), plus its conversion to and from the JSON
 // used for presets and for the state saved in a session.
 #pragma once
@@ -9,7 +9,7 @@
 
 #include <map>
 
-namespace soliton
+namespace cnoidal
 {
 
 struct OscSource
@@ -24,18 +24,18 @@ struct Patch
 {
     juce::String name { "Init" }, author, category { "Templates" }, notes;
 
-    sol::ModMatrix matrix;
-    sol::LfoShapes lfos;
-    sol::FxOrder   fxOrder;
-    OscSource      osc[sol::kNumOscs];
-    juce::String   macroName[sol::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4" };
-    std::map<juce::String, sol::WavetablePtr> userTables;     // imported wavetables, by name
+    cno::ModMatrix matrix;
+    cno::LfoShapes lfos;
+    cno::FxOrder   fxOrder;
+    OscSource      osc[cno::kNumOscs];
+    juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4" };
+    std::map<juce::String, cno::WavetablePtr> userTables;     // imported wavetables, by name
 
     // values: kNumParams real parameter values.
     juce::var toVar (const float* values) const;
 
     // Fills patch and values (parameters the data does not mention get their defaults).
-    // Returns false, with a reason, if the data is not a Soliton patch.
+    // Returns false, with a reason, if the data is not a Cnoidal patch.
     static bool fromVar (const juce::var& data, Patch& patch, float* values, juce::String& error);
 
     // For undo: whether two patches are the same in every part, and a way to take one change
@@ -47,4 +47,4 @@ struct Patch
     static constexpr int kFormatVersion = 1;
 };
 
-} // namespace soliton
+} // namespace cnoidal

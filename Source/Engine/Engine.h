@@ -1,4 +1,4 @@
-// Soliton engine - the complete instrument: MIDI in, stereo audio out.
+// Cnoidal engine - the complete instrument: MIDI in, stereo audio out.
 // No framework dependency; the plug-in wrapper and the offline tools both drive this class.
 #pragma once
 
@@ -6,7 +6,7 @@
 #include "Effects.h"
 #include "Voice.h"
 
-namespace sol
+namespace cno
 {
 
 struct Event
@@ -256,4 +256,4 @@ private:
     int numShown = 0;
 };
 
-} // namespace sol
+} // namespace cno

@@ -1,4 +1,4 @@
-// Soliton - the few settings that belong to the person rather than to a sound or a session:
+// Cnoidal - the few settings that belong to the person rather than to a sound or a session:
 // the size a new window opens at, the name that goes into the AUTHOR box and the MIDI
 // controllers that have been assigned to parameters. Shared by every instance and every host.
 #pragma once
@@ -7,10 +7,10 @@
 
 #include <map>
 
-namespace soliton::settings
+namespace cnoidal::settings
 {
 
-juce::File file();                          // ~/Library/Application Support/Soliton/Settings.json on macOS
+juce::File file();                          // ~/Library/Application Support/Cnoidal/Settings.json on macOS
 
 float windowScale();                        // 1.0 until one has been chosen
 void setWindowScale (float scale);
@@ -29,4 +29,4 @@ void setControllers (const std::map<int, juce::String>& map);
 juce::File manualPage();
 juce::File licencesPage();
 
-} // namespace soliton::settings
+} // namespace cnoidal::settings

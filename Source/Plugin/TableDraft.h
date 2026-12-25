@@ -1,4 +1,4 @@
-// Soliton - a wavetable while it is being edited: plain frames that can be drawn on, reshaped
+// Cnoidal - a wavetable while it is being edited: plain frames that can be drawn on, reshaped
 // and reordered, turned into a playable table and written out as a file. No user interface in
 // here; the wavetable editor (Source/UI) is the front of it.
 #pragma once
@@ -7,18 +7,18 @@
 
 #include "Engine/Wavetable.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 class TableDraft
 {
 public:
-    static constexpr int kFrameSize = sol::Wavetable::kFrameSize;
-    static constexpr int kMaxFrames = sol::Wavetable::kMaxFrames;
+    static constexpr int kFrameSize = cno::Wavetable::kFrameSize;
+    static constexpr int kMaxFrames = cno::Wavetable::kMaxFrames;
     static constexpr int kNumBars = 64;                     // the harmonics the editor shows as bars
 
     TableDraft();                                           // one frame: a sine
-    explicit TableDraft (const sol::Wavetable& table);
+    explicit TableDraft (const cno::Wavetable& table);
 
     int numFrames() const noexcept                          { return frames; }
     const float* frame (int f) const noexcept               { return data.data() + (size_t) limited (f) * kFrameSize; }
@@ -26,7 +26,7 @@ public:
     bool operator!= (const TableDraft& other) const noexcept { return ! (*this == other); }
 
     // ---- one frame ----
-    void setShape (int f, sol::wave::Shape shape);
+    void setShape (int f, cno::wave::Shape shape);
 
     // A pen stroke from one point to the next. x runs 0..1 across the cycle, y from -1 to 1.
     void draw (int f, float x0, float y0, float x1, float y1);
@@ -50,8 +50,8 @@ public:
     // ---- out ----
     // The whole table is brought to full level, as imported tables are: how tall the frames were
     // drawn does not matter, only their shape and their level next to each other.
-    sol::WavetablePtr build (const juce::String& name) const;
-    sol::WavetablePtr buildFrame (int f, const juce::String& name) const;      // one frame on its own, to listen to
+    cno::WavetablePtr build (const juce::String& name) const;
+    cno::WavetablePtr buildFrame (int f, const juce::String& name) const;      // one frame on its own, to listen to
 
     // A 32-bit WAV file of 2048 samples a frame, the form other wavetable synths read too.
     // Returns an error message, or an empty string.
@@ -65,4 +65,4 @@ private:
     int frames = 1;
 };
 
-} // namespace soliton
+} // namespace cnoidal

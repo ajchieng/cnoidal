@@ -1,6 +1,6 @@
 # Third-party software
 
-Soliton is built with the components below. JUCE and clap-juce-extensions are not stored in
+Cnoidal is built with the components below. JUCE and clap-juce-extensions are not stored in
 this repository: `scripts/bootstrap.sh` fetches them, and CLAP itself arrives with the latter.
 The Inter font files are in `Assets/Fonts`.
 
@@ -27,7 +27,7 @@ licence:
 | SheenBidi | text layout | Apache 2.0 |
 
 `cmake/Licences.cmake` reads the licence texts from the copies of these libraries that are
-actually compiled and collects them into `Soliton Licences.txt`, which is built into the
+actually compiled and collects them into `Cnoidal Licences.txt`, which is built into the
 plug-in; `•••` > Licences in the plug-in's window opens it. If you change the JUCE version,
 check the configure output for a warning that a text was not found.
 
@@ -35,5 +35,5 @@ VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units 
 are trademarks of Apple Inc. Other product names in the documentation belong to their owners
 and are mentioned only to say which hosts the plug-in works with.
 
-Everything that makes sound in Soliton (the engine, the wavetables, the built-in samples and
+Everything that makes sound in Cnoidal (the engine, the wavetables, the built-in samples and
 the factory presets) is original to this project. No third-party audio is included.

@@ -21,7 +21,7 @@ done
 GENERATOR=()
 if command -v ninja > /dev/null 2>&1; then GENERATOR=(-G Ninja); fi
 
-cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DSOLITON_UNIVERSAL=$UNIVERSAL
+cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=$UNIVERSAL
 cmake --build "$DIR" --config Release --parallel
 
 if [ "$TESTS" = 1 ]; then
@@ -29,6 +29,6 @@ if [ "$TESTS" = 1 ]; then
 fi
 
 echo
-echo "Built into $DIR/Soliton_artefacts/Release:"
-ls "$DIR/Soliton_artefacts/Release" | grep -v '\.a$' | sed 's/^/    /'
+echo "Built into $DIR/Cnoidal_artefacts/Release:"
+ls "$DIR/Cnoidal_artefacts/Release" | grep -v '\.a$' | sed 's/^/    /'
 echo "Install for this user with scripts/install-local.sh ${DIR}"

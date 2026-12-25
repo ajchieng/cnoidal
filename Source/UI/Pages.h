@@ -1,9 +1,9 @@
-// Soliton - the EFFECTS and MATRIX pages.
+// Cnoidal - the EFFECTS and MATRIX pages.
 #pragma once
 
 #include "SynthPanels.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 // A small picture of what an effect is doing, drawn from its settings.
@@ -33,7 +33,7 @@ private:
     int firstParam = 0, lastParam = 0;
     std::vector<float> shown;
     float meter = 0.0f;
-    std::unique_ptr<sol::DistortionFx> shaper;
+    std::unique_ptr<cno::DistortionFx> shaper;
     std::vector<float> wave;
 };
 
@@ -94,7 +94,7 @@ private:
     UiContext& ctx;
     ModBar modBar;
     juce::OwnedArray<FxStrip> strips;       // indexed by effect
-    sol::FxOrder order;
+    cno::FxOrder order;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -127,4 +127,4 @@ private:
     juce::String patchName, patchCategory;
 };
 
-} // namespace soliton
+} // namespace cnoidal

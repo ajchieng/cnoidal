@@ -1,7 +1,7 @@
 #include "Wavetable.h"
 #include "Fft.h"
 
-namespace sol
+namespace cno
 {
 
 static constexpr float kLoudnessRms = 0.5f;
@@ -385,4 +385,4 @@ std::vector<float> morph (const float* frames, int numIn, int numOut, bool spect
 
 } // namespace wave
 
-} // namespace sol
+} // namespace cno

@@ -1,6 +1,6 @@
 #include "Library.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 Library& Library::instance()
@@ -16,20 +16,20 @@ Library::Library()
 
 juce::File Library::userRoot()
 {
-    // SOLITON_USER_DIR moves the folder: the tests use it, and so can anyone who keeps their sounds on another disk.
-    const juce::String moved = juce::SystemStats::getEnvironmentVariable ("SOLITON_USER_DIR", {});
+    // CNOIDAL_USER_DIR moves the folder: the tests use it, and so can anyone who keeps their sounds on another disk.
+    const juce::String moved = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {});
     if (moved.isNotEmpty() && juce::File::isAbsolutePath (moved))
         return juce::File (moved);
 
    #if JUCE_MAC
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Soliton");
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Cnoidal");
    #else
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Soliton");
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Cnoidal");
    #endif
 }
 
 // ---------------------------------------------------------------------------------------------
-sol::WavetablePtr Library::factoryTable (const juce::String& name)
+cno::WavetablePtr Library::factoryTable (const juce::String& name)
 {
     const juce::ScopedLock sl (lock);
     const juce::String key = "factory:" + name;
@@ -37,24 +37,24 @@ sol::WavetablePtr Library::factoryTable (const juce::String& name)
     if (auto existing = tables[key].lock())
         return existing;
 
-    const int index = sol::findFactoryTable (name.toStdString());
+    const int index = cno::findFactoryTable (name.toStdString());
     if (index < 0)
         return {};
 
-    sol::WavetablePtr table = sol::buildFactoryTable (index);
+    cno::WavetablePtr table = cno::buildFactoryTable (index);
     tables[key] = table;
     recentTables.push_back (table);
     while (recentTables.size() > 6) recentTables.pop_front();
     return table;
 }
 
-sol::SamplePtr Library::factorySample (const juce::String& name)
+cno::SamplePtr Library::factorySample (const juce::String& name)
 {
-    const int index = sol::findFactorySample (name.toStdString());
+    const int index = cno::findFactorySample (name.toStdString());
     if (index < 0)
         return {};
 
-    sol::SamplePtr sample = sol::buildFactorySample (index);         // has its own cache and lock
+    cno::SamplePtr sample = cno::buildFactorySample (index);         // has its own cache and lock
     const juce::ScopedLock sl (lock);
     recentSamples.push_back (sample);
     while (recentSamples.size() > 4) recentSamples.pop_front();
@@ -91,7 +91,7 @@ int rootNoteFromFileName (const juce::String& fileName)
     return found;
 }
 
-sol::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& error)
+cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())
     {
@@ -122,7 +122,7 @@ sol::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
         return {};
     }
 
-    auto sample = sol::SampleData::create (file.getFileNameWithoutExtension().toStdString(),
+    auto sample = cno::SampleData::create (file.getFileNameWithoutExtension().toStdString(),
                                            ("file:" + file.getFullPathName()).toStdString(), reader->sampleRate,
                                            buffer.getReadPointer (0), numChannels > 1 ? buffer.getReadPointer (1) : nullptr, numFrames);
 
@@ -177,7 +177,7 @@ static int wavetableFrameLength (const juce::File& file)
     return 0;
 }
 
-sol::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& error)
+cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())
     {
@@ -192,7 +192,7 @@ sol::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
         return {};
     }
 
-    const int maxSamples = sol::Wavetable::kMaxFrames * 4096;
+    const int maxSamples = cno::Wavetable::kMaxFrames * 4096;
     const int numSamples = (int) juce::jmin<juce::int64> (reader->lengthInSamples, maxSamples);
     juce::AudioBuffer<float> buffer (1, numSamples);
     if (! reader->read (&buffer, 0, numSamples, 0, true, false))
@@ -201,7 +201,7 @@ sol::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
         return {};
     }
 
-    auto table = sol::Wavetable::fromAudio (file.getFileNameWithoutExtension().toStdString(), buffer.getReadPointer (0),
+    auto table = cno::Wavetable::fromAudio (file.getFileNameWithoutExtension().toStdString(), buffer.getReadPointer (0),
                                             numSamples, wavetableFrameLength (file));
     if (table == nullptr || table->numFrames() < 1)
     {
@@ -211,4 +211,4 @@ sol::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
     return table;
 }
 
-} // namespace soliton
+} // namespace cnoidal

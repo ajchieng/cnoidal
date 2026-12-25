@@ -1,9 +1,9 @@
-// Soliton - the editor's displays: what the oscillators, filters, envelopes and LFOs are doing.
+// Cnoidal - the editor's displays: what the oscillators, filters, envelopes and LFOs are doing.
 #pragma once
 
 #include "Widgets.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 // The oscillator's source: the wavetable at its current position (warp included), or the
@@ -39,20 +39,20 @@ private:
     void patchChanged() override;
     void tick() override;
     State readState() const;
-    float p (int offset) const               { return ctx.value (sol::oscParam (osc, offset)); }
+    float p (int offset) const               { return ctx.value (cno::oscParam (osc, offset)); }
     float live (int offset) const;           // modulated value where there is modulation
     juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (9.0f, 7.0f); }
-    void buildOverview (const sol::SampleData&);
+    void buildOverview (const cno::SampleData&);
     void paintWavetable (juce::Graphics&, const State&);
     void paintSample (juce::Graphics&, const State&, bool granular);
 
     UiContext& ctx;
     const int osc;
     State shown;
-    sol::WavetablePtr table;
-    sol::SamplePtr sample;
+    cno::WavetablePtr table;
+    cno::SamplePtr sample;
     juce::String missing;
-    const sol::SampleData* overviewFor = nullptr;
+    const cno::SampleData* overviewFor = nullptr;
     std::vector<float> lo, hi;
     int dragHandle = -1;                     // 0 start / position, 1 loop start, 2 loop end
     float dragStart = 0.0f;
@@ -78,12 +78,12 @@ public:
 
 private:
     void tick() override;
-    sol::MultiFilter::Settings settings() const;
+    cno::MultiFilter::Settings settings() const;
     float live (int id) const;
 
     UiContext& ctx;
     const FilterIds ids;
-    sol::MultiFilter::Settings shown;
+    cno::MultiFilter::Settings shown;
     bool shownOn = true, dragging = false;
     float startCutoffNorm = 0.0f, startRes = 0.0f;
 };
@@ -112,14 +112,14 @@ private:
 
     void tick() override;
     Geo geo() const;
-    float pv (int offset) const              { return ctx.value (sol::envParam (env, offset)); }
-    float pn (int offset) const              { return sol::paramInfo (sol::envParam (env, offset)).toNorm (pv (offset)); }
+    float pv (int offset) const              { return ctx.value (cno::envParam (env, offset)); }
+    float pn (int offset) const              { return cno::paramInfo (cno::envParam (env, offset)).toNorm (pv (offset)); }
     juce::Point<float> handlePos (const Geo&, int handle) const;
     int handleAt (juce::Point<float>) const;
 
     UiContext& ctx;
     int env = 0, hover = -1, drag = -1;
-    float shownValues[sol::EnvP::Count] {}, liveX = -1.0f, liveY = 0.0f;
+    float shownValues[cno::EnvP::Count] {}, liveX = -1.0f, liveY = 0.0f;
     float startA = 0.0f, startB = 0.0f;
     juce::Point<float> downAt;
 };
@@ -134,7 +134,7 @@ public:
     ~LfoEditor() override;
 
     void setLfo (int index);
-    void setShape (const sol::LfoShape&);                // replace the whole shape (presets)
+    void setShape (const cno::LfoShape&);                // replace the whole shape (presets)
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override    { hoverPoint = hoverSegment = -1; repaint(); }
@@ -154,7 +154,7 @@ private:
 
     UiContext& ctx;
     int lfo = 0;
-    sol::LfoShape shape;
+    cno::LfoShape shape;
     int hoverPoint = -1, hoverSegment = -1, dragPoint = -1, dragSegment = -1;
     float startCurve = 0.0f, livePhase = -1.0f;
     int shownType = 0;
@@ -192,4 +192,4 @@ private:
     int holdTicks[2] {};
 };
 
-} // namespace soliton
+} // namespace cnoidal

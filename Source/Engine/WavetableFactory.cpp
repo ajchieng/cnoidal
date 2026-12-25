@@ -2,7 +2,7 @@
 
 #include <complex>
 
-namespace sol
+namespace cno
 {
 namespace
 {
@@ -723,4 +723,4 @@ std::shared_ptr<Wavetable> buildFactoryTable (int index)
     return Wavetable::fromFrames (d.name, frames.data(), d.frames, d.norm);
 }
 
-} // namespace sol
+} // namespace cno

@@ -1,9 +1,9 @@
 #include "Settings.h"
 #include "Library.h"
 
-#include "SolitonAssets.h"
+#include "CnoidalAssets.h"
 
-namespace soliton::settings
+namespace cnoidal::settings
 {
 
 namespace
@@ -42,7 +42,7 @@ namespace
 juce::File file()
 {
     // with the user folder moved (the tests do that), the settings move with it
-    const juce::String moved = juce::SystemStats::getEnvironmentVariable ("SOLITON_USER_DIR", {});
+    const juce::String moved = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {});
     if (moved.isNotEmpty() && juce::File::isAbsolutePath (moved))
         return Library::userRoot().getChildFile ("Settings.json");
 
@@ -50,7 +50,7 @@ juce::File file()
    #if JUCE_MAC
     dir = dir.getChildFile ("Application Support");
    #endif
-    return dir.getChildFile ("Soliton").getChildFile ("Settings.json");
+    return dir.getChildFile ("Cnoidal").getChildFile ("Settings.json");
 }
 
 float windowScale()
@@ -103,13 +103,13 @@ void setControllers (const std::map<int, juce::String>& map)
 
 static juce::File writeBuiltIn (const char* name)
 {
-    for (int i = 0; i < SolitonAssets::namedResourceListSize; ++i)
+    for (int i = 0; i < CnoidalAssets::namedResourceListSize; ++i)
     {
-        if (juce::String::fromUTF8 (SolitonAssets::originalFilenames[i]) != name)
+        if (juce::String::fromUTF8 (CnoidalAssets::originalFilenames[i]) != name)
             continue;
 
         int size = 0;
-        const char* data = SolitonAssets::getNamedResource (SolitonAssets::namedResourceList[i], size);
+        const char* data = CnoidalAssets::getNamedResource (CnoidalAssets::namedResourceList[i], size);
         const juce::File page = file().getSiblingFile (name);
         if (data != nullptr && size > 0 && page.getParentDirectory().createDirectory().wasOk()
              && page.replaceWithData (data, (size_t) size))
@@ -119,7 +119,7 @@ static juce::File writeBuiltIn (const char* name)
     return {};
 }
 
-juce::File manualPage()     { return writeBuiltIn ("Soliton Manual.html"); }
-juce::File licencesPage()   { return writeBuiltIn ("Soliton Licences.txt"); }
+juce::File manualPage()     { return writeBuiltIn ("Cnoidal Manual.html"); }
+juce::File licencesPage()   { return writeBuiltIn ("Cnoidal Licences.txt"); }
 
-} // namespace soliton::settings
+} // namespace cnoidal::settings

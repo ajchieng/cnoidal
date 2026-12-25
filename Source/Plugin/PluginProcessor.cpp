@@ -5,28 +5,29 @@
 
 #include <optional>
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
 {
-    const char kStateMagic[4] = { 'S', 'L', 'T', 'N' };
+    const char kStateMagic[4] = { 'C', 'N', 'O', 'I' };
+    const char kOldStateMagic[4] = { 'S', 'L', 'T', 'N' };      // a project saved before the synth was renamed
     constexpr int kStateVersion = 1;
 
     // One host parameter from one row of the engine's parameter table.
-    std::unique_ptr<juce::RangedAudioParameter> makeParameter (const sol::ParamInfo& info)
+    std::unique_ptr<juce::RangedAudioParameter> makeParameter (const cno::ParamInfo& info)
     {
-        const sol::ParamInfo* pi = &info;                    // the table lives as long as the process
+        const cno::ParamInfo* pi = &info;                    // the table lives as long as the process
         const juce::ParameterID id { toJuce (info.id), 1 };
         const juce::String name = toJuce (info.name);
-        const bool automatable = (info.flags & sol::kAuto) != 0;
+        const bool automatable = (info.flags & cno::kAuto) != 0;
 
         auto text  = [pi] (float v)                { return toJuce (pi->format (v)); };
         auto value = [pi] (const juce::String& s)  { float v = pi->def; pi->parse (s.toStdString(), v); return v; };
 
         switch (info.type)
         {
-            case sol::PType::Float:
+            case cno::PType::Float:
             {
                 juce::NormalisableRange<float> range (info.min, info.max,
                     [pi] (float, float, float n) { return pi->toValue (n); },
@@ -40,7 +41,7 @@ namespace
                         .withAutomatable (automatable));
             }
 
-            case sol::PType::Int:
+            case cno::PType::Int:
                 return std::make_unique<juce::AudioParameterInt> (id, name, juce::roundToInt (info.min), juce::roundToInt (info.max),
                     juce::roundToInt (info.def),
                     juce::AudioParameterIntAttributes()
@@ -48,7 +49,7 @@ namespace
                         .withValueFromStringFunction ([value] (const juce::String& s) { return juce::roundToInt (value (s)); })
                         .withAutomatable (automatable));
 
-            case sol::PType::Choice:
+            case cno::PType::Choice:
             {
                 juce::StringArray choices;
                 for (const auto& c : info.choices) choices.add (toJuce (c));
@@ -56,7 +57,7 @@ namespace
                     juce::AudioParameterChoiceAttributes().withAutomatable (automatable));
             }
 
-            case sol::PType::Bool:
+            case cno::PType::Bool:
                 return std::make_unique<juce::AudioParameterBool> (id, name, info.def > 0.5f,
                     juce::AudioParameterBoolAttributes()
                         .withStringFromValueFunction ([] (bool on, int) { return juce::String (on ? "On" : "Off"); })
@@ -86,7 +87,7 @@ namespace
     // Whether going from one patch to the other needs the wavetables and samples looked up again.
     bool sameSources (const Patch& a, const Patch& b)
     {
-        for (int o = 0; o < sol::kNumOscs; ++o)
+        for (int o = 0; o < cno::kNumOscs; ++o)
             if (a.osc[o].table != b.osc[o].table || a.osc[o].sample != b.osc[o].sample)
                 return false;
         return a.userTables == b.userTables;
@@ -103,9 +104,9 @@ namespace
 }
 
 // Flags the patch as edited when any parameter moves. May be called on the audio thread.
-struct SolitonProcessor::ParamWatcher : public juce::AudioProcessorParameter::Listener
+struct CnoidalProcessor::ParamWatcher : public juce::AudioProcessorParameter::Listener
 {
-    explicit ParamWatcher (SolitonProcessor& p) : owner (p)
+    explicit ParamWatcher (CnoidalProcessor& p) : owner (p)
     {
         for (auto* prm : owner.params) prm->addListener (this);
     }
@@ -123,42 +124,42 @@ struct SolitonProcessor::ParamWatcher : public juce::AudioProcessorParameter::Li
 
     void parameterGestureChanged (int index, bool starting) override   { owner.gestureChanged (index, starting); }
 
-    SolitonProcessor& owner;
+    CnoidalProcessor& owner;
 };
 
 // Thirty times a second on the message thread: passes on what the MIDI controllers did.
-struct SolitonProcessor::ControllerTimer : public juce::Timer
+struct CnoidalProcessor::ControllerTimer : public juce::Timer
 {
-    explicit ControllerTimer (SolitonProcessor& p) : owner (p)   { startTimerHz (30); }
+    explicit ControllerTimer (CnoidalProcessor& p) : owner (p)   { startTimerHz (30); }
     ~ControllerTimer() override                                  { stopTimer(); }
     void timerCallback() override                                { owner.serviceControllers(); }
 
-    SolitonProcessor& owner;
+    CnoidalProcessor& owner;
 };
 
 // Collects everything one action changes into a single undo step. Made right after stateLock
 // has been taken; an action that calls another one that has its own scope is still one step.
-struct SolitonProcessor::EditScope
+struct CnoidalProcessor::EditScope
 {
-    EditScope (SolitonProcessor& p, const juce::String& name, const juce::String& key, bool isLoad = false) : owner (p)
+    EditScope (CnoidalProcessor& p, const juce::String& name, const juce::String& key, bool isLoad = false) : owner (p)
     {
         owner.beginEdit (name, key, isLoad);
     }
 
     ~EditScope()   { owner.endEdit(); }
 
-    SolitonProcessor& owner;
+    CnoidalProcessor& owner;
     JUCE_DECLARE_NON_COPYABLE (EditScope)
 };
 
 // =============================================================================================
-juce::AudioProcessorValueTreeState::ParameterLayout SolitonProcessor::createLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout CnoidalProcessor::createLayout()
 {
     // Grouped for hosts that show parameters as a tree. Hosts identify a parameter by its id, so
     // the order here can change between versions without breaking saved automation.
     std::vector<std::pair<std::string, std::unique_ptr<juce::AudioProcessorParameterGroup>>> groups;
 
-    for (const auto& info : sol::paramTable())
+    for (const auto& info : cno::paramTable())
     {
         juce::AudioProcessorParameterGroup* group = nullptr;
         for (auto& g : groups)
@@ -179,15 +180,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout SolitonProcessor::createLayo
     return layout;
 }
 
-SolitonProcessor::SolitonProcessor()
+CnoidalProcessor::CnoidalProcessor()
     : juce::AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "SolitonParameters", createLayout()),
-      synth (std::make_unique<sol::Engine>())
+      apvts (*this, nullptr, "CnoidalParameters", createLayout()),
+      synth (std::make_unique<cno::Engine>())
 {
-    const auto& table = sol::paramTable();
-    params.resize ((size_t) sol::kNumParams);
-    raw.resize ((size_t) sol::kNumParams);
-    for (int i = 0; i < sol::kNumParams; ++i)
+    const auto& table = cno::paramTable();
+    params.resize ((size_t) cno::kNumParams);
+    raw.resize ((size_t) cno::kNumParams);
+    for (int i = 0; i < cno::kNumParams; ++i)
     {
         const juce::String id = toJuce (table[(size_t) i].id);
         params[(size_t) i] = apvts.getParameter (id);
@@ -196,14 +197,14 @@ SolitonProcessor::SolitonProcessor()
     }
 
     idOfIndex.assign ((size_t) getParameters().size(), -1);
-    for (int i = 0; i < sol::kNumParams; ++i)
+    for (int i = 0; i < cno::kNumParams; ++i)
     {
         const int index = params[(size_t) i]->getParameterIndex();
         if (juce::isPositiveAndBelow (index, (int) idOfIndex.size()))
             idOfIndex[(size_t) index] = i;
     }
 
-    const auto n = (size_t) sol::kNumParams;
+    const auto n = (size_t) cno::kNumParams;
     gestureStart.assign (n, 0.0f);
     gestureOpen.assign (n, 0);
     gestureWasModified.assign (n, 0);
@@ -227,7 +228,7 @@ SolitonProcessor::SolitonProcessor()
     controllerTimer = std::make_unique<ControllerTimer> (*this);
 }
 
-SolitonProcessor::~SolitonProcessor()
+CnoidalProcessor::~CnoidalProcessor()
 {
     controllerTimer.reset();
     if (onMessageThread())
@@ -236,7 +237,7 @@ SolitonProcessor::~SolitonProcessor()
 }
 
 // =============================================================================================
-void SolitonProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void CnoidalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     synth->prepare (sampleRate);
     scratchSize = juce::jmax (1024, samplesPerBlock);
@@ -246,28 +247,28 @@ void SolitonProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sendPatchToEngine();
 }
 
-void SolitonProcessor::releaseResources()
+void CnoidalProcessor::releaseResources()
 {
     synth->requestReset();
 }
 
-void SolitonProcessor::reset()
+void CnoidalProcessor::reset()
 {
     synth->requestReset();
 }
 
-bool SolitonProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool CnoidalProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto& out = layouts.getMainOutputChannelSet();
     return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
 }
 
-double SolitonProcessor::getTailLengthSeconds() const
+double CnoidalProcessor::getTailLengthSeconds() const
 {
     return synth->tailSeconds();
 }
 
-void SolitonProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const auto startTicks = juce::Time::getHighResolutionTicks();
@@ -278,7 +279,7 @@ void SolitonProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     // ---- parameters ----
     auto& target = synth->params();
-    for (int i = 0; i < sol::kNumParams; ++i)
+    for (int i = 0; i < cno::kNumParams; ++i)
         target.v[i] = raw[(size_t) i]->load (std::memory_order_relaxed);
 
     // What a MIDI controller has just set stays set until the parameter itself has caught up
@@ -299,11 +300,11 @@ void SolitonProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             ++k;
         }
     }
-    const bool mpe = target.v[sol::pid::MpeOn] > 0.5f;
+    const bool mpe = target.v[cno::pid::MpeOn] > 0.5f;
 
     // ---- MIDI ----
     int numEvents = 0;
-    auto push = [&] (int offset, sol::Event::Type type, int channel, int number, float v, bool essential)
+    auto push = [&] (int offset, cno::Event::Type type, int channel, int number, float v, bool essential)
     {
         // when a flood of controller data fills the list, there is still room to stop notes
         if (numEvents >= (essential ? kMaxEvents : kMaxEvents - 512))
@@ -323,27 +324,27 @@ void SolitonProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const auto msg = meta.getMessage();
         const int ch = msg.getChannel() - 1, at = meta.samplePosition;
 
-        if (msg.isNoteOn())                 push (at, sol::Event::NoteOn, ch, msg.getNoteNumber(), msg.getFloatVelocity(), false);
-        else if (msg.isNoteOff())           push (at, sol::Event::NoteOff, ch, msg.getNoteNumber(), msg.getFloatVelocity(), true);
+        if (msg.isNoteOn())                 push (at, cno::Event::NoteOn, ch, msg.getNoteNumber(), msg.getFloatVelocity(), false);
+        else if (msg.isNoteOff())           push (at, cno::Event::NoteOff, ch, msg.getNoteNumber(), msg.getFloatVelocity(), true);
         else if (msg.isPitchWheel())
         {
             const int w = msg.getPitchWheelValue() - 8192;
-            push (at, sol::Event::PitchBend, ch, 0, w >= 0 ? (float) w / 8191.0f : (float) w / 8192.0f, false);
+            push (at, cno::Event::PitchBend, ch, 0, w >= 0 ? (float) w / 8191.0f : (float) w / 8192.0f, false);
         }
-        else if (msg.isChannelPressure())   push (at, sol::Event::ChannelPressure, ch, 0, (float) msg.getChannelPressureValue() / 127.0f, false);
-        else if (msg.isAftertouch())        push (at, sol::Event::PolyPressure, ch, msg.getNoteNumber(), (float) msg.getAfterTouchValue() / 127.0f, false);
+        else if (msg.isChannelPressure())   push (at, cno::Event::ChannelPressure, ch, 0, (float) msg.getChannelPressureValue() / 127.0f, false);
+        else if (msg.isAftertouch())        push (at, cno::Event::PolyPressure, ch, msg.getNoteNumber(), (float) msg.getAfterTouchValue() / 127.0f, false);
         else if (msg.isController())
         {
             const int cc = msg.getControllerNumber();
             const float v = (float) msg.getControllerValue() / 127.0f;
             if (! controllerMoved (cc, v, target, mpe))               // a learned controller moves its parameter and nothing else
-                push (at, sol::Event::Controller, ch, cc, v, cc == 64 || cc == 120 || cc == 123);
+                push (at, cno::Event::Controller, ch, cc, v, cc == 64 || cc == 120 || cc == 123);
         }
     }
     midi.clear();
 
     // ---- transport ----
-    sol::Transport transport;
+    cno::Transport transport;
     if (auto* head = getPlayHead())
     {
         if (const auto position = head->getPosition())
@@ -406,7 +407,7 @@ void SolitonProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 }
 
-void SolitonProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void CnoidalProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     midi.clear();
@@ -415,15 +416,15 @@ void SolitonProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, j
     cpuLoad.store (0.0f, std::memory_order_relaxed);
 }
 
-juce::AudioProcessorEditor* SolitonProcessor::createEditor()
+juce::AudioProcessorEditor* CnoidalProcessor::createEditor()
 {
-    return createSolitonEditor (*this);
+    return createCnoidalEditor (*this);
 }
 
 // =============================================================================================
 // Parameters and patch
 // =============================================================================================
-void SolitonProcessor::setValue (int id, float realValue)
+void CnoidalProcessor::setValue (int id, float realValue)
 {
     auto& p = param (id);
     const float norm = p.convertTo0to1 (realValue);
@@ -434,31 +435,31 @@ void SolitonProcessor::setValue (int id, float realValue)
     p.endChangeGesture();
 }
 
-Patch SolitonProcessor::patch() const
+Patch CnoidalProcessor::patch() const
 {
     const juce::ScopedLock sl (patchLock);
     return current;
 }
 
-juce::String SolitonProcessor::currentPatchName() const
+juce::String CnoidalProcessor::currentPatchName() const
 {
     const juce::ScopedLock sl (patchLock);
     return current.name;
 }
 
-std::shared_ptr<const sol::Resources> SolitonProcessor::resources() const
+std::shared_ptr<const cno::Resources> CnoidalProcessor::resources() const
 {
     const juce::ScopedLock sl (patchLock);
     return currentResources;
 }
 
-juce::String SolitonProcessor::missingSample (int osc) const
+juce::String CnoidalProcessor::missingSample (int osc) const
 {
     const juce::ScopedLock sl (patchLock);
-    return missing[juce::jlimit (0, sol::kNumOscs - 1, osc)];
+    return missing[juce::jlimit (0, cno::kNumOscs - 1, osc)];
 }
 
-void SolitonProcessor::markModified()
+void CnoidalProcessor::markModified()
 {
     modified.store (true);
     patchChanged.sendChangeMessage();
@@ -466,13 +467,13 @@ void SolitonProcessor::markModified()
         updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
 }
 
-void SolitonProcessor::sendPatchToEngine()
+void CnoidalProcessor::sendPatchToEngine()
 {
     const juce::ScopedLock state (stateLock);
-    sol::ModMatrix matrix;
-    sol::LfoShapes shapes;
-    sol::FxOrder order;
-    std::shared_ptr<const sol::Resources> res;
+    cno::ModMatrix matrix;
+    cno::LfoShapes shapes;
+    cno::FxOrder order;
+    std::shared_ptr<const cno::Resources> res;
     {
         const juce::ScopedLock sl (patchLock);
         matrix = current.matrix;
@@ -486,7 +487,7 @@ void SolitonProcessor::sendPatchToEngine()
     synth->setResources (withPreview (std::move (res)));
 }
 
-void SolitonProcessor::setModMatrix (const sol::ModMatrix& m)
+void CnoidalProcessor::setModMatrix (const cno::ModMatrix& m)
 {
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Modulation", "matrix");
@@ -498,13 +499,13 @@ void SolitonProcessor::setModMatrix (const sol::ModMatrix& m)
     markModified();
 }
 
-void SolitonProcessor::setLfoShape (int lfo, const sol::LfoShape& shape)
+void CnoidalProcessor::setLfoShape (int lfo, const cno::LfoShape& shape)
 {
-    if (! juce::isPositiveAndBelow (lfo, sol::kNumLfos) || shape.numPoints < 2)
+    if (! juce::isPositiveAndBelow (lfo, cno::kNumLfos) || shape.numPoints < 2)
         return;
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "LFO " + juce::String (lfo + 1) + " Shape", "lfo" + juce::String (lfo));
-    sol::LfoShapes shapes;
+    cno::LfoShapes shapes;
     {
         const juce::ScopedLock sl (patchLock);
         current.lfos.shape[lfo] = shape;
@@ -514,7 +515,7 @@ void SolitonProcessor::setLfoShape (int lfo, const sol::LfoShape& shape)
     markModified();
 }
 
-void SolitonProcessor::setFxOrder (const sol::FxOrder& order)
+void CnoidalProcessor::setFxOrder (const cno::FxOrder& order)
 {
     if (! order.isValid())
         return;
@@ -528,9 +529,9 @@ void SolitonProcessor::setFxOrder (const sol::FxOrder& order)
     markModified();
 }
 
-void SolitonProcessor::setMacroName (int macro, const juce::String& name)
+void CnoidalProcessor::setMacroName (int macro, const juce::String& name)
 {
-    if (! juce::isPositiveAndBelow (macro, sol::kNumMacros))
+    if (! juce::isPositiveAndBelow (macro, cno::kNumMacros))
         return;
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Macro " + juce::String (macro + 1) + " Name", "macroName" + juce::String (macro));
@@ -542,7 +543,7 @@ void SolitonProcessor::setMacroName (int macro, const juce::String& name)
     markModified();
 }
 
-void SolitonProcessor::setPatchInfo (const juce::String& author, const juce::String& notes)
+void CnoidalProcessor::setPatchInfo (const juce::String& author, const juce::String& notes)
 {
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Author and Notes", "info");
@@ -555,15 +556,15 @@ void SolitonProcessor::setPatchInfo (const juce::String& author, const juce::Str
 }
 
 // ---------------------------------------------------------------------------------------------
-std::shared_ptr<const sol::Resources> SolitonProcessor::resolveResources (const Patch& p, juce::String* missingOut) const
+std::shared_ptr<const cno::Resources> CnoidalProcessor::resolveResources (const Patch& p, juce::String* missingOut) const
 {
     auto& library = Library::instance();
-    auto res = std::make_shared<sol::Resources>();
+    auto res = std::make_shared<cno::Resources>();
 
-    for (int o = 0; o < sol::kNumOscs; ++o)
+    for (int o = 0; o < cno::kNumOscs; ++o)
     {
         // wavetable: one that came with the patch, or one of ours; never nothing
-        sol::WavetablePtr table;
+        cno::WavetablePtr table;
         const juce::String& t = p.osc[o].table;
         if (t.startsWith ("user:"))
         {
@@ -577,7 +578,7 @@ std::shared_ptr<const sol::Resources> SolitonProcessor::resolveResources (const 
         res->table[o] = table;
 
         // sample: a file that has gone missing leaves the oscillator silent, and the editor says why
-        sol::SamplePtr sample;
+        cno::SamplePtr sample;
         juce::String problem;
         const juce::String& s = p.osc[o].sample;
         if (s.startsWith ("file:"))
@@ -601,9 +602,9 @@ std::shared_ptr<const sol::Resources> SolitonProcessor::resolveResources (const 
     return res;
 }
 
-juce::String SolitonProcessor::setOscTable (int osc, const juce::String& reference)
+juce::String CnoidalProcessor::setOscTable (int osc, const juce::String& reference)
 {
-    if (! juce::isPositiveAndBelow (osc, sol::kNumOscs))
+    if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
 
     const juce::ScopedLock state (stateLock);
@@ -611,14 +612,14 @@ juce::String SolitonProcessor::setOscTable (int osc, const juce::String& referen
     Patch p = patch();
 
     const bool known = reference.startsWith ("user:")    ? p.userTables.count (reference.substring (5)) > 0
-                     : reference.startsWith ("factory:") ? sol::findFactoryTable (reference.substring (8).toStdString()) >= 0
+                     : reference.startsWith ("factory:") ? cno::findFactoryTable (reference.substring (8).toStdString()) >= 0
                                                          : false;
     if (! known)
         return "Wavetable not found: " + reference.fromFirstOccurrenceOf (":", false, false);
 
     p.osc[osc].table = reference;
     pruneUserTables (p);
-    juce::String problems[sol::kNumOscs];
+    juce::String problems[cno::kNumOscs];
     auto res = resolveResources (p, problems);
     {
         const juce::ScopedLock sl (patchLock);
@@ -631,9 +632,9 @@ juce::String SolitonProcessor::setOscTable (int osc, const juce::String& referen
     return {};
 }
 
-juce::String SolitonProcessor::importWavetable (int osc, const juce::File& file)
+juce::String CnoidalProcessor::importWavetable (int osc, const juce::File& file)
 {
-    if (! juce::isPositiveAndBelow (osc, sol::kNumOscs))
+    if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
 
     juce::String error;
@@ -647,9 +648,9 @@ juce::String SolitonProcessor::importWavetable (int osc, const juce::File& file)
     return applyUserTable (osc, name, std::move (table));
 }
 
-juce::String SolitonProcessor::applyUserTable (int osc, const juce::String& name, sol::WavetablePtr table)
+juce::String CnoidalProcessor::applyUserTable (int osc, const juce::String& name, cno::WavetablePtr table)
 {
-    if (! juce::isPositiveAndBelow (osc, sol::kNumOscs))
+    if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
     if (table == nullptr)
         return "There is no wavetable to use.";
@@ -667,9 +668,9 @@ juce::String SolitonProcessor::applyUserTable (int osc, const juce::String& name
     return setOscTable (osc, "user:" + clean);
 }
 
-void SolitonProcessor::previewTable (int osc, sol::WavetablePtr table)
+void CnoidalProcessor::previewTable (int osc, cno::WavetablePtr table)
 {
-    if (! juce::isPositiveAndBelow (osc, sol::kNumOscs))
+    if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return;
 
     const juce::ScopedLock state (stateLock);
@@ -680,24 +681,24 @@ void SolitonProcessor::previewTable (int osc, sol::WavetablePtr table)
     synth->setResources (withPreview (resources()));
 }
 
-sol::WavetablePtr SolitonProcessor::previewedTable (int osc) const
+cno::WavetablePtr CnoidalProcessor::previewedTable (int osc) const
 {
     const juce::ScopedLock state (stateLock);
     return osc == previewOsc ? previewing : nullptr;
 }
 
-std::shared_ptr<const sol::Resources> SolitonProcessor::withPreview (std::shared_ptr<const sol::Resources> res) const
+std::shared_ptr<const cno::Resources> CnoidalProcessor::withPreview (std::shared_ptr<const cno::Resources> res) const
 {
     if (previewing == nullptr || res == nullptr)
         return res;
-    auto copy = std::make_shared<sol::Resources> (*res);
+    auto copy = std::make_shared<cno::Resources> (*res);
     copy->table[previewOsc] = previewing;
     return copy;
 }
 
-juce::String SolitonProcessor::setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop)
+juce::String CnoidalProcessor::setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop)
 {
-    if (! juce::isPositiveAndBelow (osc, sol::kNumOscs))
+    if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
 
     const juce::ScopedLock state (stateLock);
@@ -705,34 +706,34 @@ juce::String SolitonProcessor::setOscSample (int osc, const juce::String& refere
     Patch p = patch();
     p.osc[osc].sample = reference;
 
-    juce::String problems[sol::kNumOscs];
+    juce::String problems[cno::kNumOscs];
     auto res = resolveResources (p, problems);
-    const sol::SamplePtr sample = res->sample[osc];
+    const cno::SamplePtr sample = res->sample[osc];
     if (sample == nullptr || problems[osc].isNotEmpty()
-         || (reference.startsWith ("factory:") && sol::findFactorySample (reference.substring (8).toStdString()) < 0))
+         || (reference.startsWith ("factory:") && cno::findFactorySample (reference.substring (8).toStdString()) < 0))
         return "Could not load " + (problems[osc].isNotEmpty() ? problems[osc] : reference.fromFirstOccurrenceOf (":", false, false));
 
     {
         const juce::ScopedLock sl (patchLock);
         current.osc[osc].sample = reference;
         currentResources = res;
-        for (int o = 0; o < sol::kNumOscs; ++o) missing[o] = problems[o];
+        for (int o = 0; o < cno::kNumOscs; ++o) missing[o] = problems[o];
     }
     synth->setResources (withPreview (std::move (res)));
 
     if (adoptRootAndLoop)
     {
         // play the new sample the way it was made to be played
-        setValue (sol::oscParam (osc, sol::OscP::SmpRoot), sample->rootNote);
-        setValue (sol::oscParam (osc, sol::OscP::SmpLoop), (float) (sample->loopable ? sol::LoopMode::Forward : sol::LoopMode::OneShot));
-        setValue (sol::oscParam (osc, sol::OscP::SmpLoopStart), 0.0f);
-        setValue (sol::oscParam (osc, sol::OscP::SmpLoopEnd), 1.0f);
+        setValue (cno::oscParam (osc, cno::OscP::SmpRoot), sample->rootNote);
+        setValue (cno::oscParam (osc, cno::OscP::SmpLoop), (float) (sample->loopable ? cno::LoopMode::Forward : cno::LoopMode::OneShot));
+        setValue (cno::oscParam (osc, cno::OscP::SmpLoopStart), 0.0f);
+        setValue (cno::oscParam (osc, cno::OscP::SmpLoopEnd), 1.0f);
     }
     markModified();
     return {};
 }
 
-juce::String SolitonProcessor::importSample (int osc, const juce::File& file)
+juce::String CnoidalProcessor::importSample (int osc, const juce::File& file)
 {
     juce::String error;
     if (Library::instance().sampleFromFile (file, error) == nullptr)
@@ -743,10 +744,10 @@ juce::String SolitonProcessor::importSample (int osc, const juce::File& file)
 // =============================================================================================
 // State and presets
 // =============================================================================================
-juce::var SolitonProcessor::stateToVar (bool forSession) const
+juce::var CnoidalProcessor::stateToVar (bool forSession) const
 {
-    float values[sol::kNumParams];
-    for (int i = 0; i < sol::kNumParams; ++i)
+    float values[cno::kNumParams];
+    for (int i = 0; i < cno::kNumParams; ++i)
         values[i] = valueForState (i);
 
     juce::var root;
@@ -770,16 +771,16 @@ juce::var SolitonProcessor::stateToVar (bool forSession) const
     return root;
 }
 
-juce::String SolitonProcessor::applyState (const juce::var& data, bool isPreset)
+juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
 {
     Patch p;
-    float values[sol::kNumParams];
+    float values[cno::kNumParams];
     juce::String error;
     if (! Patch::fromVar (data, p, values, error))
         return error;
 
     // Find the wavetables and samples first (that can take a moment), so the switch itself is quick.
-    juce::String problems[sol::kNumOscs];
+    juce::String problems[cno::kNumOscs];
     pruneUserTables (p);
     auto res = resolveResources (p, problems);
 
@@ -789,8 +790,8 @@ juce::String SolitonProcessor::applyState (const juce::var& data, bool isPreset)
         scope.emplace (*this, "Load", "load", true);    // a session coming back is not a step to undo
 
     const bool recording = editActive.load();
-    float before[sol::kNumParams];
-    for (int i = 0; i < sol::kNumParams; ++i)
+    float before[cno::kNumParams];
+    for (int i = 0; i < cno::kNumParams; ++i)
         before[i] = value (i);
 
     loading.store (true);
@@ -801,15 +802,15 @@ juce::String SolitonProcessor::applyState (const juce::var& data, bool isPreset)
         const juce::ScopedLock sl (patchLock);
         current = std::move (p);
         currentResources = std::move (res);
-        for (int o = 0; o < sol::kNumOscs; ++o) missing[o] = problems[o];
+        for (int o = 0; o < cno::kNumOscs; ++o) missing[o] = problems[o];
     }
     sendPatchToEngine();
 
-    for (int i = 0; i < sol::kNumParams; ++i)
+    for (int i = 0; i < cno::kNumParams; ++i)
     {
         // MPE is about the controller in front of you, not about the sound: a preset leaves it
         // alone, a saved session brings it back
-        if (isPreset && (i == sol::pid::MpeOn || i == sol::pid::MpeBend))
+        if (isPreset && (i == cno::pid::MpeOn || i == cno::pid::MpeBend))
             continue;
 
         auto& prm = param (i);
@@ -839,7 +840,7 @@ juce::String SolitonProcessor::applyState (const juce::var& data, bool isPreset)
     loading.store (false);
 
     if (recording)
-        for (int i = 0; i < sol::kNumParams; ++i)
+        for (int i = 0; i < cno::kNumParams; ++i)
             if (const float now = value (i); ! juce::exactlyEqual (before[i], now))
                 noteParamChange (i, before[i], now);
     if (! isPreset)
@@ -849,7 +850,7 @@ juce::String SolitonProcessor::applyState (const juce::var& data, bool isPreset)
     return {};
 }
 
-void SolitonProcessor::getStateInformation (juce::MemoryBlock& destData)
+void CnoidalProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     const juce::String json = juce::JSON::toString (stateToVar (true), true);
 
@@ -864,7 +865,7 @@ void SolitonProcessor::getStateInformation (juce::MemoryBlock& destData)
     out.flush();
 }
 
-void SolitonProcessor::setStateInformation (const void* data, int sizeInBytes)
+void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (data == nullptr || sizeInBytes <= 0)
         return;
@@ -872,7 +873,8 @@ void SolitonProcessor::setStateInformation (const void* data, int sizeInBytes)
     juce::String json;
     const auto* bytes = static_cast<const char*> (data);
 
-    if (sizeInBytes > 8 && std::memcmp (bytes, kStateMagic, sizeof (kStateMagic)) == 0)
+    if (sizeInBytes > 8 && (std::memcmp (bytes, kStateMagic, sizeof (kStateMagic)) == 0
+                             || std::memcmp (bytes, kOldStateMagic, sizeof (kOldStateMagic)) == 0))
     {
         juce::MemoryInputStream in (bytes + 8, (size_t) sizeInBytes - 8, false);
         juce::GZIPDecompressorInputStream unzip (in);
@@ -887,13 +889,13 @@ void SolitonProcessor::setStateInformation (const void* data, int sizeInBytes)
 }
 
 // ---------------------------------------------------------------------------------------------
-int SolitonProcessor::currentPresetIndex() const
+int CnoidalProcessor::currentPresetIndex() const
 {
     const juce::ScopedLock sl (patchLock);
     return presets.indexOf (current.name, current.category, userPreset);
 }
 
-juce::String SolitonProcessor::loadPreset (int index)
+juce::String CnoidalProcessor::loadPreset (int index)
 {
     if (! juce::isPositiveAndBelow (index, presets.presets().size()))
         return "No such preset.";
@@ -918,7 +920,7 @@ juce::String SolitonProcessor::loadPreset (int index)
     return error;
 }
 
-void SolitonProcessor::stepPreset (int direction)
+void CnoidalProcessor::stepPreset (int direction)
 {
     const int n = presets.presets().size();
     if (n == 0)
@@ -928,17 +930,17 @@ void SolitonProcessor::stepPreset (int direction)
     loadPreset (i);
 }
 
-void SolitonProcessor::initPatch()
+void CnoidalProcessor::initPatch()
 {
     const Patch init;
-    const sol::ParamValues defaults;
+    const cno::ParamValues defaults;
     applyState (init.toVar (defaults.v), true);
 }
 
 // =============================================================================================
 // Undo and redo
 // =============================================================================================
-void SolitonProcessor::beginEdit (const juce::String& name, const juce::String& key, bool isLoad)
+void CnoidalProcessor::beginEdit (const juce::String& name, const juce::String& key, bool isLoad)
 {
     // the caller holds stateLock
     if (editDepth++ > 0)
@@ -962,7 +964,7 @@ void SolitonProcessor::beginEdit (const juce::String& name, const juce::String& 
     editActive.store (true);
 }
 
-void SolitonProcessor::endEdit()
+void CnoidalProcessor::endEdit()
 {
     if (--editDepth > 0)
         return;
@@ -995,7 +997,7 @@ void SolitonProcessor::endEdit()
     addEdit (std::move (e));
 }
 
-void SolitonProcessor::noteParamChange (int id, float before, float after)
+void CnoidalProcessor::noteParamChange (int id, float before, float after)
 {
     for (auto& c : pendingEdit.params)
         if (c.id == id)
@@ -1006,7 +1008,7 @@ void SolitonProcessor::noteParamChange (int id, float before, float after)
     pendingEdit.params.push_back ({ id, before, after });
 }
 
-void SolitonProcessor::addEdit (Edit&& edit)
+void CnoidalProcessor::addEdit (Edit&& edit)
 {
     {
         const juce::ScopedLock sl (historyLock);
@@ -1015,7 +1017,7 @@ void SolitonProcessor::addEdit (Edit&& edit)
     ++historyChanges;
 }
 
-void SolitonProcessor::clearHistory()
+void CnoidalProcessor::clearHistory()
 {
     {
         const juce::ScopedLock sl (historyLock);
@@ -1026,7 +1028,7 @@ void SolitonProcessor::clearHistory()
 
 // A gesture is one move of a control on the panel, or of a learned controller: press, turn,
 // let go. Whatever it changed is one step, recorded when it ends.
-void SolitonProcessor::gestureChanged (int parameterIndex, bool starting)
+void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
 {
     if (! onMessageThread() || ! juce::isPositiveAndBelow (parameterIndex, (int) idOfIndex.size()))
         return;
@@ -1059,7 +1061,7 @@ void SolitonProcessor::gestureChanged (int parameterIndex, bool starting)
     }
 
     Edit e;
-    e.name = toJuce (sol::paramInfo (id).name);
+    e.name = toJuce (cno::paramInfo (id).name);
     e.key = "p" + juce::String (id);
     e.params.push_back ({ id, before, after });
     e.modifiedBefore = gestureWasModified[at] != 0;
@@ -1068,24 +1070,24 @@ void SolitonProcessor::gestureChanged (int parameterIndex, bool starting)
     addEdit (std::move (e));
 }
 
-bool SolitonProcessor::canUndo() const      { const juce::ScopedLock sl (historyLock); return history.canUndo(); }
-bool SolitonProcessor::canRedo() const      { const juce::ScopedLock sl (historyLock); return history.canRedo(); }
-juce::String SolitonProcessor::undoName() const   { const juce::ScopedLock sl (historyLock); return history.undoName(); }
-juce::String SolitonProcessor::redoName() const   { const juce::ScopedLock sl (historyLock); return history.redoName(); }
+bool CnoidalProcessor::canUndo() const      { const juce::ScopedLock sl (historyLock); return history.canUndo(); }
+bool CnoidalProcessor::canRedo() const      { const juce::ScopedLock sl (historyLock); return history.canRedo(); }
+juce::String CnoidalProcessor::undoName() const   { const juce::ScopedLock sl (historyLock); return history.undoName(); }
+juce::String CnoidalProcessor::redoName() const   { const juce::ScopedLock sl (historyLock); return history.redoName(); }
 
-void SolitonProcessor::endUndoGroup()
+void CnoidalProcessor::endUndoGroup()
 {
     const juce::ScopedLock sl (historyLock);
     history.endGroup();
 }
 
-void SolitonProcessor::holdUndoGroup (bool mouseIsDown)
+void CnoidalProcessor::holdUndoGroup (bool mouseIsDown)
 {
     const juce::ScopedLock sl (historyLock);
     history.hold (mouseIsDown);
 }
 
-bool SolitonProcessor::undo()
+bool CnoidalProcessor::undo()
 {
     if (! onMessageThread())
         return false;
@@ -1101,7 +1103,7 @@ bool SolitonProcessor::undo()
     return true;
 }
 
-bool SolitonProcessor::redo()
+bool CnoidalProcessor::redo()
 {
     if (! onMessageThread())
         return false;
@@ -1117,7 +1119,7 @@ bool SolitonProcessor::redo()
     return true;
 }
 
-void SolitonProcessor::restore (const Edit& e, bool back)
+void CnoidalProcessor::restore (const Edit& e, bool back)
 {
     const juce::ScopedLock state (stateLock);
     restoring.store (true);
@@ -1133,8 +1135,8 @@ void SolitonProcessor::restore (const Edit& e, bool back)
             Patch::applyDifference (back ? e.patchAfter : e.patchBefore, back ? e.patchBefore : e.patchAfter, p);
 
         const bool lookUp = e.isLoad || ! sameSources (was, p);
-        juce::String problems[sol::kNumOscs];
-        std::shared_ptr<const sol::Resources> res;
+        juce::String problems[cno::kNumOscs];
+        std::shared_ptr<const cno::Resources> res;
         if (lookUp)
             res = resolveResources (p, problems);
 
@@ -1149,7 +1151,7 @@ void SolitonProcessor::restore (const Edit& e, bool back)
             if (lookUp)
             {
                 currentResources = std::move (res);
-                for (int o = 0; o < sol::kNumOscs; ++o) missing[o] = problems[o];
+                for (int o = 0; o < cno::kNumOscs; ++o) missing[o] = problems[o];
             }
             if (e.isLoad)
                 userPreset = back ? e.userBefore : e.userAfter;
@@ -1183,15 +1185,15 @@ void SolitonProcessor::restore (const Edit& e, bool back)
 // =============================================================================================
 // MIDI controllers
 // =============================================================================================
-void SolitonProcessor::learnController (int paramId)
+void CnoidalProcessor::learnController (int paramId)
 {
     heardController.store (-1);
     learnStarted = juce::Time::getMillisecondCounter();
-    learnTarget.store (juce::isPositiveAndBelow (paramId, sol::kNumParams) ? paramId : -1);
+    learnTarget.store (juce::isPositiveAndBelow (paramId, cno::kNumParams) ? paramId : -1);
 }
 
 // Audio thread. True if the controller has been dealt with here and the engine should not see it.
-bool SolitonProcessor::controllerMoved (int controller, float value01, sol::ParamValues& target, bool mpe) noexcept
+bool CnoidalProcessor::controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept
 {
     if (! ControllerMap::canLearn (controller) || (mpe && controller == 74))    // 74 is the slide of an MPE controller
         return false;
@@ -1203,10 +1205,10 @@ bool SolitonProcessor::controllerMoved (int controller, float value01, sol::Para
     }
 
     const int id = ControllerMap::shared().paramFor (controller);
-    if (id < 0 || id >= sol::kNumParams)
+    if (id < 0 || id >= cno::kNumParams)
         return false;
 
-    const float real = sol::paramInfo (id).toValue (value01);
+    const float real = cno::paramInfo (id).toValue (value01);
     const auto at = (size_t) id;
     target.v[id] = real;                                 // heard at once ...
     heldValue[at] = real;
@@ -1223,7 +1225,7 @@ bool SolitonProcessor::controllerMoved (int controller, float value01, sol::Para
     return true;
 }
 
-void SolitonProcessor::serviceControllers()
+void CnoidalProcessor::serviceControllers()
 {
     if (! onMessageThread())
         return;
@@ -1247,7 +1249,7 @@ void SolitonProcessor::serviceControllers()
 
     if (controllersDirty.exchange (false))
     {
-        for (int id = 0; id < sol::kNumParams; ++id)
+        for (int id = 0; id < cno::kNumParams; ++id)
         {
             const auto at = (size_t) id;
             auto& c = controllerValues[at];
@@ -1256,7 +1258,7 @@ void SolitonProcessor::serviceControllers()
                 continue;
 
             auto& prm = param (id);
-            const float norm = prm.convertTo0to1 (sol::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed)));
+            const float norm = prm.convertTo0to1 (cno::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed)));
 
             if (! controllerIsOpen[at])
             {
@@ -1277,7 +1279,7 @@ void SolitonProcessor::serviceControllers()
     closeControllerGestures (false);
 }
 
-void SolitonProcessor::closeControllerGestures (bool all)
+void CnoidalProcessor::closeControllerGestures (bool all)
 {
     const juce::uint32 now = juce::Time::getMillisecondCounter();
     for (size_t k = 0; k < controllerOpen.size();)
@@ -1299,15 +1301,15 @@ void SolitonProcessor::closeControllerGestures (bool all)
 }
 
 // A value a controller has set that has not reached its parameter yet is still part of the sound.
-float SolitonProcessor::valueForState (int id) const noexcept
+float CnoidalProcessor::valueForState (int id) const noexcept
 {
     const auto& c = controllerValues[(size_t) id];
     if (c.posted.load (std::memory_order_acquire) != c.taken.load (std::memory_order_relaxed))
-        return sol::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed));
+        return cno::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed));
     return value (id);
 }
 
-juce::String SolitonProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author)
+juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author)
 {
     const juce::String cleanName = PresetManager::legalName (name);
     const juce::String cleanCategory = PresetManager::legalName (category.isEmpty() ? juce::String ("User") : category);
@@ -1341,14 +1343,14 @@ juce::String SolitonProcessor::saveUserPreset (const juce::String& name, const j
     return error;
 }
 
-juce::String SolitonProcessor::loadPresetFile (const juce::File& file)
+juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
 {
     if (! file.existsAsFile())
         return "File not found: " + file.getFileName();
 
     juce::var parsed;
     if (juce::JSON::parse (file.loadFileAsString(), parsed).failed())
-        return file.getFileName() + " is not a Soliton preset.";
+        return file.getFileName() + " is not a Cnoidal preset.";
 
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Load", "load", true);
@@ -1367,10 +1369,10 @@ juce::String SolitonProcessor::loadPresetFile (const juce::File& file)
     return error;
 }
 
-} // namespace soliton
+} // namespace cnoidal
 
 // =============================================================================================
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new soliton::SolitonProcessor();
+    return new cnoidal::CnoidalProcessor();
 }

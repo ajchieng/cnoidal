@@ -4,7 +4,7 @@
 
 #include <complex>
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -15,7 +15,7 @@ namespace
 
     ParamRange fxParams (int fx)
     {
-        using namespace sol;
+        using namespace cno;
         switch (fx)
         {
             case Fx::Distortion: return { pid::DistOn, pid::DistLevel };
@@ -32,7 +32,7 @@ namespace
         }
     }
 
-    float biquadDb (const sol::Biquad& b, float freq, float sampleRate)
+    float biquadDb (const cno::Biquad& b, float freq, float sampleRate)
     {
         const double w = 2.0 * juce::MathConstants<double>::pi * (double) freq / (double) sampleRate;
         const std::complex<double> z1 = std::polar (1.0, -w), z2 = std::polar (1.0, -2.0 * w);
@@ -55,7 +55,7 @@ namespace
     // column positions of the matrix table, inside a row
     constexpr int kColSource = 6, kColVia = 188, kColDest = 354, kColAmount = 610, kColBipolar = 808, kColRemove = 884;
 
-    juce::String shortParamName (const sol::ParamInfo& info)
+    juce::String shortParamName (const cno::ParamInfo& info)
     {
         const juce::String name = toJuce (info.name), group = toJuce (info.group);
         return name.startsWith (group + " ") ? name.substring (group.length() + 1) : name;
@@ -81,7 +81,7 @@ FxViz::~FxViz()
 float FxViz::live (int id) const
 {
     const float n = ctx.display().modNorm[id].load (std::memory_order_relaxed);
-    return n >= 0.0f ? sol::paramInfo (id).toValue (n) : ctx.value (id);
+    return n >= 0.0f ? cno::paramInfo (id).toValue (n) : ctx.value (id);
 }
 
 void FxViz::tick()
@@ -92,7 +92,7 @@ void FxViz::tick()
     bool changed = false;
     for (int id = firstParam; id <= lastParam; ++id)
     {
-        const auto& info = sol::paramInfo (id);
+        const auto& info = cno::paramInfo (id);
         const float v = live (id);
         float& s = shown[(size_t) (id - firstParam)];
         if (std::abs (v - s) > 2.0e-4f * juce::jmax (1.0e-3f, info.max - info.min))
@@ -103,8 +103,8 @@ void FxViz::tick()
     }
 
     float m = meter;
-    if (fx == sol::Fx::Compressor)  m = std::round (ctx.display().compressorDb.load (std::memory_order_relaxed) * 4.0f) / 4.0f;
-    else if (fx == sol::Fx::Delay)  m = std::round (ctx.display().bpm.load (std::memory_order_relaxed) * 10.0f) / 10.0f;
+    if (fx == cno::Fx::Compressor)  m = std::round (ctx.display().compressorDb.load (std::memory_order_relaxed) * 4.0f) / 4.0f;
+    else if (fx == cno::Fx::Delay)  m = std::round (ctx.display().bpm.load (std::memory_order_relaxed) * 10.0f) / 10.0f;
     if (! juce::exactlyEqual (m, meter))
     {
         meter = m;
@@ -113,7 +113,7 @@ void FxViz::tick()
 
     if (changed)
     {
-        if (fx == sol::Fx::Distortion)
+        if (fx == cno::Fx::Distortion)
             computeWave();
         repaint();
     }
@@ -123,12 +123,12 @@ void FxViz::computeWave()
 {
     // run a sine through the real effect and show what comes out
     if (shaper == nullptr)
-        shaper = std::make_unique<sol::DistortionFx>();
+        shaper = std::make_unique<cno::DistortionFx>();
 
-    float values[sol::kNumParams] {};
+    float values[cno::kNumParams] {};
     for (int id = firstParam; id <= lastParam; ++id)
         values[id] = live (id);
-    values[sol::pid::DistLevel] = 0.0f;
+    values[cno::pid::DistLevel] = 0.0f;
 
     constexpr int cycle = 256;
     shaper->prepare (48000.0f);
@@ -151,7 +151,7 @@ void FxViz::paint (juce::Graphics& g)
     g.setColour (col::display);
     g.fillRoundedRectangle (b, 4.0f);
 
-    const bool on = ctx.value (sol::fxOnParam (fx)) > 0.5f;
+    const bool on = ctx.value (cno::fxOnParam (fx)) > 0.5f;
     const juce::Colour c = on ? col::accent : col::textDim;
     const auto a = b.reduced (8.0f, 6.0f);
 
@@ -160,16 +160,16 @@ void FxViz::paint (juce::Graphics& g)
 
     switch (fx)
     {
-        case sol::Fx::Distortion: paintDistortion (g, a, c); break;
-        case sol::Fx::Hyper:      paintHyper (g, a, c); break;
-        case sol::Fx::Chorus:
-        case sol::Fx::Flanger:
-        case sol::Fx::Phaser:     paintSweep (g, a, c); break;
-        case sol::Fx::Delay:      paintDelay (g, a, c); break;
-        case sol::Fx::Reverb:     paintReverb (g, a, c); break;
-        case sol::Fx::Eq:         paintEq (g, a, c); break;
-        case sol::Fx::Compressor: paintCompressor (g, a, c); break;
-        case sol::Fx::Multiband:  paintMultiband (g, a, c); break;
+        case cno::Fx::Distortion: paintDistortion (g, a, c); break;
+        case cno::Fx::Hyper:      paintHyper (g, a, c); break;
+        case cno::Fx::Chorus:
+        case cno::Fx::Flanger:
+        case cno::Fx::Phaser:     paintSweep (g, a, c); break;
+        case cno::Fx::Delay:      paintDelay (g, a, c); break;
+        case cno::Fx::Reverb:     paintReverb (g, a, c); break;
+        case cno::Fx::Eq:         paintEq (g, a, c); break;
+        case cno::Fx::Compressor: paintCompressor (g, a, c); break;
+        case cno::Fx::Multiband:  paintMultiband (g, a, c); break;
         default: break;
     }
 }
@@ -197,7 +197,7 @@ void FxViz::paintDistortion (juce::Graphics& g, juce::Rectangle<float> a, juce::
 
 void FxViz::paintHyper (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     const int voices = juce::jlimit (1, 7, juce::roundToInt (live (pid::HyperVoices)));
     const float detune = live (pid::HyperDetune), mix = live (pid::HyperMix), dimension = live (pid::HyperDimension);
     const float cx = a.getCentreX();
@@ -224,7 +224,7 @@ void FxViz::paintHyper (juce::Graphics& g, juce::Rectangle<float> a, juce::Colou
 
 void FxViz::paintSweep (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     const int rateId  = fx == Fx::Chorus ? pid::ChorusRate : (fx == Fx::Flanger ? pid::FlangerRate : pid::PhaserRate);
     const int depthId = fx == Fx::Chorus ? pid::ChorusDepth : (fx == Fx::Flanger ? pid::FlangerDepth : pid::PhaserDepth);
     const int mixId   = fx == Fx::Chorus ? pid::ChorusMix : (fx == Fx::Flanger ? pid::FlangerMix : pid::PhaserMix);
@@ -255,7 +255,7 @@ void FxViz::paintSweep (juce::Graphics& g, juce::Rectangle<float> a, juce::Colou
 
 void FxViz::paintDelay (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     float values[kNumParams] {};
     for (int id = firstParam; id <= lastParam; ++id)
         values[id] = live (id);
@@ -290,7 +290,7 @@ void FxViz::paintDelay (juce::Graphics& g, juce::Rectangle<float> a, juce::Colou
 
 void FxViz::paintReverb (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     const float decay = live (pid::ReverbDecay), pre = live (pid::ReverbPredelay) * 0.001f;
     const float damp = live (pid::ReverbDamp), mix = live (pid::ReverbMix);
     const auto xAt = [a] (float seconds) { return a.getX() + a.getWidth() * std::sqrt (juce::jlimit (0.0f, 1.0f, seconds / 30.0f)); };
@@ -321,7 +321,7 @@ void FxViz::paintReverb (juce::Graphics& g, juce::Rectangle<float> a, juce::Colo
 
 void FxViz::paintEq (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     const float sr = 48000.0f;
     Biquad low, mid, high;
     low.setLowShelf (live (pid::EqLowFreq), live (pid::EqLowGain), sr);
@@ -356,7 +356,7 @@ void FxViz::paintEq (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c
 
 void FxViz::paintCompressor (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     const float threshold = live (pid::CompThresh), ratio = juce::jmax (1.0f, live (pid::CompRatio));
     const float makeup = live (pid::CompMakeup), mix = live (pid::CompMix);
     const float slope = 1.0f / ratio - 1.0f, knee = 6.0f, floorDb = -60.0f;
@@ -398,7 +398,7 @@ void FxViz::paintCompressor (juce::Graphics& g, juce::Rectangle<float> a, juce::
 
 void FxViz::paintMultiband (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
 {
-    using namespace sol;
+    using namespace cno;
     const float depth = live (pid::MbDepth), up = live (pid::MbUp), down = live (pid::MbDown);
     const float gains[3] = { live (pid::MbLow), live (pid::MbMid), live (pid::MbHigh) };
     const float mid = a.getCentreY(), half = a.getHeight() * 0.5f;
@@ -421,9 +421,9 @@ void FxViz::paintMultiband (juce::Graphics& g, juce::Rectangle<float> a, juce::C
 
 // =============================================================================================
 FxStrip::FxStrip (UiContext& c, int effect)
-    : fx (effect), ctx (c), power (c, sol::fxOnParam (effect), {}, Toggle::Style::Power)
+    : fx (effect), ctx (c), power (c, cno::fxOnParam (effect), {}, Toggle::Style::Power)
 {
-    using namespace sol;
+    using namespace cno;
     addAndMakeVisible (power);
     power.onValueChange = [this] { repaint(); };
 
@@ -517,7 +517,7 @@ void FxStrip::paint (juce::Graphics& g)
     g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
 
     icon::grip (g, juce::Rectangle<float> (4.0f, 0.0f, 18.0f, b.getHeight()), dragging ? col::text : col::textFaint);
-    drawText (g, juce::String (sol::fxName (fx)).toUpperCase(), juce::Rectangle<float> (52.0f, 0.0f, 120.0f, b.getHeight()),
+    drawText (g, juce::String (cno::fxName (fx)).toUpperCase(), juce::Rectangle<float> (52.0f, 0.0f, 120.0f, b.getHeight()),
               power.isOn() ? col::text : col::textDim, 11.0f, Weight::SemiBold, juce::Justification::centredLeft, 0.1f);
 }
 
@@ -564,7 +564,7 @@ void FxStrip::mouseUp (const juce::MouseEvent&)
 FxPage::FxPage (UiContext& c) : ctx (c), modBar (c)
 {
     addAndMakeVisible (modBar);
-    for (int fx = 0; fx < sol::Fx::Count; ++fx)
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
     {
         auto* strip = strips.add (new FxStrip (c, fx));
         strip->onDrag = [this] (int effect, int y) { dragStrip (effect, y); };
@@ -591,7 +591,7 @@ void FxPage::resized()
 void FxPage::layout (bool animate)
 {
     auto& animator = juce::Desktop::getInstance().getAnimator();
-    for (int i = 0; i < sol::Fx::Count; ++i)
+    for (int i = 0; i < cno::Fx::Count; ++i)
     {
         auto* strip = strips[order.slot[i]];
         const juce::Rectangle<int> target (8, kStripTop + i * kStripPitch, getWidth() - 16, kStripHeight);
@@ -607,9 +607,9 @@ void FxPage::layout (bool animate)
 
 void FxPage::dragStrip (int fx, int y)
 {
-    const int target = juce::jlimit (0, sol::Fx::Count - 1, (y - kStripTop) / kStripPitch);
+    const int target = juce::jlimit (0, cno::Fx::Count - 1, (y - kStripTop) / kStripPitch);
     int from = -1;
-    for (int i = 0; i < sol::Fx::Count; ++i)
+    for (int i = 0; i < cno::Fx::Count; ++i)
         if (order.slot[i] == fx) from = i;
     if (from < 0 || from == target || y < kStripTop - kStripPitch)
         return;
@@ -733,8 +733,8 @@ public:
         dest.drawIcon   = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
         {
             const int d = route().dest;
-            const bool valid = d >= 0 && d < sol::kNumParams;
-            drawText (g, valid ? toJuce (sol::paramInfo (d).name) : juce::String ("Choose a destination"),
+            const bool valid = d >= 0 && d < cno::kNumParams;
+            drawText (g, valid ? toJuce (cno::paramInfo (d).name) : juce::String ("Choose a destination"),
                       a.withTrimmedLeft (9.0f).withTrimmedRight (18.0f), valid ? col::text : col::textDim, 11.5f, Weight::Medium,
                       juce::Justification::centredLeft);
             icon::chevron (g, juce::Rectangle<float> (a.getRight() - 15.0f, a.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
@@ -750,8 +750,8 @@ public:
         source.onClick = [this] { showSourceMenu (false); };
         via.onClick = [this] { showSourceMenu (true); };
         dest.onClick = [this] { showDestMenu(); };
-        bipolar.onClick = [this] { change ([] (sol::ModConnection& c) { c.bipolar = ! c.bipolar; }); };
-        amount.onChange = [this] (float v) { change ([v] (sol::ModConnection& c) { c.amount = v; }); };
+        bipolar.onClick = [this] { change ([] (cno::ModConnection& c) { c.bipolar = ! c.bipolar; }); };
+        amount.onChange = [this] (float v) { change ([v] (cno::ModConnection& c) { c.amount = v; }); };
 
         // removing a route rebuilds the list, so let this click finish first
         remove.onClick = [this]
@@ -761,7 +761,7 @@ public:
             juce::MessageManager::callAsync ([safePage, i]
             {
                 if (safePage == nullptr) return;
-                sol::ModMatrix m = safePage->ctx.patch().matrix;
+                cno::ModMatrix m = safePage->ctx.patch().matrix;
                 m.remove (i);
                 safePage->ctx.setMatrix (m);
             });
@@ -792,37 +792,37 @@ public:
     const int index;
 
 private:
-    const sol::ModConnection& route() const   { return page.ctx.patch().matrix.c[juce::jlimit (0, sol::kMaxModConnections - 1, index)]; }
+    const cno::ModConnection& route() const   { return page.ctx.patch().matrix.c[juce::jlimit (0, cno::kMaxModConnections - 1, index)]; }
 
     void paintSourceButton (juce::Graphics& g, juce::Rectangle<float> a, int s, const char* placeholder)
     {
-        const bool valid = s > sol::ModSrc::None && s < sol::ModSrc::Count;
+        const bool valid = s > cno::ModSrc::None && s < cno::ModSrc::Count;
         if (valid)
         {
             g.setColour (modColour (s));
             g.fillEllipse (a.getX() + 9.0f, a.getCentreY() - 3.0f, 6.0f, 6.0f);
         }
-        drawText (g, valid ? juce::String (sol::modSourceName (s)) : juce::String (placeholder),
+        drawText (g, valid ? juce::String (cno::modSourceName (s)) : juce::String (placeholder),
                   a.withTrimmedLeft (valid ? 22.0f : 9.0f).withTrimmedRight (18.0f), valid ? col::text : col::textDim, 11.5f, Weight::Medium,
                   juce::Justification::centredLeft);
         icon::chevron (g, juce::Rectangle<float> (a.getRight() - 15.0f, a.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
     }
 
-    void change (const std::function<void (sol::ModConnection&)>& edit)
+    void change (const std::function<void (cno::ModConnection&)>& edit)
     {
-        sol::ModMatrix m = page.ctx.patch().matrix;
+        cno::ModMatrix m = page.ctx.patch().matrix;
         if (index >= m.count)
             return;
 
-        sol::ModConnection edited = m.c[index];
+        cno::ModConnection edited = m.c[index];
         edit (edited);
-        if (edited.source > sol::ModSrc::None && edited.dest >= 0)
+        if (edited.source > cno::ModSrc::None && edited.dest >= 0)
             for (int j = 0; j < m.count; ++j)
                 if (j != index && m.c[j].source == edited.source && m.c[j].dest == edited.dest)
                 {
                     if (page.ctx.showMessage)
-                        page.ctx.showMessage (juce::String (sol::modSourceName (edited.source)) + " already modulates "
-                                              + toJuce (sol::paramInfo (edited.dest).name));
+                        page.ctx.showMessage (juce::String (cno::modSourceName (edited.source)) + " already modulates "
+                                              + toJuce (cno::paramInfo (edited.dest).name));
                     return;
                 }
 
@@ -838,28 +838,28 @@ private:
 
         if (forVia)
         {
-            m.addItem ("Nothing", true, current == sol::ModSrc::None,
-                       [self] { if (self != nullptr) self->change ([] (sol::ModConnection& c) { c.via = sol::ModSrc::None; }); });
+            m.addItem ("Nothing", true, current == cno::ModSrc::None,
+                       [self] { if (self != nullptr) self->change ([] (cno::ModConnection& c) { c.via = cno::ModSrc::None; }); });
             m.addSeparator();
         }
-        for (int s = 1; s < sol::ModSrc::Count; ++s)
+        for (int s = 1; s < cno::ModSrc::Count; ++s)
         {
-            m.addItem (sol::modSourceName (s), true, s == current, [self, s, forVia]
+            m.addItem (cno::modSourceName (s), true, s == current, [self, s, forVia]
             {
                 if (self == nullptr) return;
-                self->change ([s, forVia] (sol::ModConnection& c)
+                self->change ([s, forVia] (cno::ModConnection& c)
                 {
                     if (forVia) { c.via = (int16_t) s; return; }
-                    if (c.source == sol::ModSrc::None)
+                    if (c.source == cno::ModSrc::None)
                     {
                         // a new route: start it off the way this kind of source usually works
-                        c.bipolar = sol::modSourceIsBipolar (s);
+                        c.bipolar = cno::modSourceIsBipolar (s);
                         if (juce::exactlyEqual (c.amount, 0.0f)) c.amount = c.bipolar ? 0.25f : 0.35f;
                     }
                     c.source = (int16_t) s;
                 });
             });
-            if (s == sol::ModSrc::Env4 || s == sol::ModSrc::Lfo4 || s == sol::ModSrc::Macro4)
+            if (s == cno::ModSrc::Env4 || s == cno::ModSrc::Lfo4 || s == cno::ModSrc::Macro4)
                 m.addSeparator();
         }
         m.showMenuAsync (menuOptions (forVia ? &via : &source).withMinimumWidth (160));
@@ -877,7 +877,7 @@ private:
         juce::PopupMenu m;
         juce::Component::SafePointer<Row> self (this);
         const int current = route().dest;
-        const auto& params = sol::paramTable();
+        const auto& params = cno::paramTable();
 
         for (const char* group : groupOrder)
         {
@@ -889,14 +889,14 @@ private:
 
             juce::PopupMenu sub;
             bool holdsCurrent = false;
-            for (int id = 0; id < sol::kNumParams; ++id)
+            for (int id = 0; id < cno::kNumParams; ++id)
             {
                 const auto& param = params[(size_t) id];
                 if (! param.isModulatable() || param.group != group)
                     continue;
                 holdsCurrent = holdsCurrent || id == current;
                 sub.addItem (shortParamName (param), true, id == current,
-                             [self, id] { if (self != nullptr) self->change ([id] (sol::ModConnection& c) { c.dest = (int16_t) id; }); });
+                             [self, id] { if (self != nullptr) self->change ([id] (cno::ModConnection& c) { c.dest = (int16_t) id; }); });
             }
             if (sub.getNumItems() == 0)
                 continue;
@@ -918,7 +918,7 @@ private:
 MatrixPage::MatrixPage (UiContext& c)
     : ctx (c), table (c, "MODULATION MATRIX"), info (c, "PATCH"), tips (c, "TIPS"), global (c, "GLOBAL")
 {
-    using namespace sol;
+    using namespace cno;
     for (auto* p : { &table, &info, &tips })
     {
         p->setInterceptsMouseClicks (false, false);
@@ -1095,10 +1095,10 @@ void MatrixPage::patchChanged()
 
 void MatrixPage::addRoute()
 {
-    sol::ModMatrix m = ctx.patch().matrix;
-    if (m.find (sol::ModSrc::None, -1) >= 0)
+    cno::ModMatrix m = ctx.patch().matrix;
+    if (m.find (cno::ModSrc::None, -1) >= 0)
         return;                             // there is already an empty row waiting to be filled in
-    if (m.add (sol::ModSrc::None, -1, 0.0f, false) < 0)
+    if (m.add (cno::ModSrc::None, -1, 0.0f, false) < 0)
     {
         if (ctx.showMessage) ctx.showMessage ("The modulation matrix is full");
         return;
@@ -1119,4 +1119,4 @@ void MatrixPage::commitInfo()
         ctx.proc.setPatchInfo (a, n);
 }
 
-} // namespace soliton
+} // namespace cnoidal

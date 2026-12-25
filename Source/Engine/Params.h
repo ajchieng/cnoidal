@@ -1,4 +1,4 @@
-// Soliton engine - the parameter model.
+// Cnoidal engine - the parameter model.
 // One table describes every parameter: its stable string id (used by hosts and presets), range,
 // mapping curve, display unit and whether it can be automated / modulated. The plug-in layer,
 // the engine, the UI and the preset tools all read this table, so they cannot drift apart.
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace sol
+namespace cno
 {
 
 enum class PType : uint8_t { Float, Int, Choice, Bool };
@@ -126,4 +126,4 @@ struct ParamValues
     float& operator[] (int id) noexcept       { return v[id]; }
 };
 
-} // namespace sol
+} // namespace cno

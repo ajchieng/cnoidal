@@ -1,4 +1,4 @@
-// Soliton - the plug-in processor: connects the host (parameters, MIDI, transport, saved state)
+// Cnoidal - the plug-in processor: connects the host (parameters, MIDI, transport, saved state)
 // to the engine, and owns the patch and the preset list.
 #pragma once
 
@@ -9,16 +9,16 @@
 #include "Patch.h"
 #include "PresetManager.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 inline juce::String toJuce (const std::string& s)   { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
 
-class SolitonProcessor : public juce::AudioProcessor
+class CnoidalProcessor : public juce::AudioProcessor
 {
 public:
-    SolitonProcessor();
-    ~SolitonProcessor() override;
+    CnoidalProcessor();
+    ~CnoidalProcessor() override;
 
     // ---- juce::AudioProcessor ----
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -33,7 +33,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override                         { return true; }
 
-    const juce::String getName() const override             { return SOLITON_PRODUCT_NAME; }
+    const juce::String getName() const override             { return CNOIDAL_PRODUCT_NAME; }
     bool acceptsMidi() const override                       { return true; }
     bool producesMidi() const override                      { return false; }
     bool isMidiEffect() const override                      { return false; }
@@ -61,9 +61,9 @@ public:
     juce::String currentPatchName() const;
     bool isModified() const noexcept                         { return modified.load (std::memory_order_relaxed); }
 
-    void setModMatrix (const sol::ModMatrix& m);
-    void setLfoShape (int lfo, const sol::LfoShape& shape);
-    void setFxOrder (const sol::FxOrder& order);
+    void setModMatrix (const cno::ModMatrix& m);
+    void setLfoShape (int lfo, const cno::LfoShape& shape);
+    void setFxOrder (const cno::FxOrder& order);
     void setMacroName (int macro, const juce::String& name);
     void setPatchInfo (const juce::String& author, const juce::String& notes);
 
@@ -77,11 +77,11 @@ public:
     // For the wavetable editor. applyUserTable keeps the table inside the patch under that name
     // and gives it to the oscillator. previewTable only lets the oscillator play a table while
     // it is being drawn: nothing in the patch changes, and an empty pointer ends it.
-    juce::String applyUserTable (int osc, const juce::String& name, sol::WavetablePtr table);
-    void previewTable (int osc, sol::WavetablePtr table);
-    sol::WavetablePtr previewedTable (int osc) const;        // what that oscillator is being given to play instead, if anything
+    juce::String applyUserTable (int osc, const juce::String& name, cno::WavetablePtr table);
+    void previewTable (int osc, cno::WavetablePtr table);
+    cno::WavetablePtr previewedTable (int osc) const;        // what that oscillator is being given to play instead, if anything
 
-    std::shared_ptr<const sol::Resources> resources() const;
+    std::shared_ptr<const cno::Resources> resources() const;
     juce::String missingSample (int osc) const;              // non-empty if the patch's sample file was not found
 
     // ---- presets ----
@@ -123,7 +123,7 @@ public:
     void serviceControllers();
 
     // ---- for the editor and the tools ----
-    sol::Engine& engine() noexcept                           { return *synth; }
+    cno::Engine& engine() noexcept                           { return *synth; }
     juce::MidiKeyboardState keyboardState;
     void panic()                                             { synth->requestPanic(); }
     std::atomic<float> uiScale { 1.0f };
@@ -136,8 +136,8 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    std::shared_ptr<const sol::Resources> resolveResources (const Patch& p, juce::String* missingOut) const;
-    std::shared_ptr<const sol::Resources> withPreview (std::shared_ptr<const sol::Resources> res) const;
+    std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::String* missingOut) const;
+    std::shared_ptr<const cno::Resources> withPreview (std::shared_ptr<const cno::Resources> res) const;
     void sendPatchToEngine();
     void markModified();
 
@@ -152,11 +152,11 @@ private:
     void gestureChanged (int parameterIndex, bool starting);
 
     // controllers
-    bool controllerMoved (int controller, float value01, sol::ParamValues& target, bool mpe) noexcept;
+    bool controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept;
     void closeControllerGestures (bool all);
     float valueForState (int id) const noexcept;
 
-    std::unique_ptr<sol::Engine> synth;
+    std::unique_ptr<cno::Engine> synth;
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<std::atomic<float>*> raw;
 
@@ -164,13 +164,13 @@ private:
     mutable juce::CriticalSection patchLock;        // held briefly, to read or swap the members below
     Patch current;
     bool userPreset = false;                        // the patch came from the user's folder, not from the factory bank
-    std::shared_ptr<const sol::Resources> currentResources;
-    juce::String missing[sol::kNumOscs];
+    std::shared_ptr<const cno::Resources> currentResources;
+    juce::String missing[cno::kNumOscs];
     std::atomic<bool> modified { false };
     std::atomic<bool> loading { false };
 
     int previewOsc = 0;                             // the wavetable being drawn in the editor, if any (stateLock)
-    sol::WavetablePtr previewing;
+    cno::WavetablePtr previewing;
 
     struct ParamWatcher;
     std::unique_ptr<ParamWatcher> watcher;
@@ -217,16 +217,16 @@ private:
     std::unique_ptr<ControllerTimer> controllerTimer;
 
     static constexpr int kMaxEvents = 4096;
-    std::vector<sol::Event> events;
+    std::vector<cno::Event> events;
     std::vector<float> scratch;
     int scratchSize = 0;
     double lastBpm = 120.0;
     double loadSmoothed = 0.0;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SolitonProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CnoidalProcessor)
 };
 
 // Defined by the user interface (Source/UI).
-juce::AudioProcessorEditor* createSolitonEditor (SolitonProcessor&);
+juce::AudioProcessorEditor* createCnoidalEditor (CnoidalProcessor&);
 
-} // namespace soliton
+} // namespace cnoidal

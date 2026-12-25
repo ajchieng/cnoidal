@@ -1,11 +1,11 @@
 // Factory bank, part 1: Templates, Bass, Lead, Pluck, Keys, Brass.
 #include "PresetBuilder.h"
 
-namespace soliton::bank
+namespace cnoidal::bank
 {
 
-namespace M = sol::ModSrc;
-namespace FT = sol::FilterType;
+namespace M = cno::ModSrc;
+namespace FT = cno::FilterType;
 
 void addSynthSounds (Bank& b)
 {
@@ -745,4 +745,4 @@ void addSynthSounds (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.4f);
 }
 
-} // namespace soliton::bank
+} // namespace cnoidal::bank

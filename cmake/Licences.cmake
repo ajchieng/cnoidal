@@ -1,11 +1,11 @@
 # Gathers the licence texts of everything that ends up inside the binary into one file,
-# "Soliton Licences.txt", which is built into the plug-in (the menu's "Licences" entry writes it
+# "Cnoidal Licences.txt", which is built into the plug-in (the menu's "Licences" entry writes it
 # out). The texts are read from the copies of the libraries that are actually compiled, so they
 # always belong to the versions in use.
 #
-# Sets SOLITON_LICENCES_FILE.
+# Sets CNOIDAL_LICENCES_FILE.
 
-set(SOLITON_LICENCES_FILE "${CMAKE_BINARY_DIR}/generated/Soliton Licences.txt")
+set(CNOIDAL_LICENCES_FILE "${CMAKE_BINARY_DIR}/generated/Cnoidal Licences.txt")
 
 set(_juce "${JUCE_PATH}/modules")
 set(_clap "${CMAKE_CURRENT_SOURCE_DIR}/clap-juce-extensions")
@@ -26,13 +26,13 @@ set(_parts
     "SheenBidi|Text layout.|${_juce}/juce_graphics/unicode/sheenbidi/LICENSE")
 
 set(_rule "================================================================================")
-set(_text "${SOLITON_PRODUCT_NAME} ${PROJECT_VERSION}: third-party software\n\n")
+set(_text "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}: third-party software\n\n")
 string(APPEND _text
-    "${SOLITON_PRODUCT_NAME} contains the software listed below. Each part is used under its own\n"
+    "${CNOIDAL_PRODUCT_NAME} contains the software listed below. Each part is used under its own\n"
     "licence, reproduced in full after this list. Everything that makes sound in\n"
-    "${SOLITON_PRODUCT_NAME} (the synthesizer itself, its wavetables, samples and presets) was made\n"
+    "${CNOIDAL_PRODUCT_NAME} (the synthesizer itself, its wavetables, samples and presets) was made\n"
     "for it and is not third-party material.\n\n"
-    "JUCE\n    The framework ${SOLITON_PRODUCT_NAME} is built on: plug-in formats, windows, drawing and\n"
+    "JUCE\n    The framework ${CNOIDAL_PRODUCT_NAME} is built on: plug-in formats, windows, drawing and\n"
     "    audio files. Copyright (c) Raw Material Software Limited. https://juce.com\n\n"
     "libjpeg\n    This software is based in part on the work of the Independent JPEG Group.\n\n")
 
@@ -49,7 +49,7 @@ foreach(_part IN LISTS _parts)
         string(APPEND _bodies "${_rule}\n${_title}\n${_rule}\n\n${_body}\n\n\n")
     else()
         # A different JUCE or CLAP version may keep its licence elsewhere: say so instead of leaving it out silently.
-        message(WARNING "Licence text for ${_title} not found at ${_file}; it is missing from ${SOLITON_LICENCES_FILE}")
+        message(WARNING "Licence text for ${_title} not found at ${_file}; it is missing from ${CNOIDAL_LICENCES_FILE}")
         string(APPEND _text "${_title}\n    ${_use} (Its licence text was not found when this copy was built.)\n\n")
     endif()
 endforeach()
@@ -57,9 +57,9 @@ endforeach()
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
 set(_all "${_text}\n${_bodies}")
 set(_old "")
-if(EXISTS "${SOLITON_LICENCES_FILE}")
-    file(READ "${SOLITON_LICENCES_FILE}" _old)
+if(EXISTS "${CNOIDAL_LICENCES_FILE}")
+    file(READ "${CNOIDAL_LICENCES_FILE}" _old)
 endif()
 if(NOT _old STREQUAL _all)                       # do not touch the file (and trigger a rebuild) when nothing changed
-    file(WRITE "${SOLITON_LICENCES_FILE}" "${_all}")
+    file(WRITE "${CNOIDAL_LICENCES_FILE}" "${_all}")
 endif()

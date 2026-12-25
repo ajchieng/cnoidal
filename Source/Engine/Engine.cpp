@@ -1,6 +1,6 @@
 #include "Engine.h"
 
-namespace sol
+namespace cno
 {
 
 namespace
@@ -751,4 +751,4 @@ void Engine::updateDisplay (int numSamples) noexcept
     }
 }
 
-} // namespace sol
+} // namespace cno

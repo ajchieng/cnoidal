@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -34,7 +34,7 @@ namespace
     }
 
     // Wavetable frames as base64 of 16-bit little-endian samples.
-    juce::String encodeTable (const sol::Wavetable& table)
+    juce::String encodeTable (const cno::Wavetable& table)
     {
         const auto& src = table.sourceData();
         juce::MemoryBlock block (src.size() * 2);
@@ -48,13 +48,13 @@ namespace
         return juce::Base64::toBase64 (block.getData(), block.getSize());
     }
 
-    sol::WavetablePtr decodeTable (const juce::String& name, int numFrames, const juce::String& base64)
+    cno::WavetablePtr decodeTable (const juce::String& name, int numFrames, const juce::String& base64)
     {
         juce::MemoryOutputStream stream;
         if (! juce::Base64::convertFromBase64 (stream, base64))
             return {};
-        numFrames = juce::jlimit (1, sol::Wavetable::kMaxFrames, numFrames);
-        const size_t needed = (size_t) numFrames * sol::Wavetable::kFrameSize;
+        numFrames = juce::jlimit (1, cno::Wavetable::kMaxFrames, numFrames);
+        const size_t needed = (size_t) numFrames * cno::Wavetable::kFrameSize;
         if (stream.getDataSize() < needed * 2)
             return {};
 
@@ -65,7 +65,7 @@ namespace
             const int v = (int) (juce::int16) (juce::uint16) (in[2 * i] | (in[2 * i + 1] << 8));
             frames[i] = (float) v / 32767.0f;
         }
-        return sol::Wavetable::fromFrames (name.toStdString(), frames.data(), numFrames, sol::Wavetable::Normalize::None);
+        return cno::Wavetable::fromFrames (name.toStdString(), frames.data(), numFrames, cno::Wavetable::Normalize::None);
     }
 }
 
@@ -73,7 +73,7 @@ namespace
 juce::var Patch::toVar (const float* values) const
 {
     juce::var root = object();
-    set (root, "soliton", kFormatVersion);
+    set (root, "cnoidal", kFormatVersion);
     set (root, "name", name);
     set (root, "author", author);
     set (root, "category", category);
@@ -81,18 +81,18 @@ juce::var Patch::toVar (const float* values) const
 
     // parameters: numbers, except choices (stored by name, so the lists can grow) and switches
     juce::var params = object();
-    const auto& table = sol::paramTable();
-    for (int i = 0; i < sol::kNumParams; ++i)
+    const auto& table = cno::paramTable();
+    for (int i = 0; i < cno::kNumParams; ++i)
     {
         const auto& info = table[(size_t) i];
         const float v = values[i];
         juce::var value;
         switch (info.type)
         {
-            case sol::PType::Choice: value = juce::String (info.choices[(size_t) juce::jlimit (0, (int) info.choices.size() - 1, juce::roundToInt (v))]); break;
-            case sol::PType::Bool:   value = v > 0.5f; break;
-            case sol::PType::Int:    value = juce::roundToInt (v); break;
-            case sol::PType::Float:  value = tidy (v); break;
+            case cno::PType::Choice: value = juce::String (info.choices[(size_t) juce::jlimit (0, (int) info.choices.size() - 1, juce::roundToInt (v))]); break;
+            case cno::PType::Bool:   value = v > 0.5f; break;
+            case cno::PType::Int:    value = juce::roundToInt (v); break;
+            case cno::PType::Float:  value = tidy (v); break;
         }
         params.getDynamicObject()->setProperty (juce::Identifier (info.id), value);
     }
@@ -102,13 +102,13 @@ juce::var Patch::toVar (const float* values) const
     for (int i = 0; i < matrix.count; ++i)
     {
         const auto& c = matrix.c[i];
-        if (c.dest < 0 || c.dest >= sol::kNumParams || c.source <= sol::ModSrc::None) continue;
+        if (c.dest < 0 || c.dest >= cno::kNumParams || c.source <= cno::ModSrc::None) continue;
         juce::var m = object();
-        set (m, "src", sol::modSourceId (c.source));
+        set (m, "src", cno::modSourceId (c.source));
         set (m, "dst", juce::String (table[(size_t) c.dest].id));
         set (m, "amt", tidy (c.amount));
         if (c.bipolar) set (m, "bi", true);
-        if (c.via != sol::ModSrc::None) set (m, "via", sol::modSourceId (c.via));
+        if (c.via != cno::ModSrc::None) set (m, "via", cno::modSourceId (c.via));
         mods.add (m);
     }
     set (root, "mod", mods);
@@ -128,7 +128,7 @@ juce::var Patch::toVar (const float* values) const
     set (root, "lfo", lfoList);
 
     juce::Array<juce::var> order;
-    for (int i = 0; i < sol::Fx::Count; ++i) order.add (sol::fxId (fxOrder.slot[i]));
+    for (int i = 0; i < cno::Fx::Count; ++i) order.add (cno::fxId (fxOrder.slot[i]));
     set (root, "fx", order);
 
     juce::Array<juce::var> oscList;
@@ -168,20 +168,23 @@ juce::var Patch::toVar (const float* values) const
 // ---------------------------------------------------------------------------------------------
 bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::String& error)
 {
-    if (! data.isObject() || ! data.hasProperty ("soliton"))
+    // a preset written before the synth was renamed carries the old name as its mark, and loads all the same
+    const char* mark = data.isObject() && data.hasProperty ("cnoidal") ? "cnoidal" : "soliton";
+
+    if (! data.isObject() || ! data.hasProperty (mark))
     {
-        error = "This is not a Soliton preset.";
+        error = "This is not a Cnoidal preset.";
         return false;
     }
-    if ((int) data["soliton"] > kFormatVersion)
+    if ((int) data[mark] > kFormatVersion)
     {
-        error = "This preset was made with a newer version of Soliton.";
+        error = "This preset was made with a newer version of Cnoidal.";
         return false;
     }
 
     patch = Patch();
-    const auto& table = sol::paramTable();
-    for (int i = 0; i < sol::kNumParams; ++i)
+    const auto& table = cno::paramTable();
+    for (int i = 0; i < cno::kNumParams; ++i)
         values[i] = table[(size_t) i].def;
 
     patch.name = data.getProperty ("name", "Untitled").toString();
@@ -193,7 +196,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     {
         for (const auto& prop : params->getProperties())
         {
-            const int id = sol::findParam (prop.name.toString().toStdString());
+            const int id = cno::findParam (prop.name.toString().toStdString());
             if (id < 0) continue;
             const auto& info = table[(size_t) id];
             const juce::var& v = prop.value;
@@ -219,22 +222,22 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     {
         for (const auto& m : *mods)
         {
-            const int source = sol::modSourceFromId (m.getProperty ("src", "").toString().toStdString());
-            const int dest = sol::findParam (m.getProperty ("dst", "").toString().toStdString());
-            if (source <= sol::ModSrc::None || dest < 0 || ! table[(size_t) dest].isModulatable()) continue;
+            const int source = cno::modSourceFromId (m.getProperty ("src", "").toString().toStdString());
+            const int dest = cno::findParam (m.getProperty ("dst", "").toString().toStdString());
+            if (source <= cno::ModSrc::None || dest < 0 || ! table[(size_t) dest].isModulatable()) continue;
             const float amount = juce::jlimit (-1.0f, 1.0f, (float) (double) m.getProperty ("amt", 0.0));
-            const int via = sol::modSourceFromId (m.getProperty ("via", "none").toString().toStdString());
+            const int via = cno::modSourceFromId (m.getProperty ("via", "none").toString().toStdString());
             patch.matrix.add (source, dest, amount, (bool) m.getProperty ("bi", false), via);
         }
     }
 
     if (auto* lfoList = data["lfo"].getArray())
     {
-        for (int l = 0; l < juce::jmin (sol::kNumLfos, lfoList->size()); ++l)
+        for (int l = 0; l < juce::jmin (cno::kNumLfos, lfoList->size()); ++l)
         {
             auto* points = lfoList->getReference (l).getArray();
             if (points == nullptr || points->size() < 2) continue;
-            sol::LfoShape shape;
+            cno::LfoShape shape;
             float lastX = 0.0f;
             for (const auto& p : *points)
             {
@@ -252,23 +255,23 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
 
     if (auto* order = data["fx"].getArray())
     {
-        sol::FxOrder o;
-        bool used[sol::Fx::Count] {};
+        cno::FxOrder o;
+        bool used[cno::Fx::Count] {};
         int n = 0;
         for (const auto& item : *order)
         {
             const juce::String id = item.toString();
-            for (int fx = 0; fx < sol::Fx::Count; ++fx)
-                if (id == sol::fxId (fx) && ! used[fx] && n < sol::Fx::Count) { o.slot[n++] = (uint8_t) fx; used[fx] = true; }
+            for (int fx = 0; fx < cno::Fx::Count; ++fx)
+                if (id == cno::fxId (fx) && ! used[fx] && n < cno::Fx::Count) { o.slot[n++] = (uint8_t) fx; used[fx] = true; }
         }
-        for (int fx = 0; fx < sol::Fx::Count; ++fx)             // effects the data did not list keep their usual place
-            if (! used[fx] && n < sol::Fx::Count) o.slot[n++] = (uint8_t) fx;
+        for (int fx = 0; fx < cno::Fx::Count; ++fx)             // effects the data did not list keep their usual place
+            if (! used[fx] && n < cno::Fx::Count) o.slot[n++] = (uint8_t) fx;
         if (o.isValid()) patch.fxOrder = o;
     }
 
     if (auto* oscList = data["osc"].getArray())
     {
-        for (int o = 0; o < juce::jmin (sol::kNumOscs, oscList->size()); ++o)
+        for (int o = 0; o < juce::jmin (cno::kNumOscs, oscList->size()); ++o)
         {
             const auto& v = oscList->getReference (o);
             const juce::String t = v.getProperty ("table", "").toString(), s = v.getProperty ("sample", "").toString();
@@ -278,7 +281,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     }
 
     if (auto* macros = data["macros"].getArray())
-        for (int m = 0; m < juce::jmin (sol::kNumMacros, macros->size()); ++m)
+        for (int m = 0; m < juce::jmin (cno::kNumMacros, macros->size()); ++m)
             if (macros->getReference (m).toString().isNotEmpty())
                 patch.macroName[m] = macros->getReference (m).toString().substring (0, 24);
 
@@ -298,7 +301,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
 // ---------------------------------------------------------------------------------------------
 namespace
 {
-    bool same (const sol::ModMatrix& a, const sol::ModMatrix& b) noexcept
+    bool same (const cno::ModMatrix& a, const cno::ModMatrix& b) noexcept
     {
         if (a.count != b.count) return false;
         for (int i = 0; i < a.count; ++i)
@@ -311,7 +314,7 @@ namespace
         return true;
     }
 
-    bool same (const sol::LfoShape& a, const sol::LfoShape& b) noexcept
+    bool same (const cno::LfoShape& a, const cno::LfoShape& b) noexcept
     {
         if (a.numPoints != b.numPoints) return false;
         for (int i = 0; i < a.numPoints; ++i)
@@ -320,7 +323,7 @@ namespace
         return true;
     }
 
-    bool same (const sol::FxOrder& a, const sol::FxOrder& b) noexcept
+    bool same (const cno::FxOrder& a, const cno::FxOrder& b) noexcept
     {
         return std::memcmp (a.slot, b.slot, sizeof (a.slot)) == 0;
     }
@@ -332,11 +335,11 @@ bool Patch::sameAs (const Patch& o) const noexcept
         return false;
     if (! same (matrix, o.matrix) || ! same (fxOrder, o.fxOrder) || userTables != o.userTables)
         return false;
-    for (int l = 0; l < sol::kNumLfos; ++l)
+    for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (lfos.shape[l], o.lfos.shape[l])) return false;
-    for (int i = 0; i < sol::kNumOscs; ++i)
+    for (int i = 0; i < cno::kNumOscs; ++i)
         if (osc[i].table != o.osc[i].table || osc[i].sample != o.osc[i].sample) return false;
-    for (int m = 0; m < sol::kNumMacros; ++m)
+    for (int m = 0; m < cno::kNumMacros; ++m)
         if (macroName[m] != o.macroName[m]) return false;
     return true;
 }
@@ -350,17 +353,17 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     if (! same (from.matrix, to.matrix))    target.matrix = to.matrix;
     if (! same (from.fxOrder, to.fxOrder))  target.fxOrder = to.fxOrder;
 
-    for (int l = 0; l < sol::kNumLfos; ++l)
+    for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (from.lfos.shape[l], to.lfos.shape[l]))
             target.lfos.shape[l] = to.lfos.shape[l];
 
-    for (int i = 0; i < sol::kNumOscs; ++i)
+    for (int i = 0; i < cno::kNumOscs; ++i)
     {
         if (from.osc[i].table != to.osc[i].table)    target.osc[i].table = to.osc[i].table;
         if (from.osc[i].sample != to.osc[i].sample)  target.osc[i].sample = to.osc[i].sample;
     }
 
-    for (int m = 0; m < sol::kNumMacros; ++m)
+    for (int m = 0; m < cno::kNumMacros; ++m)
         if (from.macroName[m] != to.macroName[m])
             target.macroName[m] = to.macroName[m];
 
@@ -376,4 +379,4 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     }
 }
 
-} // namespace soliton
+} // namespace cnoidal

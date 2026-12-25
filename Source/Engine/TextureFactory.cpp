@@ -4,7 +4,7 @@
 #include <complex>
 #include <mutex>
 
-namespace sol
+namespace cno
 {
 namespace
 {
@@ -609,4 +609,4 @@ SamplePtr buildFactorySample (int index)
     return sample;
 }
 
-} // namespace sol
+} // namespace cno

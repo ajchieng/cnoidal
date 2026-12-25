@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <unordered_map>
 
-namespace sol
+namespace cno
 {
 
 // ---------------------------------------------------------------------------------------------
@@ -568,4 +568,4 @@ ParamValues::ParamValues()
         v[i] = t[(size_t) i].def;
 }
 
-} // namespace sol
+} // namespace cno

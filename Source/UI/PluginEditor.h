@@ -1,18 +1,18 @@
-// Soliton - the plug-in window.
+// Cnoidal - the plug-in window.
 #pragma once
 
 #include "Header.h"
 #include "Pages.h"
 #include "WavetableEditor.h"
 
-namespace soliton
+namespace cnoidal
 {
 
-class SolitonEditor : public juce::AudioProcessorEditor
+class CnoidalEditor : public juce::AudioProcessorEditor
 {
 public:
-    explicit SolitonEditor (SolitonProcessor&);
-    ~SolitonEditor() override;
+    explicit CnoidalEditor (CnoidalProcessor&);
+    ~CnoidalEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -26,10 +26,10 @@ public:
 private:
     class Content;
 
-    SolitonProcessor& proc;
-    SolitonLookAndFeel look;
+    CnoidalProcessor& proc;
+    CnoidalLookAndFeel look;
     std::unique_ptr<Content> content;
     std::unique_ptr<juce::TooltipWindow> tooltips;
 };
 
-} // namespace soliton
+} // namespace cnoidal

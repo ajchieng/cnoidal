@@ -1,11 +1,11 @@
 // Factory bank, part 2: Pad, Strings, Bells, Texture, Vocal.
 #include "PresetBuilder.h"
 
-namespace soliton::bank
+namespace cnoidal::bank
 {
 
-namespace M = sol::ModSrc;
-namespace FT = sol::FilterType;
+namespace M = cno::ModSrc;
+namespace FT = cno::FilterType;
 
 void addSpaceSounds (Bank& b)
 {
@@ -608,4 +608,4 @@ void addSpaceSounds (Bank& b)
         .autoVibrato (5.0f, 4.6f, 1.0f, 1.5f);
 }
 
-} // namespace soliton::bank
+} // namespace cnoidal::bank

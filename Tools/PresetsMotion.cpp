@@ -1,11 +1,11 @@
 // Factory bank, part 3: Arp, Sequence, FX, Drums.
 #include "PresetBuilder.h"
 
-namespace soliton::bank
+namespace cnoidal::bank
 {
 
-namespace M = sol::ModSrc;
-namespace FT = sol::FilterType;
+namespace M = cno::ModSrc;
+namespace FT = cno::FilterType;
 
 void addMotionSounds (Bank& b)
 {
@@ -520,4 +520,4 @@ void addMotionSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 }
 
-} // namespace soliton::bank
+} // namespace cnoidal::bank

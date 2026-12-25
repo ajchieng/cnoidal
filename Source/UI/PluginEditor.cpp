@@ -1,19 +1,19 @@
 #include "PluginEditor.h"
 #include "Plugin/Settings.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 // Everything in the window. Laid out at kEditorWidth x kEditorHeight; the editor scales it.
-class SolitonEditor::Content : public juce::Component,
+class CnoidalEditor::Content : public juce::Component,
                                public juce::DragAndDropContainer,
                                public juce::FileDragAndDropTarget
 {
 public:
-    Content (SolitonProcessor& p, SolitonEditor& e)
+    Content (CnoidalProcessor& p, CnoidalEditor& e)
         : ctx (p), editor (e), header (ctx), synth (ctx), fx (ctx), matrix (ctx), keys (ctx), browser (ctx), saveDialog (ctx)
     {
-        setComponentID ("solitonRoot");
+        setComponentID ("cnoidalRoot");
         setOpaque (true);
 
         addAndMakeVisible (header);
@@ -192,7 +192,7 @@ public:
     // presets can be dropped anywhere on the window
     bool isInterestedInFileDrag (const juce::StringArray& files) override
     {
-        return files.size() == 1 && files[0].endsWithIgnoreCase (PresetManager::fileExtension());
+        return files.size() == 1 && PresetManager::isPresetFile (files[0]);
     }
 
     void filesDropped (const juce::StringArray& files, int, int) override
@@ -206,7 +206,7 @@ public:
 
 private:
     UiContext ctx;
-    SolitonEditor& editor;
+    CnoidalEditor& editor;
     Header header;
     SynthPage synth;
     FxPage fx;
@@ -230,7 +230,7 @@ private:
 };
 
 // =============================================================================================
-SolitonEditor::SolitonEditor (SolitonProcessor& p)
+CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
     : juce::AudioProcessorEditor (p), proc (p)
 {
     setLookAndFeel (&look);
@@ -248,19 +248,19 @@ SolitonEditor::SolitonEditor (SolitonProcessor& p)
     setSize (juce::roundToInt ((float) kEditorWidth * scale), juce::roundToInt ((float) kEditorHeight * scale));
 }
 
-SolitonEditor::~SolitonEditor()
+CnoidalEditor::~CnoidalEditor()
 {
     tooltips.reset();
     content.reset();
     setLookAndFeel (nullptr);
 }
 
-void SolitonEditor::paint (juce::Graphics& g)
+void CnoidalEditor::paint (juce::Graphics& g)
 {
     g.fillAll (col::bg);
 }
 
-void SolitonEditor::resized()
+void CnoidalEditor::resized()
 {
     if (content == nullptr)
         return;
@@ -270,14 +270,14 @@ void SolitonEditor::resized()
     proc.uiScale.store (scale);
 }
 
-void SolitonEditor::showTab (int index)         { content->showTab (index); }
-void SolitonEditor::showBrowser (bool open)     { content->showBrowser (open); }
-void SolitonEditor::showSaveDialog (bool open)  { content->showSaveDialog (open); }
-void SolitonEditor::showWavetableEditor (int osc, bool startBlank)   { content->showWavetableEditor (osc, startBlank); }
+void CnoidalEditor::showTab (int index)         { content->showTab (index); }
+void CnoidalEditor::showBrowser (bool open)     { content->showBrowser (open); }
+void CnoidalEditor::showSaveDialog (bool open)  { content->showSaveDialog (open); }
+void CnoidalEditor::showWavetableEditor (int osc, bool startBlank)   { content->showWavetableEditor (osc, startBlank); }
 
-juce::AudioProcessorEditor* createSolitonEditor (SolitonProcessor& p)
+juce::AudioProcessorEditor* createCnoidalEditor (CnoidalProcessor& p)
 {
-    return new SolitonEditor (p);
+    return new CnoidalEditor (p);
 }
 
-} // namespace soliton
+} // namespace cnoidal

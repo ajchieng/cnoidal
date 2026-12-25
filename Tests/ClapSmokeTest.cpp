@@ -1,7 +1,7 @@
-// Soliton - CLAP smoke test. A minimal CLAP host: loads the plug-in binary given on the command
+// Cnoidal - CLAP smoke test. A minimal CLAP host: loads the plug-in binary given on the command
 // line, plays a chord through it and checks the audio, the parameter list and a state round trip.
 //
-//   SolitonClapSmoke <path to Soliton.clap/Contents/MacOS/Soliton | Soliton.clap>
+//   CnoidalClapSmoke <path to Cnoidal.clap/Contents/MacOS/Cnoidal | Cnoidal.clap>
 #include <clap/clap.h>
 #include <dlfcn.h>
 #include <cmath>

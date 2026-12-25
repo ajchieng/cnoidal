@@ -1,9 +1,9 @@
-// Soliton - preset list: the factory bank built into the plug-in plus the user's own folder.
+// Cnoidal - preset list: the factory bank built into the plug-in plus the user's own folder.
 #pragma once
 
 #include <juce_core/juce_core.h>
 
-namespace soliton
+namespace cnoidal
 {
 
 struct PresetInfo
@@ -11,7 +11,7 @@ struct PresetInfo
     juce::String name, category, author;
     bool factory = true;
     juce::String resource;      // factory: name of the embedded file
-    juce::File file;            // user: the .solpreset file
+    juce::File file;            // user: the .cnopreset file
 
     bool operator== (const PresetInfo& o) const noexcept { return factory == o.factory && name == o.name && category == o.category; }
 };
@@ -35,11 +35,16 @@ public:
     juce::File save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error);
     bool remove (const PresetInfo& info);
 
-    static juce::String fileExtension() { return ".solpreset"; }
+    static juce::String fileExtension() { return ".cnopreset"; }
+    static juce::String oldFileExtension() { return ".solpreset"; }     // from before the rename: still imports, never written
+    static bool isPresetFile (const juce::String& path)
+    {
+        return path.endsWithIgnoreCase (fileExtension()) || path.endsWithIgnoreCase (oldFileExtension());
+    }
     static juce::String legalName (const juce::String& name);
 
 private:
     juce::Array<PresetInfo> list;
 };
 
-} // namespace soliton
+} // namespace cnoidal

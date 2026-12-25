@@ -18,10 +18,10 @@ cd "$(dirname "$0")/.."
 NO_WINDOWS=0
 if [ "${1:-}" = "--no-windows" ]; then NO_WINDOWS=1; shift; fi
 DIR="${1:-build}"
-ART="$DIR/Soliton_artefacts/Release"
+ART="$DIR/Cnoidal_artefacts/Release"
 PLUGINVAL="/Applications/pluginval.app/Contents/MacOS/pluginval"
-AU="$HOME/Library/Audio/Plug-Ins/Components/Soliton.component"
-[ -e "$AU" ] || AU="/Library/Audio/Plug-Ins/Components/Soliton.component"
+AU="$HOME/Library/Audio/Plug-Ins/Components/Cnoidal.component"
+[ -e "$AU" ] || AU="/Library/Audio/Plug-Ins/Components/Cnoidal.component"
 FAILED=0
 
 step() { echo; echo "== $1"; }
@@ -34,7 +34,7 @@ if [ "$NO_WINDOWS" = 1 ]; then
     echo; echo "pluginval skipped (--no-windows)."
 elif [ -x "$PLUGINVAL" ]; then
     step "pluginval, strictness 10: VST3"
-    "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 --validate "$PWD/$ART/VST3/Soliton.vst3" | tail -3
+    "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 --validate "$PWD/$ART/VST3/Cnoidal.vst3" | tail -3
     result "${PIPESTATUS[0]}" "pluginval VST3"
     if [ -e "$AU" ]; then
         step "pluginval, strictness 10: Audio Unit"
@@ -47,7 +47,7 @@ fi
 
 if [ -e "$AU" ]; then
     step "auval"
-    auval -v aumu Sltn Chng | tail -4
+    auval -v aumu Cnoi Chng | tail -4
     result "${PIPESTATUS[0]}" "auval"
 else
     echo; echo "The Audio Unit is not installed; auval skipped (scripts/install-local.sh)."

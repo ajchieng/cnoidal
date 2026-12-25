@@ -1,4 +1,4 @@
-// Soliton engine - one synthesiser voice: three oscillators, sub and noise into two filters,
+// Cnoidal engine - one synthesiser voice: three oscillators, sub and noise into two filters,
 // shaped by four envelopes and four LFOs through the modulation matrix.
 #pragma once
 
@@ -6,7 +6,7 @@
 #include "Modulation.h"
 #include "Oscillator.h"
 
-namespace sol
+namespace cno
 {
 
 constexpr float kVoiceGain = 0.3f;          // head-room: one full-level voice peaks around -10 dBFS
@@ -149,4 +149,4 @@ private:
     int   rampLeft = 1;
 };
 
-} // namespace sol
+} // namespace cno

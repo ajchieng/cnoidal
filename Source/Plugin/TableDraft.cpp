@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -26,10 +26,10 @@ namespace
 TableDraft::TableDraft()
 {
     data.assign ((size_t) kFrameSize, 0.0f);
-    sol::wave::makeShape (sol::wave::Shape::Sine, data.data());
+    cno::wave::makeShape (cno::wave::Shape::Sine, data.data());
 }
 
-TableDraft::TableDraft (const sol::Wavetable& table)
+TableDraft::TableDraft (const cno::Wavetable& table)
 {
     frames = juce::jlimit (1, kMaxFrames, table.numFrames());
     data.assign (table.sourceData().begin(), table.sourceData().begin() + (std::ptrdiff_t) ((size_t) frames * kFrameSize));
@@ -38,9 +38,9 @@ TableDraft::TableDraft (const sol::Wavetable& table)
 }
 
 // ---------------------------------------------------------------------------------------------
-void TableDraft::setShape (int f, sol::wave::Shape shape)
+void TableDraft::setShape (int f, cno::wave::Shape shape)
 {
-    sol::wave::makeShape (shape, edit (f));
+    cno::wave::makeShape (shape, edit (f));
 }
 
 void TableDraft::draw (int f, float x0, float y0, float x1, float y1)
@@ -76,21 +76,21 @@ void TableDraft::drawStep (int f, float x, float y, int steps)
 
 void TableDraft::harmonics (int f, float* levels) const
 {
-    sol::wave::harmonics (frame (f), levels, kNumBars);
+    cno::wave::harmonics (frame (f), levels, kNumBars);
 }
 
 void TableDraft::setHarmonic (int f, int harmonic, float level)
 {
     if (harmonic < 1 || harmonic > kFrameSize / 2 - 1)
         return;
-    sol::wave::setHarmonic (edit (f), harmonic, juce::jlimit (0.0f, 2.0f, level));
+    cno::wave::setHarmonic (edit (f), harmonic, juce::jlimit (0.0f, 2.0f, level));
     fit (edit (f));
 }
 
-void TableDraft::normalise (int f)   { sol::wave::normalise (edit (f)); }
-void TableDraft::smooth (int f)      { sol::wave::smooth (edit (f)); fit (edit (f)); }
-void TableDraft::invert (int f)      { sol::wave::invert (edit (f)); }
-void TableDraft::reverse (int f)     { sol::wave::reverse (edit (f)); }
+void TableDraft::normalise (int f)   { cno::wave::normalise (edit (f)); }
+void TableDraft::smooth (int f)      { cno::wave::smooth (edit (f)); fit (edit (f)); }
+void TableDraft::invert (int f)      { cno::wave::invert (edit (f)); }
+void TableDraft::reverse (int f)     { cno::wave::reverse (edit (f)); }
 
 // ---------------------------------------------------------------------------------------------
 bool TableDraft::duplicateFrame (int f)
@@ -134,7 +134,7 @@ bool TableDraft::morph (int count, bool spectral)
     count = juce::jlimit (1, kMaxFrames, count);
     if (count == frames)
         return false;
-    data = sol::wave::morph (data.data(), frames, count, spectral);
+    data = cno::wave::morph (data.data(), frames, count, spectral);
     frames = count;
     for (int f = 0; f < frames; ++f)
         fit (edit (f));
@@ -142,14 +142,14 @@ bool TableDraft::morph (int count, bool spectral)
 }
 
 // ---------------------------------------------------------------------------------------------
-sol::WavetablePtr TableDraft::build (const juce::String& name) const
+cno::WavetablePtr TableDraft::build (const juce::String& name) const
 {
-    return sol::Wavetable::fromFrames (name.toStdString(), data.data(), frames, sol::Wavetable::Normalize::PerTable);
+    return cno::Wavetable::fromFrames (name.toStdString(), data.data(), frames, cno::Wavetable::Normalize::PerTable);
 }
 
-sol::WavetablePtr TableDraft::buildFrame (int f, const juce::String& name) const
+cno::WavetablePtr TableDraft::buildFrame (int f, const juce::String& name) const
 {
-    return sol::Wavetable::fromFrames (name.toStdString(), frame (f), 1, sol::Wavetable::Normalize::PerTable);
+    return cno::Wavetable::fromFrames (name.toStdString(), frame (f), 1, cno::Wavetable::Normalize::PerTable);
 }
 
 juce::String TableDraft::writeWav (const juce::File& file) const
@@ -158,7 +158,7 @@ juce::String TableDraft::writeWav (const juce::File& file) const
     // other wavetable synths that a frame is 2048 samples long.
     juce::MemoryOutputStream out;
     const juce::uint32 dataBytes = (juce::uint32) (data.size() * sizeof (float));
-    const char clm[] = "<!>2048 00000000 wavetable (Soliton)";          // 36 characters
+    const char clm[] = "<!>2048 00000000 wavetable (Cnoidal)";          // 36 characters
     const juce::uint32 clmBytes = (juce::uint32) std::strlen (clm);
     const int sampleRate = 48000;
 
@@ -191,4 +191,4 @@ juce::String TableDraft::writeWav (const juce::File& file) const
     return {};
 }
 
-} // namespace soliton
+} // namespace cnoidal

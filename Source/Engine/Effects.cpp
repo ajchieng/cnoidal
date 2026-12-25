@@ -1,7 +1,7 @@
-// Soliton engine - effects rack implementation.
+// Cnoidal engine - effects rack implementation.
 #include "Effects.h"
 
-namespace sol
+namespace cno
 {
 
 namespace
@@ -981,4 +981,4 @@ double FxChain::tailSeconds (const float* v, double bpm) noexcept
     return std::min (t, 90.0);
 }
 
-} // namespace sol
+} // namespace cno

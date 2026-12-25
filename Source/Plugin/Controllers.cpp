@@ -3,7 +3,7 @@
 
 #include "Engine/Params.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 ControllerMap& ControllerMap::shared()
@@ -48,7 +48,7 @@ bool ControllerMap::isEmpty() const noexcept
 
 void ControllerMap::assign (int cc, int paramId)
 {
-    if (! canLearn (cc) || paramId < 0 || paramId >= sol::kNumParams)
+    if (! canLearn (cc) || paramId < 0 || paramId >= cno::kNumParams)
         return;
     for (auto& m : map)
         if (m.load() == paramId)
@@ -89,7 +89,7 @@ void ControllerMap::reload()
     for (auto& f : fresh) f = -1;
     for (const auto& entry : settings::controllers())
     {
-        const int id = sol::findParam (entry.second.toStdString());
+        const int id = cno::findParam (entry.second.toStdString());
         if (canLearn (entry.first) && id >= 0)
             fresh[entry.first] = id;
     }
@@ -104,10 +104,10 @@ void ControllerMap::save() const
     for (int cc = 0; cc < 128; ++cc)
     {
         const int id = map[cc].load();
-        if (id >= 0 && id < sol::kNumParams)
-            out[cc] = juce::String (sol::paramInfo (id).id);
+        if (id >= 0 && id < cno::kNumParams)
+            out[cc] = juce::String (cno::paramInfo (id).id);
     }
     settings::setControllers (out);
 }
 
-} // namespace soliton
+} // namespace cnoidal

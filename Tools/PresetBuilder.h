@@ -12,10 +12,10 @@
 #include <initializer_list>
 #include <iostream>
 
-namespace soliton::bank
+namespace cnoidal::bank
 {
 
-using namespace sol;
+using namespace cno;
 
 // Modulation depths are fractions of the destination's whole range. These convert from the
 // units a sound designer thinks in.
@@ -60,7 +60,7 @@ struct Sound
         p.patch.category = category;
         p.patch.name = name;
         p.patch.notes = notes;
-        p.patch.author = "Soliton";
+        p.patch.author = "Cnoidal";
     }
 
     // ---- any parameter -------------------------------------------------------------------
@@ -385,4 +385,4 @@ void addSynthSounds (Bank&);        // Templates, Bass, Lead, Pluck, Keys, Brass
 void addSpaceSounds (Bank&);        // Pad, Strings, Bells, Texture, Vocal
 void addMotionSounds (Bank&);       // Arp, Sequence, FX, Drums
 
-} // namespace soliton::bank
+} // namespace cnoidal::bank

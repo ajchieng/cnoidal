@@ -1,4 +1,4 @@
-// Soliton engine - the multi-mode stereo filter used per voice and in the effects rack.
+// Cnoidal engine - the multi-mode stereo filter used per voice and in the effects rack.
 //   - zero-delay-feedback state-variable filters (12 / 24 dB, morphing)
 //   - a non-linear transistor-ladder model with pole mixing
 //   - comb, vowel-formant and phaser types
@@ -7,7 +7,7 @@
 
 #include "Params.h"
 
-namespace sol
+namespace cno
 {
 
 class MultiFilter
@@ -76,4 +76,4 @@ private:
     bool  combDirty = true;               // the comb memory holds audio and must be cleared on reset
 };
 
-} // namespace sol
+} // namespace cno

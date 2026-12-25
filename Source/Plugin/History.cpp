@@ -2,7 +2,7 @@
 
 #include <set>
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -148,7 +148,7 @@ void EditHistory::trim()
     // Wavetables are megabytes each. The oldest steps go when the history is holding on to too many.
     for (;;)
     {
-        std::set<const sol::Wavetable*> seen;
+        std::set<const cno::Wavetable*> seen;
         int frames = 0;
         for (const auto& e : undoStack)
             if (e.hasPatch)
@@ -163,4 +163,4 @@ void EditHistory::trim()
     }
 }
 
-} // namespace soliton
+} // namespace cnoidal

@@ -1,9 +1,9 @@
 #include "PresetManager.h"
 #include "Library.h"
 
-#include "SolitonAssets.h"
+#include "CnoidalAssets.h"
 
-namespace soliton
+namespace cnoidal
 {
 
 namespace
@@ -40,14 +40,14 @@ static const juce::Array<PresetInfo>& factoryPresets()
     static const juce::Array<PresetInfo> bank = []
     {
         juce::Array<PresetInfo> found;
-        for (int i = 0; i < SolitonAssets::namedResourceListSize; ++i)
+        for (int i = 0; i < CnoidalAssets::namedResourceListSize; ++i)
         {
-            const juce::String original = juce::String::fromUTF8 (SolitonAssets::originalFilenames[i]);
+            const juce::String original = juce::String::fromUTF8 (CnoidalAssets::originalFilenames[i]);
             if (! original.endsWithIgnoreCase (PresetManager::fileExtension()))
                 continue;
 
             int size = 0;
-            const char* data = SolitonAssets::getNamedResource (SolitonAssets::namedResourceList[i], size);
+            const char* data = CnoidalAssets::getNamedResource (CnoidalAssets::namedResourceList[i], size);
             if (data == nullptr || size <= 0)
                 continue;
 
@@ -57,7 +57,7 @@ static const juce::Array<PresetInfo>& factoryPresets()
 
             PresetInfo info;
             info.factory = true;
-            info.resource = SolitonAssets::namedResourceList[i];
+            info.resource = CnoidalAssets::namedResourceList[i];
             info.name = parsed.getProperty ("name", original.upToLastOccurrenceOf (".", false, false)).toString();
             info.category = parsed.getProperty ("category", "Factory").toString();
             info.author = parsed.getProperty ("author", "").toString();
@@ -126,7 +126,7 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
     if (info.factory)
     {
         int size = 0;
-        const char* data = SolitonAssets::getNamedResource (info.resource.toRawUTF8(), size);
+        const char* data = CnoidalAssets::getNamedResource (info.resource.toRawUTF8(), size);
         if (data != nullptr && size > 0) text = juce::String::fromUTF8 (data, size);
     }
     else if (info.file.existsAsFile())
@@ -193,4 +193,4 @@ bool PresetManager::remove (const PresetInfo& info)
     return ok;
 }
 
-} // namespace soliton
+} // namespace cnoidal

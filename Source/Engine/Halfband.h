@@ -1,4 +1,4 @@
-// Soliton engine - 2x oversampling filters.
+// Cnoidal engine - 2x oversampling filters.
 // Polyphase IIR half-band filters (two parallel chains of first-order all-pass sections, after
 // the well-known elliptic design). They add no look-ahead latency and cost a handful of
 // multiplies per sample.
@@ -6,7 +6,7 @@
 
 #include "Common.h"
 
-namespace sol
+namespace cno
 {
 
 struct HalfbandDesign
@@ -121,4 +121,4 @@ private:
     std::array<float, HalfbandDesign::kNumCoefs> x {}, y {};
 };
 
-} // namespace sol
+} // namespace cno

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns docs/MANUAL.md into the page the plug-in opens from its menu.
 
-    scripts/make-manual.py            writes "Assets/Manual/Soliton Manual.html"
+    scripts/make-manual.py            writes "Assets/Manual/Cnoidal Manual.html"
     scripts/make-manual.py --check    exits with 1 if that file is out of date
 
 The page is built into the plug-in, so run this after editing the manual and before building.
@@ -15,7 +15,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs" / "MANUAL.md"
-TARGET = ROOT / "Assets" / "Manual" / "Soliton Manual.html"
+TARGET = ROOT / "Assets" / "Manual" / "Cnoidal Manual.html"
 
 STYLE = """
 :root { color-scheme: dark; }
@@ -141,7 +141,7 @@ def build() -> str:
     body = convert(SOURCE.read_text(encoding="utf-8"))
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-            "<title>Soliton user manual</title>\n<style>" + STYLE + "</style>\n</head>\n<body>\n<main>\n"
+            "<title>Cnoidal user manual</title>\n<style>" + STYLE + "</style>\n</head>\n<body>\n<main>\n"
             + body + "\n</main>\n</body>\n</html>\n")
 
 

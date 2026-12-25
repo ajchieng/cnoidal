@@ -1,4 +1,4 @@
-// Soliton engine - a small radix-2 FFT. Used off the audio thread for building band-limited
+// Cnoidal engine - a small radix-2 FFT. Used off the audio thread for building band-limited
 // wavetables and by the UI for the spectrum display. Not scaled in either direction.
 #pragma once
 
@@ -6,7 +6,7 @@
 #include <complex>
 #include <vector>
 
-namespace sol
+namespace cno
 {
 
 template <typename T>
@@ -42,4 +42,4 @@ void fft (std::complex<T>* a, int n, bool inverse) noexcept
 
 inline bool isPowerOfTwo (int n) noexcept { return n > 0 && (n & (n - 1)) == 0; }
 
-} // namespace sol
+} // namespace cno
