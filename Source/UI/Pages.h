@@ -1,4 +1,4 @@
-// Cnoidal - the EFFECTS and MATRIX pages.
+// Cnoidal - the EFFECTS and ROUTING pages.
 #pragma once
 
 #include "SynthPanels.h"
@@ -37,7 +37,8 @@ private:
     std::vector<float> wave;
 };
 
-// One effect: grip, power, name, controls, picture.
+// One effect of the chain: its dot on the route line, number, name and type, faders, picture.
+// Drag the number or the name to move it up or down the chain.
 class FxStrip : public juce::Component
 {
 public:
@@ -51,31 +52,39 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
+    void setPosition (int index)            { if (index != position) { position = index; repaint(); } }
+
     const int fx;
     std::function<void (int fx, int yInParent)> onDrag;
 
+    static constexpr int kHeight = 53, kDotX = 33, kFaderLeft = 238, kFaderWidth = 97, kFaderStep = 109;
+
 private:
-    struct Slot { std::unique_ptr<juce::Component> comp; int column, span; };
+    struct Slot { std::unique_ptr<juce::Component> comp; int column; };
 
     template <typename T, typename... Args>
-    T& add (int column, int span, Args&&... args)
+    T& add (int column, Args&&... args)
     {
         auto c = std::make_unique<T> (ctx, std::forward<Args> (args)...);
         T& ref = *c;
         addAndMakeVisible (ref);
-        slots.push_back ({ std::move (c), column, span });
+        slots.push_back ({ std::move (c), column });
         return ref;
     }
 
+    bool inGrip (juce::Point<int>) const;   // the number and the name: where a drag moves the effect
     void updateDelayControls();
 
     UiContext& ctx;
     Toggle power;
     std::vector<Slot> slots;
+    std::unique_ptr<ChoiceBox> type;        // under the name, for an effect that has kinds
+    juce::String subtitle;                  // otherwise a word about it, or nothing
     std::unique_ptr<juce::Component> viz;
     Toggle* delaySync = nullptr;
-    Knob* delayTime = nullptr;
+    Fader* delayTime = nullptr;
     ChoiceBox* delayDivision = nullptr;
+    int position = 0;
     bool dragging = false;
 };
 
@@ -84,7 +93,10 @@ class FxPage : public juce::Component, private UiContext::Listener
 public:
     explicit FxPage (UiContext&);
     ~FxPage() override;
+    void paint (juce::Graphics&) override;
     void resized() override;
+
+    static constexpr int kRowsTop = 28;
 
 private:
     void patchChanged() override;
@@ -103,28 +115,36 @@ class MatrixPage : public juce::Component, private UiContext::Listener, private 
 public:
     explicit MatrixPage (UiContext&);
     ~MatrixPage() override;
-    void paintOverChildren (juce::Graphics&) override;
+    void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
+
+    // the columns: 01 Map and 02 Routes on the left, 03 Global, 04 Log, 05 Handling on the right
+    static constexpr int kLeftX = 24, kLeftW = 780, kRightX = 852, kRightW = 404;
+    static constexpr int kRoutesTop = 290, kRowsTop = 341;
 
 private:
     class Row;
     class AmountBar;
+    class RouteMap;
 
     void patchChanged() override;
     void handleAsyncUpdate() override;
     void rebuild();
     void addRoute();
     void commitInfo();
+    void select (int route);                // -1: none
 
     UiContext& ctx;
-    Panel table, info, tips;
+    std::unique_ptr<RouteMap> map;
     GridPanel global;
-    FlatButton addButton { "ADD ROUTE" };
+    FlatButton addButton;
     juce::Viewport viewport;
     juce::Component rowHolder;
     juce::OwnedArray<Row> rows;
     juce::TextEditor author, notes;
-    juce::String patchName, patchCategory;
+    juce::String patchName, patchCategory, presetNumber;
+    int selected = -1;
 };
 
 } // namespace cnoidal

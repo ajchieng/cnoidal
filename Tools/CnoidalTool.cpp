@@ -2254,6 +2254,12 @@ int interfaceChecks (const juce::StringArray&)
         // =====================================================================================
         const juce::String ownTable = proc.patch().osc[0].table;
         const auto own = proc.resources() != nullptr ? proc.resources()->table[0] : nullptr;
+        // a collapsed row keeps its EDIT button for when it is opened: open Osc A's row first
+        expect (buttonSaying (stage, "EDIT") == nullptr || proc.uiOpenOsc.load() >= 0, "a collapsed oscillator row shows only its main controls");
+        if (proc.uiOpenOsc.load() != 0)
+            if (auto* more = withId (stage, "oscMoreA"))
+                click (at (*more));
+        expect (proc.uiOpenOsc.load() == 0, "the chevron opens an oscillator's row");
         auto* editButton = buttonSaying (stage, "EDIT");
         expect (editButton != nullptr && own != nullptr && ! editorOpen(), "a wavetable oscillator has an EDIT button");
         if (editButton == nullptr || own == nullptr)

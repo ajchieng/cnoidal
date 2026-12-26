@@ -10,6 +10,8 @@ class CnoidalEditor::Content : public juce::Component,
                                public juce::FileDragAndDropTarget
 {
 public:
+    static constexpr int kHeaderHeight = 64, kPlayTop = 684;    // the header, the page, the Play row
+
     Content (CnoidalProcessor& p, CnoidalEditor& e)
         : ctx (p), editor (e), header (ctx), synth (ctx), fx (ctx), matrix (ctx), keys (ctx), browser (ctx), saveDialog (ctx)
     {
@@ -40,6 +42,11 @@ public:
         {
             editor.setSize (juce::roundToInt ((float) kEditorWidth * scale), juce::roundToInt ((float) kEditorHeight * scale));
             settings::setWindowScale (scale);           // a size picked from the menu is how new windows open from now on
+        };
+        header.onNightChart = [] (bool night)
+        {
+            // the windows are rebuilt, this header with them: not from inside its own menu
+            juce::MessageManager::callAsync ([night] { CnoidalEditor::setNightChart (night); });
         };
 
         browser.onClose = [this] { showBrowser (false); };
@@ -115,17 +122,17 @@ public:
     void resized() override
     {
         const int w = getWidth(), h = getHeight();
-        header.setBounds (0, 0, w, 52);
-        const juce::Rectangle<int> page (0, 60, w, 684);
+        header.setBounds (0, 0, w, kHeaderHeight);
+        const juce::Rectangle<int> page (0, kHeaderHeight, w, kPlayTop - kHeaderHeight);
         synth.setBounds (page);
         fx.setBounds (page);
         matrix.setBounds (page);
-        keys.setBounds (8, 752, w - 16, 72);
-        browser.setBounds (0, 52, w, h - 52);
+        keys.setBounds (0, kPlayTop, w, h - kPlayTop);
+        browser.setBounds (0, kHeaderHeight, w, kPlayTop - kHeaderHeight);     // the Play row stays free, to try sounds out
         saveDialog.setBounds (getLocalBounds());
         about.setBounds (getLocalBounds());
         if (tableEditor != nullptr)
-            tableEditor->setBounds (0, 0, w, 748);          // the keyboard stays free, to try the wavetable out
+            tableEditor->setBounds (0, kHeaderHeight, w, kPlayTop - kHeaderHeight);     // the keyboard stays free, to try the wavetable out
     }
 
     void showTab (int index)
@@ -138,6 +145,7 @@ public:
         ctx.proc.uiTab.store (index);
         if (browser.isVisible())
             showBrowser (false);
+        numberPlayRow();
     }
 
     void showBrowser (bool open)
@@ -146,6 +154,15 @@ public:
         header.setBrowserOpen (open);
         if (open)
             browser.toFront (true);
+        numberPlayRow();
+    }
+
+    // the Play row is the section after the page's own
+    void numberPlayRow()
+    {
+        const int tab = synth.isVisible() ? 0 : (fx.isVisible() ? 1 : 2);
+        const bool overlay = browser.isVisible() || (tableEditor != nullptr && tableEditor->isVisible());
+        keys.setNumber (overlay ? 4 : (tab == 0 ? 5 : (tab == 1 ? 2 : 6)));
     }
 
     void showSaveDialog (bool open)
@@ -165,10 +182,11 @@ public:
 
         tableEditor = std::make_unique<WavetableEditor> (ctx, osc, startBlank);
         tableEditor->onClose = [this] { closeWavetableEditor(); };
-        tableEditor->setBounds (0, 0, getWidth(), 748);
+        tableEditor->setBounds (0, kHeaderHeight, getWidth(), kPlayTop - kHeaderHeight);
         addAndMakeVisible (*tableEditor);
         toast.toFront (false);
         tableEditor->grabKeyboardFocus();
+        numberPlayRow();
     }
 
     // The editor asks to be closed from inside one of its own buttons, so it is put aside and
@@ -179,6 +197,7 @@ public:
             return;
         tableEditor->setVisible (false);
         closedEditors.push_back (std::move (tableEditor));
+        numberPlayRow();
         juce::Component::SafePointer<Content> self (this);
         juce::MessageManager::callAsync ([self] { if (self != nullptr) self->closedEditors.clear(); });
     }
@@ -230,9 +249,23 @@ private:
 };
 
 // =============================================================================================
+namespace
+{
+    juce::Array<CnoidalEditor*>& openEditors()     // message thread only
+    {
+        static juce::Array<CnoidalEditor*> editors;
+        return editors;
+    }
+}
+
 CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
     : juce::AudioProcessorEditor (p), proc (p)
 {
+    // the palette is shared by every window in the process; a new one follows the saved choice
+    if (settings::nightChart() != isNightPalette())
+        applyPalette (settings::nightChart());
+    look.paletteChanged();
+    openEditors().add (this);
     setLookAndFeel (&look);
     content = std::make_unique<Content> (p, *this);
     addAndMakeVisible (*content);
@@ -250,6 +283,7 @@ CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
 
 CnoidalEditor::~CnoidalEditor()
 {
+    openEditors().removeFirstMatchingValue (this);
     tooltips.reset();
     content.reset();
     setLookAndFeel (nullptr);
@@ -268,6 +302,26 @@ void CnoidalEditor::resized()
     content->setTransform (juce::AffineTransform::scale (scale));
     content->setBounds (0, 0, kEditorWidth, kEditorHeight);
     proc.uiScale.store (scale);
+}
+
+void CnoidalEditor::setNightChart (bool night)
+{
+    settings::setNightChart (night);
+    applyPalette (night);
+    for (auto* e : openEditors())
+        e->rebuild();
+}
+
+void CnoidalEditor::rebuild()
+{
+    look.paletteChanged();
+    tooltips.reset();
+    content.reset();
+    content = std::make_unique<Content> (proc, *this);
+    addAndMakeVisible (*content);
+    tooltips = std::make_unique<juce::TooltipWindow> (content.get(), 700);
+    resized();
+    repaint();
 }
 
 void CnoidalEditor::showTab (int index)         { content->showTab (index); }

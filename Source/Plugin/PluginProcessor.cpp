@@ -766,6 +766,7 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
         }
         session->setProperty ("uiScale", (double) uiScale.load());
         session->setProperty ("uiTab", uiTab.load());
+        session->setProperty ("uiOpenOsc", uiOpenOsc.load());
         root.getDynamicObject()->setProperty ("session", juce::var (session));
     }
     return root;
@@ -829,6 +830,7 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
             fromUserFolder = (bool) session.getProperty ("userPreset", false);
             uiScale.store (juce::jlimit (0.5f, 3.0f, (float) (double) session.getProperty ("uiScale", 1.0)));
             uiTab.store (juce::jlimit (0, 2, (int) session.getProperty ("uiTab", 0)));
+            uiOpenOsc.store (juce::jlimit (-1, cno::kNumOscs - 1, (int) session.getProperty ("uiOpenOsc", -1)));
         }
     }
 

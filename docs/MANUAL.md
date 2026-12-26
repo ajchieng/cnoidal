@@ -57,12 +57,13 @@ samples are kept in a different place ([Files and folders](#files-and-folders)) 
 
 1. Click the preset name at the top to open the browser, pick a category on the left and click
    through a few presets. Double-click one, or press Esc, to close the browser.
-2. Play. The four **MACROS** at the bottom right are the controls each preset's author
+2. Play. The four **MACROS** in section 04 Motion are the controls each preset's author
    thought you would reach for first.
-3. Turn **CUTOFF** in FILTER 1. Drag up and down on any knob; hold Shift for fine steps.
-4. Make it move: drag the **LFO 1** chip from the MODULATORS bar and drop it on CUTOFF. A
-   coloured arc appears around the knob, and a small dot below it. Drag that dot up or down to
-   set how far the LFO moves the cutoff.
+3. Move **CUTOFF** in FILTER 1. Drag along any fader (or up and down on it); hold Shift for
+   fine steps.
+4. Make it move: drag the **L1** code from the code bar (the row of boxed codes at the top of
+   04 Motion) and drop it on CUTOFF. A shaded band appears along the fader and an L1 tag after
+   its label. Drag the tag left or right to set how far the LFO moves the cutoff.
 5. Click **SAVE** to keep it.
 
 To start from nothing, choose **New sound** from the `•••` menu, or load one of the presets in
@@ -70,26 +71,37 @@ the Templates category.
 
 ## The window
 
-**The bar along the top** holds, from left to right: the three page tabs (SYNTH, EFFECTS,
-MATRIX), the preset arrows and name, SAVE, the `•••` menu, the undo and redo arrows, an
-oscilloscope, the output meter, the number of voices sounding, the processor load, and the
-MASTER volume.
+Cnoidal is drawn like a tide chart: ink on paper, one orange for whatever moves or is on. Each
+page is divided into numbered sections (01 SOURCES, 02 SHAPE ...), and every modulation source
+has a short code (E1, L1, M1, Vel ...) that marks the controls it moves.
+
+**The bar along the top** holds, from left to right: the three page tabs (VOICE, EFFECTS,
+ROUTING), the preset box (arrows on either side of the preset's number, name and category),
+SAVE, the undo and redo arrows, the `•••` menu, the number of voices sounding, the processor
+load, and the MASTER volume.
 
 The `•••` menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open
-preset folder, Window size, MIDI controllers, Stop all notes, User manual (this text, opened
-in your browser), Licences (of the third-party software Cnoidal is built with), and About.
+preset folder, Window size, Night chart, MIDI controllers, Stop all notes, User manual (this
+text, opened in your browser), Licences (of the third-party software Cnoidal is built with),
+and About.
 
-**SYNTH** is where a sound is built. Top row: oscillators A, B and C. Middle row: sub
-oscillator and noise, the two filters, the amp. Then the MODULATORS bar. Bottom row: envelopes,
-LFOs, macros and the arpeggiator.
+**VOICE** is where a sound is built. 01 SOURCES: oscillators A, B and C, then the sub
+oscillator and noise. 02 SHAPE: the two filters. 03 OUT: the amp, an oscilloscope and the
+output meter. 04 MOTION: the code bar, then envelopes, LFOs, macros and the arpeggiator.
 
-**EFFECTS** shows the eleven effects as a stack of strips, in the order the sound passes
+**EFFECTS** shows the eleven effects as rows on one line, in the order the sound passes
 through them.
 
-**MATRIX** lists every modulation route in one table, and holds the settings that apply to the
-whole sound: quality, limiter, tuning, MPE, and the author and notes of the preset.
+**ROUTING** draws every modulation route as a map and lists them in a table, and holds the
+settings that apply to the whole sound: quality, limiter, tuning, MPE, and the preset's log
+(its author and notes).
 
-**The strip along the bottom** has the voice settings and a keyboard you can click.
+**The Play row along the bottom** has the voice settings and a keyboard you can click. It stays
+in view when the preset browser or the wavetable editor is open, so you can play while you
+choose or draw.
+
+**Night chart** in the `•••` menu switches the whole window to light ink on a dark chart, which
+is easier on the eyes in a dark studio. The choice is remembered for every Cnoidal window.
 
 The window can be resized by dragging its bottom right corner, or to a fixed size with
 `•••` > Window size (75 % to 200 %). A size picked from the menu is also the size new Cnoidal
@@ -99,26 +111,29 @@ windows open at from then on.
 
 | To | Do this |
 | --- | --- |
-| Change a value | Drag up or down, or use the scroll wheel |
+| Change a value | Drag along the fader (or up and down on it), or use the scroll wheel |
 | Change it in fine steps | Hold Shift while dragging or scrolling |
 | Reset to the default | Double-click, or Cmd-click |
 | Type a value | Alt-click (Option-click), or right-click > Enter value |
 | See everything a control offers | Right-click |
-| Modulate a knob | Drag a chip from the MODULATORS bar onto it |
-| Set the modulation depth | Drag the small coloured dot under the knob |
-| Remove a modulation | Double-click that dot |
+| Modulate a fader | Drag a code from the code bar onto it |
+| Set the modulation depth | Drag the code's tag after the fader's label, left or right |
+| Remove a modulation | Double-click that tag |
 | Take back a change | The undo arrow in the top bar: see [Undo and redo](#undo-and-redo) |
-| Move it from a MIDI controller | Right-click > Learn MIDI controller, then move the knob or fader: see [MIDI learn](#midi-learn) |
+| Move it from a MIDI controller | Right-click > Learn MIDI controller, then move the knob or fader on the controller: see [MIDI learn](#midi-learn) |
 
 Typed values understand units: `440`, `1.2k`, `250 ms`, `-6`, `C3`, `30 L`.
 
-Number boxes (OCT, SEMI, VOICES and so on) work like knobs: drag, scroll, or double-click to
-reset. Boxes with a small arrow open a list; the scroll wheel steps through it.
+Stepped values with a dashed line under them (OCT, SEMI, VOICES and so on) work like faders:
+drag, scroll, or double-click to reset. Values with a small arrow open a list; the scroll wheel
+steps through it.
 
 Where the host supports it, the right-click menu of a control has a **Host** entry with the
 host's own commands for that parameter, such as automation or controller assignment.
 
-While a knob is being modulated, a white dot on its ring shows where the value is right now.
+While a fader is being modulated, its shaded band shows the range the modulation covers and a
+small mark moves along it to show where the value is right now. The band of the route under the
+pointer is orange.
 
 ### Undo and redo
 
@@ -127,7 +142,7 @@ the pointer over one to see what it would act on ("Undo: Filter 1 Cutoff"); a no
 bottom of the window says what was undone, since the change may be on another page. The same
 two commands are in the `•••` menu. Cnoidal remembers the last 100 steps.
 
-A step is one action: one drag of a knob, one drag of a modulation depth or of a point in an
+A step is one action: one drag of a fader, one drag of a modulation depth or of a point in an
 LFO shape, one choice from a list, one sample or wavetable loaded. Undo covers every part of a
 sound: controls, modulation routes, LFO shapes, the order of the effects, macro names,
 wavetables and samples. It also covers loading a preset. If you step to another preset by
@@ -145,25 +160,33 @@ In the standalone application Cmd-Z and Shift-Cmd-Z are Cnoidal's undo and redo.
 
 ## Oscillators
 
-There are three identical oscillators, A, B and C. Each has a power button in its title, and
-the tabs next to it choose what kind of sound source it is:
+There are three identical oscillators, A, B and C, one row each. The dot before the letter
+switches the oscillator on and off, and the tabs under it choose what kind of sound source it
+is:
 
 - **WAVE**: a wavetable, a set of single-cycle waveforms you can move through.
 - **SAMPLE**: a recording, played back at the pitch of the key.
 - **GRAIN**: the same recording broken into small overlapping grains, which lets you stretch,
   freeze and smear it.
 
-The box to the right of the tabs shows the wavetable or sample in use. Click it for the full
-list, or step through with the arrows. The picture below shows the current waveform (and, for
-samples, the play position and loop). Drag across the picture to move through the wavetable or
-sample. For a wavetable, EDIT in the corner of the picture opens
-[the wavetable editor](#the-wavetable-editor).
+The name after the letter is the wavetable or sample in use (with the frame you are on, such as
+14 / 64); click it for the full list. The picture under the tabs shows the current waveform
+(and, for samples, the play position and loop). Drag across the picture to move through the
+wavetable or sample.
+
+**One row open at a time.** A row shows its six main controls: pitch, level, pan, position,
+unison and width. Click the oscillator's letter, or the small arrow beside the tabs, to open
+the row: it then shows every control the oscillator has, a larger picture with arrows to step
+through the list, and for a wavetable an EDIT button that opens
+[the wavetable editor](#the-wavetable-editor). The other two rows fold to a single line with
+the name and level, so the page stays the same size. Click the letter or the arrow again to
+close the row. Cnoidal remembers which row was open.
 
 ### Controls every oscillator has
 
 | Control | What it does |
 | --- | --- |
-| OCT, SEMI | Pitch in octaves and semitones |
+| OCT, SEMI | Pitch in octaves and semitones (an open row has them; a closed row shows PITCH) |
 | FINE | Fine tuning, ±100 cents |
 | PITCH | A continuous pitch offset of ±48 semitones. This is the one to modulate for pitch sweeps and vibrato |
 | LEVEL, PAN | Volume and stereo position |
@@ -212,12 +235,12 @@ folder, so it is in the list next time.
 
 ### The wavetable editor
 
-To draw a wavetable of your own, or to reshape one that is there, click **EDIT** in the corner
-of the oscillator's picture (double-clicking the picture, or **Edit this wavetable** in the
-list, does the same). **Draw a new wavetable** in the list starts from a single sine wave
+To draw a wavetable of your own, or to reshape one that is there, open the oscillator's row and
+click **EDIT** (double-clicking the picture, or **Edit this wavetable** in the list, does the
+same). **Draw a new wavetable** in the list starts from a single sine wave
 instead of the oscillator's table.
 
-The editor opens over the window and leaves the keyboard at the bottom free, so you can play
+The editor opens over the page and leaves the Play row at the bottom free, so you can play
 while you work. Nothing in your sound changes until you press APPLY.
 
 | Part | What it is for |
@@ -225,8 +248,8 @@ while you work. Nothing in your sound changes until you press APPLY.
 | The large picture | The frame you are editing. Draw in it with the mouse; hold Shift to draw in steps |
 | SHAPE | Replaces the frame with a sine, triangle, saw, square or pulse wave. CLEAR empties it |
 | FRAME | NORMALIZE brings the frame to full level and centres it. SMOOTH takes some of the edge off. INVERT turns it upside down. REVERSE plays it backwards |
-| HARMONICS | The first 64 harmonics of the frame as bars; the first is the fundamental. Drag a bar to set how much of that harmonic there is (the bottom is none at all), or sweep across several |
-| FRAMES | The whole table. Click a frame to edit it; the left and right arrow keys step through them. DUPLICATE adds a copy after the selected frame, DELETE takes it out, and the two arrows move it earlier or later. A table has up to 256 frames |
+| HARMONICS | The first 64 harmonics of the frame as soundings, a stem and a ring for each; the first is the fundamental. Drag one to set how much of that harmonic there is (the bottom is none at all), or sweep across several |
+| FRAMES | The whole table, numbered. Click a frame to edit it; the left and right arrow keys step through them, and the scroll wheel brings the rest into view. DUPLICATE adds a copy after the selected frame, DELETE takes it out, and the two arrows move it earlier or later. A table has up to 256 frames |
 | MORPH | Spreads the frames there are over 8 to 256 frames and fills in the ones between. *Crossfade* fades each frame into the next. *Blend the harmonics* moves the level and phase of every harmonic separately, which keeps the level up where two frames are very different |
 | HEAR | What the oscillator plays while the editor is open. THIS FRAME is the frame you are editing on its own. WHOLE TABLE is the table as the sound will use it, POSITION and its modulation included |
 | The arrows at the top right | Undo and redo for what you do in the editor. Cmd-Z and Shift-Cmd-Z do the same, except while you are typing in the NAME box, where they work on the name |
@@ -244,7 +267,7 @@ When you are done:
 - **SAVE AS FILE** writes the table as a WAV file into your Wavetables folder, where it appears
   in every oscillator's list under User, ready for other sounds. The file has 2048 samples per
   frame, a form other wavetable synthesizers read as well. Saving does not close the editor.
-- **CANCEL**, the cross or Esc closes the editor and leaves the sound as it was. If you have
+- **CANCEL**, CLOSE or Esc closes the editor and leaves the sound as it was. If you have
   changed something it asks once more (DISCARD?).
 
 If the sound is replaced while the editor is open (the host loads another state, for example),
@@ -321,8 +344,9 @@ reason.
 
 ## Filters
 
-Two filters, each with a power button. The picture shows the response; drag in it to change
-cutoff (left and right) and resonance (up and down).
+Two filters, each switched on and off by the dot before its name, with its type next to it.
+The picture shows the response; drag in it to change cutoff (left and right) and resonance (up
+and down).
 
 | Control | What it does |
 | --- | --- |
@@ -349,8 +373,8 @@ cutoff (left and right) and resonance (up and down).
 | Formant | Vowel sounds. MORPH moves through the vowels |
 | Phaser | A set of moving notches. MORPH sets their spread |
 
-**Routing.** Each source chooses its filter with F1 / F2. The **PAR / SER** knob in the AMP
-panel decides what happens after filter 1: at 100 % (series) filter 1's output goes into
+**Routing.** Each source chooses its filter with F1 / F2. The **PAR / SER** fader in 03 OUT
+decides what happens after filter 1: at 100 % (series) filter 1's output goes into
 filter 2; at 0 % (parallel) it goes straight to the amp and the two filters work side by side.
 A filter that is switched off passes sound through unchanged.
 
@@ -366,7 +390,7 @@ A filter that is switched off passes sound through unchanged.
 ## Envelopes
 
 Four envelopes. Click a tab to edit one; **ENV 1 is the amp envelope** and always shapes the
-volume of a note. The others do nothing until you connect them to a knob.
+volume of a note. The others do nothing until you connect them to a fader.
 
 | Stage | What it does |
 | --- | --- |
@@ -406,59 +430,69 @@ like. The "Pump" shape synced to 1/4 on LEVEL gives a sidechain-style duck.
 
 ## Modulation
 
-Modulation means something other than your hand turns a knob. Every knob with a ring can be
+Modulation means something other than your hand moves a control. Every fader can be
 modulated, by any number of sources.
 
 ### Sources
 
-| Chip | What it is |
-| --- | --- |
-| ENV 1 to 4 | The envelopes |
-| LFO 1 to 4 | The LFOs |
-| MACRO 1 to 4 | The macro knobs |
-| VELOCITY | How hard the key was hit |
-| KEY | Which key: low keys pull one way, high keys the other, around C3 |
-| WHEEL | The modulation wheel |
-| AFTERTOUCH | Pressure on the key, channel or polyphonic |
-| BEND | The pitch bend wheel, as a modulation source (it still bends the pitch as well) |
-| RANDOM | A new random value for each note |
-| SLIDE | MPE slide (the Y axis of an MPE controller; MIDI controller 74) |
+Each source has a code in the code bar. A code is orange while its source modulates
+something.
+
+| Code | Source | What it is |
+| --- | --- | --- |
+| E1 to E4 | ENV 1 to 4 | The envelopes |
+| L1 to L4 | LFO 1 to 4 | The LFOs |
+| M1 to M4 | MACRO 1 to 4 | The macros |
+| Vel | VELOCITY | How hard the key was hit |
+| Key | KEY | Which key: low keys pull one way, high keys the other, around C3 |
+| Whl | WHEEL | The modulation wheel |
+| AT | AFTERTOUCH | Pressure on the key, channel or polyphonic |
+| Bnd | BEND | The pitch bend wheel, as a modulation source (it still bends the pitch as well) |
+| Rnd | RANDOM | A new random value for each note |
+| Sld | SLIDE | MPE slide (the Y axis of an MPE controller; MIDI controller 74) |
 
 ### Making and changing a route
 
-- **Connect**: drag a chip onto a knob. Or right-click the knob > Add modulation. A new route
+- **Connect**: drag a code onto a fader. Or right-click the fader > Add modulation. A new route
   starts at a moderate depth, so you hear it at once.
-- **Depth**: drag the coloured dot under the knob, up for positive, down for negative. The arc
-  around the knob shows the range the modulation covers.
-- **Remove**: double-click the dot, or right-click the knob, pick the route, Remove.
-- **Bipolar**: right-click the knob, pick the route, Bipolar. A bipolar route swings both ways
-  around where the knob is set; otherwise it moves one way from there. LFOs, KEY and BEND start
+- **Depth**: drag the route's tag after the fader's label, right (or up) for positive, left
+  (or down) for negative. The shaded band along the fader shows the range the modulation
+  covers. When a fader has more tags than fit, right-click it to reach the rest.
+- **Remove**: double-click the tag, or right-click the fader, pick the route, Remove.
+- **Bipolar**: right-click the fader, pick the route, Bipolar. A bipolar route swings both ways
+  around where the fader is set; otherwise it moves one way from there. LFOs, KEY and BEND start
   out bipolar.
-- **Scaled by**: right-click the knob, pick the route, Scaled by. A second source controls the
+- **Scaled by**: right-click the fader, pick the route, Scaled by. A second source controls the
   depth of the first. "LFO 1 scaled by WHEEL" is vibrato you bring in with the modulation
   wheel; "ENV 2 scaled by VELOCITY" is a filter sweep that opens further the harder you play.
 
-Clicking an ENV or LFO chip also brings that envelope or LFO to the front for editing.
+Clicking an E or L code also brings that envelope or LFO to the front for editing. Above each
+LFO, a line says which values it drives.
 
-### The MATRIX page
+### The ROUTING page
 
-Every route in the sound is listed here with its source, scaling source, destination and
-amount, and can be changed in place. **ADD ROUTE** makes a new one from menus instead of by
-dragging, which is the quickest way to reach a control on another page. A sound can have up to
-64 routes.
+**01 MAP** draws every route in the sound as a line from its source on the left to its
+destination on the right. A dashed line ending in a diamond is a scaling source: it shows which
+route it scales. The selected route is orange; click a line to select it.
+
+**02 ROUTES** lists the same routes with their source, scaling source, destination and amount,
+and every part can be changed in place: click a name for a menu, drag the amount left or right
+(Shift for fine steps, double-click for zero), click **±** to make the route bipolar, and × to
+remove it. **+ ADD ROUTE** makes a new one from menus instead of by dragging, which is the
+quickest way to reach a control on another page. A sound can have up to 64 routes.
 
 ## Macros
 
-The four macro knobs do nothing by themselves. Drag a macro's chip onto any number of knobs and
-it controls all of them, each by its own amount, so one gesture changes the whole character of
-a sound. Double-click a macro's name to rename it.
+The four macro faders do nothing by themselves. Drag a macro's code (M1 to M4) onto any number
+of faders and it controls all of them, each by its own amount, so one gesture changes the whole
+character of a sound. Double-click a macro's name to rename it.
 
 Macros are the best thing to automate in a host or to assign to a hardware controller, because
 they are the same four parameters in every preset.
 
 ## Arpeggiator
 
-Switch it on with the power button in the ARP panel, hold a chord, and it plays the notes one
+Switch it on with the dot before ARP, hold a chord, and it plays the notes one
 at a time in step with the host's tempo.
 
 | Control | What it does |
@@ -476,9 +510,10 @@ host's tempo.
 
 ## Effects
 
-The EFFECTS page shows eleven effects. Sound runs through them from top to bottom. Each strip
-has a power button; **drag a strip by its left edge to change the order.** Effect knobs can be
-modulated like any other, using the MODULATORS bar at the top of the page. The effects are
+The EFFECTS page shows eleven effects as rows on one line. Sound runs through them from top to
+bottom. The dot on the line switches an effect on (filled orange) and off (hollow); **drag a
+row by its number or name to change the order.** Effect faders can be modulated like any other,
+using the code bar at the top of the page. The effects are
 shared by all notes, so sources that belong to a single note (envelopes, velocity) are taken
 from the most recent note.
 
@@ -497,12 +532,13 @@ from the most recent note.
 | **Multiband** | A three-band compressor that both lifts quiet detail (UPWARD) and holds down peaks (DOWNWARD). DEPTH is the overall amount, TIME the speed, LOW / MID / HIGH set the level of each band, OUTPUT the level after it. This is the dense, bright, "everything forward" sound; start with DEPTH around 30 % |
 
 After the effects comes the **MASTER** volume and then a **limiter** that stops the output
-from clipping. A thin red line under the meter grows from the right while the limiter is
-holding the level down. The limiter can be switched off on the MATRIX page.
+from clipping. On the VOICE page, an orange line in the output meter (in 03 OUT) grows from the
+right while the limiter is holding the level down. The limiter can be switched off on the
+ROUTING page.
 
 ## Voices and global settings
 
-In the strip at the bottom left:
+In the Play row at the bottom left:
 
 | Control | What it does |
 | --- | --- |
@@ -512,7 +548,7 @@ In the strip at the bottom left:
 | LEGATO | Glide only between overlapping notes |
 | BEND -, BEND + | Pitch bend range down and up, in semitones |
 
-In the GLOBAL panel on the MATRIX page:
+In 03 GLOBAL on the ROUTING page:
 
 | Control | What it does |
 | --- | --- |
@@ -525,22 +561,25 @@ In the GLOBAL panel on the MATRIX page:
 
 These are saved with each preset, except the two MPE settings: they describe the controller
 you are playing, so they stay as you set them while you change presets, and are saved with
-your project. **PATCH** on the same page holds the preset's author and notes; the notes are
+your project. **04 LOG** on the same page holds the preset's author and notes; the notes are
 shown in the browser.
 
 ## Presets
 
-Click the preset name to open the browser. Categories are on the left, presets in the middle,
-and details of the selected one on the right: what it is made of, which effects are on, and
-its notes. Type in the search box to filter by name, category or author. Clicking a preset
-loads it at once so you can play it; double-click or Esc closes the browser. The arrows on
-either side of the name step through all presets without opening the browser.
+Click the preset name to open the browser. It covers the page and leaves the Play row free.
+**01 INDEX** lists the categories. **02** lists the presets of the category, numbered as in the
+top bar (Nº 021; your own are U 001, U 002 ...), each with a drawing of its first oscillator's
+wave. **03 ENTRY** describes the sound that is loaded: its wave, what it is made of, which
+effects are on, its routes, macros and notes. Type in the search box to filter by name,
+category or author. Clicking a preset loads it at once so you can play it; double-click, CLOSE
+or Esc closes the browser. The arrows on either side of the name step through all presets
+without opening the browser.
 
-An asterisk after the name in the top bar means the sound has been changed since it was
-loaded or saved.
+An orange dot after the name means the sound has been changed since it was loaded or saved.
 
 **Saving.** Click SAVE, give the sound a name and a category (pick one from the list or type a
-new one), and press Return. Your presets are marked USER in the browser. Saving a changed
+new one), and press Return. Your presets are marked USER in the browser and numbered U 001,
+U 002 and so on. Saving a changed
 factory preset under its own name does not replace the original: both are listed.
 
 **Deleting.** Select one of your own presets in the browser and click DELETE, then confirm. It
@@ -579,7 +618,7 @@ The wheel, aftertouch and slide do nothing until a preset uses them as a modulat
 
 Any control can follow a knob, fader or button on a MIDI controller:
 
-1. Right-click the control and choose **Learn MIDI controller**. A yellow frame appears around
+1. Right-click the control and choose **Learn MIDI controller**. An orange frame appears around
    it.
 2. Move the knob or fader on your controller. The frame goes, and a note at the bottom of the
    window says which controller number now moves the control.
@@ -601,7 +640,7 @@ Good to know:
 - One controller moves one control, and one control follows one controller. Teaching a
   controller something new takes it away from the control it moved before.
 - A controller that has been learned does only that: teach the modulation wheel (CC 1) to a
-  knob and it is no longer the WHEEL source until you forget it.
+  fader and it is no longer the WHEEL source until you forget it.
 - The sustain pedal (CC 64), bank select, data entry and the channel mode messages cannot be
   learned. While MPE is on, CC 74 stays the SLIDE source.
 - The host is told about every move, so a host that is recording automation records it, and
@@ -661,10 +700,10 @@ device, and that your keyboard is ticked under MIDI inputs.
 millisecond or two, or set the oscillator's RANDOM phase to 0 % and PHASE to 0° so every note
 starts at a zero crossing.
 
-**It distorts.** Lower MASTER, or the LEVEL of the oscillators. The red line under the meter
+**It distorts.** Lower MASTER, or the LEVEL of the oscillators. The orange line in the output meter
 shows the limiter working. Limiting a little is harmless; limiting a lot sounds squashed.
 
-**A knob moves by itself, or a MIDI controller moves the wrong control.** The controller has
+**A fader moves by itself, or a MIDI controller moves the wrong control.** The controller has
 been taught to it. `•••` > MIDI controllers shows what is assigned; choose Forget there, or
 right-click the control.
 
@@ -695,7 +734,7 @@ touch them.
 
 ## Acknowledgements
 
-Cnoidal is built with JUCE and uses the Inter typeface and the VST 3, Audio Unit and CLAP
+Cnoidal is built with JUCE and uses the IBM Plex typefaces and the VST 3, Audio Unit and CLAP
 plug-in SDKs. `•••` > Licences shows the licences of these and of the other third-party
 software inside Cnoidal.
 

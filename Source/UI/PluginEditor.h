@@ -23,8 +23,12 @@ public:
     void showSaveDialog (bool open);
     void showWavetableEditor (int osc, bool startBlank);
 
+    // Switches every open Cnoidal window to the night chart (or back), and remembers the choice.
+    static void setNightChart (bool night);
+
 private:
     class Content;
+    void rebuild();                         // a new Content, in the palette that is current
 
     CnoidalProcessor& proc;
     CnoidalLookAndFeel look;

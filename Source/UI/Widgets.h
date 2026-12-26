@@ -66,6 +66,17 @@ private:
     int ticks = 0, seenLearns = 0;
 };
 
+// How a parameter control is drawn. Every one is a label, a value and a line under them: a
+// ticked hairline for a continuous value, a dashed line for a choice, a number or a switch.
+enum class Look
+{
+    Line,           // label and value on one row, the line under them (the usual one)
+    Stacked,        // label, then the value under it, then the line (narrow columns)
+    Row,            // label left, value right, a plain rule underneath (lists of settings)
+    Vertical,       // value on top, an upright fader, the label underneath (macros)
+    Compact         // the value alone, for a title row (a filter's type)
+};
+
 // =============================================================================================
 // A control bound to one parameter.
 // =============================================================================================
@@ -85,6 +96,10 @@ public:
     void setValueNow (float realValue);                                     // one complete gesture
     void resetToDefault()               { setValueNow (info.def); }
     std::function<void()> onValueChange;
+
+    Look look = Look::Line;
+    void setLook (Look l)               { look = l; repaint(); }
+    const juce::String& getLabel() const noexcept   { return label; }
 
 protected:
     void beginEdit();
@@ -112,12 +127,13 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// Rotary control for continuous parameters. Accepts modulation sources dropped onto it and
-// shows each route as a coloured arc with a small depth handle underneath.
-class Knob : public ParamControl, public juce::DragAndDropTarget
+// Hairline fader for continuous parameters. Accepts modulation sources dropped onto it: each
+// route is a shaded band along the fader and a code tag after the label (drag a tag to change
+// how far the route reaches, double-click it to remove the route).
+class Fader : public ParamControl, public juce::DragAndDropTarget
 {
 public:
-    Knob (UiContext&, int paramId, juce::String label = {}, float diameter = 30.0f);
+    Fader (UiContext&, int paramId, juce::String label = {});
 
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override;
@@ -135,8 +151,11 @@ public:
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
-    juce::Colour colour = col::accent;
+    juce::Colour colour = col::accent;      // kept for callers; the chart draws every fader alike
     bool showLabel = true;
+
+    // the space a fader wants in each look
+    static constexpr int kLineHeight = 31, kStackedHeight = 44, kRowHeight = 22;
 
 private:
     struct Route { int source = 0, via = 0; float amount = 0.0f; bool bipolar = false; };
@@ -144,15 +163,18 @@ private:
     void patchChanged() override;
     void tick() override;
     void showMenu();
-    int  handleAt (juce::Point<float>) const;
-    juce::Point<float> handleCentre (int index) const;
-    juce::Point<float> centre() const;
+    int  tagAt (juce::Point<float>) const;
+    juce::Rectangle<float> tagBox (int index) const;
+    juce::Rectangle<float> track() const;               // the line the value moves along
+    float valueToPos (float norm) const;                // along the track, in pixels
+    juce::Rectangle<float> labelArea() const;
+    juce::Rectangle<float> valueArea() const;
 
-    const float diameter;
     const bool bipolarParam;
     std::vector<Route> routes;
-    float liveNorm = -1.0f, lastY = 0.0f, dragNorm = 0.0f, handleAmount = 0.0f;
-    int   hoverHandle = -1, dragSource = 0;
+    float liveNorm = -1.0f, dragNorm = 0.0f, handleAmount = 0.0f;
+    juce::Point<float> lastPos;
+    int   hoverTag = -1, dragSource = 0, shownTags = 0;    // shownTags: drawn in the last paint (the rest did not fit)
     bool  hover = false, dragging = false, dropHover = false, dropHint = false;
 };
 
@@ -193,11 +215,12 @@ private:
     bool hover = false;
 };
 
-// Switch. Pill: lit text. Power: the section on / off symbol.
+// Switch. Line: label, On / Off and a dashed line, like the other controls. Pill: a code tag
+// that is outlined in orange when on. Power: the dot that switches a section on and off.
 class Toggle : public ParamControl
 {
 public:
-    enum class Style { Pill, Power };
+    enum class Style { Line, Pill, Power };
     Toggle (UiContext&, int paramId, juce::String text = {}, Style style = Style::Pill);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -226,9 +249,15 @@ public:
 
     std::function<void (int)> onSelect;
     juce::Colour colour = col::accent;
-    bool underline = false;             // tab look: text with a line under the selection
+    bool underline = false;             // tab look: text with an orange line under the selection
+    bool packed = false;                // with underline: the options at their own width from the left, not spread out
+    float gap = 12.0f;                  // between packed options
+    float textHeight = 11.0f;
 
 private:
+    juce::Rectangle<float> optionArea (int index) const;
+    int optionAt (juce::Point<float>) const;
+
     juce::StringArray options;
     int selected = 0, hoverIndex = -1;
 };
@@ -254,9 +283,11 @@ public:
 
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> drawIcon;
     juce::Justification justification = juce::Justification::centred;
-    float textHeight = 12.0f;
-    Weight weight = Weight::Medium;
-    bool filled = true, lit = false;
+    float textHeight = 10.0f;
+    Weight weight = Weight::SemiBold;
+    bool filled = true;                 // an outlined box; false: the text or icon alone
+    bool primary = false;               // the main action: filled with ink
+    bool lit = false;                   // outlined in orange (a panel it opens is open)
     juce::Colour litColour = col::accent;
 };
 
@@ -280,6 +311,7 @@ public:
 
     std::function<void()> onClick;
     bool selected = false, tabLook = false;
+    bool plainLook = false;             // the text alone, in ink (a macro's name)
     const int source;
 
 private:
@@ -288,18 +320,25 @@ private:
     bool hover = false, dragStarted = false;
 };
 
-// Card with a title and an optional power switch.
+// A block of controls under a title (with an optional power dot). No card: the chart separates
+// blocks with hairline rules. A block that is switched off is drawn faded.
 class Panel : public juce::Component
 {
 public:
     Panel (UiContext&, juce::String title, int powerParam = -1);
 
+    bool ruleUnderTitle = false;            // a hairline under the title row
+    bool ruleAtBottom = false;              // a hairline along the bottom edge
+    juce::String number;                    // a section number in front of the title: "01"
+    int titleTop = 0;                       // y of the title row (and the power dot)
+
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int kTitleHeight = 26;
-    juce::Rectangle<int> body() const       { return getLocalBounds().withTrimmedTop (kTitleHeight); }
+    static constexpr int kTitleHeight = 24;
+    bool isOn() const                       { return power == nullptr || power->isOn(); }
+    juce::Rectangle<int> body() const       { return getLocalBounds().withTrimmedTop (titleTop + kTitleHeight); }
     int titleRight() const;                 // x where the title text ends
 
     // Column `index` of `count` equal columns across `row`, optionally spanning several.

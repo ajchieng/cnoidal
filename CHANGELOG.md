@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+A new interface, the Tide chart: the window is drawn like a nautical chart, in ink on paper with
+one orange for whatever moves or is on. Only the interface changes: presets, saved projects,
+automation and MIDI assignments work as before.
+
+- Hairline faders replace the knobs. Modulation shows as a shaded band along the fader and a
+  short code tag after its label (E1, L1, M1, Vel ...); drag the tag to set the depth,
+  double-click it to remove the route. The code bar replaces the row of modulator chips.
+- The pages are now VOICE, EFFECTS and ROUTING (they were SYNTH, EFFECTS and MATRIX), each
+  divided into numbered sections.
+- The oscillators open one row at a time: a row shows its six main controls, and opening it
+  shows all of them, with the other two rows folded to a line.
+- The keyboard is larger and stays in view under the preset browser and the wavetable editor.
+- The preset browser covers the page, numbers every preset (Nº 021; your own are U 001 ...),
+  and draws each one's first wave.
+- The ROUTING page draws every route as a map from sources to destinations.
+- `•••` > Night chart switches to light ink on a dark chart, for every Cnoidal window.
+- The typefaces are IBM Plex Sans Condensed and IBM Plex Mono (SIL Open Font License); Inter is
+  no longer used.
+
 The synth is now called Cnoidal. It was called Soliton before.
 
 - Presets end in `.cnopreset` and your own sounds are kept in `~/Music/Cnoidal`. A preset saved

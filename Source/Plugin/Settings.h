@@ -15,6 +15,9 @@ juce::File file();                          // ~/Library/Application Support/Cno
 float windowScale();                        // 1.0 until one has been chosen
 void setWindowScale (float scale);
 
+bool nightChart();                          // the dark palette: false until it has been chosen
+void setNightChart (bool night);
+
 juce::String author();                      // empty until one has been typed
 void setAuthor (const juce::String& name);
 

@@ -31,8 +31,8 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
   in parallel or anything between; per-source filter balance.
 - **Four envelopes** with adjustable curves and **four LFOs** with drawable shapes, tempo sync,
   free / trigger / one-shot modes and two random types.
-- **Modulation matrix**: drag a modulator onto any knob. 19 sources, up to 64 routes, each with a
-  depth, a polarity and a second "via" source. Four macros.
+- **Modulation matrix**: drag a source's code onto any fader. 19 sources, up to 64 routes, each
+  with a depth, a polarity and a second "via" source, drawn as a route map. Four macros.
 - **Arpeggiator** with seven modes, swing, gate and hold.
 - **Eleven effects** in any order: distortion (9 types), filter, hyper / dimension, chorus,
   flanger, phaser, delay, reverb, EQ, compressor, multiband compressor. Master limiter.
@@ -40,7 +40,9 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
 - **152 factory presets** in 15 categories, with a searchable browser.
 - **Undo and redo** for everything done to a sound, including loading a preset by accident.
 - **MIDI learn**: right-click any control and move a knob on your controller.
-- Resizable interface, 75 % to 200 %; the size you choose is remembered.
+- **The Tide chart interface**: ink on paper with one orange for what moves, hairline faders,
+  short codes for the modulation sources (E1, L1, M1, Vel ...), IBM Plex type, and a Night
+  chart for dark rooms. Resizable, 75 % to 200 %; the size you choose is remembered.
 
 ## Building
 
@@ -215,8 +217,8 @@ This needs a decision before you distribute anything:
 - **JUCE** is dual-licensed: AGPLv3 or a commercial licence from Raw Material Software. If you
   ship under the AGPL, Cnoidal's own source has to be offered under AGPL-compatible terms too.
   Check the current terms at <https://juce.com/get-juce>.
-- **Inter** (the interface font) is under the SIL Open Font License; its licence file is in
-  `Assets/Fonts`.
+- **IBM Plex** Sans Condensed and Mono (the interface fonts) are under the SIL Open Font License;
+  its licence file is in `Assets/Fonts`. "Plex" is a Reserved Font Name: ship the files unmodified.
 - **CLAP** and **clap-juce-extensions** are MIT-licensed.
 - The **VST3** format is built with the VST 3.8 SDK bundled in JUCE, which Steinberg publishes
   under the MIT licence.

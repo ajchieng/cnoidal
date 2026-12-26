@@ -3,6 +3,9 @@
 #pragma once
 
 #include "Displays.h"
+#include "Plugin/PresetManager.h"
+
+#include <set>
 
 namespace cnoidal
 {
@@ -16,11 +19,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void setTab (int index)                 { tabs.setSelected (index); }
-    void setBrowserOpen (bool open)         { name.lit = open; name.repaint(); }
+    void setBrowserOpen (bool open)         { browserOpen = open; repaint(); }
 
     std::function<void (int)> onTab;
     std::function<void()> onBrowse, onSave, onAbout;
     std::function<void (float)> onScale;    // the user picked a window size
+    std::function<void (bool)> onNightChart;
 
 private:
     void patchChanged() override;
@@ -31,19 +35,18 @@ private:
     void updateHistoryButtons();
 
     UiContext& ctx;
-    Segmented tabs { { "SYNTH", "EFFECTS", "MATRIX" } };
+    Segmented tabs { { "VOICE", "EFFECTS", "ROUTING" } };
     FlatButton previous, next, name, save { "SAVE" }, menu, undo, redo;
-    Scope scope;
-    Meter meter;
-    Knob master;
-    juce::String presetName;
-    bool modified = false;
+    Fader master;
+    juce::Rectangle<int> presetBox;
+    juce::String presetName, presetNumber, presetCategory;
+    bool modified = false, browserOpen = false;
     int voices = -1, cpu = -1, historySeen = -1;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
 // ---------------------------------------------------------------------------------------------
-// Base for the panels that open over the editor: dims what is behind, closes on Escape or on a
+// Base for the panels that open over the editor: fades what is behind, closes on Escape or on a
 // click outside the card.
 class Overlay : public juce::Component
 {
@@ -57,11 +60,14 @@ public:
     void close()                            { if (onClose) onClose(); }
 
 protected:
-    void paintCard (juce::Graphics&, const juce::String& title) const;
+    void paintCard (juce::Graphics&, const juce::String& number, const juce::String& title) const;
     juce::Rectangle<int> card;              // set in resized()
     float scrim = 0.7f;
 };
 
+// The preset browser covers the page and leaves the Play row free, so a sound can be tried as
+// soon as it is clicked: 01 Index (categories), 02 the numbered list, 03 Entry (the sound that is
+// loaded).
 class PresetBrowser : public Overlay, private UiContext::Listener
 {
 public:
@@ -74,6 +80,9 @@ public:
 
     std::function<void()> onSave;
 
+    // The page columns
+    static constexpr int kIndexX = 24, kIndexW = 190, kListX = 262, kListW = 600, kEntryX = 910, kEntryW = 346;
+
 private:
     struct List;
 
@@ -82,6 +91,14 @@ private:
     void applyFilter();
     void syncSelection();
     void updateButtons();
+    juce::String number (int presetIndex) const;           // "N\u00ba 021", "U 003"
+
+    // The wave of each sound's first oscillator, worked out in the background when the list
+    // first shows it, and kept for every instance of the plug-in. Empty for a sample or granular
+    // source.
+    const std::vector<float>* shapeFor (int presetIndex);
+    static juce::String shapeKey (const PresetInfo&);
+    static void drawShape (juce::Graphics&, const std::vector<float>&, juce::Rectangle<float>, juce::Colour, float thickness);
 
     UiContext& ctx;
     juce::StringArray categories;           // [0] is "All"
@@ -92,6 +109,11 @@ private:
     std::unique_ptr<List> categoryList, presetList;
     juce::TextEditor search;
     FlatButton closeButton, saveButton { "SAVE AS..." }, deleteButton { "DELETE" }, revealButton { "SHOW FILE" };
+
+    std::set<juce::String> shapesPending;   // asked for by this browser and not back yet
+    std::vector<float> loadedShape;
+    juce::String loadedShapeFor;
+    juce::ThreadPool shapePool { 1, juce::Thread::osDefaultStackSize, juce::Thread::Priority::low };
 };
 
 class SaveDialog : public Overlay

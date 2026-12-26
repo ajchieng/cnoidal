@@ -128,6 +128,7 @@ public:
     void panic()                                             { synth->requestPanic(); }
     std::atomic<float> uiScale { 1.0f };
     std::atomic<int>   uiTab { 0 };
+    std::atomic<int>   uiOpenOsc { -1 };       // the oscillator row opened to show all its controls, -1 for none
     std::atomic<float> cpuLoad { 0.0f };
 
     // The whole sound as JSON (the preset format); with the session extras when asked.
