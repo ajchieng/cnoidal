@@ -1,0 +1,183 @@
+#include "ModelClient.h"
+
+namespace cnoidal::assist
+{
+
+namespace
+{
+    juce::var object()                                                   { return juce::var (new juce::DynamicObject()); }
+    void set (juce::var& obj, const char* key, const juce::var& value)   { obj.getDynamicObject()->setProperty (key, value); }
+
+    // A generous limit: reading a long prompt for the first time takes a while before any text comes back.
+    constexpr int kTimeoutMs = 10 * 60 * 1000;
+
+    std::unique_ptr<juce::InputStream> open (const juce::URL& url, bool post, int* status, int timeoutMs)
+    {
+        const auto options = juce::URL::InputStreamOptions (post ? juce::URL::ParameterHandling::inPostData : juce::URL::ParameterHandling::inAddress)
+                                 .withConnectionTimeoutMs (timeoutMs)
+                                 .withStatusCode (status);
+        return url.createInputStream (post ? options.withExtraHeaders ("Content-Type: application/json").withHttpRequestCmd ("POST") : options);
+    }
+
+    juce::String errorIn (const juce::var& data)
+    {
+        if (! data.isObject() || ! data.hasProperty ("error")) return {};
+        const juce::var& e = data["error"];
+        const juce::String message = e.isObject() ? e.getProperty ("message", "").toString() : e.toString();
+        return message.isEmpty() ? juce::String ("The model server reported an error.") : message;
+    }
+}
+
+// =============================================================================================
+LocalServerClient::LocalServerClient (juce::String baseUrl)
+    : base (baseUrl.isEmpty() ? defaultUrl() : baseUrl.trimCharactersAtEnd ("/"))
+{
+}
+
+bool LocalServerClient::isReady (juce::String& detail)
+{
+    int status = 0;
+    auto health = open (juce::URL (base + "/health"), false, &status, 5000);
+    if (health == nullptr)
+    {
+        detail = "No model server answers at " + base + ". Start it with scripts/ai-server.sh start";
+        return false;
+    }
+    const juce::String body = health->readEntireStreamAsString();
+    if (status != 200)
+    {
+        detail = "The model server at " + base + " is starting up or unwell (" + juce::String (status) + "): " + body.substring (0, 200);
+        return false;
+    }
+
+    status = 0;
+    if (auto models = open (juce::URL (base + "/v1/models"), false, &status, 5000))
+    {
+        juce::var list;
+        if (juce::JSON::parse (models->readEntireStreamAsString(), list).wasOk())
+            if (auto* data = list["data"].getArray())
+                if (! data->isEmpty())
+                    model = juce::File::createFileWithoutCheckingPath (data->getReference (0).getProperty ("id", "").toString()).getFileNameWithoutExtension();
+    }
+    detail = "Model server ready: " + name();
+    return true;
+}
+
+ModelReply LocalServerClient::complete (const ModelRequest& request, const OnText& onText)
+{
+    ModelReply reply;
+
+    juce::Array<juce::var> messages;
+    for (const auto& m : request.messages)
+    {
+        juce::var message = object();
+        set (message, "role", m.role);
+        set (message, "content", m.text);
+        messages.add (message);
+    }
+
+    juce::var noThinking = object();
+    set (noThinking, "enable_thinking", false);
+    juce::var usage = object();
+    set (usage, "include_usage", true);
+
+    juce::var body = object();
+    set (body, "messages", messages);
+    set (body, "temperature", request.temperature);
+    set (body, "max_tokens", request.maxTokens);
+    set (body, "stream", true);
+    set (body, "stream_options", usage);
+    set (body, "cache_prompt", true);
+    set (body, "chat_template_kwargs", noThinking);
+    if (request.grammar.isNotEmpty())
+        set (body, "grammar", request.grammar);
+
+    const double started = juce::Time::getMillisecondCounterHiRes();
+    int status = 0;
+    auto stream = open (juce::URL (base + "/v1/chat/completions").withPOSTData (juce::JSON::toString (body, true)), true, &status, kTimeoutMs);
+    if (stream == nullptr)
+    {
+        reply.error = "No model server answers at " + base + ". Start it with scripts/ai-server.sh start";
+        return reply;
+    }
+    if (status != 200)
+    {
+        const juce::String text = stream->readEntireStreamAsString();
+        juce::var parsed;
+        const juce::String message = juce::JSON::parse (text, parsed).wasOk() ? errorIn (parsed) : juce::String();
+        reply.error = "The model server refused the request (" + juce::String (status) + "): " + (message.isNotEmpty() ? message : text.substring (0, 300));
+        return reply;
+    }
+
+    // The reply arrives as a stream of lines, each "data: {...}", ending with "data: [DONE]".
+    while (! stream->isExhausted())
+    {
+        const juce::String line = stream->readNextLine();
+        if (! line.startsWith ("data:")) continue;
+        const juce::String payload = line.substring (5).trim();
+        if (payload == "[DONE]") break;
+
+        juce::var chunk;
+        if (juce::JSON::parse (payload, chunk).failed()) continue;
+        if (const juce::String problem = errorIn (chunk); problem.isNotEmpty())
+        {
+            reply.error = problem;
+            return reply;
+        }
+
+        if (auto* choices = chunk["choices"].getArray())
+            if (! choices->isEmpty())
+            {
+                const juce::var& choice = choices->getReference (0);
+                const juce::String piece = choice["delta"]["content"].toString();
+                if (piece.isNotEmpty())
+                {
+                    if (reply.text.isEmpty())
+                        reply.secondsToFirstText = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+                    reply.text << piece;
+                    if (onText) onText (reply.text);
+                }
+                if (choice["finish_reason"].toString() == "length")
+                    reply.cutOff = true;
+            }
+
+        if (chunk["usage"].isObject())
+        {
+            reply.promptTokens = (int) chunk["usage"].getProperty ("prompt_tokens", 0);
+            reply.replyTokens = (int) chunk["usage"].getProperty ("completion_tokens", 0);
+        }
+        if (chunk["timings"].isObject())                                 // llama.cpp's own count: what it read now, and what it reused
+        {
+            const juce::var& t = chunk["timings"];
+            reply.cachedTokens = (int) t.getProperty ("cache_n", 0);
+            reply.promptTokens = (int) t.getProperty ("prompt_n", reply.promptTokens);
+            reply.replyTokens = (int) t.getProperty ("predicted_n", reply.replyTokens);
+        }
+    }
+
+    reply.seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+    reply.ok = reply.text.isNotEmpty();
+    if (! reply.ok)
+        reply.error = "The model server sent back an empty reply.";
+    return reply;
+}
+
+// =============================================================================================
+ModelReply ScriptedClient::complete (const ModelRequest& request, const OnText& onText)
+{
+    ModelReply reply;
+    const size_t index = seen.size();
+    seen.push_back (request);
+    if (index >= replies.size())
+    {
+        reply.error = "The script has no reply left.";
+        return reply;
+    }
+    reply.text = replies[index];
+    reply.ok = true;
+    reply.replyTokens = reply.text.length() / 4;
+    if (onText) onText (reply.text);
+    return reply;
+}
+
+} // namespace cnoidal::assist

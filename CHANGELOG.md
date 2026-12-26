@@ -11,6 +11,11 @@ The synth is now called Cnoidal. It was called Soliton before.
 - A host sees Cnoidal as a new plug-in, so a project that used Soliton does not pick it up by
   itself.
 
+For developers: a text-to-sound prototype. `scripts/ai-chat.sh` opens a conversation in the
+terminal in which a language model running on this computer turns a description into a preset,
+and follow-ups such as "brighter" change it. It needs llama.cpp and a model file (see the
+README). The plug-in itself is unchanged and does not contain any of it.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 

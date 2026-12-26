@@ -17,6 +17,18 @@
 //   CnoidalTool survey [--category X] [--note N]  measured attack, tail, balance, offset, brightness and pitch per preset
 //   CnoidalTool sample <audio file>               what a file loads as: length, rate, root note
 //   CnoidalTool icon <out.png>                    draw the application icon
+//
+// Text to sound (a development prototype; needs the model server from scripts/ai-server.sh):
+//   CnoidalTool ask "<description>" [--from "<preset>"] [--out <folder>]
+//                                                 one sound from a description: a preset and an audio file
+//   CnoidalTool chat [--out <folder>]             the same as a conversation: describe, then "brighter", "less reverb" ...
+//   CnoidalTool ask-batch <descriptions file> <out folder>
+//                                                 every line of the file (> continues the sound before); timings and a page to listen from
+//   CnoidalTool assist-check [--verbose]          the same code checked on prepared replies; needs no model
+//   CnoidalTool assist-show reference|grammar|system|describe "<preset>"
+//                                                 what the model is given
+#include "Assist/SoundCheck.h"
+#include "Assist/SoundDesigner.h"
 #include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
 #include "Plugin/Settings.h"
@@ -27,6 +39,7 @@
 #include "FactoryPresets.h"
 #include "Engine/Fft.h"
 
+#include <functional>
 #include <iostream>
 
 #if JUCE_MAC
@@ -483,14 +496,16 @@ struct Audition { float peak = 0.0f, rms = 0.0f, loud = 0.0f; double load = 0.0;
 // A preset is played three times and the loudest take counts. Each take starts from a reset (so
 // the result is repeatable), at a different point of the free-running LFOs and a few keys away
 // from the last, which covers sounds whose level moves slowly or changes across the keyboard.
-Audition audition (Host& host, const juce::String& category)
+// `held` (seconds) holds the notes longer than the category's usual phrase, for a sound that is
+// known to take that long to reach its level; 0 is the phrase the factory bank is levelled with.
+Audition audition (Host& host, const juce::String& category, double held = 0.0)
 {
     const bool low = category == "Bass" || category == "Drums";
     const bool mono = low || category == "Lead" || category == "FX";
     const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
-                        || category == "Arp" || category == "Sequence" || category == "FX";
+                        || category == "Arp" || category == "Sequence" || category == "FX" || held > 0.0;
     const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
-    const int phrase = (int) ((sustained ? 6.0 : 0.5) * kRate / kBlock);         // two thirds of it held
+    const int phrase = (int) ((sustained ? juce::jmax (6.0, held * 1.5) : 0.5) * kRate / kBlock);   // two thirds of it held
     const int repeats = sustained ? 1 : 4;
     const int transpose[3] = { 0, 5, -4 };
     const size_t window = (size_t) (0.4 * kRate);
@@ -706,6 +721,125 @@ int repeatable (const juce::StringArray& args)
     return problems == 0 && tested > 0 ? 0 : 1;
 }
 
+// What one held note of the sound now loaded measures as: how fast it speaks, how long it rings,
+// its balance and offset, where its energy sits and whether it is in tune. The note and its
+// length follow the category (a bass is played low, a pad is held), unless a note is given.
+struct Measured
+{
+    int root = 60;
+    double hold = 1.0, speak = 0.0, tail = 0.0, balance = 0.0, dc = 0.0, centre = 0.0, offset = 0.0, clarity = 0.0, rms = 0.0;
+};
+
+Measured measureNote (Host& host, const juce::String& c, int noteOption)
+{
+    const bool low = c == "Bass" || c == "Drums";
+    const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX";
+    const int root = noteOption >= 0 ? noteOption : (low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48));
+    const double hold = sustained ? 4.0 : 1.0;
+
+    std::vector<float> l, r;
+    host.proc.reset();
+    host.run (8);
+    host.noteOn (root, 0.8f);
+    host.run ((int) (hold * kRate / kBlock), &l, &r);
+    host.noteOff (root);
+    const size_t held = l.size();
+
+    auto rmsOf = [&l, &r] (size_t from, size_t to)
+    {
+        double sum = 0.0;
+        for (size_t k = from; k < to; ++k) sum += 0.5 * ((double) l[k] * l[k] + (double) r[k] * r[k]);
+        return to > from ? std::sqrt (sum / (double) (to - from)) : 0.0;
+    };
+
+    // how fast it speaks: when the 10 ms level first reaches half of the loudest 10 ms
+    const size_t frame = (size_t) (0.010 * kRate), hop = frame / 2;
+    double loudest = 0.0;
+    for (size_t k = 0; k + frame <= held; k += hop) loudest = juce::jmax (loudest, rmsOf (k, k + frame));
+    double speak = hold;
+    for (size_t k = 0; k + frame <= held; k += hop)
+        if (rmsOf (k, k + frame) >= 0.5 * loudest) { speak = (double) k / kRate; break; }
+
+    // how long it rings after the key is let go (down to -60 dB of its loudest moment)
+    double tail = 0.0;
+    const size_t chunk = (size_t) (0.05 * kRate);
+    for (int step = 0; step < 300; ++step)                                    // at most 15 s
+    {
+        const size_t before = l.size();
+        host.run ((int) (0.05 * kRate / kBlock) + 1, &l, &r);
+        if (rmsOf (before, l.size()) > 0.001 * loudest)
+            tail = (double) (l.size() - held) / kRate;
+        else if ((double) (l.size() - held) / kRate > tail + 1.0)
+            break;
+    }
+    juce::ignoreUnused (chunk);
+
+    // balance and offset over the held part
+    double sl = 0.0, sr2 = 0.0, mean = 0.0;
+    for (size_t k = 0; k < held; ++k) { sl += (double) l[k] * l[k]; sr2 += (double) r[k] * r[k]; mean += 0.5 * (l[k] + r[k]); }
+    const double rms = std::sqrt (0.5 * (sl + sr2) / (double) held);
+    const double balance = 10.0 * std::log10 ((sl + 1.0e-20) / (sr2 + 1.0e-20));
+    const double dc = std::abs (mean / (double) held) / juce::jmax (rms, 1.0e-9);
+
+    // where the energy sits
+    const int N = 8192;
+    std::vector<std::complex<double>> bins ((size_t) N);
+    double weighted = 0.0, total = 0.0;
+    for (size_t start = 0; start + (size_t) N <= held; start += (size_t) N / 2)
+    {
+        for (int k = 0; k < N; ++k)
+            bins[(size_t) k] = 0.5 * (l[start + (size_t) k] + r[start + (size_t) k]) * (0.5 - 0.5 * std::cos (2.0 * cno::kPi * k / N));
+        cno::fft (bins.data(), N, false);
+        for (int k = 1; k < N / 2; ++k)
+        {
+            const double power = std::norm (bins[(size_t) k]);
+            weighted += power * k * kRate / N;
+            total += power;
+        }
+    }
+    const double centre = total > 0.0 ? weighted / total : 0.0;
+
+    // pitch: the strongest repeat in the autocorrelation of a slice from the middle of the note
+    const int M = 16384;
+    double offset = 0.0, clarity = 0.0;
+    const size_t from = juce::jmin ((size_t) (0.3 * hold * kRate), held > (size_t) M ? held - (size_t) M : (size_t) 0);
+    if (from + (size_t) M <= held)
+    {
+        std::vector<std::complex<double>> acf ((size_t) M * 2);
+        for (int k = 0; k < M; ++k) acf[(size_t) k] = 0.5 * (l[from + (size_t) k] + r[from + (size_t) k]);
+        cno::fft (acf.data(), M * 2, false);
+        for (auto& v : acf) v = std::norm (v);
+        cno::fft (acf.data(), M * 2, true);
+
+        const int minLag = (int) (kRate / 4000.0), maxLag = (int) (kRate / 25.0);
+        int lag = minLag;
+        while (lag < maxLag && acf[(size_t) lag].real() > 0.0) ++lag;        // past the first lobe
+        double best = 0.0;
+        for (int k = lag; k < maxLag; ++k) best = juce::jmax (best, acf[(size_t) k].real() / (1.0 - (double) k / M));
+        int found = 0;
+        for (int k = lag + 1; k < maxLag - 1 && found == 0; ++k)
+        {
+            const double v = acf[(size_t) k].real() / (1.0 - (double) k / M);
+            if (v >= 0.92 * best && v >= acf[(size_t) k - 1].real() / (1.0 - (double) (k - 1) / M)
+                                 && v >= acf[(size_t) k + 1].real() / (1.0 - (double) (k + 1) / M))
+                found = k;
+        }
+        if (found > 0 && acf[0].real() > 0.0)
+        {
+            const double y0 = acf[(size_t) found - 1].real(), y1 = acf[(size_t) found].real(), y2 = acf[(size_t) found + 1].real();
+            const double shift = (y0 - 2.0 * y1 + y2) != 0.0 ? 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) : 0.0;
+            const double freq = kRate / ((double) found + shift);
+            offset = 12.0 * std::log2 (freq / (440.0 * std::exp2 ((root - 69) / 12.0)));
+            clarity = best / acf[0].real();
+        }
+    }
+
+    Measured m;
+    m.root = root; m.hold = hold; m.speak = speak; m.tail = tail; m.balance = balance; m.dc = dc;
+    m.centre = centre; m.offset = offset; m.clarity = clarity; m.rms = rms;
+    return m;
+}
+
 // Plays one note of every preset and prints what can be measured about it: how fast it speaks,
 // how long it rings, where its energy sits, how it sits between the speakers, whether it is in
 // tune. A stand-in for a listening pass; the columns are read by a person.
@@ -726,118 +860,17 @@ int survey (const juce::StringArray& args)
         if (host.proc.loadPreset (i).isNotEmpty())
             return 1;
 
-        const juce::String& c = info.category;
-        const bool low = c == "Bass" || c == "Drums";
-        const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX";
-        const int root = noteOption >= 0 ? noteOption : (low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48));
-        const double hold = sustained ? 4.0 : 1.0;
+        const Measured m = measureNote (host, info.category, noteOption);
 
-        std::vector<float> l, r;
-        host.proc.reset();
-        host.run (8);
-        host.noteOn (root, 0.8f);
-        host.run ((int) (hold * kRate / kBlock), &l, &r);
-        host.noteOff (root);
-        const size_t held = l.size();
-
-        auto rmsOf = [&l, &r] (size_t from, size_t to)
-        {
-            double sum = 0.0;
-            for (size_t k = from; k < to; ++k) sum += 0.5 * ((double) l[k] * l[k] + (double) r[k] * r[k]);
-            return to > from ? std::sqrt (sum / (double) (to - from)) : 0.0;
-        };
-
-        // how fast it speaks: when the 10 ms level first reaches half of the loudest 10 ms
-        const size_t frame = (size_t) (0.010 * kRate), hop = frame / 2;
-        double loudest = 0.0;
-        for (size_t k = 0; k + frame <= held; k += hop) loudest = juce::jmax (loudest, rmsOf (k, k + frame));
-        double speak = hold;
-        for (size_t k = 0; k + frame <= held; k += hop)
-            if (rmsOf (k, k + frame) >= 0.5 * loudest) { speak = (double) k / kRate; break; }
-
-        // how long it rings after the key is let go (down to -60 dB of its loudest moment)
-        double tail = 0.0;
-        const size_t chunk = (size_t) (0.05 * kRate);
-        for (int step = 0; step < 300; ++step)                                    // at most 15 s
-        {
-            const size_t before = l.size();
-            host.run ((int) (0.05 * kRate / kBlock) + 1, &l, &r);
-            if (rmsOf (before, l.size()) > 0.001 * loudest)
-                tail = (double) (l.size() - held) / kRate;
-            else if ((double) (l.size() - held) / kRate > tail + 1.0)
-                break;
-        }
-        juce::ignoreUnused (chunk);
-
-        // balance and offset over the held part
-        double sl = 0.0, sr2 = 0.0, mean = 0.0;
-        for (size_t k = 0; k < held; ++k) { sl += (double) l[k] * l[k]; sr2 += (double) r[k] * r[k]; mean += 0.5 * (l[k] + r[k]); }
-        const double rms = std::sqrt (0.5 * (sl + sr2) / (double) held);
-        const double balance = 10.0 * std::log10 ((sl + 1.0e-20) / (sr2 + 1.0e-20));
-        const double dc = std::abs (mean / (double) held) / juce::jmax (rms, 1.0e-9);
-
-        // where the energy sits
-        const int N = 8192;
-        std::vector<std::complex<double>> bins ((size_t) N);
-        double weighted = 0.0, total = 0.0;
-        for (size_t start = 0; start + (size_t) N <= held; start += (size_t) N / 2)
-        {
-            for (int k = 0; k < N; ++k)
-                bins[(size_t) k] = 0.5 * (l[start + (size_t) k] + r[start + (size_t) k]) * (0.5 - 0.5 * std::cos (2.0 * cno::kPi * k / N));
-            cno::fft (bins.data(), N, false);
-            for (int k = 1; k < N / 2; ++k)
-            {
-                const double power = std::norm (bins[(size_t) k]);
-                weighted += power * k * kRate / N;
-                total += power;
-            }
-        }
-        const double centre = total > 0.0 ? weighted / total : 0.0;
-
-        // pitch: the strongest repeat in the autocorrelation of a slice from the middle of the note
-        const int M = 16384;
-        double offset = 0.0, clarity = 0.0;
-        const size_t from = juce::jmin ((size_t) (0.3 * hold * kRate), held > (size_t) M ? held - (size_t) M : (size_t) 0);
-        if (from + (size_t) M <= held)
-        {
-            std::vector<std::complex<double>> acf ((size_t) M * 2);
-            for (int k = 0; k < M; ++k) acf[(size_t) k] = 0.5 * (l[from + (size_t) k] + r[from + (size_t) k]);
-            cno::fft (acf.data(), M * 2, false);
-            for (auto& v : acf) v = std::norm (v);
-            cno::fft (acf.data(), M * 2, true);
-
-            const int minLag = (int) (kRate / 4000.0), maxLag = (int) (kRate / 25.0);
-            int lag = minLag;
-            while (lag < maxLag && acf[(size_t) lag].real() > 0.0) ++lag;        // past the first lobe
-            double best = 0.0;
-            for (int k = lag; k < maxLag; ++k) best = juce::jmax (best, acf[(size_t) k].real() / (1.0 - (double) k / M));
-            int found = 0;
-            for (int k = lag + 1; k < maxLag - 1 && found == 0; ++k)
-            {
-                const double v = acf[(size_t) k].real() / (1.0 - (double) k / M);
-                if (v >= 0.92 * best && v >= acf[(size_t) k - 1].real() / (1.0 - (double) (k - 1) / M)
-                                     && v >= acf[(size_t) k + 1].real() / (1.0 - (double) (k + 1) / M))
-                    found = k;
-            }
-            if (found > 0 && acf[0].real() > 0.0)
-            {
-                const double y0 = acf[(size_t) found - 1].real(), y1 = acf[(size_t) found].real(), y2 = acf[(size_t) found + 1].real();
-                const double shift = (y0 - 2.0 * y1 + y2) != 0.0 ? 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) : 0.0;
-                const double freq = kRate / ((double) found + shift);
-                offset = 12.0 * std::log2 (freq / (440.0 * std::exp2 ((root - 69) / 12.0)));
-                clarity = best / acf[0].real();
-            }
-        }
-
-        std::cout << c.paddedRight (' ', 10) << info.name.paddedRight (' ', 26)
-                  << juce::String (speak * 1000.0, 0).paddedLeft (' ', 9)
-                  << (tail >= 14.9 ? juce::String (">15") : juce::String (tail, 1)).paddedLeft (' ', 8)
-                  << juce::String (balance, 1).paddedLeft (' ', 9)
-                  << juce::String (dc, 3).paddedLeft (' ', 7)
-                  << juce::String (centre, 0).paddedLeft (' ', 11)
-                  << juce::String (offset, 2).paddedLeft (' ', 10)
-                  << juce::String (clarity, 2).paddedLeft (' ', 7)
-                  << juce::String (juce::Decibels::gainToDecibels ((float) rms), 1).paddedLeft (' ', 9) << std::endl;
+        std::cout << info.category.paddedRight (' ', 10) << info.name.paddedRight (' ', 26)
+                  << juce::String (m.speak * 1000.0, 0).paddedLeft (' ', 9)
+                  << (m.tail >= 14.9 ? juce::String (">15") : juce::String (m.tail, 1)).paddedLeft (' ', 8)
+                  << juce::String (m.balance, 1).paddedLeft (' ', 9)
+                  << juce::String (m.dc, 3).paddedLeft (' ', 7)
+                  << juce::String (m.centre, 0).paddedLeft (' ', 11)
+                  << juce::String (m.offset, 2).paddedLeft (' ', 10)
+                  << juce::String (m.clarity, 2).paddedLeft (' ', 7)
+                  << juce::String (juce::Decibels::gainToDecibels ((float) m.rms), 1).paddedLeft (' ', 9) << std::endl;
     }
     return 0;
 }
@@ -2423,6 +2456,926 @@ int interfaceChecks (const juce::StringArray&)
     return finish();
 }
 
+// =============================================================================================
+// Text to sound (development prototype). A model running on this computer turns a typed
+// description into changes to a sound: see Source/Assist. scripts/ai-server.sh starts the model.
+// =============================================================================================
+// How long a note of this sound has to be held before it has fully arrived, in seconds, when that
+// is longer than the bank's usual phrase holds one (4 s); otherwise 0. A riser with an eight second
+// attack is still at half level after four, so levelling it on the usual phrase would set it far
+// too loud. Counted: the amp envelope, and every other envelope that a route puts to use.
+double slowStart (const assist::Sound& sound)
+{
+    using namespace cno;
+    double longest = 0.0;
+    for (int e = 0; e < kNumEnvs; ++e)
+    {
+        bool used = e == 0;
+        for (int i = 0; i < sound.patch.matrix.count; ++i)
+            used = used || sound.patch.matrix.c[i].source == ModSrc::Env1 + e || sound.patch.matrix.c[i].via == ModSrc::Env1 + e;
+        if (used)
+            longest = juce::jmax (longest, (double) sound.values[envParam (e, EnvP::Delay)] + (double) sound.values[envParam (e, EnvP::Attack)]
+                                             + (double) sound.values[envParam (e, EnvP::Hold)]);
+    }
+    return longest > 3.5 ? juce::jmin (longest + 0.5, 30.0) : 0.0;
+}
+
+// Plays a sound the way the factory bank is levelled and surveyed: its master volume is set to
+// the bank's loudness target, then one held note is measured.
+assist::Heard hear (Host& host, assist::Sound& sound)
+{
+    assist::Heard h;
+    if (host.proc.applyState (sound.toVar(), true).isNotEmpty())
+        return h;
+    h.played = true;
+
+    host.proc.setValue (cno::pid::MasterVolume, 0.0f);
+    host.proc.setValue (cno::pid::LimiterOn, 0.0f);
+    const Audition a = audition (host, sound.patch.category, slowStart (sound));
+    h.finite = a.finite;
+    h.silent = ! a.finite || a.loud < 1.0e-4f;
+    if (h.silent)
+        return h;
+
+    const float targetLoud = juce::Decibels::decibelsToGain (kTargetLoudness);
+    const float targetPeak = juce::Decibels::decibelsToGain (kTargetPeak);
+    const float wanted = juce::Decibels::gainToDecibels (juce::jmin (targetLoud / a.loud, targetPeak / a.peak));
+    const float master = std::round (juce::jlimit (-24.0f, cno::paramInfo (cno::pid::MasterVolume).max, wanted) * 10.0f) / 10.0f;
+    sound.values[cno::pid::MasterVolume] = master;
+    h.loudDb = juce::Decibels::gainToDecibels (a.loud) + master;
+    h.peakDb = juce::Decibels::gainToDecibels (a.peak) + master;
+
+    if (host.proc.applyState (sound.toVar(), true).isNotEmpty())
+    {
+        h.played = false;
+        return h;
+    }
+    const Measured m = measureNote (host, sound.patch.category, -1);
+    h.speakMs = m.speak * 1000.0;
+    h.tailSeconds = m.tail;
+    h.centreHz = m.centre;
+    h.pitchOffset = m.offset;
+    h.clarity = m.clarity;
+    return h;
+}
+
+// The factory bank as sounds a conversation can start from.
+std::vector<assist::CatalogEntry> factoryCatalog (CnoidalProcessor& proc)
+{
+    std::vector<assist::CatalogEntry> entries;
+    for (const auto& info : proc.presets.presets())
+    {
+        if (! info.factory) continue;
+        juce::String error;
+        assist::Sound sound;
+        if (assist::Sound::fromVar (proc.presets.load (info, error), sound, error))
+            entries.push_back ({ info.name, info.category, sound.patch.notes, sound });
+    }
+    return entries;
+}
+
+// A few seconds of the sound now loaded, played the way its category usually is, for listening to.
+// `held` (seconds, from slowStart) plays one long note or chord instead, for a sound that needs it.
+void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held = 0.0)
+{
+    const bool low = category == "Bass" || category == "Drums";
+    const bool mono = low || category == "Lead" || category == "FX";
+    const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
+                        || category == "Arp" || category == "Sequence" || category == "FX";
+    const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
+    const auto blocks = [] (double seconds) { return (int) (seconds * kRate / kBlock); };
+    const auto play = [&] (std::initializer_list<int> notes, double down, double gap)
+    {
+        for (int n : notes) host.noteOn (root + n, 0.8f);
+        host.run (blocks (down), &l, &r);
+        for (int n : notes) host.noteOff (root + n);
+        host.run (blocks (gap), &l, &r);
+    };
+
+    host.proc.reset();
+    host.run (8);
+    if (held > 0.0)
+    {
+        if (mono) play ({ 0 }, held, 0.0);
+        else      play ({ 0, 7, 12, 16 }, held, 0.0);
+    }
+    else if (sustained)
+    {
+        if (mono) { play ({ 0 }, 2.0, 0.3); play ({ 7 }, 2.0, 0.0); }
+        else      { play ({ 0, 7, 12, 16 }, 4.0, 0.0); }
+    }
+    else
+    {
+        for (int n : { 0, 3, 7, 12 }) play ({ n }, 0.32, 0.08);
+        if (mono) play ({ 0 }, 0.9, 0.0);
+        else      play ({ 0, 7, 12, 16 }, 0.9, 0.0);
+    }
+    host.run (blocks (2.5), &l, &r);
+}
+
+// Everything one text-to-sound session needs: the synth to play results on, the model, and the
+// folder its sounds are written to.
+struct Studio
+{
+    explicit Studio (const juce::StringArray& args)
+        : client (option (args, "--server", assist::LocalServerClient::defaultUrl())),
+          designer (client, factoryCatalog (host.proc), [this] (assist::Sound& s) { return hear (host, s); })
+    {
+        const juce::String out = option (args, "--out");
+        folder = out.isNotEmpty() ? juce::File::getCurrentWorkingDirectory().getChildFile (out)
+                                  : Library::userRoot().getChildFile ("AI Sessions").getChildFile (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S"));
+    }
+
+    // Writes the sound as a preset and as a short audio file. Returns the preset; `audio` gets the other.
+    juce::File write (const assist::Sound& sound, juce::File& audio)
+    {
+        folder.createDirectory();
+        const juce::String stem = juce::String (++written).paddedLeft ('0', 2) + " " + PresetManager::legalName (sound.patch.name);
+        const juce::File preset = folder.getChildFile (stem + PresetManager::fileExtension());
+        preset.replaceWithText (juce::JSON::toString (sound.toVar(), false));
+
+        std::vector<float> l, r;
+        audio = folder.getChildFile (stem + ".wav");
+        if (host.proc.applyState (sound.toVar(), true).isEmpty())
+        {
+            playDemo (host, sound.patch.category, l, r, slowStart (sound));
+            writeWav (audio, l, r);
+        }
+        return preset;
+    }
+
+    Host host;
+    assist::LocalServerClient client;
+    assist::SoundDesigner designer;
+    juce::File folder;
+    int written = 0;
+};
+
+// Dots while the model writes, so a wait of a minute does not look like a hang.
+struct ProgressDots
+{
+    void operator() (const juce::String& newStage, const juce::String& text)
+    {
+        if (newStage != stage)
+        {
+            end();
+            stage = newStage;
+            std::cout << (stage == "start" ? "Choosing a starting point " : (stage == "write" ? "Writing the sound " : "Repairing ")) << std::flush;
+        }
+        for (; shown + 60 <= text.length(); shown += 60)
+            std::cout << "." << std::flush;
+    }
+
+    void end()
+    {
+        if (stage.isNotEmpty()) std::cout << std::endl;
+        stage.clear();
+        shown = 0;
+    }
+
+    juce::String stage;
+    int shown = 0;
+};
+
+void printTurn (const assist::Turn& turn, const assist::Sound& sound)
+{
+    if (turn.startedFrom.isNotEmpty())
+        std::cout << "Started from: " << turn.startedFrom << std::endl;
+    std::cout << "Sound: " << sound.patch.name << " (" << sound.patch.category << ")" << std::endl
+              << "Plan:  " << turn.report.plan << std::endl
+              << "Notes: " << sound.patch.notes << std::endl
+              << "Changed " << turn.report.changes.size() << ":" << std::endl;
+    for (const auto& c : turn.report.changes)
+        std::cout << "  " << c << std::endl;
+    if (! turn.report.dropped.isEmpty())
+    {
+        std::cout << "Could not use:" << std::endl;
+        for (const auto& d : turn.report.dropped) std::cout << "  " << d << std::endl;
+    }
+    std::cout << "Measured: " << turn.heard.asText() << std::endl;
+    if (turn.heard.played && ! turn.heard.silent)
+        std::cout << "Level: " << juce::String (turn.heard.loudDb, 1) << " dB, peaks at " << juce::String (turn.heard.peakDb, 1) << " dB" << std::endl;
+    if (! turn.problems.isEmpty())
+    {
+        std::cout << "Still wrong after " << turn.repairs << " repair(s):" << std::endl;
+        for (const auto& p : turn.problems) std::cout << "  " << p << std::endl;
+    }
+    else if (turn.repairs > 0)
+    {
+        std::cout << "Repaired " << turn.repairs << " time(s). It was sent back for:" << std::endl;
+        for (const auto& p : turn.repaired) std::cout << "  " << p << std::endl;
+    }
+    std::cout << "Took " << juce::String (turn.seconds, 1) << " s: " << turn.calls << " model call(s) lasting " << juce::String (turn.modelSeconds, 1)
+              << " s; read " << turn.promptTokens << " tokens, reused " << turn.cachedTokens << ", wrote " << turn.replyTokens << std::endl;
+}
+
+bool modelIsReady (Studio& studio)
+{
+    juce::String detail;
+    const bool ready = studio.client.isReady (detail);
+    std::cout << detail << std::endl;
+    return ready;
+}
+
+// The model reads the reference once and the server keeps it, so every request after is quick to start.
+bool readReference (Studio& studio)
+{
+    std::cout << "The model is reading Cnoidal's reference (once per server start; later runs reuse it) ... " << std::flush;
+    const assist::ModelReply warm = studio.designer.warmUp();
+    std::cout << (warm.ok ? juce::String (warm.seconds, 1) + " s (" + juce::String (warm.promptTokens) + " tokens read, " + juce::String (warm.cachedTokens) + " reused)"
+                          : "failed: " + warm.error) << std::endl;
+    return warm.ok;
+}
+
+// CnoidalTool ask "<description>" [--from "<preset>"] [--out <folder>] [--server <url>]
+int ask (const juce::StringArray& args)
+{
+    if (args.size() < 2 || args[1].startsWith ("--"))
+    {
+        std::cout << "usage: CnoidalTool ask \"<description>\" [--from \"<preset>\"] [--out <folder>] [--server <url>]" << std::endl;
+        return 2;
+    }
+
+    Studio studio (args);
+    if (! modelIsReady (studio))
+        return 1;
+
+    if (const juce::String from = option (args, "--from"); from.isNotEmpty())
+    {
+        const int index = studio.host.proc.presets.indexOf (from, {});
+        juce::String error;
+        assist::Sound sound;
+        if (index < 0 || ! assist::Sound::fromVar (studio.host.proc.presets.load (studio.host.proc.presets.presets().getReference (index), error), sound, error))
+        {
+            std::cout << "No preset called " << from << std::endl;
+            return 1;
+        }
+        studio.designer.startFrom (sound);
+    }
+
+    ProgressDots dots;
+    const assist::Turn turn = studio.designer.ask (args[1], std::ref (dots));
+    dots.end();
+    if (! turn.ok)
+    {
+        std::cout << "Failed: " << turn.error << std::endl;
+        return 1;
+    }
+
+    printTurn (turn, studio.designer.sound());
+    juce::File audio;
+    const juce::File preset = studio.write (studio.designer.sound(), audio);
+    std::cout << "Preset: " << preset.getFullPathName() << std::endl << "Audio:  " << audio.getFullPathName() << std::endl;
+    return turn.problems.isEmpty() ? 0 : 3;
+}
+
+// CnoidalTool chat [--out <folder>] [--server <url>]
+int chat (const juce::StringArray& args)
+{
+    Studio studio (args);
+    if (! modelIsReady (studio) || ! readReference (studio))
+        return 1;
+
+    std::cout << std::endl << "Describe a sound, then keep typing to change it." << std::endl
+              << "/new starts another sound, /undo takes back the last change, /show lists the current sound, /play plays it," << std::endl
+              << "/save files it in your presets under AI, /quit ends. Sounds are written to " << studio.folder.getFullPathName() << std::endl;
+
+    juce::File lastAudio;
+    std::string typed;
+    for (;;)
+    {
+        std::cout << std::endl << (studio.designer.hasSound() ? studio.designer.sound().patch.name + " > " : juce::String ("new sound > ")) << std::flush;
+        if (! std::getline (std::cin, typed))
+            break;
+        const juce::String line = juce::String::fromUTF8 (typed.c_str()).trim();
+        if (line.isEmpty())
+            continue;
+
+        if (line == "/quit" || line == "/exit")
+            break;
+        if (line == "/new")
+        {
+            studio.designer.startNew();
+            continue;
+        }
+        if (line == "/undo")
+        {
+            std::cout << (studio.designer.undo() ? "Back to " + studio.designer.sound().patch.name : juce::String ("Nothing to take back.")) << std::endl;
+            continue;
+        }
+        if (line == "/show" || line == "/play" || line == "/save")
+        {
+            if (! studio.designer.hasSound())
+            {
+                std::cout << "There is no sound yet." << std::endl;
+            }
+            else if (line == "/show")
+            {
+                std::cout << assist::describe (studio.designer.sound()) << "measured: " << studio.designer.heard().asText() << std::endl;
+            }
+            else if (line == "/play")
+            {
+                juce::ChildProcess player;
+                if (lastAudio.existsAsFile() && player.start (juce::StringArray { "/usr/bin/afplay", lastAudio.getFullPathName() }))
+                    player.waitForProcessToFinish (30000);
+                else
+                    std::cout << "Could not play " << lastAudio.getFullPathName() << std::endl;
+            }
+            else
+            {
+                juce::String error;
+                const assist::Sound& sound = studio.designer.sound();
+                const juce::File file = studio.host.proc.presets.save (sound.patch.name, "AI", sound.toVar(), error);
+                std::cout << (error.isEmpty() ? "Saved as " + file.getFullPathName() : "Could not save: " + error) << std::endl;
+            }
+            continue;
+        }
+        if (line.startsWith ("/"))
+        {
+            std::cout << "Commands: /new /undo /show /play /save /quit" << std::endl;
+            continue;
+        }
+
+        ProgressDots dots;
+        const assist::Turn turn = studio.designer.ask (line, std::ref (dots));
+        dots.end();
+        if (! turn.ok)
+        {
+            std::cout << "Failed: " << turn.error << std::endl;
+            continue;
+        }
+        printTurn (turn, studio.designer.sound());
+        const juce::File preset = studio.write (studio.designer.sound(), lastAudio);
+        std::cout << "Preset: " << preset.getFileName() << "   Audio: " << lastAudio.getFileName() << "   (/play to hear it)" << std::endl;
+    }
+    return 0;
+}
+
+juce::String htmlText (const juce::String& text)
+{
+    return text.replace ("&", "&amp;").replace ("<", "&lt;").replace (">", "&gt;").replace ("\"", "&quot;");
+}
+
+// CnoidalTool ask-batch <descriptions file> <out folder> [--server <url>]
+// One description per line. A line that starts with > changes the sound of the line before it.
+// Writes every preset and audio file, a table of timings and measurements, and a page to listen from.
+int askBatch (const juce::StringArray& args)
+{
+    if (args.size() < 3)
+    {
+        std::cout << "usage: CnoidalTool ask-batch <descriptions file> <out folder> [--server <url>]" << std::endl;
+        return 2;
+    }
+    const juce::File list = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+    if (! list.existsAsFile())
+    {
+        std::cout << "No file called " << args[1] << std::endl;
+        return 2;
+    }
+
+    juce::StringArray studioArgs (args);
+    studioArgs.add ("--out");
+    studioArgs.add (args[2]);
+    Studio studio (studioArgs);
+    if (! modelIsReady (studio) || ! readReference (studio))
+        return 1;
+
+    juce::String table = "number,kind,request,started from,name,category,seconds,model seconds,calls,repairs,tokens read,tokens reused,tokens written,"
+                         "changes,could not use,problems left,loud dB,peak dB,speaks ms,tail s,centre Hz,centre Hz before,speaks ms before,tail s before,sent back for\n";
+    juce::String page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Cnoidal text to sound</title><style>"
+                        "body{font:15px/1.45 -apple-system,sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#111}"
+                        "section{border-top:1px solid #ccc;padding:14px 0}h2{font-size:17px;margin:0 0 4px}"
+                        ".follow{margin-left:36px}.small{color:#555;font-size:13px}.bad{color:#b00020}audio{width:100%;margin:8px 0}"
+                        "</style></head><body><h1>Cnoidal text to sound</h1><p class=\"small\">Model: " + htmlText (studio.client.name()) + "</p>\n";
+
+    int number = 0, failed = 0, withProblems = 0, fresh = 0, followUps = 0;
+    double freshSeconds = 0.0, followSeconds = 0.0;
+
+    for (const auto& raw : juce::StringArray::fromLines (list.loadFileAsString()))
+    {
+        juce::String line = raw.trim();
+        if (line.isEmpty() || line.startsWith ("#"))
+            continue;
+        const bool follow = line.startsWith (">") && studio.designer.hasSound();
+        if (line.startsWith (">")) line = line.substring (1).trim();
+        if (! follow) studio.designer.startNew();
+
+        ++number;
+        const assist::Heard before = studio.designer.heard();
+        std::cout << std::endl << "[" << number << "] " << (follow ? "  then: " : "") << line << std::endl;
+        ProgressDots dots;
+        const assist::Turn turn = studio.designer.ask (line, std::ref (dots));
+        dots.end();
+
+        if (! turn.ok)
+        {
+            ++failed;
+            std::cout << "Failed: " << turn.error << std::endl;
+            table << number << "," << (follow ? "follow-up" : "new") << "," << line.quoted() << ",,,,,,,,,,,,,FAILED: " << turn.error.quoted() << "\n";
+            page << "<section" << (follow ? " class=\"follow\"" : "") << "><h2>" << number << ". " << htmlText (line) << "</h2><p class=\"bad\">Failed: " << htmlText (turn.error) << "</p></section>\n";
+            continue;
+        }
+
+        const assist::Sound& sound = studio.designer.sound();
+        printTurn (turn, sound);
+        juce::File audio;
+        studio.write (sound, audio);
+
+        if (follow) { ++followUps; followSeconds += turn.seconds; } else { ++fresh; freshSeconds += turn.seconds; }
+        if (! turn.problems.isEmpty()) ++withProblems;
+
+        table << number << "," << (follow ? "follow-up" : "new") << "," << line.quoted() << "," << turn.startedFrom.quoted() << "," << sound.patch.name.quoted() << ","
+              << sound.patch.category << "," << juce::String (turn.seconds, 1) << "," << juce::String (turn.modelSeconds, 1) << "," << turn.calls << "," << turn.repairs << ","
+              << turn.promptTokens << "," << turn.cachedTokens << "," << turn.replyTokens << "," << turn.report.changes.size() << "," << turn.report.dropped.size() << ","
+              << turn.problems.joinIntoString ("; ").quoted() << "," << juce::String (turn.heard.loudDb, 1) << "," << juce::String (turn.heard.peakDb, 1) << ","
+              << juce::String (juce::roundToInt (turn.heard.speakMs)) << "," << juce::String (turn.heard.tailSeconds, 1) << "," << juce::String (juce::roundToInt (turn.heard.centreHz)) << ","
+              << (follow ? juce::String (juce::roundToInt (before.centreHz)) : juce::String()) << "," << (follow ? juce::String (juce::roundToInt (before.speakMs)) : juce::String()) << ","
+              << (follow ? juce::String (before.tailSeconds, 1) : juce::String()) << "," << turn.repaired.joinIntoString ("; ").quoted() << "\n";
+
+        page << "<section" << (follow ? " class=\"follow\"" : "") << "><h2>" << number << ". " << htmlText (line) << "</h2>"
+             << "<div><b>" << htmlText (sound.patch.name) << "</b> (" << htmlText (sound.patch.category) << ")"
+             << (turn.startedFrom.isNotEmpty() ? ", started from " + htmlText (turn.startedFrom) : juce::String()) << "</div>"
+             << "<audio controls preload=\"none\" src=\"" << juce::URL::addEscapeChars (audio.getFileName(), false) << "\"></audio>"
+             << "<div>" << htmlText (turn.report.plan) << "</div>"
+             << "<div class=\"small\">" << htmlText (sound.patch.notes) << "</div>"
+             << "<div class=\"small\">" << turn.report.changes.size() << " changes, " << juce::String (juce::roundToInt (turn.seconds)) << " s"
+             << (turn.repairs > 0 ? ", repaired " + juce::String (turn.repairs) + " time(s)" : juce::String()) << ". Measured: " << htmlText (turn.heard.asText()) << "</div>";
+        if (follow)
+            page << "<div class=\"small\">Before this change: energy centre " << juce::String (juce::roundToInt (before.centreHz)) << " Hz, speaks in " << juce::String (juce::roundToInt (before.speakMs))
+                 << " ms, rings " << juce::String (before.tailSeconds, 1) << " s.</div>";
+        if (! turn.repaired.isEmpty())
+            page << "<div class=\"small\">Sent back for: " << htmlText (turn.repaired.joinIntoString ("; ")) << "</div>";
+        if (! turn.problems.isEmpty())
+            page << "<div class=\"bad\">Still wrong: " << htmlText (turn.problems.joinIntoString ("; ")) << "</div>";
+        if (! turn.report.dropped.isEmpty())
+            page << "<div class=\"small\">Could not use: " << htmlText (turn.report.dropped.joinIntoString ("; ")) << "</div>";
+        page << "</section>\n";
+    }
+
+    page << "</body></html>\n";
+    studio.folder.createDirectory();
+    studio.folder.getChildFile ("results.csv").replaceWithText (table);
+    studio.folder.getChildFile ("index.html").replaceWithText (page);
+
+    std::cout << std::endl << number << " requests: " << failed << " failed, " << withProblems << " finished with problems left." << std::endl;
+    if (fresh > 0)     std::cout << "New sounds: " << juce::String (freshSeconds / fresh, 1) << " s each on average (" << fresh << ")." << std::endl;
+    if (followUps > 0) std::cout << "Follow-ups: " << juce::String (followSeconds / followUps, 1) << " s each on average (" << followUps << ")." << std::endl;
+    std::cout << "Results in " << studio.folder.getFullPathName() << " (index.html to listen, results.csv for the numbers)." << std::endl;
+    return failed == 0 ? 0 : 1;
+}
+
+// CnoidalTool assist-show reference|grammar|system|describe "<preset>"
+// Prints what the model is given, for reading and for checking the grammar with other tools.
+int assistShow (const juce::StringArray& args)
+{
+    const juce::String what = args[1];
+    if (what == "reference") { std::cout << assist::referenceText() << std::endl; return 0; }
+    if (what == "grammar")   { std::cout << assist::replyGrammar() << std::flush; return 0; }
+
+    Host host;
+    if (what == "system")
+    {
+        assist::ScriptedClient nobody;
+        std::cout << assist::SoundDesigner (nobody, factoryCatalog (host.proc), {}).systemText() << std::endl;
+        return 0;
+    }
+    if (what == "describe" || what == "reply")
+    {
+        const int index = host.proc.presets.indexOf (args[2], {});
+        juce::String error;
+        assist::Sound sound;
+        if (index < 0 || ! assist::Sound::fromVar (host.proc.presets.load (host.proc.presets.presets().getReference (index), error), sound, error))
+        {
+            std::cout << "No preset called " << args[2] << std::endl;
+            return 1;
+        }
+        if (what == "describe") std::cout << assist::describe (sound) << std::flush;
+        else                    std::cout << juce::JSON::toString (assist::differenceAsReply (assist::Sound(), sound), true) << std::endl;
+        return 0;
+    }
+    std::cout << "usage: CnoidalTool assist-show reference|grammar|system|describe \"<preset>\"|reply \"<preset>\"" << std::endl;
+    return 2;
+}
+
+// ---- a reader for the small part of GBNF that the setting names are written in -----------------
+// Quoted text, groups, choices and rule names: enough for the test to ask the grammar itself
+// which settings it admits, instead of trusting the code that wrote it.
+struct GrammarExpr
+{
+    enum class Kind { Text, Rule, Seq, Alt };
+    Kind kind = Kind::Seq;
+    juce::String text;                                                   // Text: the characters. Rule: the rule's name
+    std::vector<GrammarExpr> parts;
+};
+
+struct GrammarReader
+{
+    explicit GrammarReader (const juce::String& source) : src (source) {}
+
+    juce::juce_wchar peek()
+    {
+        while (pos < src.length() && src[pos] == ' ') ++pos;
+        return pos < src.length() ? src[pos] : 0;
+    }
+
+    GrammarExpr alt()
+    {
+        GrammarExpr a;
+        a.kind = GrammarExpr::Kind::Alt;
+        a.parts.push_back (seq());
+        while (peek() == '|') { ++pos; a.parts.push_back (seq()); }
+        return a.parts.size() == 1 ? a.parts.front() : a;
+    }
+
+    GrammarExpr seq()
+    {
+        GrammarExpr s;
+        for (;;)
+        {
+            const auto c = peek();
+            if (c == 0 || c == '|' || c == ')') break;
+            GrammarExpr item;
+            if (c == '"')
+            {
+                item.kind = GrammarExpr::Kind::Text;
+                for (++pos; pos < src.length() && src[pos] != '"'; ++pos)
+                {
+                    if (src[pos] == '\\') ++pos;
+                    item.text << juce::String::charToString (src[pos]);
+                }
+                ++pos;
+            }
+            else if (c == '(')
+            {
+                ++pos;
+                item = alt();
+                if (peek() == ')') ++pos;
+            }
+            else
+            {
+                item.kind = GrammarExpr::Kind::Rule;
+                while (pos < src.length() && (juce::CharacterFunctions::isLetterOrDigit (src[pos]) || src[pos] == '-'))
+                    item.text << juce::String::charToString (src[pos++]);
+                if (item.text.isEmpty()) { ++pos; continue; }             // something this reader does not know: skip it
+            }
+            s.parts.push_back (item);
+        }
+        return s;
+    }
+
+    const juce::String& src;
+    int pos = 0;
+};
+
+// Whether `input` from `at` reads as `e`; what follows is handed to `rest`. A rule name stands
+// for a value: the input spells it as <name> (ws reads as nothing).
+bool reads (const GrammarExpr& e, const juce::String& input, int at, const std::function<bool (int)>& rest);
+
+bool readsFrom (const GrammarExpr& e, size_t part, const juce::String& input, int at, const std::function<bool (int)>& rest)
+{
+    if (part == e.parts.size())
+        return rest (at);
+    return reads (e.parts[part], input, at, [&] (int next) { return readsFrom (e, part + 1, input, next, rest); });
+}
+
+bool reads (const GrammarExpr& e, const juce::String& input, int at, const std::function<bool (int)>& rest)
+{
+    switch (e.kind)
+    {
+        case GrammarExpr::Kind::Text:
+            return input.substring (at, at + e.text.length()) == e.text && rest (at + e.text.length());
+        case GrammarExpr::Kind::Rule:
+        {
+            if (e.text == "ws") return rest (at);
+            const juce::String mark = "<" + e.text + ">";
+            return input.substring (at, at + mark.length()) == mark && rest (at + mark.length());
+        }
+        case GrammarExpr::Kind::Alt:
+            for (const auto& p : e.parts)
+                if (reads (p, input, at, rest)) return true;
+            return false;
+        case GrammarExpr::Kind::Seq:
+            break;
+    }
+    return readsFrom (e, 0, input, at, rest);
+}
+
+juce::String grammarRule (const juce::String& grammar, const juce::String& name)
+{
+    for (const auto& line : juce::StringArray::fromLines (grammar))
+        if (line.startsWith (name + " ::= "))
+            return line.fromFirstOccurrenceOf (" ::= ", false, false);
+    return {};
+}
+
+// CnoidalTool assist-check
+// The text-to-sound code checked without a model: what the grammar admits, that a reply can
+// express every factory sound, and a whole conversation run on prepared replies.
+int assistCheck (const juce::StringArray& args)
+{
+    const bool verbose = args.contains ("--verbose");
+    int problems = 0, checks = 0;
+    const auto expect = [&] (bool ok, const juce::String& what)
+    {
+        ++checks;
+        if (! ok)
+        {
+            ++problems;
+            std::cout << "FAIL " << what << std::endl;
+        }
+        else if (verbose)
+        {
+            std::cout << "ok   " << what << std::endl;
+        }
+    };
+
+    const auto near = [] (float a, float b, float tolerance = 1.0e-3f) { return std::abs (a - b) <= tolerance; };
+
+    Host host;
+    const auto catalog = factoryCatalog (host.proc);
+    expect (catalog.size() > 100, "the factory sounds load as starting points");
+
+    const auto& table = cno::paramTable();
+    static const juce::StringArray hidden { "master_volume", "master_tune", "limiter_on", "oversample", "mpe_on", "mpe_bend", "macro1", "macro2", "macro3", "macro4" };
+
+    // ---- the grammar admits every setting the model is offered, with a value of the right kind, and nothing else
+    {
+        const juce::String grammar = assist::replyGrammar();
+        const juce::String settingRule = grammarRule (grammar, "setting"), routeRule = grammarRule (grammar, "route");
+        expect (settingRule.isNotEmpty() && routeRule.isNotEmpty() && grammarRule (grammar, "root").isNotEmpty(), "the grammar has its main rules");
+
+        GrammarReader reader (settingRule);
+        const GrammarExpr setting = reader.alt();
+        const auto admits = [&setting] (const juce::String& text)
+        {
+            return reads (setting, text, 0, [&text] (int end) { return end == text.length(); });
+        };
+
+        int offered = 0, missing = 0, wrongKind = 0, badChoices = 0;
+        for (const auto& p : table)
+        {
+            const juce::String id (p.id);
+            if (hidden.contains (id))
+            {
+                expect (! admits ("\"" + id + "\":<num>") && ! admits ("\"" + id + "\":<bool>") && ! admits ("\"" + id + "\":<int>"), id + " is not offered to the model");
+                continue;
+            }
+            ++offered;
+            if (p.type != cno::PType::Choice)
+            {
+                const char* kind = p.type == cno::PType::Bool ? "bool" : (p.type == cno::PType::Int ? "int" : "num");
+                if (! admits ("\"" + id + "\":<" + kind + ">")) ++missing;
+                for (const char* other : { "bool", "int", "num" })
+                    if (juce::String (other) != kind && admits ("\"" + id + "\":<" + other + ">")) ++wrongKind;
+                continue;
+            }
+            juce::String rule;
+            for (int n = 0; n < 40 && rule.isEmpty(); ++n)
+                if (admits ("\"" + id + "\":<ch" + juce::String (n) + ">")) rule = grammarRule (grammar, "ch" + juce::String (n));
+            if (rule.isEmpty()) { ++missing; continue; }
+            int listed = 0;
+            for (const auto& c : p.choices)
+                if (rule.contains ("\"\\\"" + juce::String (c) + "\\\"\"")) ++listed;
+            if (listed != (int) p.choices.size() || juce::StringArray::fromTokens (rule, "|", "\"").size() != (int) p.choices.size()) ++badChoices;
+        }
+        expect (offered == cno::kNumParams - hidden.size(), "every setting but the hidden ten is offered");
+        expect (missing == 0, "the grammar admits every offered setting (" + juce::String (missing) + " missing)");
+        expect (wrongKind == 0, "and only with a value of its own kind");
+        expect (badChoices == 0, "and a choice only with its own names");
+        expect (! admits ("\"flt3_cutoff\":<num>") && ! admits ("\"flt1_cutof\":<num>") && ! admits ("\"flt1_cutoffs\":<num>") && ! admits ("\"\":<num>"),
+                "a setting that does not exist is not admitted");
+
+        // modulation destinations: exactly the settings that can be modulated
+        const juce::String dstPart = routeRule.fromFirstOccurrenceOf ("\"\\\"dst\\\":\" ws \"\\\"\" ", false, false).upToFirstOccurrenceOf (" \",\" ws \"\\\"amt\\\":\"", false, false);
+        GrammarReader dstReader (dstPart);
+        const GrammarExpr destination = dstReader.alt();
+        int wrongDestinations = 0;
+        for (const auto& p : table)
+        {
+            const juce::String text = juce::String (p.id) + "\"";
+            const bool admitted = reads (destination, text, 0, [&text] (int end) { return end == text.length(); });
+            if (admitted != (p.isModulatable() && ! hidden.contains (juce::String (p.id)))) ++wrongDestinations;
+        }
+        expect (dstPart.isNotEmpty() && wrongDestinations == 0, "a route may go to exactly the settings that can be modulated");
+    }
+
+    // ---- the reference mentions every offered setting, and the hidden ones not as settings
+    {
+        const juce::String reference = assist::referenceText();
+        int unmentioned = 0;
+        for (const auto& p : table)
+        {
+            juce::String shown (p.id);
+            for (const char* family : { "osc", "flt", "env", "lfo" })
+                if (shown.startsWith (family) && shown.substring (4, 5) == "_")
+                    shown = juce::String (family) + "?" + shown.substring (4);
+            if (! hidden.contains (juce::String (p.id)) && ! reference.contains ("  " + shown + (p.isModulatable() ? " ~:" : ":"))) ++unmentioned;
+        }
+        expect (unmentioned == 0, "the reference lists every offered setting (" + juce::String (unmentioned) + " missing)");
+        expect (! reference.contains ("  master_volume") && ! reference.contains ("  mpe_on"), "and leaves out the hidden ones");
+        expect (reference.contains ("Analog Saw") && reference.contains ("Choir Aah") && reference.contains ("\"1/8 D\"") && reference.contains ("\"Ladder LP24\""),
+                "with the wavetables, samples, note lengths and filter types by name");
+    }
+
+    // ---- a reply can express every factory sound: its difference from a blank sound, applied to a blank sound, is that sound again
+    {
+        int different = 0, unusable = 0, drawnShapes = 0;
+        juce::String firstProblem;
+        for (const auto& entry : catalog)
+        {
+            const assist::Sound blank;
+            assist::Sound rebuilt;
+            assist::ApplyReport report;
+            juce::String error;
+            if (! assist::applyReply (juce::JSON::toString (assist::differenceAsReply (blank, entry.sound), true), rebuilt, report, error) || ! report.dropped.isEmpty())
+            {
+                ++unusable;
+                if (firstProblem.isEmpty()) firstProblem = entry.name + ": " + error + report.dropped.joinIntoString ("; ");
+                continue;
+            }
+
+            bool same = rebuilt.patch.name == entry.sound.patch.name && rebuilt.patch.category == entry.sound.patch.category && rebuilt.patch.notes == entry.sound.patch.notes;
+            juce::String where = same ? juce::String() : juce::String ("its name, category or notes");
+            for (int i = 0; i < cno::kNumParams && same; ++i)
+                if (std::abs (table[(size_t) i].toNorm (rebuilt.values[i]) - table[(size_t) i].toNorm (entry.sound.values[i])) > 1.0e-6f)
+                    { same = false; where = juce::String (table[(size_t) i].id); }
+            if (same && rebuilt.patch.matrix.count != entry.sound.patch.matrix.count) { same = false; where = "the number of routes"; }
+            for (int i = 0; i < entry.sound.patch.matrix.count && same; ++i)
+            {
+                const auto& c = entry.sound.patch.matrix.c[i];
+                const int j = rebuilt.patch.matrix.find (c.source, c.dest);
+                if (j < 0 || std::abs (rebuilt.patch.matrix.c[j].amount - c.amount) > 1.0e-6f || rebuilt.patch.matrix.c[j].bipolar != c.bipolar || rebuilt.patch.matrix.c[j].via != c.via)
+                    { same = false; where = "a route to " + juce::String (table[(size_t) c.dest].id); }
+            }
+            for (int o = 0; o < cno::kNumOscs && same; ++o)
+                if (rebuilt.patch.osc[o].table != entry.sound.patch.osc[o].table || rebuilt.patch.osc[o].sample != entry.sound.patch.osc[o].sample)
+                    { same = false; where = "an oscillator's wavetable or sample"; }
+            for (int m = 0; m < cno::kNumMacros && same; ++m)
+                if (rebuilt.patch.macroName[m] != entry.sound.patch.macroName[m]) { same = false; where = "a macro name"; }
+
+            // an LFO shape drawn by hand has no name a reply could use: those are counted, not compared
+            for (int l = 0; l < cno::kNumLfos; ++l)
+            {
+                const auto& a = rebuilt.patch.lfos.shape[l];
+                const auto& b = entry.sound.patch.lfos.shape[l];
+                bool equal = a.numPoints == b.numPoints;
+                for (int k = 0; k < a.numPoints && equal; ++k)
+                    equal = std::abs (a.x[k] - b.x[k]) < 1.0e-5f && std::abs (a.y[k] - b.y[k]) < 1.0e-5f && std::abs (a.curve[k] - b.curve[k]) < 1.0e-5f;
+                if (! equal) ++drawnShapes;
+            }
+
+            if (! same)
+            {
+                ++different;
+                if (firstProblem.isEmpty()) firstProblem = entry.name + ": " + where;
+            }
+        }
+        expect (unusable == 0 && different == 0, "every factory sound can be written as a reply and comes back the same"
+                                                    + (firstProblem.isEmpty() ? juce::String() : " (" + juce::String (unusable + different) + " do not, first " + firstProblem + ")"));
+        std::cout << "(" << drawnShapes << " LFO shapes in the bank are drawn by hand and cannot be named in a reply)" << std::endl;
+
+        const juce::String described = assist::describe (catalog.front().sound);
+        expect (described.contains ("name: " + catalog.front().name) && described.contains ("difference from a blank sound: {") && ! described.contains ("master_volume"),
+                "a sound is described by its name and its difference from a blank one, without its level");
+    }
+
+    // ---- a conversation on prepared replies: a new sound with slips in it, their repair, a follow-up, undo
+    {
+        assist::ScriptedClient script;
+        script.replies = {
+            "{\"start\": \"Init\"}",
+            // the model's first try: one value out of range, a setting and a choice that do not exist, a route into a
+            // filter that is off, a macro with a name but no route
+            "{\"plan\": \"A soft pad.\", \"name\": \"Test Pad\", \"category\": \"Pad\", \"notes\": \"A test. M1 cutoff.\", "
+            "\"set\": {\"env1_attack\": 0.5, \"flt1_on\": true, \"flt1_cutoff\": 90000, \"flt9_cutoff\": 100, \"flt1_type\": \"Low Pass\", \"reverb_on\": true}, "
+            "\"tables\": {\"A\": \"Analog Saw\", \"B\": \"No Such Table\"}, "
+            "\"lfo_shapes\": {\"1\": \"sine\"}, "
+            "\"mod\": [{\"src\": \"lfo1\", \"dst\": \"flt2_cutoff\", \"amt\": 0.2, \"bi\": true}, {\"src\": \"env2\", \"dst\": \"voice_mode\", \"amt\": 0.5}], "
+            "\"macros\": {\"1\": \"cutoff\"}}",
+            // the repair
+            "{\"plan\": \"Fixed.\", \"name\": \"Test Pad\", \"category\": \"Pad\", \"notes\": \"A test. M1 cutoff.\", \"set\": {\"flt1_cutoff\": 900}, "
+            "\"mod\": [{\"src\": \"lfo1\", \"dst\": \"flt2_cutoff\", \"amt\": 0}, {\"src\": \"macro1\", \"dst\": \"flt1_cutoff\", \"amt\": 0.3}]}",
+            // a follow-up that switches every source off, and its repair
+            "{\"plan\": \"Darker.\", \"name\": \"Test Pad\", \"category\": \"Pad\", \"notes\": \"A test. M1 cutoff.\", \"set\": {\"oscA_on\": false, \"flt1_cutoff\": 400}}",
+            "{\"plan\": \"Back on.\", \"name\": \"Test Pad\", \"category\": \"Pad\", \"notes\": \"A test. M1 cutoff.\", \"set\": {\"oscA_on\": true}}" };
+
+        assist::SoundDesigner designer (script, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+        const assist::Turn first = designer.ask ("a soft pad");
+
+        expect (first.ok && first.startedFrom == "Init" && first.calls == 3 && first.repairs == 1, "a new sound: a starting point, a reply, one repair");
+        expect (first.problems.isEmpty(), "after the repair nothing is wrong" + (first.problems.isEmpty() ? juce::String() : " (" + first.problems.joinIntoString ("; ") + ")"));
+        expect (first.report.dropped.joinIntoString ("\n").contains ("flt9_cutoff") && first.report.dropped.joinIntoString ("\n").contains ("Low Pass")
+                    && first.report.dropped.joinIntoString ("\n").contains ("No Such Table") && first.report.dropped.joinIntoString ("\n").contains ("voice_mode")
+                    && first.report.dropped.joinIntoString ("\n").contains ("90000"),
+                "what the reply got wrong is reported: a setting, a choice, a wavetable and a route that do not exist, a value out of range");
+        if (designer.hasSound())
+        {
+            const assist::Sound& s = designer.sound();
+            expect (s.patch.name == "Test Pad" && s.patch.category == "Pad" && s.patch.osc[0].table == "factory:Analog Saw" && s.patch.osc[1].table == "factory:Basic Shapes",
+                    "the name, category and wavetable are taken, the unknown wavetable is not");
+            expect (near (s.values[cno::envParam (0, cno::EnvP::Attack)], 0.5f, 1.0e-3f) && s.values[cno::filterParam (0, cno::FltP::On)] > 0.5f
+                        && near (s.values[cno::filterParam (0, cno::FltP::Cutoff)], 900.0f, 0.5f) && s.values[cno::pid::ReverbOn] > 0.5f,
+                    "the settings are applied, and the repair's value replaces the one out of range");
+            expect (s.patch.matrix.count == 1 && s.patch.matrix.find (cno::ModSrc::Macro1, cno::filterParam (0, cno::FltP::Cutoff)) == 0 && s.patch.macroName[0] == "CUTOFF",
+                    "the route into the filter that is off is gone, the macro has its route and its name in capitals");
+            expect (s.patch.lfos.shape[0].numPoints == cno::LfoShape::sine().numPoints && s.patch.lfos.shape[1].numPoints == cno::LfoShape::triangle().numPoints,
+                    "LFO 1 has the shape that was named");
+        }
+        expect (first.heard.played && ! first.heard.silent && first.heard.finite && first.heard.loudDb > -30.0f && first.heard.peakDb < -2.5f,
+                "the sound plays, and its level is set like the factory bank's (" + juce::String (first.heard.loudDb, 1) + " dB, peaks " + juce::String (first.heard.peakDb, 1) + " dB)");
+        expect (first.heard.speakMs > 100.0, "its half second of attack shows in the measurement (" + juce::String (juce::roundToInt (first.heard.speakMs)) + " ms)");
+
+        expect (first.repaired.joinIntoString ("\n").contains ("flt2_cutoff is modulated but that filter is off"), "what a repair was asked to put right is kept for the report");
+
+        if (script.seen.size() >= 3)
+        {
+            expect (script.seen[0].messages.front().text == script.seen[1].messages.front().text && script.seen[1].messages.front().text == script.seen[2].messages.front().text,
+                    "every request begins with the same reference text, so a model server can reuse it");
+            expect (script.seen[0].grammar.contains ("start") && script.seen[1].grammar == assist::replyGrammar(), "each request carries the grammar its reply must follow");
+            expect (script.seen[1].messages.back().text.contains ("a soft pad") && script.seen[1].messages.back().text.contains ("difference from a blank sound"),
+                    "the request for the sound holds the musician's words and the current sound");
+            expect (script.seen[2].messages.back().text.contains ("flt2_cutoff is modulated but that filter is off")
+                        && script.seen[2].messages.back().text.contains ("macro 1 has a name but does nothing"),
+                    "the repair request says what the factory bank's rules found");
+        }
+
+        const float cutoffBefore = designer.hasSound() ? designer.sound().values[cno::filterParam (0, cno::FltP::Cutoff)] : 0.0f;
+        const assist::Turn second = designer.ask ("darker");
+        expect (second.ok && second.startedFrom.isEmpty() && second.calls == 2 && second.repairs == 1 && second.problems.isEmpty(),
+                "a follow-up changes the same sound; one that goes silent is sent back and repaired");
+        if (script.seen.size() >= 5)
+        {
+            expect (script.seen[3].messages.back().text.contains ("\"darker\"") && script.seen[3].messages.back().text.contains ("- a soft pad")
+                        && script.seen[3].messages.back().text.contains ("\"flt1_cutoff\": 900") && script.seen[3].messages.back().text.contains ("measured when played"),
+                    "the follow-up request holds the new words, the earlier ones, the sound as it stands and its measurements");
+            expect (script.seen[4].messages.back().text.contains ("no oscillator, sub or noise is switched on") && script.seen[4].messages.back().text.contains ("silent"),
+                    "the silent sound's repair request says why");
+        }
+        expect (designer.hasSound() && near (designer.sound().values[cno::filterParam (0, cno::FltP::Cutoff)], 400.0f, 0.5f)
+                    && second.heard.centreHz < first.heard.centreHz,
+                "darker lowers the cutoff and the measured energy centre (" + juce::String (juce::roundToInt (first.heard.centreHz)) + " to " + juce::String (juce::roundToInt (second.heard.centreHz)) + " Hz)");
+
+        expect (designer.undo() && near (designer.sound().values[cno::filterParam (0, cno::FltP::Cutoff)], cutoffBefore, 0.5f) && ! designer.undo(),
+                "undo goes back to the sound before the last request, and no further");
+
+        // a reply that was cut off, three times: the turn fails and the sound stays as it was
+        script.replies.push_back ("{\"plan\": \"Half a rep");
+        script.replies.push_back ("{\"plan\": \"Half a rep");
+        script.replies.push_back ("{\"plan\": \"Half a rep");
+        const assist::Turn broken = designer.ask ("something else");
+        expect (! broken.ok && broken.error.isNotEmpty() && designer.hasSound() && near (designer.sound().values[cno::filterParam (0, cno::FltP::Cutoff)], cutoffBefore, 0.5f),
+                "a reply that cannot be read fails the request and leaves the sound alone");
+
+        const assist::Turn none = designer.ask ("and again");
+        expect (! none.ok && none.error.isNotEmpty(), "a model that does not answer fails the request with a reason");
+    }
+
+    // ---- a sound that takes longer to arrive than the bank's phrase holds a note is levelled on a longer one
+    {
+        const auto riser = std::find_if (catalog.begin(), catalog.end(), [] (const assist::CatalogEntry& e) { return e.name == "Riser"; });
+        expect (riser != catalog.end(), "the factory bank has the Riser this check starts from");
+        if (riser != catalog.end())
+        {
+            assist::Sound slow = riser->sound;
+            slow.values[cno::envParam (0, cno::EnvP::Attack)] = 8.0f;                  // the amp envelope: eight seconds to full level
+            const assist::Heard heard = hear (host, slow);
+
+            // played for its whole rise, the way it is meant to be used
+            float loudest = 0.0f, peak = 0.0f;
+            if (heard.played && host.proc.applyState (slow.toVar(), true).isEmpty())
+            {
+                host.proc.setValue (cno::pid::LimiterOn, 0.0f);
+                std::vector<float> l, r;
+                host.proc.reset();
+                host.run (8);
+                host.noteOn (48, 0.8f);
+                host.run ((int) (9.0 * kRate / kBlock), &l, &r);
+                host.noteOff (48);
+                host.run ((int) (1.0 * kRate / kBlock), &l, &r);
+
+                const size_t window = (size_t) (0.4 * kRate);
+                double best = 0.0;
+                for (size_t start = 0; start + window <= l.size(); start += window / 4)
+                {
+                    double sum = 0.0;
+                    for (size_t i = start; i < start + window; ++i)
+                        sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+                    best = juce::jmax (best, sum / (double) window);
+                }
+                loudest = juce::Decibels::gainToDecibels ((float) std::sqrt (best));
+                peak = juce::Decibels::gainToDecibels (measure (l, r).peak);
+            }
+            expect (slowStart (slow) > 8.0 && slowStart (catalog.front().sound) == 0.0 && heard.played && ! heard.silent
+                        && loudest < kTargetLoudness + 1.0f && loudest > kTargetLoudness - 8.0f && peak < kTargetPeak + 0.5f,
+                    "a riser with an eight second attack, held to its top, sits at the bank's level (" + juce::String (loudest, 1) + " dB, peaks "
+                        + juce::String (peak, 1) + " dB)");
+        }
+    }
+
+    std::cout << checks << " checks, " << problems << " problem(s)" << std::endl;
+    return problems == 0 ? 0 : 1;
+}
+
 } // namespace
 
 int main (int argc, char* argv[])
@@ -2446,7 +3399,12 @@ int main (int argc, char* argv[])
     if (command == "repeat")   return repeatable (args);
     if (command == "survey")   return survey (args);
     if (command == "icon")     return appIcon (args);
+    if (command == "ask")          return ask (args);
+    if (command == "chat")         return chat (args);
+    if (command == "ask-batch")    return askBatch (args);
+    if (command == "assist-check") return assistCheck (args);
+    if (command == "assist-show")  return assistShow (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon|ask|chat|ask-batch|assist-check|assist-show ..." << std::endl;
     return 2;
 }

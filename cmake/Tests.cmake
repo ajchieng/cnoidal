@@ -9,7 +9,8 @@ target_sources(CnoidalTool PRIVATE
     Tools/PresetsSpace.cpp
     Tools/PresetsMotion.cpp
     ${CNOIDAL_PLUGIN_SOURCES}
-    ${CNOIDAL_UI_SOURCES})
+    ${CNOIDAL_UI_SOURCES}
+    ${CNOIDAL_ASSIST_SOURCES})
 target_include_directories(CnoidalTool PRIVATE Source Tools)
 target_compile_definitions(CnoidalTool PRIVATE
     JUCE_WEB_BROWSER=0
@@ -74,6 +75,11 @@ set_tests_properties(ui PROPERTIES
     FIXTURES_REQUIRED ui_folder
     ENVIRONMENT "CNOIDAL_USER_DIR=${CNOIDAL_TEST_UI_DIR}"
     TIMEOUT 300)
+
+# Text to sound (development prototype): the reply grammar, applying a reply to a sound, the
+# checks and the repair loop, all with scripted replies, so no model has to be running.
+add_test(NAME assist COMMAND CnoidalTool assist-check)
+set_tests_properties(assist PROPERTIES TIMEOUT 300)
 
 # The manual page built into the plug-in has to match docs/MANUAL.md.
 find_package(Python3 COMPONENTS Interpreter QUIET)

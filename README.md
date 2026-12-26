@@ -97,8 +97,8 @@ runs, in order:
    user's side of things (saving, listing, stepping through, importing and restoring presets,
    loading your own samples and wavetables, the settings file), undo and redo, MIDI learn and
    the wavetable editor (first what is behind them, then the editor window itself, worked with
-   a scripted mouse and keyboard without anything appearing on screen) and a CLAP host that
-   loads the built plug-in.
+   a scripted mouse and keyboard without anything appearing on screen), the text-to-sound
+   prototype on prepared replies, and a CLAP host that loads the built plug-in.
 2. [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on the VST3 and the
    Audio Unit, if it is installed (`brew install --cask pluginval`).
 3. Apple's `auval` on the installed Audio Unit, which is the test Logic runs before it accepts
@@ -107,6 +107,45 @@ runs, in order:
 pluginval starts up as an application and opens the plug-in's window for some of its tests.
 If you are working at the machine and would rather not have that, `scripts/validate.sh
 --no-windows` leaves it out; everything else shows nothing on screen.
+
+## Text to sound (prototype)
+
+A development experiment, not part of the plug-in: type a description and a language model
+running on this computer writes a Cnoidal preset. Nothing is sent anywhere, and there is no
+account or key.
+
+It needs [llama.cpp](https://github.com/ggml-org/llama.cpp) (`brew install llama.cpp`) and a
+model file. The scripts expect Qwen3.6-27B at 4-bit (about 17 GB, Apache 2.0 licence) in
+`~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`; set `CNOIDAL_AI_MODEL`
+to use another. A Mac with 32 GB of memory or more is a sensible minimum for that model.
+
+```bash
+scripts/ai-chat.sh
+```
+
+starts the model if it is not running and opens a conversation in the terminal: describe a
+sound, then change it with follow-ups such as "brighter" or "less reverb". Each reply is
+written as a preset and a short audio file. `/play` plays the last one, `/save` files it in
+your own presets under AI, `/undo` takes back the last change, `/new` starts another sound.
+The model keeps 17 to 20 GB of memory until `scripts/ai-server.sh stop`.
+
+The model never produces audio. It picks a factory sound to start from and replies with the
+settings to change, in a form generated from the parameter table, so it can only name settings,
+choices, wavetables and samples that exist. The result is held to the factory bank's rules,
+played offline, measured and set to the bank's level; a sound that is silent or breaks a rule
+goes back to the model with the reason.
+
+```bash
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-batch Tests/ai-descriptions.txt <folder>
+```
+
+runs thirty descriptions and writes the presets, the audio, a table of timings and
+measurements, and an `index.html` to listen from. `CnoidalTool assist-show reference` prints
+what the model is told about the synth. On an M5 Pro with 64 GB a new sound took about 50
+seconds and a follow-up 20 to 35; `docs/ai-prototype-plan.md` has the results.
+
+The code is in `Source/Assist` and is built into `CnoidalTool` only. Its test
+(`CnoidalTool assist-check`, part of `ctest`) runs on prepared replies and needs no model.
 
 ## Making a release
 
@@ -130,6 +169,7 @@ Before the first public release, read [Licensing](#licensing).
 Source/Engine    the synthesizer: plain C++20, no dependencies, no JUCE
 Source/Plugin    the plug-in: parameters, state, presets, settings, sample and wavetable library
 Source/UI        the interface
+Source/Assist    text to sound, a development prototype (in CnoidalTool only, not in the plug-in)
 Assets           fonts, icon and the factory presets (embedded into the binary)
 Tools            CnoidalTool, the development helper, and the source of the factory bank
 Tests            engine tests and the CLAP host test

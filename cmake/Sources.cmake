@@ -29,3 +29,11 @@ set(CNOIDAL_UI_SOURCES
     Source/UI/Header.cpp
     Source/UI/WavetableEditor.cpp
     Source/UI/PluginEditor.cpp)
+
+# Text to sound (development prototype): turns a model's reply into a sound and checks it. Built
+# into CnoidalTool only; the plug-in does not contain it.
+set(CNOIDAL_ASSIST_SOURCES
+    Source/Assist/SoundSpec.cpp
+    Source/Assist/SoundCheck.cpp
+    Source/Assist/ModelClient.cpp
+    Source/Assist/SoundDesigner.cpp)

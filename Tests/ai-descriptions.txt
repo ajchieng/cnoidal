@@ -1,0 +1,51 @@
+# Descriptions for the text-to-sound prototype: CnoidalTool ask-batch Tests/ai-descriptions.txt <out folder>
+# One request per line. A line that starts with > changes the sound of the line before it.
+# They cover every category, some precise, some vague, with a few follow-ups.
+
+# pads
+warm analog pad that opens slowly
+> brighter
+> less reverb
+glassy shimmering pad with slow movement
+dark evolving drone for a film score
+
+# bass
+deep sub bass for a hip hop beat
+> add some grit
+squelchy acid bass line
+growling reese bass that moves slowly
+
+# leads
+soaring supersaw lead for a trance drop
+> make it mono with glide between notes
+soft flute-like lead with vibrato that arrives late
+
+# plucks, keys, bells
+short bright pluck with a dotted delay
+> darker and shorter
+mellow electric piano with tremolo
+glass bells that ring for a long time
+
+# strings, brass, voices
+lush string ensemble
+brassy synth stab, 80s pop
+airy choir singing aah
+
+# arpeggios
+bubbly arpeggio in sixteenth notes
+> slower, eighth notes, with more echo
+
+# textures and effects
+rain on a window, a granular texture
+riser for a four bar build-up
+laser zap sound effect
+
+# drums
+punchy kick drum
+snappy snare made from noise
+
+# vague requests
+something dreamy
+make it sound like the 80s
+underwater
+aggressive
