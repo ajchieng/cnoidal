@@ -6,6 +6,15 @@
 namespace cnoidal
 {
 
+// The chart's drawing marks, for anything that draws a graph.
+namespace chart
+{
+    void dotted (juce::Graphics&, float x0, float x1, float y, juce::Colour);         // a dotted hairline across ...
+    void dottedDown (juce::Graphics&, float x, float y0, float y1, juce::Colour);     // ... or down
+    void hatch (juce::Graphics&, const juce::Path& area, juce::Colour);               // 45 degree hatching inside an area
+    void handle (juce::Graphics&, juce::Point<float>, float size, bool active);       // a small square outlined in orange
+}
+
 // The oscillator's source: the wavetable at its current position (warp included), or the
 // sample with its start point, loop and play position. Audio files can be dropped onto it.
 class OscDisplay : public juce::Component, public juce::FileDragAndDropTarget, public juce::SettableTooltipClient,
@@ -41,7 +50,7 @@ private:
     State readState() const;
     float p (int offset) const               { return ctx.value (cno::oscParam (osc, offset)); }
     float live (int offset) const;           // modulated value where there is modulation
-    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (9.0f, 7.0f); }
+    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (0.0f, 3.0f); }
     void buildOverview (const cno::SampleData&);
     void paintWavetable (juce::Graphics&, const State&);
     void paintSample (juce::Graphics&, const State&, bool granular);
@@ -146,7 +155,7 @@ public:
 private:
     void patchChanged() override;
     void tick() override;
-    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (8.0f, 7.0f); }
+    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (3.0f, 4.0f).withTrimmedBottom (-2.0f); }
     juce::Point<float> toScreen (float x, float y) const;
     int pointAt (juce::Point<float>) const;
     int segmentAt (juce::Point<float>) const;
@@ -174,6 +183,7 @@ private:
     void tick() override;
     UiContext& ctx;
     std::vector<float> points;
+    float shownPeak = 0.0f;
     bool silent = true;
 };
 

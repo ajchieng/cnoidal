@@ -48,12 +48,6 @@ namespace
         return out;
     }
 
-    constexpr int kStripTop = 34, kStripPitch = 59, kStripHeight = 55;
-    constexpr int kSlotLeft = 176, kSlotWidth = 68, kVizWidth = 232;
-    constexpr int kRowHeight = 30;
-
-    // column positions of the matrix table, inside a row
-    constexpr int kColSource = 6, kColVia = 188, kColDest = 354, kColAmount = 610, kColBipolar = 808, kColRemove = 884;
 
     juce::String shortParamName (const cno::ParamInfo& info)
     {
@@ -148,12 +142,11 @@ void FxViz::computeWave()
 void FxViz::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (col::display);
-    g.fillRoundedRectangle (b, 4.0f);
-
     const bool on = ctx.value (cno::fxOnParam (fx)) > 0.5f;
-    const juce::Colour c = on ? col::accent : col::textDim;
-    const auto a = b.reduced (8.0f, 6.0f);
+    const juce::Colour c = on ? col::ink : col::slate;
+    const auto a = b.reduced (0.0f, 2.0f);
+    g.setColour (col::rule (0.25f));
+    g.fillRect (b.getX(), b.getBottom() - 1.0f, b.getWidth(), 1.0f);
 
     juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (b.reduced (1.0f).toNearestInt());
@@ -427,60 +420,96 @@ FxStrip::FxStrip (UiContext& c, int effect)
     addAndMakeVisible (power);
     power.onValueChange = [this] { repaint(); };
 
-    const auto knobs = [this] (int firstColumn, std::initializer_list<int> ids)
+    // shorter names where the full one would crowd the value, as on the chart
+    const auto shortLabel = [] (int id) -> juce::String
+    {
+        switch (id)
+        {
+            case pid::CompThresh:     return "THRESH";
+            case pid::EqLowFreq:      return "LO F";
+            case pid::EqLowGain:      return "LO G";
+            case pid::EqMidFreq:      return "MID F";
+            case pid::EqMidGain:      return "MID G";
+            case pid::EqHighFreq:     return "HI F";
+            case pid::EqHighGain:     return "HI G";
+            case pid::ReverbPredelay: return "PRE-DLY";
+            case pid::ReverbDamp:     return "DAMP";
+            case pid::ReverbLowCut:
+            case pid::DelayLowCut:    return "LO CUT";
+            case pid::ReverbHighCut:
+            case pid::DelayHighCut:   return "HI CUT";
+            case pid::ChorusFb:
+            case pid::FlangerFb:
+            case pid::PhaserFb:
+            case pid::DelayFb:        return "FEEDBK";
+            case pid::HyperDimension: return "DIMENS.";
+            case pid::MbDown:         return "DOWN";
+            default:                  return {};
+        }
+    };
+
+    const auto faders = [this, shortLabel] (int firstColumn, std::initializer_list<int> ids)
     {
         int column = firstColumn;
         for (int id : ids)
-            add<Knob> (column++, 1, id);
+            add<Fader> (column++, id, shortLabel (id));
     };
 
     switch (fx)
     {
         case Fx::Distortion:
-            add<ChoiceBox> (0, 2, pid::DistType);
-            knobs (2, { pid::DistDrive, pid::DistTone, pid::DistMix, pid::DistLevel });
+            type = std::make_unique<ChoiceBox> (c, pid::DistType);
+            faders (0, { pid::DistDrive, pid::DistTone, pid::DistMix, pid::DistLevel });
             break;
         case Fx::Filter:
-            add<ChoiceBox> (0, 2, pid::FxfType);
-            knobs (2, { pid::FxfCutoff, pid::FxfRes, pid::FxfDrive, pid::FxfMorph, pid::FxfMix });
+            type = std::make_unique<ChoiceBox> (c, pid::FxfType);
+            faders (0, { pid::FxfCutoff, pid::FxfRes, pid::FxfDrive, pid::FxfMorph, pid::FxfMix });
             break;
         case Fx::Hyper:
-            knobs (0, { pid::HyperRate, pid::HyperDetune });
-            add<NumBox> (2, 1, pid::HyperVoices);
-            knobs (3, { pid::HyperDimension, pid::HyperMix });
+            faders (0, { pid::HyperRate, pid::HyperDetune });
+            add<NumBox> (2, pid::HyperVoices);
+            faders (3, { pid::HyperDimension, pid::HyperMix });
             break;
         case Fx::Chorus:
-            knobs (0, { pid::ChorusRate, pid::ChorusDepth, pid::ChorusDelay, pid::ChorusFb, pid::ChorusMix });
+            faders (0, { pid::ChorusRate, pid::ChorusDepth, pid::ChorusDelay, pid::ChorusFb, pid::ChorusMix });
             break;
         case Fx::Flanger:
-            knobs (0, { pid::FlangerRate, pid::FlangerDepth, pid::FlangerFb, pid::FlangerStereo, pid::FlangerMix });
+            faders (0, { pid::FlangerRate, pid::FlangerDepth, pid::FlangerFb, pid::FlangerStereo, pid::FlangerMix });
             break;
         case Fx::Phaser:
-            knobs (0, { pid::PhaserRate, pid::PhaserDepth, pid::PhaserFreq, pid::PhaserFb, pid::PhaserStereo, pid::PhaserMix });
+            faders (0, { pid::PhaserRate, pid::PhaserDepth, pid::PhaserFreq, pid::PhaserFb, pid::PhaserStereo, pid::PhaserMix });
             break;
         case Fx::Delay:
-            delaySync = &add<Toggle> (0, 1, pid::DelaySync);
-            delayTime = &add<Knob> (1, 1, pid::DelayTime);
-            delayDivision = &add<ChoiceBox> (1, 1, pid::DelayDiv);
-            add<Knob> (2, 1, pid::DelayFb);
-            add<ChoiceBox> (3, 2, pid::DelayMode);
-            knobs (5, { pid::DelayLowCut, pid::DelayHighCut, pid::DelayMix });
+            type = std::make_unique<ChoiceBox> (c, pid::DelayMode);
+            delaySync = &add<Toggle> (0, pid::DelaySync, juce::String(), Toggle::Style::Line);
+            delayTime = &add<Fader> (1, pid::DelayTime);
+            delayDivision = &add<ChoiceBox> (1, pid::DelayDiv);
+            faders (2, { pid::DelayFb, pid::DelayLowCut, pid::DelayHighCut, pid::DelayMix });
             delaySync->onValueChange = [this] { updateDelayControls(); };
             updateDelayControls();
             break;
         case Fx::Reverb:
-            knobs (0, { pid::ReverbSize, pid::ReverbDecay, pid::ReverbPredelay, pid::ReverbDamp, pid::ReverbLowCut,
-                        pid::ReverbHighCut, pid::ReverbMod, pid::ReverbMix });
+            faders (0, { pid::ReverbSize, pid::ReverbDecay, pid::ReverbPredelay, pid::ReverbDamp, pid::ReverbLowCut,
+                         pid::ReverbHighCut, pid::ReverbMod, pid::ReverbMix });
             break;
         case Fx::Eq:
-            knobs (0, { pid::EqLowFreq, pid::EqLowGain, pid::EqMidFreq, pid::EqMidGain, pid::EqMidQ, pid::EqHighFreq, pid::EqHighGain });
+            subtitle = "3 band";
+            faders (0, { pid::EqLowFreq, pid::EqLowGain, pid::EqMidFreq, pid::EqMidGain, pid::EqMidQ, pid::EqHighFreq, pid::EqHighGain });
             break;
         case Fx::Compressor:
-            knobs (0, { pid::CompThresh, pid::CompRatio, pid::CompAttack, pid::CompRelease, pid::CompMakeup, pid::CompMix });
+            faders (0, { pid::CompThresh, pid::CompRatio, pid::CompAttack, pid::CompRelease, pid::CompMakeup, pid::CompMix });
             break;
         default:
-            knobs (0, { pid::MbDepth, pid::MbTime, pid::MbUp, pid::MbDown, pid::MbLow, pid::MbMid, pid::MbHigh, pid::MbOut });
+            subtitle = "3 band";
+            faders (0, { pid::MbDepth, pid::MbTime, pid::MbUp, pid::MbDown, pid::MbLow, pid::MbMid, pid::MbHigh, pid::MbOut });
             break;
+    }
+
+    if (type != nullptr)
+    {
+        type->compact = true;
+        addAndMakeVisible (*type);
+        type->onValueChange = [this] { resized(); };
     }
 
     if (fx == Fx::Filter)
@@ -501,43 +530,63 @@ void FxStrip::updateDelayControls()
 
 void FxStrip::resized()
 {
-    const int h = getHeight(), top = (h - 50) / 2;
-    power.setBounds (26, (h - 18) / 2, 20, 18);
+    const int h = getHeight();
+    power.setBounds (kDotX - 8, h / 2 - 8, 16, 16);
+    if (type != nullptr)
+    {
+        const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (11.0f), type->valueText())) + 16;
+        type->setBounds (88, 27, juce::jmin (140, w), 18);
+    }
     for (auto& slot : slots)
-        slot.comp->setBounds (kSlotLeft + slot.column * kSlotWidth, top, slot.span * kSlotWidth, 50);
-    viz->setBounds (getWidth() - kVizWidth - 6, 5, kVizWidth, h - 10);
+        slot.comp->setBounds (kFaderLeft + slot.column * kFaderStep, (h - Fader::kLineHeight) / 2, kFaderWidth, Fader::kLineHeight);
+    viz->setBounds (getWidth() - 24 - 140, 9, 140, h - 18);
+}
+
+bool FxStrip::inGrip (juce::Point<int> p) const
+{
+    return p.x >= 42 && p.x < kFaderLeft - 10 && ! (type != nullptr && type->getBounds().contains (p));
 }
 
 void FxStrip::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (col::panel);
-    g.fillRoundedRectangle (b, 6.0f);
-    g.setColour (dragging ? col::accent.withAlpha (0.6f) : col::panelEdge);
-    g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
+    if (dragging)
+    {
+        g.setColour (col::ink.withAlpha (0.05f));
+        g.fillRect (b.withTrimmedLeft (24.0f).withTrimmedRight (24.0f));
+    }
+    g.setColour (col::rule (0.2f));
+    g.fillRect (24.0f, b.getBottom() - 1.0f, b.getWidth() - 48.0f, 1.0f);
 
-    icon::grip (g, juce::Rectangle<float> (4.0f, 0.0f, 18.0f, b.getHeight()), dragging ? col::text : col::textFaint);
-    drawText (g, juce::String (cno::fxName (fx)).toUpperCase(), juce::Rectangle<float> (52.0f, 0.0f, 120.0f, b.getHeight()),
-              power.isOn() ? col::text : col::textDim, 11.0f, Weight::SemiBold, juce::Justification::centredLeft, 0.1f);
+    const float mid = b.getCentreY();
+    drawValue (g, juce::String (position + 1).paddedLeft ('0', 2), juce::Rectangle<float> (46.0f, mid - 7.0f, 30.0f, 14.0f),
+               col::slate, juce::Justification::centredLeft, 10.0f);
+
+    const bool twoLines = type != nullptr || subtitle.isNotEmpty();
+    const juce::Rectangle<float> nameArea (88.0f, twoLines ? 8.0f : mid - 10.0f, (float) kFaderLeft - 98.0f, 20.0f);
+    drawHeading (g, {}, cno::fxName (fx), nameArea, 12.0f);
+    if (subtitle.isNotEmpty())
+        drawValue (g, subtitle, juce::Rectangle<float> (88.0f, 27.0f, 140.0f, 18.0f), col::ink, juce::Justification::centredLeft);
 }
 
 void FxStrip::paintOverChildren (juce::Graphics& g)
 {
+    // switched off: the controls and the picture fade, the name stays
     if (! power.isOn())
     {
-        g.setColour (col::panel.withAlpha (0.6f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat().withTrimmedLeft ((float) kSlotLeft - 6.0f).reduced (1.0f), 5.0f);
+        g.setColour (col::paper.withAlpha (0.55f));
+        g.fillRect (getLocalBounds().withTrimmedLeft (kFaderLeft - 4).withTrimmedBottom (1));
     }
 }
 
 void FxStrip::mouseMove (const juce::MouseEvent& e)
 {
-    setMouseCursor (e.x < 26 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (inGrip (e.getPosition()) ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
 }
 
 void FxStrip::mouseDown (const juce::MouseEvent& e)
 {
-    dragging = e.x < 26 && ! e.mods.isPopupMenu();
+    dragging = inGrip (e.getPosition()) && ! e.mods.isPopupMenu();
     if (dragging)
     {
         toFront (false);
@@ -561,7 +610,8 @@ void FxStrip::mouseUp (const juce::MouseEvent&)
 }
 
 // =============================================================================================
-FxPage::FxPage (UiContext& c) : ctx (c), modBar (c)
+FxPage::FxPage (UiContext& c)
+    : ctx (c), modBar (c, "01", "Chain", juce::String::fromUTF8 ("Signal runs top to bottom \xc2\xb7 drag a row to reorder"))
 {
     addAndMakeVisible (modBar);
     for (int fx = 0; fx < cno::Fx::Count; ++fx)
@@ -582,9 +632,20 @@ FxPage::~FxPage()
         animator.cancelAnimation (strip, false);
 }
 
+void FxPage::paint (juce::Graphics& g)
+{
+    g.setColour (col::rule (0.2f));
+    g.fillRect (24.0f, (float) kRowsTop - 1.0f, (float) getWidth() - 48.0f, 1.0f);
+
+    // the route line through the dots, top to bottom
+    const float half = (float) FxStrip::kHeight * 0.5f;
+    g.setColour (col::ink);
+    g.fillRect ((float) FxStrip::kDotX - 0.75f, (float) kRowsTop + half, 1.5f, (float) (FxStrip::kHeight * (cno::Fx::Count - 1)));
+}
+
 void FxPage::resized()
 {
-    modBar.setBounds (8, 0, getWidth() - 16, 26);
+    modBar.setBounds (24, 4, getWidth() - 48, 20);
     layout (false);
 }
 
@@ -594,7 +655,8 @@ void FxPage::layout (bool animate)
     for (int i = 0; i < cno::Fx::Count; ++i)
     {
         auto* strip = strips[order.slot[i]];
-        const juce::Rectangle<int> target (8, kStripTop + i * kStripPitch, getWidth() - 16, kStripHeight);
+        strip->setPosition (i);
+        const juce::Rectangle<int> target (0, kRowsTop + i * FxStrip::kHeight, getWidth(), FxStrip::kHeight);
         if (animate && isShowing() && ! strip->getBounds().isEmpty() && strip->getBounds() != target)
             animator.animateComponent (strip, target, 1.0f, 110, false, 1.0, 1.0);
         else
@@ -607,11 +669,11 @@ void FxPage::layout (bool animate)
 
 void FxPage::dragStrip (int fx, int y)
 {
-    const int target = juce::jlimit (0, cno::Fx::Count - 1, (y - kStripTop) / kStripPitch);
+    const int target = juce::jlimit (0, cno::Fx::Count - 1, (y - kRowsTop) / FxStrip::kHeight);
     int from = -1;
     for (int i = 0; i < cno::Fx::Count; ++i)
         if (order.slot[i] == fx) from = i;
-    if (from < 0 || from == target || y < kStripTop - kStripPitch)
+    if (from < 0 || from == target || y < kRowsTop - FxStrip::kHeight)
         return;
 
     const uint8_t moved = order.slot[from];
@@ -634,43 +696,84 @@ void FxPage::patchChanged()
 }
 
 // =============================================================================================
-// Bar that shows and sets how far a route moves its destination.
+namespace
+{
+    juce::String sourceName (UiContext& ctx, int s)
+    {
+        if (s >= cno::ModSrc::Macro1 && s <= cno::ModSrc::Macro4)
+            return ctx.patch().macroName[s - cno::ModSrc::Macro1];
+        return cno::modSourceName (s);
+    }
+
+    // "Osc A · Position", "Filter 1 · Cutoff", "Amp Level"
+    juce::String destName (int id)
+    {
+        const auto& info = cno::paramInfo (id);
+        const juce::String name = toJuce (info.name), group = toJuce (info.group);
+        return name.startsWith (group + " ") ? group + juce::String::fromUTF8 (" \xc2\xb7 ") + name.substring (group.length() + 1) : name;
+    }
+
+    // a code in a box, as in the code bar: "L1"; returns its width
+    float drawCode (juce::Graphics& g, const juce::String& code, float x, float centreY, bool lit)
+    {
+        const auto f = monoFont (10.0f, Weight::SemiBold);
+        const float w = juce::GlyphArrangement::getStringWidth (f, code) + 12.0f;
+        const juce::Rectangle<float> box (x, centreY - 10.0f, w, 20.0f);
+        g.setColour (lit ? col::buoy : col::rule (0.36f));
+        g.drawRect (box.reduced (0.5f), 1.0f);
+        g.setColour (lit ? col::buoyText : col::ink);
+        g.setFont (f);
+        g.drawText (code, box, juce::Justification::centred, false);
+        return w;
+    }
+
+    constexpr int kRowHeight = 35;
+    constexpr int kColVia = 144, kColDest = 278, kColAmount = 528;     // inside a row
+}
+
+// ---------------------------------------------------------------------------------------------
+// How far a route moves its destination: a centre-zero hairline, then the amount in figures.
 class MatrixPage::AmountBar : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     AmountBar() { setTooltip ("Drag to set the depth. Shift for fine steps, double-click for zero."); }
 
-    void set (float newValue, juce::Colour newColour, bool isBipolar)
+    void set (float newValue, bool isBipolar)
     {
-        if (! juce::exactlyEqual (newValue, value) || newColour != colour || isBipolar != bipolar)
+        if (! juce::exactlyEqual (newValue, value) || isBipolar != bipolar)
         {
             value = newValue;
-            colour = newColour;
             bipolar = isBipolar;
             repaint();
         }
     }
 
+    juce::Rectangle<float> bar() const      { return getLocalBounds().toFloat().withTrimmedRight (60.0f); }
+
     void paint (juce::Graphics& g) override
     {
-        const auto b = getLocalBounds().toFloat().reduced (0.0f, 5.0f);
-        g.setColour (hover || dragging ? col::controlHi : col::control);
-        g.fillRoundedRectangle (b, 4.0f);
+        const auto b = bar();
+        const float y = std::round (b.getCentreY()) + 4.0f, cx = b.getCentreX(), half = b.getWidth() * 0.5f;
 
-        const float cx = b.getCentreX(), half = b.getWidth() * 0.5f - 2.0f;
-        const float extent = std::abs (value) * half;
-        if (extent > 0.5f)
-        {
-            g.setColour (colour.withAlpha (0.75f));
-            const auto inner = b.reduced (2.0f, 3.0f);
-            if (bipolar) g.fillRoundedRectangle (cx - extent, inner.getY(), extent * 2.0f, inner.getHeight(), 2.0f);
-            else         g.fillRoundedRectangle (value < 0.0f ? cx - extent : cx, inner.getY(), extent, inner.getHeight(), 2.0f);
-        }
-        g.setColour (col::textFaint);
-        g.fillRect (cx - 0.5f, b.getY() + 2.0f, 1.0f, b.getHeight() - 4.0f);
+        g.setColour (col::rule (0.25f));
+        for (int k = 1; k < 8; ++k)
+            g.fillRect (b.getX() + std::round (b.getWidth() * (float) k / 8.0f), y - 5.0f, 1.0f, 5.0f);
+        g.setColour (hover || dragging ? col::rule (0.6f) : col::rule (0.4f));
+        g.fillRect (b.getX(), y, b.getWidth(), 1.0f);
+        g.setColour (col::ink);
+        g.fillRect (cx - 0.5f, y - 8.0f, 1.0f, 9.0f);
+
+        const float extent = juce::jlimit (-1.0f, 1.0f, value) * half;
+        const float from = bipolar ? cx - std::abs (extent) : cx, to = cx + (bipolar ? std::abs (extent) : extent);
+        g.fillRect (juce::jmin (from, to), y - 1.0f, std::abs (to - from), 2.0f);
+        g.setColour (col::buoy);
+        g.fillRect (juce::jlimit (b.getX(), b.getRight() - 3.0f, cx + extent - 1.5f), y - 7.0f, 3.0f, 12.0f);
+        if (bipolar && std::abs (extent) > 2.0f)
+            g.fillRect (juce::jlimit (b.getX(), b.getRight() - 3.0f, cx - extent - 1.5f), y - 7.0f, 3.0f, 12.0f);
 
         const int percent = juce::roundToInt (value * 100.0f);
-        drawText (g, (percent > 0 ? "+" : "") + juce::String (percent) + "%", b, col::text, 11.0f, Weight::Medium);
+        drawValue (g, (bipolar ? juce::String::fromUTF8 ("\xc2\xb1") : (percent > 0 ? "+" : "")) + juce::String (bipolar ? std::abs (percent) : percent) + " %",
+                   getLocalBounds().toFloat().withLeft (b.getRight() + 4.0f), dragging ? col::buoyText : col::ink);
     }
 
     void mouseEnter (const juce::MouseEvent&) override   { hover = true; repaint(); }
@@ -681,13 +784,14 @@ public:
         lastX = e.position.x;
         working = value;
         dragging = true;
+        repaint();
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
         const float dx = e.position.x - lastX;
         lastX = e.position.x;
-        working = juce::jlimit (-1.0f, 1.0f, working + dx / juce::jmax (40.0f, (float) getWidth() * 0.5f) * (e.mods.isShiftDown() ? 0.1f : 1.0f));
+        working = juce::jlimit (-1.0f, 1.0f, working + dx / juce::jmax (40.0f, bar().getWidth() * 0.5f) * (e.mods.isShiftDown() ? 0.1f : 1.0f));
         if (onChange) onChange (std::round (working * 200.0f) / 200.0f);
     }
 
@@ -696,14 +800,9 @@ public:
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
-        if (std::abs (wheel.deltaY) < 1.0e-4f)
+        if (std::abs (wheel.deltaY) < 1.0e-4f || ! e.mods.isShiftDown())
         {
-            juce::Component::mouseWheelMove (e, wheel);          // let the list scroll sideways gestures through
-            return;
-        }
-        if (! e.mods.isShiftDown())
-        {
-            juce::Component::mouseWheelMove (e, wheel);          // plain wheel scrolls the list
+            juce::Component::mouseWheelMove (e, wheel);          // a plain wheel scrolls the list
             return;
         }
         const float step = wheel.deltaY * (wheel.isReversed ? -1.0f : 1.0f) * 0.25f;
@@ -714,7 +813,6 @@ public:
 
 private:
     float value = 0.0f, working = 0.0f, lastX = 0.0f;
-    juce::Colour colour = col::accent;
     bool bipolar = false, hover = false, dragging = false;
 };
 
@@ -725,27 +823,35 @@ public:
     Row (MatrixPage& p, int rowIndex) : index (rowIndex), page (p)
     {
         for (auto* b : { &source, &via, &dest, &bipolar, &remove })
+        {
+            b->filled = false;
             addAndMakeVisible (*b);
+        }
         addAndMakeVisible (amount);
 
-        source.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSourceButton (g, a, route().source, "Choose a source"); };
-        via.drawIcon    = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSourceButton (g, a, route().via, "-"); };
+        source.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSource (g, a, route().source, "Choose a source", true); };
+        via.drawIcon    = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSource (g, a, route().via, juce::String::fromUTF8 ("\xe2\x80\x94"), false); };
         dest.drawIcon   = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
         {
             const int d = route().dest;
             const bool valid = d >= 0 && d < cno::kNumParams;
-            drawText (g, valid ? toJuce (cno::paramInfo (d).name) : juce::String ("Choose a destination"),
-                      a.withTrimmedLeft (9.0f).withTrimmedRight (18.0f), valid ? col::text : col::textDim, 11.5f, Weight::Medium,
-                      juce::Justification::centredLeft);
-            icon::chevron (g, juce::Rectangle<float> (a.getRight() - 15.0f, a.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
+            g.setColour (valid ? (dest.isOver() ? col::buoyText : col::ink) : col::slate);
+            g.setFont (uiFont (12.0f, Weight::Medium));
+            g.drawText (valid ? destName (d) : juce::String ("Choose a destination"), a, juce::Justification::centredLeft, true);
         };
-        remove.filled = false;
-        remove.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) { icon::cross (g, a, c); };
+        remove.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) { icon::cross (g, a.withSizeKeepingCentre (10.0f, 10.0f), c, 1.4f); };
         remove.setTooltip ("Remove this route");
-        bipolar.setButtonText ("BIPOLAR");
-        bipolar.textHeight = 9.5f;
-        bipolar.weight = Weight::SemiBold;
-        bipolar.setTooltip ("Swing both ways around the knob's setting, instead of one way from it");
+        bipolar.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
+        {
+            const bool on = route().bipolar;
+            const auto box = a.withSizeKeepingCentre (20.0f, 18.0f);
+            g.setColour (on ? col::buoy : (bipolar.isOver() ? col::ink : col::rule (0.36f)));
+            g.drawRect (box, 1.0f);
+            g.setColour (on ? col::buoyText : col::slate);
+            g.setFont (monoFont (11.0f, Weight::SemiBold));
+            g.drawText (juce::String::fromUTF8 ("\xc2\xb1"), box, juce::Justification::centred, false);
+        };
+        bipolar.setTooltip ("Bipolar: swing both ways around the value's setting, instead of one way from it");
 
         source.onClick = [this] { showSourceMenu (false); };
         via.onClick = [this] { showSourceMenu (true); };
@@ -763,6 +869,7 @@ public:
                 if (safePage == nullptr) return;
                 cno::ModMatrix m = safePage->ctx.patch().matrix;
                 m.remove (i);
+                safePage->select (-1);
                 safePage->ctx.setMatrix (m);
             });
         };
@@ -770,23 +877,37 @@ public:
         refresh();
     }
 
+    void paint (juce::Graphics& g) override
+    {
+        if (page.selected == index)
+        {
+            g.setColour (col::ink.withAlpha (0.06f));
+            g.fillRect (getLocalBounds());
+        }
+        g.setColour (col::rule (0.2f));
+        g.fillRect (0, getHeight() - 1, getWidth(), 1);
+    }
+
+    void mouseDown (const juce::MouseEvent&) override   { page.select (index); }
+
     void resized() override
     {
-        const int h = getHeight();
-        source.setBounds (kColSource, 4, 176, h - 8);
-        via.setBounds (kColVia, 4, 160, h - 8);
-        dest.setBounds (kColDest, 4, 250, h - 8);
-        amount.setBounds (kColAmount, 0, 190, h);
-        bipolar.setBounds (kColBipolar, 5, 68, h - 10);
-        remove.setBounds (kColRemove, 4, 24, h - 8);
+        const int h = getHeight() - 1;
+        source.setBounds (0, 0, kColVia - 10, h);
+        via.setBounds (kColVia, 0, kColDest - kColVia - 10, h);
+        dest.setBounds (kColDest, 0, kColAmount - kColDest - 10, h);
+        amount.setBounds (kColAmount, 0, 196, h);
+        bipolar.setBounds (getWidth() - 52, 0, 26, h);
+        remove.setBounds (getWidth() - 24, 0, 24, h);
     }
 
     void refresh()
     {
         const auto& c = route();
-        amount.set (c.amount, modColour (c.source), c.bipolar);
-        bipolar.lit = c.bipolar;
+        amount.set (c.amount, c.bipolar);
         repaint();
+        for (auto* b : { &source, &via, &dest, &bipolar })
+            b->repaint();
     }
 
     const int index;
@@ -794,18 +915,15 @@ public:
 private:
     const cno::ModConnection& route() const   { return page.ctx.patch().matrix.c[juce::jlimit (0, cno::kMaxModConnections - 1, index)]; }
 
-    void paintSourceButton (juce::Graphics& g, juce::Rectangle<float> a, int s, const char* placeholder)
+    void paintSource (juce::Graphics& g, juce::Rectangle<float> a, int s, const juce::String& placeholder, bool canLight)
     {
         const bool valid = s > cno::ModSrc::None && s < cno::ModSrc::Count;
+        float x = a.getX();
         if (valid)
-        {
-            g.setColour (modColour (s));
-            g.fillEllipse (a.getX() + 9.0f, a.getCentreY() - 3.0f, 6.0f, 6.0f);
-        }
-        drawText (g, valid ? juce::String (cno::modSourceName (s)) : juce::String (placeholder),
-                  a.withTrimmedLeft (valid ? 22.0f : 9.0f).withTrimmedRight (18.0f), valid ? col::text : col::textDim, 11.5f, Weight::Medium,
-                  juce::Justification::centredLeft);
-        icon::chevron (g, juce::Rectangle<float> (a.getRight() - 15.0f, a.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
+            x += drawCode (g, modCode (s), x, a.getCentreY(), canLight && page.selected == index) + 9.0f;
+        g.setColour (valid ? col::ink : col::slate);
+        g.setFont (uiFont (12.0f, Weight::Medium));
+        g.drawText (valid ? sourceName (page.ctx, s) : placeholder, a.withLeft (x), juce::Justification::centredLeft, true);
     }
 
     void change (const std::function<void (cno::ModConnection&)>& edit)
@@ -827,6 +945,7 @@ private:
                 }
 
         m.c[index] = edited;
+        page.select (index);
         page.ctx.setMatrix (m);
     }
 
@@ -844,7 +963,7 @@ private:
         }
         for (int s = 1; s < cno::ModSrc::Count; ++s)
         {
-            m.addItem (cno::modSourceName (s), true, s == current, [self, s, forVia]
+            m.addItem (modCode (s) + "   " + sourceName (page.ctx, s), true, s == current, [self, s, forVia]
             {
                 if (self == nullptr) return;
                 self->change ([s, forVia] (cno::ModConnection& c)
@@ -915,54 +1034,240 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
+// Every route as a line from its source to its destination. A "scaled by" source is a dashed
+// line to a diamond on the route it scales. Click a line to pick its row.
+class MatrixPage::RouteMap : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit RouteMap (MatrixPage& p) : page (p) {}
+
+    void paint (juce::Graphics& g) override
+    {
+        build();
+        const auto b = getLocalBounds().toFloat();
+
+        drawLabel (g, "Sources", juce::Rectangle<float> (0.0f, 8.0f, 200.0f, 14.0f), col::slate);
+        drawLabel (g, "Destinations", juce::Rectangle<float> (kDestX + 14.0f, 8.0f, 200.0f, 14.0f), col::slate);
+        for (float x : { 200.0f, 360.0f, 520.0f })
+            for (float y = 22.0f; y < b.getBottom() - 4.0f; y += 4.0f)
+            {
+                g.setColour (col::rule (0.2f));
+                g.fillRect (x, y, 1.0f, 1.0f);
+            }
+
+        if (sources.empty())
+        {
+            drawLabel (g, "Nothing is modulated yet: drag a code onto any value, or add a route below", b, col::slate, juce::Justification::centred);
+            return;
+        }
+
+        const auto& m = page.ctx.patch().matrix;
+        // unselected routes first, the selected one on top
+        for (int pass = 0; pass < 2; ++pass)
+            for (int i = 0; i < m.count; ++i)
+            {
+                const auto& c = m.c[i];
+                const bool sel = i == page.selected;
+                if (sel != (pass == 1) || ! valid (c))
+                    continue;
+                const auto path = curve (c);
+                g.setColour (sel ? col::buoy : col::ink);
+                g.strokePath (path, juce::PathStrokeType (sel ? 2.0f : 1.2f));
+
+                if (c.via > cno::ModSrc::None)
+                {
+                    const auto mid = path.getPointAlongPath (path.getLength() * 0.5f);
+                    const juce::Point<float> from (kSourceX, rowY (sourceRow (c.via)));
+                    juce::Path dash;
+                    dash.startNewSubPath (from);
+                    dash.cubicTo (from.translated ((mid.x - from.x) * 0.5f, 0.0f), mid.translated (-(mid.x - from.x) * 0.3f, 0.0f), mid);
+                    juce::Path dashed;
+                    const float pattern[] = { 3.0f, 3.0f };
+                    juce::PathStrokeType (1.2f).createDashedStroke (dashed, dash, pattern, 2);
+                    g.fillPath (dashed);
+
+                    juce::Path diamond;
+                    diamond.addQuadrilateral (mid.x, mid.y - 5.5f, mid.x + 5.5f, mid.y, mid.x, mid.y + 5.5f, mid.x - 5.5f, mid.y);
+                    g.setColour (col::paper);
+                    g.fillPath (diamond);
+                    g.setColour (sel ? col::buoy : col::ink);
+                    g.strokePath (diamond, juce::PathStrokeType (1.2f));
+                }
+            }
+
+        // the ends
+        const auto selectedRoute = juce::isPositiveAndBelow (page.selected, m.count) ? m.c[page.selected] : cno::ModConnection();
+        for (size_t r = 0; r < sources.size(); ++r)
+        {
+            const float y = rowY ((int) r);
+            const int s = sources[r];
+            const bool lit = valid (selectedRoute) && selectedRoute.source == s;
+            g.setColour (col::ink);
+            g.setFont (monoFont (10.0f, Weight::SemiBold));
+            g.drawText (modCode (s), juce::Rectangle<float> (0.0f, y - 8.0f, 30.0f, 16.0f), juce::Justification::centredLeft, false);
+            g.setColour (col::slate);
+            g.setFont (uiFont (11.0f));
+            g.drawText (sourceName (page.ctx, s), juce::Rectangle<float> (28.0f, y - 8.0f, kSourceX - 34.0f, 16.0f), juce::Justification::centredLeft, true);
+            dot (g, { kSourceX, y }, lit);
+        }
+        for (size_t r = 0; r < dests.size(); ++r)
+        {
+            const float y = rowY ((int) r, (int) dests.size());
+            const bool lit = valid (selectedRoute) && selectedRoute.dest == dests[r];
+            g.setColour (col::ink);
+            g.setFont (uiFont (11.0f));
+            g.drawText (destName (dests[r]), juce::Rectangle<float> (kDestX + 14.0f, y - 8.0f, b.getRight() - kDestX - 14.0f, 16.0f),
+                        juce::Justification::centredLeft, true);
+            dot (g, { kDestX, y }, lit);
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        build();
+        const auto& m = page.ctx.patch().matrix;
+        int best = -1;
+        float bestDistance = 6.0f;
+        for (int i = 0; i < m.count; ++i)
+        {
+            if (! valid (m.c[i]))
+                continue;
+            juce::Point<float> nearest;
+            const auto path = curve (m.c[i]);
+            path.getNearestPoint (e.position, nearest);
+            const float d = nearest.getDistanceFrom (e.position);
+            if (d < bestDistance) { bestDistance = d; best = i; }
+        }
+        page.select (best);
+    }
+
+private:
+    static constexpr float kSourceX = 96.0f, kDestX = 626.0f;
+
+    static bool valid (const cno::ModConnection& c)
+    {
+        return c.source > cno::ModSrc::None && c.source < cno::ModSrc::Count && juce::isPositiveAndBelow ((int) c.dest, cno::kNumParams);
+    }
+
+    // which sources and destinations are in use, in the order of the code bar and the parameter list
+    void build()
+    {
+        sources.clear();
+        dests.clear();
+        const auto& m = page.ctx.patch().matrix;
+        for (int i = 0; i < m.count; ++i)
+        {
+            if (! valid (m.c[i]))
+                continue;
+            for (int s : { (int) m.c[i].source, (int) m.c[i].via })
+                if (s > cno::ModSrc::None && std::find (sources.begin(), sources.end(), s) == sources.end())
+                    sources.push_back (s);
+            if (std::find (dests.begin(), dests.end(), (int) m.c[i].dest) == dests.end())
+                dests.push_back (m.c[i].dest);
+        }
+        std::sort (sources.begin(), sources.end());
+        std::sort (dests.begin(), dests.end());
+    }
+
+    float rowY (int row, int count = -1) const
+    {
+        const int n = juce::jmax (1, count < 0 ? (int) sources.size() : count);
+        const float top = 38.0f, bottom = (float) getHeight() - 16.0f;
+        const float pitch = n > 1 ? juce::jmin (36.0f, (bottom - top) / (float) (n - 1)) : 0.0f;
+        return top + pitch * (float) row;
+    }
+
+    int sourceRow (int s) const     { return (int) (std::find (sources.begin(), sources.end(), s) - sources.begin()); }
+    int destRow (int d) const       { return (int) (std::find (dests.begin(), dests.end(), d) - dests.begin()); }
+
+    juce::Path curve (const cno::ModConnection& c) const
+    {
+        const juce::Point<float> a (kSourceX, rowY (sourceRow (c.source))), z (kDestX, rowY (destRow (c.dest), (int) dests.size()));
+        const float pull = (z.x - a.x) * 0.45f;
+        juce::Path p;
+        p.startNewSubPath (a);
+        p.cubicTo (a.translated (pull, 0.0f), z.translated (-pull, 0.0f), z);
+        return p;
+    }
+
+    static void dot (juce::Graphics& g, juce::Point<float> p, bool lit)
+    {
+        const float r = lit ? 4.5f : 3.0f;
+        g.setColour (lit ? col::buoy : col::ink);
+        g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
+    }
+
+    MatrixPage& page;
+    std::vector<int> sources, dests;
+};
+
+// ---------------------------------------------------------------------------------------------
 MatrixPage::MatrixPage (UiContext& c)
-    : ctx (c), table (c, "MODULATION MATRIX"), info (c, "PATCH"), tips (c, "TIPS"), global (c, "GLOBAL")
+    : ctx (c), map (std::make_unique<RouteMap> (*this)), global (c, juce::String())
 {
     using namespace cno;
-    for (auto* p : { &table, &info, &tips })
-    {
-        p->setInterceptsMouseClicks (false, false);
-        addAndMakeVisible (*p);
-    }
+    addAndMakeVisible (*map);
     addAndMakeVisible (global);
 
-    global.setGrid (8, 30, 60, 50, 58);
-    global.choice (0, 0, 2, pid::Oversample);
-    global.toggle (0, 2, pid::LimiterOn);
-    global.knob (0, 3, pid::MasterTune);
-    global.num (0, 4, pid::Transpose);
-    global.toggle (1, 0, pid::MpeOn);
-    global.num (1, 1, pid::MpeBend);
+    global.setGrid (0, 0, (kRightW - 22) / 2, Fader::kLineHeight, 39, 22);
+    global.choice (0, 0, 1, pid::Oversample);
+    global.toggle (0, 1, pid::LimiterOn);
+    global.fader (1, 0, pid::MasterTune);
+    global.num (1, 1, pid::Transpose);
+    global.toggle (2, 0, pid::MpeOn);
+    global.num (2, 1, pid::MpeBend);
 
-    addButton.textHeight = 9.5f;
-    addButton.weight = Weight::SemiBold;
+    addButton.filled = false;
+    addButton.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
+    {
+        g.setColour (addButton.isOver() ? col::buoyText : col::ink);
+        g.setFont (uiFont (11.0f, Weight::SemiBold, 0.14f));
+        g.drawText ("+ ADD ROUTE", a, juce::Justification::centredRight, false);
+    };
     addButton.setTooltip ("Add a modulation route");
     addButton.onClick = [this] { addRoute(); };
     addAndMakeVisible (addButton);
 
     viewport.setViewedComponent (&rowHolder, false);
     viewport.setScrollBarsShown (true, false);
-    viewport.setScrollBarThickness (10);
+    viewport.setScrollBarThickness (8);
     addAndMakeVisible (viewport);
 
     for (auto* editor : { &author, &notes })
     {
-        editor->setFont (uiFont (12.5f));
-        editor->setIndents (7, 5);
+        editor->setFont (uiFont (13.0f));
+        editor->setIndents (0, 4);
+        editor->setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+        editor->setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+        editor->setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         editor->onFocusLost = [this] { commitInfo(); };
         addAndMakeVisible (*editor);
     }
     author.setInputRestrictions (64);
-    author.setTextToShowWhenEmpty ("Who made this sound", col::textFaint);
     author.onReturnKey = [this] { commitInfo(); };
     notes.setMultiLine (true, true);
     notes.setReturnKeyStartsNewLine (true);
     notes.setInputRestrictions (2000);
-    notes.setTextToShowWhenEmpty ("Notes: what it is for, how to play it", col::textFaint);
+    notes.setLineSpacing (24.0f / juce::jmax (1.0f, uiFont (13.0f).getHeight()));
 
+    lookAndFeelChanged();
     ctx.addListener (this);
     rebuild();
     patchChanged();
+}
+
+// Text already in an editor keeps the colour it was typed in: repaint it in the current palette.
+void MatrixPage::lookAndFeelChanged()
+{
+    for (auto* editor : { &author, &notes })
+    {
+        editor->setColour (juce::TextEditor::textColourId, col::ink);
+        editor->setColour (juce::TextEditor::highlightColourId, col::buoy.withAlpha (0.25f));
+        editor->setColour (juce::CaretComponent::caretColourId, col::ink);
+        editor->applyColourToAllText (col::ink);
+    }
+    author.setTextToShowWhenEmpty ("Who made this sound", col::slate);
+    notes.setTextToShowWhenEmpty ("What it is for, how to play it", col::slate);
 }
 
 MatrixPage::~MatrixPage()
@@ -973,81 +1278,99 @@ MatrixPage::~MatrixPage()
 
 void MatrixPage::resized()
 {
-    const int h = getHeight() - 6;
-    table.setBounds (8, 0, 940, h);
-    addButton.setBounds (table.getRight() - 96, 4, 88, 18);
-    viewport.setBounds (table.getX() + 6, 52, table.getWidth() - 12, h - 58);
+    map->setBounds (kLeftX, 28, kLeftW, kRoutesTop - 28);
+    addButton.setBounds (kLeftX + kLeftW - 120, kRoutesTop, 120, 24);
+    viewport.setBounds (kLeftX, kRowsTop, kLeftW + 10, getHeight() - kRowsTop - 6);
 
-    const int x = 956, w = 316;
-    global.setBounds (x, 0, w, 148);
-    info.setBounds (x, 156, w, 292);
-    tips.setBounds (x, 456, w, h - 456);
-
-    author.setBounds (x + 12, info.getY() + 96, w - 24, 26);
-    notes.setBounds (x + 12, info.getY() + 148, w - 24, info.getHeight() - 160);
+    global.setBounds (kRightX, 40, kRightW, 120);
+    author.setBounds (kRightX, 298, kRightW, 24);
+    notes.setBounds (kRightX, 365, kRightW, 120);
     rebuild();
 }
 
-void MatrixPage::paintOverChildren (juce::Graphics& g)
+void MatrixPage::paint (juce::Graphics& g)
 {
-    // column headings
-    const float hx = (float) viewport.getX(), hy = 28.0f;
-    const auto heading = [&] (const char* text, int column)
+    const auto heading = [&g] (const juce::String& number, const juce::String& title, int x, int y, int w)
     {
-        drawText (g, text, juce::Rectangle<float> (hx + (float) column + 9.0f, hy, 200.0f, 22.0f), col::textFaint, 9.5f, Weight::SemiBold,
-                  juce::Justification::centredLeft, 0.08f);
+        drawHeading (g, number, title, juce::Rectangle<float> ((float) x, (float) y + 4.0f, (float) w, 24.0f));
+        g.setColour (col::rule (0.2f));
+        g.fillRect ((float) x, (float) y + 27.0f, (float) w, 1.0f);
     };
-    heading ("SOURCE", kColSource);
-    heading ("SCALED BY", kColVia);
-    heading ("DESTINATION", kColDest);
-    heading ("AMOUNT", kColAmount);
-
-    if (rows.isEmpty())
+    const auto headingEnd = [] (const juce::String& number, const juce::String& title, int x)
     {
-        const auto area = viewport.getBounds().toFloat();
-        drawText (g, "Nothing is being modulated yet", area.withHeight (40.0f).withCentre ({ area.getCentreX(), area.getY() + 120.0f }),
-                  col::textDim, 15.0f, Weight::Medium);
-        drawText (g, "Drag a modulator onto any knob, or add a route here.", area.withHeight (24.0f).withCentre ({ area.getCentreX(), area.getY() + 148.0f }),
-                  col::textFaint, 12.5f);
-    }
-
-    // the patch card
-    const auto card = info.getBounds().toFloat();
-    const auto label = [&] (const char* text, float y)
-    {
-        drawText (g, text, juce::Rectangle<float> (card.getX() + 13.0f, card.getY() + y, 200.0f, 14.0f), col::textFaint, 9.5f, Weight::SemiBold,
-                  juce::Justification::centredLeft, 0.08f);
+        return (float) x + juce::GlyphArrangement::getStringWidth (monoFont (10.0f), number) + 10.0f
+             + juce::GlyphArrangement::getStringWidth (uiFont (11.0f, Weight::SemiBold, 0.14f), title.toUpperCase());
     };
-    label ("NAME", 30.0f);
-    drawText (g, patchName, juce::Rectangle<float> (card.getX() + 13.0f, card.getY() + 44.0f, card.getWidth() - 26.0f, 20.0f), col::text, 14.0f,
-              Weight::SemiBold, juce::Justification::centredLeft);
-    drawText (g, patchCategory, juce::Rectangle<float> (card.getX() + 13.0f, card.getY() + 62.0f, card.getWidth() - 26.0f, 16.0f), col::textDim, 11.5f,
-              Weight::Regular, juce::Justification::centredLeft);
-    label ("AUTHOR", 82.0f);
-    label ("NOTES", 134.0f);
 
-    // tips
+    // the rule between the columns
+    g.setColour (col::ink);
+    g.fillRect ((float) (kRightX - 24), 0.0f, 1.0f, (float) getHeight());
+
+    // 01 Map, 02 Routes
+    heading ("01", "Map", kLeftX, 0, kLeftW);
+    drawLabel (g, juce::String::fromUTF8 ("Each line is one route \xc2\xb7 dashed line scales a route"),
+               juce::Rectangle<float> (headingEnd ("01", "Map", kLeftX) + 18.0f, 4.0f, 500.0f, 24.0f), col::slate);
+
+    heading ("02", "Routes", kLeftX, kRoutesTop - 2, kLeftW);
+    drawValue (g, juce::String (rows.size()), juce::Rectangle<float> (headingEnd ("02", "Routes", kLeftX) + 14.0f, (float) kRoutesTop + 2.0f, 40.0f, 24.0f),
+               col::slate, juce::Justification::centredLeft, 10.0f);
+
+    const float hy = (float) kRowsTop - 21.0f;
+    drawLabel (g, "Source", juce::Rectangle<float> ((float) kLeftX, hy, 120.0f, 16.0f), col::slate);
+    drawLabel (g, "Scaled by", juce::Rectangle<float> ((float) (kLeftX + kColVia), hy, 120.0f, 16.0f), col::slate);
+    drawLabel (g, "Destination", juce::Rectangle<float> ((float) (kLeftX + kColDest), hy, 120.0f, 16.0f), col::slate);
+    drawLabel (g, "Amount", juce::Rectangle<float> ((float) (kLeftX + kColAmount), hy, 120.0f, 16.0f), col::slate);
+    g.setColour (col::rule (0.2f));
+    g.fillRect ((float) kLeftX, (float) kRowsTop - 1.0f, (float) kLeftW, 1.0f);
+
+    // 03 Global, 04 Log, 05 Handling
+    heading ("03", "Global", kRightX, 0, kRightW);
+    heading ("04", "Log", kRightX, 168, kRightW);
+    if (presetNumber.isNotEmpty())
+        drawValue (g, presetNumber, juce::Rectangle<float> ((float) kRightX, 172.0f, (float) kRightW, 24.0f), col::slate,
+                   juce::Justification::centredRight, 10.0f);
+
+    const float half = (float) (kRightW - 22) / 2.0f, x2 = (float) kRightX + half + 22.0f;
+    drawLabel (g, "Name", juce::Rectangle<float> ((float) kRightX, 214.0f, half, 14.0f), col::slate);
+    drawLabel (g, "Category", juce::Rectangle<float> (x2, 214.0f, half, 14.0f), col::slate);
+    g.setColour (col::ink);
+    g.setFont (uiFont (13.0f, Weight::SemiBold));
+    g.drawText (patchName, juce::Rectangle<float> ((float) kRightX, 236.0f, half, 20.0f), juce::Justification::centredLeft, true);
+    g.drawText (patchCategory, juce::Rectangle<float> (x2, 236.0f, half, 20.0f), juce::Justification::centredLeft, true);
+    g.setColour (col::rule (0.4f));
+    g.fillRect ((float) kRightX, 258.0f, half, 1.0f);
+    g.fillRect (x2, 258.0f, half, 1.0f);
+
+    drawLabel (g, "Author", juce::Rectangle<float> ((float) kRightX, 279.0f, (float) kRightW, 14.0f), col::slate);
+    g.setColour (col::rule (0.4f));
+    g.fillRect ((float) kRightX, 322.0f, (float) kRightW, 1.0f);
+    drawLabel (g, "Notes", juce::Rectangle<float> ((float) kRightX, 343.0f, (float) kRightW, 14.0f), col::slate);
+    g.setColour (col::rule (0.2f));
+    for (float y = 386.0f; y <= 482.0f; y += 24.0f)
+        g.fillRect ((float) kRightX, y, (float) kRightW, 1.0f);
+
+    heading ("05", "Handling", kRightX, 502, kRightW);
     static const char* const lines[] = {
-        "Drag a modulator onto a knob to connect it.",
-        "Drag the dot under a knob to set the depth.",
-        "Double-click that dot to remove the connection.",
-        "Right-click any control for more options.",
-        "Double-click a control to reset it.",
-        "Alt-click a control to type a value.",
-        "Hold Shift while dragging for fine steps.",
-        "Drop audio onto an oscillator to load it." };
-    const auto tipCard = tips.getBounds().toFloat();
-    float y = tipCard.getY() + 32.0f;
+        "Double-click a value to reset it",
+        "Alt-click a value to type it in",
+        "Hold Shift while dragging for fine steps",
+        "Drop audio onto an oscillator to load it" };
+    float y = 538.0f;
+    g.setColour (col::ink);
+    g.setFont (uiFont (12.0f, Weight::Medium));
     for (const char* line : lines)
     {
-        if (y + 18.0f > tipCard.getBottom() - 6.0f)
-            break;
-        g.setColour (col::textFaint);
-        g.fillEllipse (tipCard.getX() + 14.0f, y + 6.5f, 3.0f, 3.0f);
-        drawText (g, line, juce::Rectangle<float> (tipCard.getX() + 24.0f, y, tipCard.getWidth() - 34.0f, 16.0f), col::textDim, 11.5f, Weight::Regular,
-                  juce::Justification::centredLeft);
-        y += 21.0f;
+        g.drawText (line, juce::Rectangle<float> ((float) kRightX, y, (float) kRightW, 18.0f), juce::Justification::centredLeft, true);
+        y += 20.0f;
     }
+}
+
+void MatrixPage::select (int route)
+{
+    selected = juce::isPositiveAndBelow (route, ctx.patch().matrix.count) ? route : -1;
+    for (auto* row : rows)
+        row->refresh();
+    map->repaint();
 }
 
 void MatrixPage::rebuild()
@@ -1058,12 +1381,15 @@ void MatrixPage::rebuild()
         rows.clear();
         for (int i = 0; i < count; ++i)
             rowHolder.addAndMakeVisible (rows.add (new Row (*this, i)));
+        if (selected >= count || (selected < 0 && count > 0))
+            selected = count > 0 ? 0 : -1;  // keep one route picked out on the map
     }
 
-    const int w = juce::jmax (100, viewport.getWidth() - viewport.getScrollBarThickness());
+    const int w = kLeftW;
     rowHolder.setSize (w, juce::jmax (1, count * kRowHeight));
     for (int i = 0; i < rows.size(); ++i)
         rows[i]->setBounds (0, i * kRowHeight, w, kRowHeight);
+    map->repaint();
     repaint();
 }
 
@@ -1080,11 +1406,26 @@ void MatrixPage::patchChanged()
     else
         for (auto* row : rows)
             row->refresh();
+    map->repaint();
 
-    if (patch.name != patchName || patch.category != patchCategory)
+    // Nº, as in the header
+    juce::String number;
+    const int index = ctx.proc.currentPresetIndex();
+    const auto& list = ctx.proc.presets.presets();
+    if (juce::isPositiveAndBelow (index, list.size()))
+    {
+        int n = 0;
+        for (int i = 0; i <= index; ++i)
+            if (list.getReference (i).factory == list.getReference (index).factory)
+                ++n;
+        number = (list.getReference (index).factory ? juce::String::fromUTF8 ("N\xc2\xba ") : juce::String ("U ")) + juce::String (n).paddedLeft ('0', 3);
+    }
+
+    if (patch.name != patchName || patch.category != patchCategory || number != presetNumber)
     {
         patchName = patch.name;
         patchCategory = patch.category;
+        presetNumber = number;
         repaint();
     }
     if (! author.hasKeyboardFocus (true) && author.getText() != patch.author)

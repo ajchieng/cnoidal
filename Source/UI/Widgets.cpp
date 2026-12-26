@@ -7,22 +7,91 @@ namespace cnoidal
 
 namespace
 {
-    constexpr float kPi = juce::MathConstants<float>::pi;
-    constexpr float kArcStart = kPi * 1.25f, kArcEnd = kPi * 2.75f;
-
-    float arcAngle (float norm) noexcept
-    {
-        return kArcStart + juce::jlimit (0.0f, 1.0f, norm) * (kArcEnd - kArcStart);
-    }
-
     juce::String amountText (float amount)
     {
         const int percent = juce::roundToInt (amount * 100.0f);
-        return (percent > 0 ? "+" : "") + juce::String (percent) + "%";
+        return (percent > 0 ? "+" : "") + juce::String (percent) + " %";
     }
 
-    constexpr float kLabelSize = 9.5f, kLabelTracking = 0.05f;
-    constexpr float kBoxTop = 11.0f, kBoxHeight = 21.0f, kLabelTop = 39.0f;
+    // Where the parts of a control go in each look. `base` is the y of the line under it.
+    struct Frame
+    {
+        juce::Rectangle<float> label, value;
+        float base = 0.0f;
+    };
+
+    Frame frameFor (Look look, juce::Rectangle<float> b)
+    {
+        Frame f;
+        switch (look)
+        {
+            case Look::Stacked:
+            {
+                const float y = b.getY() + juce::jmax (0.0f, (b.getHeight() - 44.0f) * 0.5f);
+                f.label = { b.getX(), y, b.getWidth(), 13.0f };
+                f.value = { b.getX(), y + 14.0f, b.getWidth(), 14.0f };
+                f.base  = y + 37.0f;
+                break;
+            }
+            case Look::Row:
+                f.label = f.value = b.withTrimmedBottom (4.0f);
+                f.base  = b.getBottom() - 2.0f;
+                break;
+            case Look::Vertical:
+                f.value = b.withHeight (14.0f);
+                f.label = b.withTop (b.getBottom() - 14.0f);
+                f.base  = b.getBottom() - 22.0f;
+                break;
+            case Look::Compact:
+                f.label = f.value = b.withTrimmedBottom (3.0f);
+                f.base  = b.getBottom() - 1.5f;
+                break;
+            case Look::Line:
+            default:
+            {
+                const float y = b.getY() + juce::jmax (0.0f, (b.getHeight() - (float) Fader::kLineHeight) * 0.5f);
+                f.label = f.value = { b.getX(), y, b.getWidth(), 14.0f };
+                f.base  = y + 25.0f;
+                break;
+            }
+        }
+        return f;
+    }
+
+    float labelWidth (const juce::String& text)
+    {
+        return juce::GlyphArrangement::getStringWidth (uiFont (10.0f, Weight::Medium, 0.09f), text.toUpperCase());
+    }
+
+    // the dashed line under a choice, a number or a switch
+    void dashedRule (juce::Graphics& g, float x0, float x1, float y, juce::Colour c)
+    {
+        g.setColour (c);
+        for (float x = x0; x < x1; x += 5.0f)
+            g.fillRect (x, y, juce::jmin (3.0f, x1 - x), 1.0f);
+    }
+
+    // label and value side by side (Line, Row) or one above the other (Stacked)
+    void drawLabelAndValue (juce::Graphics& g, Look look, const Frame& f, const juce::String& label, const juce::String& value,
+                            juce::Colour labelColour, juce::Colour valueColour, float labelEnd = -1.0f)
+    {
+        if (look == Look::Compact)
+        {
+            drawValue (g, value, f.value, valueColour, juce::Justification::centredLeft);
+            return;
+        }
+        if (look == Look::Vertical)
+        {
+            drawValue (g, value, f.value, valueColour, juce::Justification::centred);
+            drawLabel (g, label, f.label, labelColour, juce::Justification::centred);
+            return;
+        }
+        drawLabel (g, label, f.label, labelColour);
+        auto v = f.value;
+        if (look != Look::Stacked)
+            v = v.withLeft (juce::jmin (v.getRight() - 12.0f, (labelEnd >= 0.0f ? labelEnd : f.label.getX() + labelWidth (label)) + 6.0f));
+        drawValue (g, value, v, valueColour, look == Look::Stacked ? juce::Justification::centredLeft : juce::Justification::centredRight);
+    }
 }
 
 // =============================================================================================
@@ -227,11 +296,11 @@ void ParamControl::paintOverChildren (juce::Graphics& g)
 {
     if (! learning)
         return;
-    const auto b = getLocalBounds().toFloat().reduced (1.0f);
-    g.setColour (col::learn.withAlpha (0.13f));
-    g.fillRoundedRectangle (b, 5.0f);
+    const auto b = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (col::buoy.withAlpha (0.1f));
+    g.fillRect (b);
     g.setColour (col::learn);
-    g.drawRoundedRectangle (b, 5.0f, 1.4f);
+    g.drawRect (b, 1.2f);
 }
 
 juce::String ParamControl::describe() const
@@ -292,7 +361,7 @@ void ParamControl::startTextEntry()
 
     closing = false;
     entry = std::make_unique<juce::TextEditor>();
-    entry->setFont (uiFont (12.5f));
+    entry->setFont (monoFont (12.0f));
     entry->setJustification (juce::Justification::centred);
     entry->setIndents (2, 2);
     entry->setText (valueText(), false);
@@ -333,47 +402,66 @@ void ParamControl::closeTextEntry()
 }
 
 // =============================================================================================
-Knob::Knob (UiContext& c, int paramId, juce::String labelText, float knobDiameter)
+Fader::Fader (UiContext& c, int paramId, juce::String labelText)
     : ParamControl (c, paramId, std::move (labelText)),
-      diameter (knobDiameter),
       bipolarParam (info.min < 0.0f && info.max > 0.0f)
 {
     patchChanged();
 }
 
-juce::Point<float> Knob::centre() const
+juce::Rectangle<float> Fader::track() const
 {
-    return { (float) getWidth() * 0.5f, 6.0f + diameter * 0.5f };
+    const auto b = getLocalBounds().toFloat();
+    const auto f = frameFor (look, b);
+    if (look == Look::Vertical)
+        return { b.getCentreX() - 6.0f, f.value.getBottom() + 8.0f, 12.0f, juce::jmax (8.0f, f.base - f.value.getBottom() - 8.0f) };
+    return { b.getX(), f.base - 8.0f, b.getWidth(), 9.0f };
 }
 
-juce::Point<float> Knob::handleCentre (int index) const
+float Fader::valueToPos (float n) const
 {
-    const int count = juce::jmin (4, (int) routes.size());
-    const auto c = centre();
-    return { c.x + ((float) index - (float) (count - 1) * 0.5f) * 9.0f, c.y + diameter * 0.5f - 1.5f };
+    const auto t = track();
+    n = juce::jlimit (0.0f, 1.0f, n);
+    return look == Look::Vertical ? t.getBottom() - n * t.getHeight() : t.getX() + n * t.getWidth();
 }
 
-int Knob::handleAt (juce::Point<float> p) const
+juce::Rectangle<float> Fader::labelArea() const    { return frameFor (look, getLocalBounds().toFloat()).label; }
+juce::Rectangle<float> Fader::valueArea() const    { return frameFor (look, getLocalBounds().toFloat()).value; }
+
+juce::Rectangle<float> Fader::tagBox (int index) const
 {
-    const int count = juce::jmin (4, (int) routes.size());
+    const auto la = labelArea();
+    const auto f = monoFont (8.0f, Weight::SemiBold);
+    float x = la.getX() + (look == Look::Vertical ? 0.0f : labelWidth (label) + 5.0f);
+    for (int i = 0; i < index && i < (int) routes.size(); ++i)
+        x += juce::GlyphArrangement::getStringWidth (f, modCode (routes[(size_t) i].source)) + 9.0f;
+    const float w = index < (int) routes.size() ? juce::GlyphArrangement::getStringWidth (f, modCode (routes[(size_t) index].source)) + 6.0f : 0.0f;
+    if (look == Look::Vertical)
+        return juce::Rectangle<float> (w, 11.0f).withCentre ({ (float) getWidth() * 0.5f, track().getY() - 6.0f });
+    return { x, la.getCentreY() - 5.5f, w, 11.0f };
+}
+
+int Fader::tagAt (juce::Point<float> p) const
+{
+    const int count = juce::jmin (shownTags, (int) routes.size());
     for (int i = 0; i < count; ++i)
-        if (p.getDistanceFrom (handleCentre (i)) <= 5.0f)
+        if (tagBox (i).expanded (2.0f).contains (p))
             return i;
     return -1;
 }
 
-juce::String Knob::getTooltip()
+juce::String Fader::getTooltip()
 {
-    if (hoverHandle >= 0 && hoverHandle < (int) routes.size())
+    if (hoverTag >= 0 && hoverTag < (int) routes.size())
     {
-        const auto& r = routes[(size_t) hoverHandle];
+        const auto& r = routes[(size_t) hoverTag];
         return juce::String (cno::modSourceName (r.source)) + " to " + toJuce (info.name) + ": " + amountText (r.amount)
              + "  (drag to change, double-click to remove)";
     }
     return describe();
 }
 
-void Knob::patchChanged()
+void Fader::patchChanged()
 {
     std::vector<Route> found;
     const auto& m = ctx.patch().matrix;
@@ -389,12 +477,12 @@ void Knob::patchChanged()
     if (! same)
     {
         routes = std::move (found);
-        if (hoverHandle >= (int) routes.size()) hoverHandle = -1;
+        if (hoverTag >= (int) routes.size()) hoverTag = -1;
         repaint();
     }
 }
 
-void Knob::tick()
+void Fader::tick()
 {
     ParamControl::tick();
 
@@ -420,110 +508,170 @@ void Knob::tick()
     }
 }
 
-void Knob::paint (juce::Graphics& g)
+void Fader::paint (juce::Graphics& g)
 {
-    const auto c = centre();
-    const float r = diameter * 0.5f, arcR = r - 1.5f;
+    const auto b = getLocalBounds().toFloat();
+    const auto f = frameFor (look, b);
+    const auto t = track();
     const float n = norm();
-    const juce::PathStrokeType stroke (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const bool vertical = look == Look::Vertical;
 
-    juce::Path track;
-    track.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, kArcStart, kArcEnd, true);
-    g.setColour (col::control);
-    g.strokePath (track, stroke);
+    // which route, if any, is being looked at
+    int shown = dragSource != 0 ? -1 : hoverTag;
+    if (dragSource != 0)
+        for (size_t i = 0; i < routes.size(); ++i)
+            if (routes[i].source == dragSource) shown = (int) i;
 
-    const float from = bipolarParam ? arcAngle (info.toNorm (0.0f)) : kArcStart, to = arcAngle (n);
-    if (std::abs (to - from) > 0.012f)
-    {
-        juce::Path v;
-        v.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, juce::jmin (from, to), juce::jmax (from, to), true);
-        g.setColour (colour);
-        g.strokePath (v, stroke);
-    }
-
-    const float capR = r - 5.5f;
-    g.setColour (hover || dragging ? col::controlHi : col::cap);
-    g.fillEllipse (c.x - capR, c.y - capR, capR * 2.0f, capR * 2.0f);
-    const float sn = std::sin (to), cs = -std::cos (to);
-    g.setColour (col::text);
-    g.drawLine (c.x + sn * capR * 0.3f, c.y + cs * capR * 0.3f, c.x + sn * (capR - 1.5f), c.y + cs * (capR - 1.5f), 1.7f);
-
-    // modulation: one arc per route, from the knob's setting to as far as the route can push it
-    for (size_t i = 0; i < routes.size(); ++i)
-    {
-        const auto& rt = routes[i];
-        const float lo = rt.bipolar ? n - std::abs (rt.amount) : juce::jmin (n, n + rt.amount);
-        const float hi = rt.bipolar ? n + std::abs (rt.amount) : juce::jmax (n, n + rt.amount);
-        const float aLo = arcAngle (lo), aHi = arcAngle (hi);
-        if (aHi - aLo < 0.01f) continue;
-        juce::Path arc;
-        arc.addCentredArc (c.x, c.y, r + 2.5f, r + 2.5f, 0.0f, aLo, aHi, true);
-        const bool emphasised = (int) i == hoverHandle || rt.source == dragSource;
-        g.setColour (modColour (rt.source).withAlpha (emphasised ? 1.0f : 0.8f));
-        g.strokePath (arc, juce::PathStrokeType (emphasised ? 2.4f : 1.8f));
-    }
-
-    if (liveNorm >= 0.0f && ! routes.empty())
-    {
-        const float a = arcAngle (liveNorm);
-        g.setColour (juce::Colours::white);
-        g.fillEllipse (c.x + std::sin (a) * arcR - 2.2f, c.y - std::cos (a) * arcR - 2.2f, 4.4f, 4.4f);
-    }
-
-    if (dropHover || dropHint)
-    {
-        g.setColour (modColour (ctx.draggedSource).withAlpha (dropHover ? 0.95f : 0.3f));
-        g.drawEllipse (c.x - r - 4.5f, c.y - r - 4.5f, diameter + 9.0f, diameter + 9.0f, dropHover ? 1.8f : 1.0f);
-    }
-
-    const int handles = juce::jmin (4, (int) routes.size());
-    for (int i = 0; i < handles; ++i)
-    {
-        const auto p = handleCentre (i);
-        const float hr = (i == hoverHandle || routes[(size_t) i].source == dragSource) ? 4.2f : 3.1f;
-        g.setColour (col::panel);
-        g.fillEllipse (p.x - hr - 1.0f, p.y - hr - 1.0f, hr * 2.0f + 2.0f, hr * 2.0f + 2.0f);
-        g.setColour (modColour (routes[(size_t) i].source));
-        g.fillEllipse (p.x - hr, p.y - hr, hr * 2.0f, hr * 2.0f);
-    }
-
+    // --- label, tags, value
     if (showLabel)
     {
-        const auto area = getLocalBounds().toFloat().withTop (c.y + r + 3.0f);
-        int shown = dragSource != 0 ? -1 : hoverHandle;
-        if (dragSource != 0)
-            for (size_t i = 0; i < routes.size(); ++i)
-                if (routes[i].source == dragSource) shown = (int) i;
+        const bool showAmount = shown >= 0 && shown < (int) routes.size();
+        const juce::String value = showAmount ? amountText (routes[(size_t) shown].amount) : valueText();
 
-        if (shown >= 0 && shown < (int) routes.size())
-            drawFitted (g, amountText (routes[(size_t) shown].amount), area, modColour (routes[(size_t) shown].source), 10.5f, Weight::SemiBold);
-        else if (hover || dragging)
-            drawFitted (g, valueText(), area, col::text, 10.5f, Weight::Medium);
+        // as many code tags as leave room for the value (squeezed a little at most)
+        const int tags = vertical ? juce::jmin (1, (int) routes.size()) : juce::jmin (3, (int) routes.size());
+        const float valueWidth = look == Look::Stacked ? 0.0f : juce::GlyphArrangement::getStringWidth (monoFont (11.0f), value) * 0.8f;
+        float labelEnd = f.label.getX() + labelWidth (label);
+        shownTags = 0;
+        for (int i = 0; i < tags; ++i)
+        {
+            const auto box = tagBox (i);
+            if (! vertical && box.getRight() > b.getRight() - valueWidth - 6.0f)
+                break;
+            ++shownTags;
+            const bool lit = i == shown;
+            if (lit)
+            {
+                g.setColour (col::buoy.withAlpha (0.16f));
+                g.fillRect (box);
+            }
+            g.setColour (col::buoy);
+            g.drawRect (box, 1.0f);
+            g.setColour (col::buoyText);
+            g.setFont (monoFont (8.0f, Weight::SemiBold));
+            g.drawText (modCode (routes[(size_t) i].source), box, juce::Justification::centred, false);
+            labelEnd = box.getRight();
+        }
+
+        const juce::Colour valueColour = showAmount ? col::buoyText : col::ink;
+        drawLabelAndValue (g, look == Look::Compact ? Look::Compact : look, f, label, value,
+                           hover || dragging ? col::ink : col::slate, valueColour, labelEnd);
+    }
+    else if (vertical)
+    {
+        // the name is drawn by the owner (a macro's renamable name): the value still goes on top
+        const bool showAmount = shown >= 0 && shown < (int) routes.size();
+        drawValue (g, showAmount ? amountText (routes[(size_t) shown].amount) : valueText(), f.value,
+                   showAmount ? col::buoyText : col::ink, juce::Justification::centred);
+    }
+
+    if (look == Look::Compact)
+        return;
+
+    // --- the line
+    const float origin = valueToPos (bipolarParam ? info.toNorm (0.0f) : 0.0f), pos = valueToPos (n);
+    if (vertical)
+    {
+        const float x = t.getCentreX();
+        g.setColour (col::rule (0.33f));
+        g.fillRect (x - 0.5f, t.getY(), 1.0f, t.getHeight());
+        for (const auto& rt : routes)
+        {
+            const float lo = valueToPos (rt.bipolar ? n - std::abs (rt.amount) : juce::jmin (n, n + rt.amount));
+            const float hi = valueToPos (rt.bipolar ? n + std::abs (rt.amount) : juce::jmax (n, n + rt.amount));
+            g.setColour (col::buoy.withAlpha (0.3f));
+            g.fillRect (x - 6.0f, juce::jmin (lo, hi), 5.5f, std::abs (hi - lo));
+        }
+        g.setColour (col::ink);
+        g.fillRect (x - 1.5f, juce::jmin (origin, pos), 3.0f, std::abs (pos - origin));
+        if (liveNorm >= 0.0f && ! routes.empty())
+        {
+            g.setColour (col::buoyText);
+            g.fillRect (x - 5.0f, valueToPos (liveNorm) - 0.75f, 10.0f, 1.5f);
+        }
+        g.setColour (col::buoy);
+        g.fillRect (juce::Rectangle<float> (15.0f, 3.0f).withCentre ({ x, pos }));
+    }
+    else if (look == Look::Row)
+    {
+        g.setColour (col::rule (0.3f));
+        g.fillRect (t.getX(), f.base, t.getWidth(), 1.0f);
+        g.setColour (col::ink);
+        g.fillRect (juce::jmin (origin, pos), f.base - 0.5f, std::abs (pos - origin), 2.0f);
+        g.setColour (col::buoy);
+        g.fillRect (pos - 1.0f, f.base - 4.0f, 2.5f, 7.0f);
+    }
+    else
+    {
+        const float y = f.base;
+        g.setColour (col::rule (0.25f));
+        for (int k = 1; k < 8; ++k)
+            g.fillRect (t.getX() + std::round (t.getWidth() * (float) k / 8.0f), y - 5.0f, 1.0f, 5.0f);
+
+        for (size_t i = 0; i < routes.size(); ++i)
+        {
+            const auto& rt = routes[i];
+            const float lo = valueToPos (rt.bipolar ? n - std::abs (rt.amount) : juce::jmin (n, n + rt.amount));
+            const float hi = valueToPos (rt.bipolar ? n + std::abs (rt.amount) : juce::jmax (n, n + rt.amount));
+            g.setColour (col::buoy.withAlpha ((int) i == shown ? 0.5f : 0.3f));
+            g.fillRect (lo, y - 6.0f, juce::jmax (1.0f, hi - lo), 6.0f);
+        }
+
+        g.setColour (col::rule (0.4f));
+        g.fillRect (t.getX(), y, t.getWidth(), 1.0f);
+        g.setColour (col::ink);
+        g.fillRect (juce::jmin (origin, pos), y - 1.0f, std::abs (pos - origin), 2.0f);
+        if (bipolarParam)
+            g.fillRect (origin - 0.5f, y - 4.0f, 1.0f, 4.0f);
+
+        if (liveNorm >= 0.0f && ! routes.empty())
+        {
+            g.setColour (col::buoyText);
+            g.fillRect (valueToPos (liveNorm) - 0.75f, y - 9.0f, 1.5f, 9.0f);
+        }
+
+        g.setColour (col::buoy);
+        g.fillRect (juce::jlimit (t.getX(), t.getRight() - 3.0f, pos - 1.5f), y - 7.0f, 3.0f, 12.0f);
+    }
+
+    // a modulation source is being dragged: this fader can take it
+    if (dropHover || dropHint)
+    {
+        const auto area = (vertical ? t.expanded (6.0f, 4.0f) : t.withTrimmedTop (-3.0f).withHeight (t.getHeight() + 8.0f)).reduced (0.5f);
+        if (dropHover)
+        {
+            g.setColour (col::buoy);
+            g.drawRect (area, 1.5f);
+        }
         else
-            drawText (g, label, area, col::textDim, kLabelSize, Weight::Medium, juce::Justification::centred, kLabelTracking);
+        {
+            const juce::Colour c = col::buoy.withAlpha (0.7f);
+            dashedRule (g, area.getX(), area.getRight(), area.getY(), c);
+            dashedRule (g, area.getX(), area.getRight(), area.getBottom() - 1.0f, c);
+        }
     }
 }
 
-void Knob::mouseEnter (const juce::MouseEvent&)   { hover = true; repaint(); }
+void Fader::mouseEnter (const juce::MouseEvent&)   { hover = true; repaint(); }
 
-void Knob::mouseExit (const juce::MouseEvent&)
+void Fader::mouseExit (const juce::MouseEvent&)
 {
     hover = false;
-    hoverHandle = -1;
+    hoverTag = -1;
     repaint();
 }
 
-void Knob::mouseMove (const juce::MouseEvent& e)
+void Fader::mouseMove (const juce::MouseEvent& e)
 {
-    const int h = handleAt (e.position);
-    if (h != hoverHandle)
+    const int h = tagAt (e.position);
+    if (h != hoverTag)
     {
-        hoverHandle = h;
+        hoverTag = h;
         repaint();
     }
 }
 
-void Knob::mouseDown (const juce::MouseEvent& e)
+void Fader::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
     {
@@ -531,12 +679,13 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
-    lastY = e.position.y;
-    const int h = handleAt (e.position);
+    lastPos = e.position;
+    const int h = tagAt (e.position);
     if (h >= 0)
     {
         dragSource = routes[(size_t) h].source;
         handleAmount = routes[(size_t) h].amount;
+        repaint();
         return;
     }
 
@@ -558,27 +707,31 @@ void Knob::mouseDown (const juce::MouseEvent& e)
     repaint();
 }
 
-void Knob::mouseDrag (const juce::MouseEvent& e)
+void Fader::mouseDrag (const juce::MouseEvent& e)
 {
-    const float dy = lastY - e.position.y;
-    lastY = e.position.y;
-    const float scale = e.mods.isShiftDown() ? 0.0006f : 0.0055f;
+    const float dx = e.position.x - lastPos.x, dy = lastPos.y - e.position.y;
+    lastPos = e.position;
+    const bool fine = e.mods.isShiftDown();
 
     if (dragSource != 0)
     {
-        handleAmount = juce::jlimit (-1.0f, 1.0f, handleAmount + dy * scale * 1.5f);
+        handleAmount = juce::jlimit (-1.0f, 1.0f, handleAmount + (dx + dy) * (fine ? 0.0008f : 0.006f));
         ctx.setAmount (dragSource, id, std::round (handleAmount * 200.0f) / 200.0f);
         return;
     }
 
     if (dragging)
     {
-        dragNorm = juce::jlimit (0.0f, 1.0f, dragNorm + dy * scale);
+        const auto t = track();
+        float delta = look == Look::Vertical ? dy / juce::jmax (20.0f, t.getHeight())
+                                             : dx / juce::jmax (20.0f, t.getWidth()) + dy * 0.0055f;
+        if (fine) delta *= 0.12f;
+        dragNorm = juce::jlimit (0.0f, 1.0f, dragNorm + delta);
         setNormDuringEdit (dragNorm);
     }
 }
 
-void Knob::mouseUp (const juce::MouseEvent&)
+void Fader::mouseUp (const juce::MouseEvent&)
 {
     if (dragging)
         endEdit();
@@ -587,18 +740,18 @@ void Knob::mouseUp (const juce::MouseEvent&)
     repaint();
 }
 
-void Knob::mouseDoubleClick (const juce::MouseEvent& e)
+void Fader::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
         return;
-    const int h = handleAt (e.position);
+    const int h = tagAt (e.position);
     if (h >= 0)
         ctx.disconnect (routes[(size_t) h].source, id);
     else
         resetToDefault();
 }
 
-void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+void Fader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (dragging || std::abs (wheel.deltaY) < 1.0e-4f)
         return;
@@ -606,15 +759,15 @@ void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
     setValueNow (info.toValue (juce::jlimit (0.0f, 1.0f, norm() + step)));
 }
 
-bool Knob::isInterestedInDragSource (const SourceDetails& d)
+bool Fader::isInterestedInDragSource (const SourceDetails& d)
 {
     return info.isModulatable() && ModChip::sourceFromDescription (d.description) != 0;
 }
 
-void Knob::itemDragEnter (const SourceDetails&)   { dropHover = true; repaint(); }
-void Knob::itemDragExit (const SourceDetails&)    { dropHover = false; repaint(); }
+void Fader::itemDragEnter (const SourceDetails&)   { dropHover = true; repaint(); }
+void Fader::itemDragExit (const SourceDetails&)    { dropHover = false; repaint(); }
 
-void Knob::itemDropped (const SourceDetails& d)
+void Fader::itemDropped (const SourceDetails& d)
 {
     dropHover = false;
     const int source = ModChip::sourceFromDescription (d.description);
@@ -623,11 +776,11 @@ void Knob::itemDropped (const SourceDetails& d)
     repaint();
 }
 
-void Knob::showMenu()
+void Fader::showMenu()
 {
     juce::PopupMenu m;
     addBasicMenuItems (m);
-    juce::Component::SafePointer<Knob> self (this);
+    juce::Component::SafePointer<Fader> self (this);
     const int dest = id;
 
     if (info.isModulatable())
@@ -672,12 +825,9 @@ NumBox::NumBox (UiContext& c, int paramId, juce::String labelText)
 void NumBox::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    const float w = juce::jmin (b.getWidth() - 6.0f, 48.0f);
-    const juce::Rectangle<float> box (b.getCentreX() - w * 0.5f, kBoxTop, w, kBoxHeight);
-    g.setColour (hover || dragging ? col::controlHi : col::control);
-    g.fillRoundedRectangle (box, 4.0f);
-    drawFitted (g, valueText(), box.reduced (3.0f, 0.0f), col::text, 11.5f, Weight::Medium);
-    drawText (g, label, b.withTop (kLabelTop), col::textDim, kLabelSize, Weight::Medium, juce::Justification::centred, kLabelTracking);
+    const auto f = frameFor (look, b);
+    drawLabelAndValue (g, look, f, label, valueText(), hover || dragging ? col::ink : col::slate, col::ink);
+    dashedRule (g, b.getX(), b.getRight(), f.base, hover || dragging ? col::ink : col::rule (0.55f));
 }
 
 void NumBox::mouseDown (const juce::MouseEvent& e)
@@ -709,7 +859,7 @@ void NumBox::mouseDrag (const juce::MouseEvent& e)
 {
     if (! dragging)
         return;
-    const float steps = std::round ((float) -e.getDistanceFromDragStartY() / 7.0f);
+    const float steps = std::round ((float) (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / 7.0f);
     setNormDuringEdit (info.toNorm (juce::jlimit (info.min, info.max, startValue + steps)));
 }
 
@@ -747,22 +897,18 @@ ChoiceBox::ChoiceBox (UiContext& c, int paramId, juce::String labelText)
 void ChoiceBox::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    const auto box = compact ? b.withSizeKeepingCentre (b.getWidth(), juce::jmin (b.getHeight(), kBoxHeight))
-                             : juce::Rectangle<float> (3.0f, kBoxTop, b.getWidth() - 6.0f, kBoxHeight);
-    g.setColour (hover ? col::controlHi : col::control);
-    g.fillRoundedRectangle (box, 4.0f);
-
-    if (box.getWidth() >= 64.0f)
+    const Look l = compact ? Look::Compact : look;
+    const auto f = frameFor (l, b);
+    if (l == Look::Compact)
     {
-        drawFitted (g, valueText(), box.withTrimmedLeft (8.0f).withTrimmedRight (18.0f), col::text, 11.5f, Weight::Medium,
-                    juce::Justification::centredLeft);
-        icon::chevron (g, juce::Rectangle<float> (box.getRight() - 16.0f, box.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
+        drawValue (g, valueText(), f.value.withTrimmedRight (12.0f), hover ? col::ink : col::ink, juce::Justification::centredLeft);
+        icon::chevron (g, juce::Rectangle<float> (b.getRight() - 9.0f, f.value.getCentreY() - 3.5f, 7.0f, 7.0f), 3, col::slate, 1.2f);
+        if (hover)
+            dashedRule (g, b.getX(), b.getRight(), f.base, col::rule (0.55f));
+        return;
     }
-    else
-        drawFitted (g, valueText(), box.reduced (3.0f, 0.0f), col::text, 11.0f, Weight::Medium);
-
-    if (! compact)
-        drawText (g, label, b.withTop (kLabelTop), col::textDim, kLabelSize, Weight::Medium, juce::Justification::centred, kLabelTracking);
+    drawLabelAndValue (g, l, f, label, valueText(), hover ? col::ink : col::slate, col::ink);
+    dashedRule (g, b.getX(), b.getRight(), f.base, hover ? col::ink : col::rule (0.55f));
 }
 
 void ChoiceBox::mouseDown (const juce::MouseEvent& e)
@@ -808,22 +954,43 @@ void Toggle::paint (juce::Graphics& g)
 
     if (style == Style::Power)
     {
-        icon::power (g, b.withSizeKeepingCentre (15.0f, 15.0f), on ? colour : (hover ? col::textDim : col::textFaint));
+        const float size = juce::jmin (11.0f, b.getWidth(), b.getHeight());
+        const auto dot = b.withSizeKeepingCentre (size, size);
+        if (on)
+        {
+            g.setColour (col::buoy);
+            g.fillEllipse (dot);
+        }
+        else
+        {
+            g.setColour (col::paper);
+            g.fillEllipse (dot);
+            g.setColour (hover ? col::buoy : col::ink);
+            g.drawEllipse (dot.reduced (0.75f), 1.5f);
+        }
         return;
     }
 
-    const float w = juce::jmin (b.getWidth() - 6.0f, 64.0f);
-    const auto box = b.getHeight() >= 46.0f ? juce::Rectangle<float> (b.getCentreX() - w * 0.5f, kBoxTop, w, kBoxHeight)
-                                            : b.withSizeKeepingCentre (b.getWidth(), juce::jmin (b.getHeight(), kBoxHeight));
-    g.setColour (on ? colour.withAlpha (0.22f) : (hover ? col::controlHi : col::control));
-    g.fillRoundedRectangle (box, 4.0f);
-    if (on)
+    if (style == Style::Pill)
     {
-        g.setColour (colour.withAlpha (0.7f));
-        g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.0f);
+        const float tw = juce::GlyphArrangement::getStringWidth (uiFont (10.0f, Weight::SemiBold, 0.1f), label.toUpperCase());
+        const auto box = b.withSizeKeepingCentre (juce::jmin (b.getWidth(), tw + 14.0f), juce::jmin (b.getHeight(), 20.0f)).reduced (0.5f);
+        if (on)
+        {
+            g.setColour (col::buoy.withAlpha (0.1f));
+            g.fillRect (box);
+        }
+        g.setColour (on ? col::buoy : (hover ? col::ink : col::rule (0.4f)));
+        g.drawRect (box, 1.0f);
+        g.setColour (on ? col::buoyText : (hover ? col::ink : col::slate));
+        g.setFont (uiFont (10.0f, Weight::SemiBold, 0.1f));
+        g.drawText (label.toUpperCase(), box, juce::Justification::centred, false);
+        return;
     }
-    drawText (g, label, box.reduced (2.0f, 0.0f), on ? colour.brighter (0.25f) : col::textDim, kLabelSize, Weight::SemiBold,
-              juce::Justification::centred, kLabelTracking);
+
+    const auto f = frameFor (look, b);
+    drawLabelAndValue (g, look, f, label, on ? "On" : "Off", hover ? col::ink : col::slate, on ? col::ink : col::slate);
+    dashedRule (g, b.getX(), b.getRight(), f.base, hover ? col::ink : col::rule (0.55f));
 }
 
 void Toggle::mouseDown (const juce::MouseEvent& e)
@@ -843,48 +1010,80 @@ Segmented::Segmented (juce::StringArray names) : options (std::move (names))
 {
 }
 
-void Segmented::paint (juce::Graphics& g)
+juce::Rectangle<float> Segmented::optionArea (int index) const
 {
     const auto b = getLocalBounds().toFloat();
     const int n = juce::jmax (1, options.size());
+    if (underline && packed)
+    {
+        const auto f = uiFont (textHeight, Weight::SemiBold, 0.12f);
+        float x = b.getX();
+        for (int i = 0; i < index; ++i)
+            x += juce::GlyphArrangement::getStringWidth (f, options[i].toUpperCase()) + gap;
+        return { x, b.getY(), juce::GlyphArrangement::getStringWidth (f, options[index].toUpperCase()), b.getHeight() };
+    }
     const float w = b.getWidth() / (float) n;
+    return { b.getX() + w * (float) index, b.getY(), w, b.getHeight() };
+}
+
+int Segmented::optionAt (juce::Point<float> p) const
+{
+    for (int i = 0; i < options.size(); ++i)
+        if (optionArea (i).expanded (underline && packed ? gap * 0.5f : 0.0f, 0.0f).contains (p))
+            return i;
+    return -1;
+}
+
+void Segmented::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
 
     if (! underline)
     {
-        g.setColour (col::control.withAlpha (0.55f));
-        g.fillRoundedRectangle (b, 4.0f);
+        g.setColour (col::ink);
+        g.drawRect (b, 1.0f);
     }
 
     for (int i = 0; i < options.size(); ++i)
     {
-        const juce::Rectangle<float> seg (b.getX() + w * (float) i, b.getY(), w, b.getHeight());
+        const auto seg = optionArea (i);
         const bool on = i == selected;
+        const juce::String text = options[i].toUpperCase();
         if (underline)
         {
-            drawText (g, options[i], seg, on ? col::text : (i == hoverIndex ? col::text.withAlpha (0.8f) : col::textDim), 12.0f,
-                      Weight::SemiBold, juce::Justification::centred, 0.1f);
+            const auto f = uiFont (textHeight, Weight::SemiBold, 0.12f);
+            const float tw = juce::GlyphArrangement::getStringWidth (f, text);
+            g.setColour (on ? col::ink : (i == hoverIndex ? col::ink.withAlpha (0.8f) : col::slate));
+            g.setFont (f);
+            g.drawText (text, seg, juce::Justification::centred, false);
             if (on)
             {
                 g.setColour (colour);
-                g.fillRoundedRectangle (seg.getCentreX() - 14.0f, seg.getBottom() - 3.0f, 28.0f, 2.5f, 1.2f);
+                g.fillRect (juce::Rectangle<float> (tw, 2.0f).withCentre ({ seg.getCentreX(), seg.getBottom() - 1.0f }));
             }
         }
         else
         {
             if (on)
             {
-                g.setColour (col::controlHi);
-                g.fillRoundedRectangle (seg.reduced (1.5f), 3.0f);
+                g.setColour (col::ink);
+                g.fillRect (seg);
             }
-            drawText (g, options[i], seg, on ? col::text : (i == hoverIndex ? col::text.withAlpha (0.8f) : col::textDim), 10.0f,
-                      Weight::SemiBold, juce::Justification::centred, 0.05f);
+            else if (i > 0 && i - 1 != selected)
+            {
+                g.setColour (col::rule (0.4f));
+                g.fillRect (seg.getX(), seg.getY() + 4.0f, 1.0f, seg.getHeight() - 8.0f);
+            }
+            g.setColour (on ? col::paper : (i == hoverIndex ? col::ink : col::slate));
+            g.setFont (uiFont (10.0f, Weight::SemiBold, 0.1f));
+            g.drawText (text, seg, juce::Justification::centred, false);
         }
     }
 }
 
 void Segmented::mouseMove (const juce::MouseEvent& e)
 {
-    const int i = juce::jlimit (0, juce::jmax (0, options.size() - 1), (int) (e.position.x / juce::jmax (1.0f, (float) getWidth()) * (float) options.size()));
+    const int i = optionAt (e.position);
     if (i != hoverIndex)
     {
         hoverIndex = i;
@@ -894,9 +1093,9 @@ void Segmented::mouseMove (const juce::MouseEvent& e)
 
 void Segmented::mouseDown (const juce::MouseEvent& e)
 {
-    if (options.isEmpty())
+    const int i = optionAt (e.position);
+    if (i < 0)
         return;
-    const int i = juce::jlimit (0, options.size() - 1, (int) (e.position.x / juce::jmax (1.0f, (float) getWidth()) * (float) options.size()));
     setSelected (i);
     if (onSelect) onSelect (i);
 }
@@ -919,34 +1118,46 @@ FlatButton::FlatButton (const juce::String& text) : juce::Button (text)
 void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const auto b = getLocalBounds().toFloat();
-    if (lit)
+    const bool enabled = isEnabled();
+    juce::Colour c = ! enabled ? col::textFaint : ((highlighted || lit) ? col::ink : col::ink.withAlpha (0.86f));
+
+    if (primary && enabled)
     {
-        g.setColour (litColour.withAlpha (0.2f));
-        g.fillRoundedRectangle (b, 4.0f);
+        g.setColour (down ? col::ink.withAlpha (0.85f) : col::ink);
+        g.fillRect (b);
+        c = col::paper;
     }
-    else if (filled)
+    else if (filled || lit)
     {
-        g.setColour (down ? col::controlHi.brighter (0.1f) : (highlighted ? col::controlHi : col::control));
-        g.fillRoundedRectangle (b, 4.0f);
+        if (down || (highlighted && filled))
+        {
+            g.setColour (col::ink.withAlpha (down ? 0.1f : 0.05f));
+            g.fillRect (b);
+        }
+        g.setColour (lit ? litColour : (enabled ? col::ink : col::rule (0.35f)));
+        g.drawRect (b, lit ? 1.5f : 1.0f);
+        if (lit) c = col::buoyText;
     }
-    else if (highlighted)
+    else if (! drawIcon)
     {
-        g.setColour (col::control.withAlpha (0.7f));
-        g.fillRoundedRectangle (b, 4.0f);
+        c = ! enabled ? col::textFaint : (highlighted ? col::ink : col::slate);
     }
 
-    const juce::Colour c = ! isEnabled() ? col::textFaint : (lit ? litColour.brighter (0.2f) : (highlighted ? col::text : col::textDim));
     if (drawIcon)
         drawIcon (g, b, c);
     else
-        drawText (g, getButtonText(), b.reduced (6.0f, 0.0f), c, textHeight, weight, justification);
+    {
+        g.setColour (c);
+        g.setFont (uiFont (textHeight, weight, 0.1f));
+        g.drawText (getButtonText().toUpperCase(), b.reduced (6.0f, 0.0f), justification, true);
+    }
 }
 
 // =============================================================================================
 ModChip::ModChip (UiContext& c, int modSource, juce::String chipText)
-    : source (modSource), ctx (c), text (chipText.isNotEmpty() ? chipText : modShortName (modSource))
+    : source (modSource), ctx (c), text (chipText.isNotEmpty() ? chipText : modCode (modSource))
 {
-    setTooltip ("Drag onto a knob to modulate it with " + juce::String (cno::modSourceName (modSource)));
+    setTooltip ("Drag onto any value to modulate it with " + juce::String (cno::modSourceName (modSource)));
     setMouseCursor (juce::MouseCursor::DraggingHandCursor);
 }
 
@@ -961,37 +1172,53 @@ int ModChip::sourceFromDescription (const juce::var& description)
 
 float ModChip::idealWidth() const
 {
-    return juce::GlyphArrangement::getStringWidth (uiFont (9.5f, Weight::SemiBold, 0.05f), text) + 25.0f;
+    return juce::GlyphArrangement::getStringWidth (monoFont (10.0f, Weight::SemiBold), text) + 12.0f;
 }
 
 void ModChip::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    const juce::Colour c = modColour (source);
 
     if (tabLook)
     {
+        const auto f = uiFont (11.0f, Weight::SemiBold, 0.12f);
+        const float tw = juce::GlyphArrangement::getStringWidth (f, text.toUpperCase());
+        g.setColour (selected || hover ? col::ink : col::slate);
+        g.setFont (f);
+        g.drawText (text.toUpperCase(), b, juce::Justification::centred, false);
         if (selected)
         {
-            g.setColour (col::control);
-            g.fillRoundedRectangle (b.reduced (0.0f, 2.0f), 4.0f);
+            g.setColour (col::buoy);
+            g.fillRect (juce::Rectangle<float> (tw, 2.0f).withCentre ({ b.getCentreX(), b.getBottom() - 1.0f }));
         }
-        const float tw = juce::GlyphArrangement::getStringWidth (uiFont (10.5f, Weight::SemiBold, 0.06f), text);
-        const float x = b.getCentreX() - (tw + 10.0f) * 0.5f;
-        g.setColour (c.withAlpha (selected || hover ? 1.0f : 0.6f));
-        g.fillEllipse (x, b.getCentreY() - 2.5f, 5.0f, 5.0f);
-        drawText (g, text, juce::Rectangle<float> (x + 10.0f, b.getY(), tw + 4.0f, b.getHeight()),
-                  selected ? col::text : (hover ? col::text.withAlpha (0.85f) : col::textDim), 10.5f, Weight::SemiBold,
-                  juce::Justification::centredLeft, 0.06f);
         return;
     }
 
-    g.setColour (hover ? col::controlHi : col::control);
-    g.fillRoundedRectangle (b, b.getHeight() * 0.5f);
-    g.setColour (c);
-    g.fillEllipse (b.getX() + 7.0f, b.getCentreY() - 3.0f, 6.0f, 6.0f);
-    drawText (g, text, b.withTrimmedLeft (17.0f).withTrimmedRight (5.0f), hover ? col::text : col::text.withAlpha (0.82f), 9.5f,
-              Weight::SemiBold, juce::Justification::centredLeft, 0.05f);
+    if (plainLook)
+    {
+        const bool lit = hover || ctx.draggedSource == source;
+        drawLabel (g, text, b, lit ? col::buoyText : col::ink, juce::Justification::centred);
+        return;
+    }
+
+    // a source that already modulates something is marked in orange
+    bool inUse = false;
+    const auto& m = ctx.patch().matrix;
+    for (int i = 0; i < m.count && ! inUse; ++i)
+        inUse = m.c[i].source == source || m.c[i].via == source;
+
+    const bool lit = inUse || selected || ctx.draggedSource == source;
+    const auto box = b.reduced (0.5f);
+    if (hover)
+    {
+        g.setColour (col::ink.withAlpha (0.06f));
+        g.fillRect (box);
+    }
+    g.setColour (lit ? col::buoy : (hover ? col::ink : col::rule (0.36f)));
+    g.drawRect (box, 1.0f);
+    g.setColour (lit ? col::buoyText : col::ink);
+    g.setFont (monoFont (10.0f, Weight::SemiBold));
+    g.drawFittedText (text, box.getSmallestIntegerContainer().reduced (3, 0), juce::Justification::centred, 1, 0.7f);
 }
 
 void ModChip::mouseDown (const juce::MouseEvent&)
@@ -1035,35 +1262,39 @@ Panel::Panel (UiContext& c, juce::String panelTitle, int powerParam)
 
 int Panel::titleRight() const
 {
-    const float w = juce::GlyphArrangement::getStringWidth (uiFont (11.0f, Weight::SemiBold, 0.1f), title);
-    return (power != nullptr ? 30 : 12) + juce::roundToInt (w) + 10;
+    float w = juce::GlyphArrangement::getStringWidth (uiFont (11.0f, Weight::SemiBold, 0.14f), title.toUpperCase());
+    if (number.isNotEmpty())
+        w += juce::GlyphArrangement::getStringWidth (monoFont (10.0f), number) + 10.0f;
+    return (power != nullptr ? 20 : 0) + juce::roundToInt (w) + 10;
 }
 
 void Panel::resized()
 {
     if (power != nullptr)
-        power->setBounds (7, 4, 20, 18);
+        power->setBounds (-2, titleTop + (kTitleHeight - 16) / 2, 16, 16);
 }
 
 void Panel::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (col::panel);
-    g.fillRoundedRectangle (b, 6.0f);
-    g.setColour (col::panelEdge);
-    g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
-
-    const bool on = power == nullptr || power->isOn();
-    drawText (g, title, juce::Rectangle<float> (power != nullptr ? 30.0f : 12.0f, 0.0f, 220.0f, (float) kTitleHeight),
-              on ? col::text : col::textDim, 11.0f, Weight::SemiBold, juce::Justification::centredLeft, 0.1f);
+    if (title.isNotEmpty())
+        drawHeading (g, number, title, juce::Rectangle<float> (power != nullptr ? 20.0f : 0.0f, (float) titleTop, b.getWidth(), (float) kTitleHeight));
+    g.setColour (col::rule (0.2f));
+    if (ruleUnderTitle)
+        g.fillRect (0.0f, (float) (titleTop + kTitleHeight) - 1.0f, b.getWidth(), 1.0f);
+    if (ruleAtBottom)
+        g.fillRect (0.0f, b.getBottom() - 1.0f, b.getWidth(), 1.0f);
 }
 
 void Panel::paintOverChildren (juce::Graphics& g)
 {
     if (power != nullptr && ! power->isOn())
     {
-        g.setColour (col::panel.withAlpha (0.6f));
-        g.fillRoundedRectangle (body().toFloat().reduced (1.0f), 5.0f);
+        g.saveState();
+        g.excludeClipRegion (power->getBounds());
+        g.setColour (col::paper.withAlpha (0.55f));
+        g.fillRect (getLocalBounds());
+        g.restoreState();
     }
 }
 

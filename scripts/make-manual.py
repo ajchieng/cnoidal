@@ -18,27 +18,29 @@ SOURCE = ROOT / "docs" / "MANUAL.md"
 TARGET = ROOT / "Assets" / "Manual" / "Cnoidal Manual.html"
 
 STYLE = """
-:root { color-scheme: dark; }
+:root { color-scheme: light dark; --paper: #f1ece1; --ink: #18283a; --slate: #5a6573; --buoy: #d9481c; --buoy-text: #a8370f; --rule: #c5c6c4; --code: #e7e1d4; }
+@media (prefers-color-scheme: dark) { :root { --paper: #0f1820; --ink: #e8e2d4; --slate: #8e99a6; --buoy: #ff6b3d; --buoy-text: #ff8a63; --rule: #3a4550; --code: #1a2631; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: #0f1218; color: #d5dae3; font: 16px/1.6 -apple-system, "Inter", "Segoe UI", Helvetica, Arial, sans-serif; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "IBM Plex Sans", "IBM Plex Sans Condensed", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
 main { max-width: 860px; margin: 0 auto; padding: 56px 28px 96px; }
-h1 { font-size: 34px; letter-spacing: 0.02em; margin: 0 0 20px; color: #ffffff; }
-h2 { font-size: 23px; margin: 56px 0 12px; padding-top: 20px; border-top: 1px solid #252b36; color: #ffffff; }
-h3 { font-size: 17px; margin: 32px 0 8px; color: #ffffff; }
+h1 { font: 600 30px/1.2 "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1.5px solid var(--ink); }
+h2 { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; margin: 56px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+h3 { font-size: 16px; margin: 32px 0 8px; }
 p { margin: 12px 0; }
-a { color: #4fc3ff; text-decoration: none; }
+a { color: var(--buoy-text); text-decoration: none; }
 a:hover { text-decoration: underline; }
-strong { color: #ffffff; font-weight: 600; }
-code { font: 13.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: #1b202a; border-radius: 4px; padding: 2px 6px; color: #e6e9ef; }
+strong { font-weight: 600; }
+code { font: 13.5px/1.4 "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; }
 ul, ol { padding-left: 24px; margin: 12px 0; }
 li { margin: 5px 0; }
+li::marker { color: var(--slate); }
 table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 15px; }
-th { text-align: left; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #8b93a3; font-weight: 600; }
-th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid #252b36; vertical-align: top; }
-td:first-child { white-space: nowrap; color: #ffffff; }
+th { text-align: left; font-size: 11.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--slate); font-weight: 500; }
+th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+td:first-child { white-space: nowrap; font-weight: 600; }
 nav ul { columns: 2; list-style: none; padding: 0; }
 @media (max-width: 640px) { nav ul { columns: 1; } td:first-child { white-space: normal; } }
-@media print { body { background: #ffffff; color: #111111; } h1, h2, h3, strong, td:first-child { color: #000000; } code { background: #eeeeee; color: #000000; } th, td, h2 { border-color: #cccccc; } a { color: #0057b8; } }
+@media print { :root { --paper: #ffffff; --ink: #111111; --slate: #555555; --buoy-text: #a8370f; --rule: #cccccc; --code: #eeeeee; } }
 """
 
 

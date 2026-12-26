@@ -12,7 +12,7 @@ set(_clap "${CMAKE_CURRENT_SOURCE_DIR}/clap-juce-extensions")
 
 # "Title | what it is used for | file"
 set(_parts
-    "Inter|The typeface of the interface. Copyright (c) 2016 The Inter Project Authors.|${CMAKE_CURRENT_SOURCE_DIR}/Assets/Fonts/Inter-LICENSE.txt"
+    "IBM Plex|The typefaces of the interface (IBM Plex Sans Condensed and IBM Plex Mono). Copyright (c) 2017 IBM Corp.|${CMAKE_CURRENT_SOURCE_DIR}/Assets/Fonts/IBM-Plex-LICENSE.txt"
     "VST 3 SDK|The VST3 plug-in format.|${_juce}/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt"
     "AudioUnitSDK|The Audio Unit plug-in format.|${_juce}/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"
     "CLAP|The CLAP plug-in format.|${_clap}/clap-libs/clap/LICENSE"

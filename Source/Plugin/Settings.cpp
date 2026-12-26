@@ -65,6 +65,17 @@ void setWindowScale (float scale)
     write ("windowScale", juce::roundToInt (juce::jlimit (0.7f, 2.0f, scale) * 100.0f) / 100.0);
 }
 
+bool nightChart()
+{
+    const juce::ScopedLock sl (lock());
+    return (bool) read().getProperty ("nightChart", false);
+}
+
+void setNightChart (bool night)
+{
+    write ("nightChart", night);
+}
+
 juce::String author()
 {
     const juce::ScopedLock sl (lock());

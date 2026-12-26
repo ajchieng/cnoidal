@@ -2,14 +2,14 @@
 
 Cnoidal is built with the components below. JUCE and clap-juce-extensions are not stored in
 this repository: `scripts/bootstrap.sh` fetches them, and CLAP itself arrives with the latter.
-The Inter font files are in `Assets/Fonts`.
+The IBM Plex font files are in `Assets/Fonts`.
 
 | Component | Used for | Licence |
 | --- | --- | --- |
 | [JUCE](https://juce.com) 8.0.13 | plug-in formats, windows, drawing, audio file reading | AGPLv3 or the commercial JUCE licence (`JUCE/LICENSE.md`) |
 | [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) | the CLAP format | MIT |
 | [CLAP](https://github.com/free-audio/clap) and clap-helpers | the CLAP format | MIT |
-| [Inter](https://rsms.me/inter/) | interface typeface | SIL Open Font License 1.1 (`Assets/Fonts/Inter-LICENSE.txt`) |
+| [IBM Plex](https://github.com/IBM/plex) Sans Condensed and Mono | interface typefaces | SIL Open Font License 1.1 (`Assets/Fonts/IBM-Plex-LICENSE.txt`) |
 
 JUCE in turn bundles third-party code that ends up in the binary, each part under its own
 licence:

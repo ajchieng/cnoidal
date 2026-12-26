@@ -80,10 +80,13 @@ juce_add_binary_data(CnoidalAssets
     NAMESPACE CnoidalAssets
     HEADER_NAME CnoidalAssets.h
     SOURCES
-        Assets/Fonts/Inter-Regular.ttf
-        Assets/Fonts/Inter-Medium.ttf
-        Assets/Fonts/Inter-SemiBold.ttf
-        Assets/Fonts/Inter-Bold.ttf
+        Assets/Fonts/IBMPlexSansCondensed-Regular.ttf
+        Assets/Fonts/IBMPlexSansCondensed-Medium.ttf
+        Assets/Fonts/IBMPlexSansCondensed-SemiBold.ttf
+        Assets/Fonts/IBMPlexSansCondensed-Bold.ttf
+        Assets/Fonts/IBMPlexMono-Regular.ttf
+        Assets/Fonts/IBMPlexMono-Medium.ttf
+        Assets/Fonts/IBMPlexMono-SemiBold.ttf
         "Assets/Manual/Cnoidal Manual.html"
         "${CNOIDAL_LICENCES_FILE}"
         ${CNOIDAL_PRESET_FILES})
