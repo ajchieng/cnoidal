@@ -585,12 +585,31 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
             const uint32_t mask = (1u << shift) - 1u;
             const float scale = 1.0f / (float) (1u << shift);
 
+            // Below about 70 kHz the top octave a copy holds can be heard. Within a quarter of an
+            // octave of the point where the next, darker copy takes over, the two are mixed, so a
+            // bend, a glide or vibrato across it does not drop that octave at once.
+            float darker = 0.0f;
+            if (sr < 70000.0f && strict < Wavetable::kNumMips - 1)
+            {
+                const float toNext = (float) strict - std::log2 (1024.0f * carrier / lim);
+                if (toNext < 0.25f)
+                    darker = 1.0f - std::max (0.0f, toNext) * 4.0f;
+            }
+            const auto& next = wt.mip (darker > 0.0f ? strict + 1 : strict);
+            const float* na = next.frame (fA);
+            const float* nb = next.frame (fB);
+            const int nShift = 32 - next.bits;
+            const uint32_t nMask = (1u << nShift) - 1u;
+            const float nScale = 1.0f / (float) (1u << nShift);
+
             if (single)
             {
                 for (int i = 0; i < n; ++i)
                 {
                     ph += ic; ic += (uint32_t) dInc;
-                    const float v = hermite (a + (ph >> shift), (float) (ph & mask) * scale);
+                    float v = hermite (a + (ph >> shift), (float) (ph & mask) * scale);
+                    if (darker > 0.0f)
+                        v += (hermite (na + (ph >> nShift), (float) (ph & nMask) * nScale) - v) * darker;
                     gl += dgl; gr += dgr;
                     outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
                 }
@@ -604,7 +623,14 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
                     const float t = (float) (ph & mask) * scale;
                     const float va = hermite (a + idx, t);
                     fr += dFrac;
-                    const float v = va + (hermite (b + idx, t) - va) * fr;
+                    float v = va + (hermite (b + idx, t) - va) * fr;
+                    if (darker > 0.0f)
+                    {
+                        const uint32_t nIdx = ph >> nShift;
+                        const float nt = (float) (ph & nMask) * nScale;
+                        const float nva = hermite (na + nIdx, nt);
+                        v += (nva + (hermite (nb + nIdx, nt) - nva) * fr - v) * darker;
+                    }
                     gl += dgl; gr += dgr;
                     outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
                 }
@@ -986,10 +1012,13 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             continue;
 
         const double rate = std::min (baseRate * (double) layout.ratio[u], 64.0);
-        const int mip = smp.mipForRate (rate);
+        float darker = 0.0f;                                    // share of the next copy, near where it takes over
+        const int mip = smp.mipForRate (rate, 0.1, darker);
         const double scale = 1.0 / (double) (1 << mip);
         const float* dL = smp.data (0, mip);
         const float* dR = smp.data (1, mip);
+        const float* nL = smp.data (0, darker > 0.0f ? mip + 1 : mip);
+        const float* nR = smp.data (1, darker > 0.0f ? mip + 1 : mip);
         double p = pos[u];
         float d = dir[u];
         if (p > top) p = top; else if (p < 0.0) p = 0.0;         // the sample may have been swapped for a shorter one
@@ -1001,6 +1030,15 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             const float t = (float) (pm - (double) ip);
             float vl = hermite (dL + ip, t);
             float vr = stereo ? hermite (dR + ip, t) : vl;
+            if (darker > 0.0f)
+            {
+                const double pn = pm * 0.5;
+                const int in = (int) pn;
+                const float tn = (float) (pn - (double) in);
+                const float nl = hermite (nL + in, tn);
+                vl += (nl - vl) * darker;
+                vr += ((stereo ? hermite (nR + in, tn) : nl) - vr) * darker;
+            }
 
             if (useXfade && p >= xfStart)
             {

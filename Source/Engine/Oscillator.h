@@ -38,6 +38,21 @@ struct SampleData
         return k;
     }
 
+    // The same, with the share of the next, darker copy to mix in. Within `margin` octaves below
+    // the point where that copy takes over, the two are mixed, so a note sliding across the point
+    // (a bend, vibrato, unison detune) does not lose its top octave all at once.
+    int mipForRate (double rate, double margin, float& nextShare) const noexcept
+    {
+        const int k = mipForRate (rate);
+        nextShare = 0.0f;
+        if (k >= numMips - 1 || margin <= 0.0)
+            return k;
+        const double toNext = (double) k - std::log2 (std::max (rate, 1.0e-9) / 1.1);   // octaves left before copy k + 1 is due
+        if (toNext < margin)
+            nextShare = (float) (1.0 - std::max (0.0, toNext) / margin);
+        return k;
+    }
+
     // `seamless`: the audio is a loop whose end runs straight on into its start (the factory pads):
     // the guard samples then hold the other end, the reduced copies are made round the seam, and a
     // loop over the whole sample plays all of it, frame after frame.

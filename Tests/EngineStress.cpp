@@ -978,6 +978,70 @@ void seamlessLoops()
     expect (seam < 1.5 * 2.0 * kPi * 1000.5 / 48000.0 * 0.5, "a loop starting at the very beginning, with X-FADE, has no click where it goes round (largest step " + num (seam) + ")");
 }
 
+// A note sliding across the point where a darker band-limited copy takes over (a sample above its
+// root; a wavetable at QUALITY 1x): its brightness changes gradually there, not all at once.
+// Measured as the largest change in high-frequency energy from one 10 ms window to the next.
+double largestBrightnessStep (const std::vector<float>& x, size_t window = 480)
+{
+    std::vector<double> hf;
+    for (size_t at = 0; at + window <= x.size(); at += window)
+    {
+        double e = 0.0;
+        for (size_t i = at + 1; i < at + window; ++i) e += ((double) x[i] - x[i - 1]) * ((double) x[i] - x[i - 1]);
+        hf.push_back (e);
+    }
+    double step = 0.0;
+    for (size_t k = 1; k < hf.size(); ++k)
+        step = std::max (step, std::abs (10.0 * std::log10 ((hf[k] + 1.0e-12) / (hf[k - 1] + 1.0e-12))));
+    return step;
+}
+
+void gentleCopySwitches()
+{
+    // white noise: every frequency, so a copy that drops the top shows at once
+    Random noise (99);
+    std::vector<float> white (96000);
+    for (auto& w : white) w = 0.3f * (2.0f * noise.uni() - 1.0f);
+    const auto smp = SampleData::create ("Noise", "test", 48000.0, white.data(), nullptr, (int) white.size(), true);
+    {
+        SampleOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (1u);
+        std::vector<float> l (16), r (16), raw (16), out;
+        for (int b = 0; b < 48000 * 3 / 16; ++b)
+        {
+            SampleOsc::Settings st;
+            st.sample = smp.get();
+            st.ratio = 1.0f + 0.25f * (float) b / (float) (48000 * 3 / 16);           // up a quarter, across the switch at 1.1
+            st.loopMode = LoopMode::Forward;
+            osc.render (l.data(), r.data(), raw.data(), 16, st);
+            out.insert (out.end(), raw.begin(), raw.end());
+        }
+        const double step = largestBrightnessStep (out);
+        expect (step < 4.0, "a sample sliding up across the point where a darker copy takes over: its brightness moves at most " + num (step) + " dB in 10 ms");
+    }
+    {
+        // a saw: every harmonic, so a copy that drops its top octave shows
+        WavetableOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (0.0f, 0.0f, 1u);
+        std::vector<float> saw ((size_t) Wavetable::kFrameSize);
+        for (int i = 0; i < Wavetable::kFrameSize; ++i) saw[(size_t) i] = 1.0f - 2.0f * (float) i / (float) Wavetable::kFrameSize;
+        const auto table = Wavetable::fromFrames ("Saw", saw.data(), 1, Wavetable::Normalize::None);
+        std::vector<float> l (16), r (16), raw (16), out;
+        for (int b = 0; b < 48000 * 3 / 16; ++b)
+        {
+            WavetableOsc::Settings st;
+            st.table = table.get();
+            st.freq = 40.0f * std::pow (2.0f, 1.2f * (float) b / (float) (48000 * 3 / 16));   // across a copy's switch point
+            osc.render (l.data(), r.data(), raw.data(), 16, st);
+            out.insert (out.end(), raw.begin(), raw.end());
+        }
+        const double step = largestBrightnessStep (out, 4800);
+        expect (step < 2.0, "a wavetable sliding up at QUALITY 1x across the point where a darker copy takes over: its brightness moves at most " + num (step) + " dB in 100 ms");
+    }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -1004,6 +1068,7 @@ const Case cases[] = {
     { "smooth-morphs",         smoothMorphs,        nullptr },
     { "grains-and-unison",     grainsAndUnisonStarts, nullptr },
     { "seamless-loops",        seamlessLoops,       nullptr },
+    { "gentle-copy-switches",  gentleCopySwitches,  nullptr },
 };
 } // namespace
 
