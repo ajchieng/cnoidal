@@ -1473,6 +1473,44 @@ void hostToldOfLoads()
                 + juce::String (ear.stateChanges) + " state changes, " + juce::String (ear.programChanges) + " program changes)");
 }
 
+// A project saved by a newer version: its sound is not replaced by whatever this version had,
+// saving hands it back unchanged, and only an edit here makes it this version's sound.
+void newerStateKept()
+{
+    const auto pack = [] (const juce::String& json, int headerVersion)
+    {
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (headerVersion);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+
+    for (int kind = 0; kind < 2; ++kind)
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        juce::var v = rig.proc.stateToVar (true);
+        v.getDynamicObject()->setProperty ("name", "From The Future");
+        if (kind == 0) v.getDynamicObject()->setProperty ("cnoidal", 7);              // a newer preset format
+        const juce::MemoryBlock future = pack (juce::JSON::toString (v, true), kind == 0 ? 1 : 9);
+        const juce::String what = kind == 0 ? "a state in a newer format" : "a state with a newer header";
+
+        rig.proc.setStateInformation (future.getData(), (int) future.getSize());
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        expect (saved == future && rig.proc.stateNotice().isNotEmpty(), what + " is saved back exactly as it came, and the window has a notice to show");
+
+        rig.proc.setValue (cno::pid::AmpLevel, 0.4f);                                 // an edit here
+        rig.proc.getStateInformation (saved);
+        expect (saved != future && rig.proc.stateNotice().isEmpty(), "... until something is changed here: then this version's sound is saved");
+    }
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1525,6 +1563,7 @@ const Case cases[] = {
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
     { "save-during-load",      saveDuringLoad,         nullptr },
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
+    { "newer-state-kept",      newerStateKept,         nullptr },
 };
 } // namespace
 

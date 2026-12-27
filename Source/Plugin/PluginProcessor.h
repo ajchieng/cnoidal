@@ -158,6 +158,10 @@ public:
     std::atomic<int>   uiOpenOsc { -1 };       // the oscillator row opened to show all its controls, -1 for none
     std::atomic<float> cpuLoad { 0.0f };
 
+    // Not empty when the host handed over a state this version cannot read (one saved by a newer
+    // Cnoidal): what to tell the player. That state is saved back unchanged until something is edited.
+    juce::String stateNotice() const;
+
     // The whole sound as JSON (the preset format); with the session extras when asked.
     juce::var stateToVar (bool forSession) const;
     juce::String applyState (const juce::var& data, bool isPreset);
@@ -266,6 +270,11 @@ private:
     std::vector<float> scratch;
     int scratchSize = 0;
     double lastBpm = 120.0;
+
+    // a state this version could not read, kept to be handed back as it was (stateLock)
+    juce::MemoryBlock unreadableState;
+    juce::String unreadableNotice;
+    int unreadableAt = 0;                           // historyChanges + stateEpoch when it came: any edit moves it
     double loadSmoothed = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CnoidalProcessor)

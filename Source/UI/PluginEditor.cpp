@@ -36,6 +36,8 @@ public:
         addChildComponent (toast);
 
         ctx.showMessage = [this] (const juce::String& message) { toast.show (message); };
+        if (const juce::String notice = p.stateNotice(); notice.isNotEmpty())
+            toast.show (notice);
         ctx.openWavetableEditor = [this] (int osc, bool startBlank) { showWavetableEditor (osc, startBlank); };
         ctx.openSaveDialog = [this] (const juce::String& category) { showSaveDialog (true, category); };
 

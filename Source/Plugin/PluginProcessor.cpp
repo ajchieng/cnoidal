@@ -891,8 +891,29 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
     return {};
 }
 
+juce::String CnoidalProcessor::stateNotice() const
+{
+    const juce::ScopedLock state (stateLock);
+    return unreadableState.isEmpty() ? juce::String() : unreadableNotice;
+}
+
 void CnoidalProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    {
+        // A state this version could not read is handed back as it came, so that saving the
+        // project here does not overwrite it, until the player changes something.
+        const juce::ScopedLock state (stateLock);
+        if (! unreadableState.isEmpty())
+        {
+            if (historyChanges.load() + stateEpoch.load() == unreadableAt)
+            {
+                destData = unreadableState;
+                return;
+            }
+            unreadableState.reset();
+        }
+    }
+
     const juce::String json = juce::JSON::toString (stateToVar (true), true);
 
     destData.reset();
@@ -913,6 +934,7 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     juce::String json;
     const auto* bytes = static_cast<const char*> (data);
+    bool newer = false;
 
     // A state can come from anywhere (a project somebody sent, a damaged file). A few packed
     // kilobytes can unpack to gigabytes, so the unpacking stops at a limit, and the text is read
@@ -920,6 +942,7 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (sizeInBytes > 8 && (std::memcmp (bytes, kStateMagic, sizeof (kStateMagic)) == 0
                              || std::memcmp (bytes, kOldStateMagic, sizeof (kOldStateMagic)) == 0))
     {
+        newer = (int) juce::ByteOrder::littleEndianInt (bytes + 4) > kStateVersion;     // (written by writeInt: little-endian)
         juce::MemoryInputStream in (bytes + 8, (size_t) sizeInBytes - 8, false);
         juce::GZIPDecompressorInputStream unzip (in);
         if (! readTextUpTo (unzip, json, kMaxStateBytes))
@@ -931,8 +954,26 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     juce::var parsed;
-    if (parseJson (json, parsed, kMaxStateBytes).wasOk())
-        applyState (parsed, false);
+    if (parseJson (json, parsed, kMaxStateBytes).failed())
+        return;
+
+    // Cnoidal's, and from a newer version: not read, and kept to be saved back unchanged.
+    const char* mark = parsed.hasProperty ("cnoidal") ? "cnoidal" : "soliton";
+    newer = newer || (parsed.hasProperty (mark) && intFrom (parsed[mark], 0, 0, 1000000) > Patch::kFormatVersion);
+    if (! newer && applyState (parsed, false).isEmpty())
+    {
+        const juce::ScopedLock state (stateLock);
+        unreadableState.reset();
+        return;
+    }
+    if (newer)
+    {
+        const juce::ScopedLock state (stateLock);
+        unreadableState.replaceAll (data, (size_t) sizeInBytes);
+        unreadableNotice = "This project's sound was saved by a newer version of Cnoidal, which this one cannot read. "
+                           "It is kept as it was, and saved back unchanged, as long as nothing is changed here.";
+        unreadableAt = historyChanges.load() + stateEpoch.load();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
