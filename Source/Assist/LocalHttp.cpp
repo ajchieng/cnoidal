@@ -1,5 +1,9 @@
 #include "LocalHttp.h"
 
+#if JUCE_MAC || JUCE_LINUX
+ #include <sys/socket.h>
+#endif
+
 namespace cnoidal::assist
 {
 
@@ -7,6 +11,29 @@ namespace
 {
     double now() noexcept                           { return juce::Time::getMillisecondCounterHiRes(); }
     constexpr int kSliceMs = 50;                    // how often a wait looks at cancel() and the clock
+}
+
+// Writing to a connection the other end has closed raises SIGPIPE, which ends the whole program
+// unless something has said otherwise, and the program here is the host. JUCE's own write does
+// not say otherwise, so these do: on macOS the socket is told never to raise it, on Linux each
+// write is.
+void quietWhenClosed (juce::StreamingSocket& socket) noexcept
+{
+   #if JUCE_MAC
+    int one = 1;
+    ::setsockopt (socket.getRawSocketHandle(), SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof (one));
+   #else
+    juce::ignoreUnused (socket);
+   #endif
+}
+
+int sendQuietly (juce::StreamingSocket& socket, const char* data, int size) noexcept
+{
+   #if JUCE_LINUX
+    return (int) ::send (socket.getRawSocketHandle(), data, (size_t) size, MSG_NOSIGNAL);
+   #else
+    return socket.write (data, size);
+   #endif
 }
 
 LocalHttp::LocalHttp (int p, Limits l) : port (p), limits (l)
@@ -57,6 +84,7 @@ bool LocalHttp::send (const juce::String& method, const juce::String& path, cons
     // The address is fixed: this client talks to this computer and to nothing else.
     if (! socket.connect ("127.0.0.1", port, juce::jmax (1, limits.connectMs)))
         return fail (Problem::noAnswer);
+    quietWhenClosed (socket);
 
     const std::string payload = content.toStdString();
     juce::String head;
@@ -83,7 +111,7 @@ bool LocalHttp::send (const juce::String& method, const juce::String& path, cons
             return fail (Problem::cutOff);
         if (ready == 0)
             continue;
-        const int n = socket.write (request.data() + sent, (int) juce::jmin<size_t> (request.size() - sent, 65536));
+        const int n = sendQuietly (socket, request.data() + sent, (int) juce::jmin<size_t> (request.size() - sent, 65536));
         if (n <= 0)
             return fail (Problem::cutOff);
         sent += (size_t) n;

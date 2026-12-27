@@ -93,6 +93,11 @@ private:
     Problem trouble = Problem::none;
 };
 
+// A socket that writing to after the other end has closed must not end the program (SIGPIPE).
+// The first is called once the socket is connected; the second writes like StreamingSocket::write.
+void quietWhenClosed (juce::StreamingSocket&) noexcept;
+int sendQuietly (juce::StreamingSocket&, const char* data, int size) noexcept;
+
 // One GET: the status, or 0 when nothing answers, or the answer could not be read whole within
 // the limits. `body` gets the body. `key` is sent as a bearer token when it is not empty.
 int localGet (int port, const juce::String& path, const juce::String& key, juce::String* body, LocalHttp::Limits limits);

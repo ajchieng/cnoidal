@@ -794,6 +794,32 @@ void sessionCancels()
    #endif
 }
 
+// A server that hangs up while a long request is still being sent: the request fails, and the
+// program goes on. (Before, this raised SIGPIPE and ended the whole program, which for the
+// plug-in is the host.)
+void serverHangsUp()
+{
+    juce::StreamingSocket listener;
+    listener.createListener (0, "127.0.0.1");
+    std::atomic<bool> done { false };
+    std::thread rude ([&]
+    {
+        while (! done.load())
+            if (listener.waitUntilReady (true, 50) == 1)
+                if (std::unique_ptr<juce::StreamingSocket> s { listener.waitForNextConnection() })
+                    s->close();                                         // hangs up at once, reading nothing
+    });
+
+    auto client = clientFor (listener.getBoundPort());
+    assist::ModelRequest q = question();
+    q.messages.push_back ({ "user", juce::String::repeatedString ("a long request ", 600000) });     // about 9 MB to send
+    const auto reply = client->complete (q);
+    done.store (true);
+    rude.join();
+    listener.close();
+    expect (! reply.ok && reply.error.isNotEmpty(), "a server that hangs up in the middle of a request is reported, and the program goes on (" + reply.error + ")");
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -839,6 +865,7 @@ const Case cases[] = {
     { "no-proxy",             noProxy },
     { "cancel-while-waiting", cancelWhileWaiting },
     { "nothing-there",        nothingThere },
+    { "server-hangs-up",      serverHangsUp },
     { "incomplete-replies",   incompleteReplies },
     { "stranger-on-port",     strangerOnPort },
     { "start-beside-stranger", startBesideStranger },

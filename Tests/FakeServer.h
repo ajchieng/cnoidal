@@ -2,6 +2,8 @@
 // the tests of the ASK page's side of talking to the model's server. Not part of any product.
 #pragma once
 
+#include "Assist/LocalHttp.h"
+
 #include <juce_core/juce_core.h>
 
 #include <atomic>
@@ -38,7 +40,7 @@ public:
                 const int ready = socket.waitUntilReady (false, 50);
                 if (ready < 0) return false;
                 if (ready == 0) continue;
-                const int n = socket.write (bytes.data() + sent, (int) juce::jmin<size_t> (bytes.size() - sent, 65536));
+                const int n = assist::sendQuietly (socket, bytes.data() + sent, (int) juce::jmin<size_t> (bytes.size() - sent, 65536));
                 if (n <= 0) return false;
                 sent += (size_t) n;
             }
@@ -89,6 +91,7 @@ private:
                 continue;
             if (auto* s = listener.waitForNextConnection())
             {
+                assist::quietWhenClosed (*s);
                 const std::lock_guard<std::mutex> g (m);
                 workers.emplace_back ([this, s] { serve (std::unique_ptr<juce::StreamingSocket> (s)); });
             }
