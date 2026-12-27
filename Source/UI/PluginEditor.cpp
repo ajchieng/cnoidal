@@ -280,6 +280,19 @@ namespace
 CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
     : juce::AudioProcessorEditor (p), proc (p)
 {
+    // The size the window was last left at. It is read before anything below resizes the window
+    // (setting the resize limits does), because resized() writes the size back to the processor:
+    // read afterwards, it was always the smallest size, and the saved one was lost.
+    float scale = p.uiScale.load();
+    scale = std::isfinite (scale) ? juce::jlimit (0.7f, 2.0f, scale) : 1.0f;
+    if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        // ... and no larger than the screen can show
+        const auto screen = display->userBounds;
+        const float fits = juce::jmin ((float) screen.getWidth() / (float) kEditorWidth, (float) screen.getHeight() / (float) kEditorHeight);
+        scale = juce::jmax (0.7f, juce::jmin (scale, fits));
+    }
+
     // the palette is shared by every window in the process; a new one follows the saved choice
     if (settings::nightChart() != isNightPalette())
         applyPalette (settings::nightChart());
@@ -296,8 +309,8 @@ CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio ((double) kEditorWidth / (double) kEditorHeight);
 
-    const float scale = juce::jlimit (0.7f, 2.0f, p.uiScale.load());
     setSize (juce::roundToInt ((float) kEditorWidth * scale), juce::roundToInt ((float) kEditorHeight * scale));
+    built = true;                   // from here on a new size is the user's (or the host's) doing, and is remembered
 }
 
 CnoidalEditor::~CnoidalEditor()
@@ -320,7 +333,8 @@ void CnoidalEditor::resized()
     const float scale = juce::jmax (0.1f, (float) getWidth() / (float) kEditorWidth);
     content->setTransform (juce::AffineTransform::scale (scale));
     content->setBounds (0, 0, kEditorWidth, kEditorHeight);
-    proc.uiScale.store (scale);
+    if (built)
+        proc.uiScale.store (scale);
 }
 
 void CnoidalEditor::setNightChart (bool night)

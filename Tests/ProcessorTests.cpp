@@ -798,7 +798,7 @@ const Case cases[] = {
     { "typed-not-a-number",    typedNotANumber,        "step 1.2 of the audit fix plan" },
     { "non-finite-transport",  nonFiniteTransport,     "step 1.2 of the audit fix plan" },
     { "stale-pid-file",        stalePidFile,           "step 1.5 of the audit fix plan" },
-    { "editor-saved-size",     editorOpensAtSavedSize, "step 1.6 of the audit fix plan" },
+    { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
     { "lying-wav-headers",     lyingWavHeaders,        "step 1.7 of the audit fix plan" },
     { "bypass-clears-tails",   bypassClearsTails,      "step 1.9 of the audit fix plan" },
 };
