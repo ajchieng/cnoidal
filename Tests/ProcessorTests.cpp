@@ -800,7 +800,7 @@ const Case cases[] = {
     { "stale-pid-file",        stalePidFile,           "step 1.5 of the audit fix plan" },
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
     { "lying-wav-headers",     lyingWavHeaders,        "step 1.7 of the audit fix plan" },
-    { "bypass-clears-tails",   bypassClearsTails,      "step 1.9 of the audit fix plan" },
+    { "bypass-clears-tails",   bypassClearsTails,      nullptr },
 };
 } // namespace
 

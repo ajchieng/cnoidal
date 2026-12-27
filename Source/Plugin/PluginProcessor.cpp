@@ -411,7 +411,9 @@ void CnoidalProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, j
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     midi.clear();
     buffer.clear();
-    synth->requestPanic();                                        // nothing is left hanging when the bypass ends
+    // Nothing is left over when the bypass ends: no hanging note, and no delay or reverb tail from
+    // before it either (the engine does not run in between, so its echoes would wait there).
+    synth->requestReset();
     cpuLoad.store (0.0f, std::memory_order_relaxed);
 }
 
