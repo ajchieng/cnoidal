@@ -16,6 +16,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/Fft.h"
+#include "Engine/Oscillator.h"
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -742,7 +743,7 @@ void heldKeys()
 
 // The loudest tone in a signal that is not one of the harmonics of `f0`, against the loudest
 // harmonic, in dB (Hann window, 32768 points).
-double aliasDb (const std::vector<float>& x, double rate, double f0)
+double aliasDb (const std::vector<float>& x, double rate, double f0, double toleranceHz = 0.0)
 {
     const int n = 32768;
     std::vector<std::complex<double>> a ((size_t) n);
@@ -754,7 +755,7 @@ double aliasDb (const std::vector<float>& x, double rate, double f0)
     {
         const double f = b * rate / n, mag = std::abs (a[(size_t) b]);
         const double k = f / f0;
-        const bool isHarmonic = std::abs (k - std::round (k)) * f0 < 4.0 * rate / n && std::round (k) >= 1.0;
+        const bool isHarmonic = std::abs (k - std::round (k)) * f0 < std::max (toleranceHz, 4.0 * rate / n) && std::round (k) >= 1.0;
         (isHarmonic ? harmonic : other) = std::max (isHarmonic ? harmonic : other, mag);
     }
     return 20.0 * std::log10 (other / harmonic);
@@ -791,6 +792,62 @@ void subTriangleAliases()
     expect (db < -45.0, "the sub's triangle at " + num (f0) + " Hz, QUALITY 1x: the loudest alias is " + num (db) + " dB against the loudest harmonic");
 }
 
+int ticksToCross (int frames, float framesPerTick)   { return std::max (16, (int) ((float) (frames - 1) / framesPerTick)); }
+
+// A fast sweep of POSITION through a table of many frames, and a moving AM depth: played a
+// control tick at a time (16 samples), each comes out as it does when it is played one sample at
+// a time, with no jump where a tick begins.
+void smoothMorphs()
+{
+    int best = 0, most = 0;
+    for (int i = 0; i < numFactoryTables(); ++i)
+        if (auto t = buildFactoryTable (i); t != nullptr && t->numFrames() > most) { most = t->numFrames(); best = i; }
+    const auto table = buildFactoryTable (best);
+    std::vector<float> modulator (48000);
+    for (size_t i = 0; i < modulator.size(); ++i) modulator[i] = std::sin (2.0f * (float) kPi * 331.0f * (float) i / 48000.0f);
+
+    // `ring`: AM depth moves from 0 to 1 and back; otherwise POSITION moves `framesPerTick` per tick,
+    // from the first frame towards the last (and no further)
+    const auto play = [&] (int block, bool ring, float framesPerTick = 0.3f)
+    {
+        WavetableOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (0.0f, 0.0f, 1u);
+        std::vector<float> l (48000), r (48000), raw (48000), out;
+        const int total = 16 * (ring ? 400 : ticksToCross (most, framesPerTick));
+        for (int at = 0; at < total; at += block)
+        {
+            const float t = (float) (at + block) / (float) total;               // where this block ends
+            WavetableOsc::Settings s;
+            s.table = table.get();
+            s.freq = 110.0f;
+            s.pos = ring ? 0.3f : std::min (1.0f, t * (float) (total / 16) * framesPerTick / (float) (most - 1));
+            if (ring)
+            {
+                s.xmodMode = XmodMode::AM;
+                s.xmod = 0.5f - 0.5f * std::cos (2.0f * (float) kPi * 3.0f * t);
+                s.xmodSignal = modulator.data() + at;
+            }
+            osc.render (l.data() + at, r.data() + at, raw.data() + at, block, s);
+        }
+        return std::vector<float> (raw.begin(), raw.begin() + total);
+    };
+    const auto apart = [] (const std::vector<float>& a, const std::vector<float>& b)
+    {
+        double err = 0.0, sig = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) { err += ((double) a[i] - b[i]) * ((double) a[i] - b[i]); sig += (double) b[i] * b[i]; }
+        return 10.0 * std::log10 ((err + 1.0e-30) / (sig + 1.0e-30));
+    };
+    for (float speed : { 0.3f, 2.5f })
+    {
+        const double sweep = apart (play (16, false, speed), play (1, false, speed));
+        expect (sweep < -28.0, "POSITION swept through a table of " + num (most) + " frames at " + num (speed) + " frames a tick, played a tick at a time against a sample at a time: "
+                    + num (sweep) + " dB apart");
+    }
+    const double ring = apart (play (16, true), play (1, true));
+    expect (ring < -60.0, "AM depth moving, a tick at a time, against a sample at a time: " + num (ring) + " dB apart");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -814,6 +871,7 @@ const Case cases[] = {
     { "free-lfo-routes",       freeLfoRoutes,       nullptr },
     { "held-keys",             heldKeys,            nullptr },
     { "sub-triangle-aliases",  subTriangleAliases,  nullptr },
+    { "smooth-morphs",         smoothMorphs,        nullptr },
 };
 } // namespace
 

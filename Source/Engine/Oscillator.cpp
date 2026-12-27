@@ -432,6 +432,47 @@ void WavetableOsc::noteOn (float startPhase, float randomAmount, uint32_t seed) 
 
 void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Settings& s) noexcept
 {
+    // A block reads one pair of neighbouring frames. A position that crosses from one frame to the
+    // next within the block (an envelope or a fast LFO on POSITION) is therefore played in pieces,
+    // each within one pair, so the morph moves on smoothly instead of jumping at every crossing.
+    if (! fresh && ! inPiece && s.table != nullptr && n > 1 && s.table->numFrames() > 1)
+    {
+        const float last = (float) (s.table->numFrames() - 1);
+        const float from = posPrev, to = clamp01 (s.pos) * last;
+        const int crossings = std::abs ((int) std::floor (to) - (int) std::floor (from));
+        if (crossings > 0 && std::abs (to - from) > 1.0e-6f)
+        {
+            constexpr int kMostPieces = 8;
+            float targets[kMostPieces];
+            int pieces = 0;
+            if (crossings < kMostPieces)
+            {
+                const float dir = to > from ? 1.0f : -1.0f;
+                for (float k = dir > 0.0f ? std::floor (from) + 1.0f : std::ceil (from) - 1.0f; (to - k) * dir > 0.0f && pieces < kMostPieces - 1; k += dir)
+                    targets[pieces++] = k;
+            }
+            else
+                for (int j = 1; j < kMostPieces; ++j)
+                    targets[pieces++] = from + (to - from) * (float) j / (float) kMostPieces;
+            targets[pieces++] = to;
+
+            inPiece = true;
+            int done = 0;
+            for (int j = 0; j < pieces && done < n; ++j)
+            {
+                int end = j == pieces - 1 ? n : (int) std::lround ((targets[j] - from) / (to - from) * (float) n);
+                end = clampi (end, done + 1, n - (pieces - 1 - j > 0 ? 1 : 0));
+                Settings piece = s;
+                piece.pos = targets[j] / last;
+                if (s.xmodSignal != nullptr) piece.xmodSignal = s.xmodSignal + done;
+                render (outL + done, outR + done, raw + done, end - done, piece);
+                done = end;
+            }
+            inPiece = false;
+            return;
+        }
+    }
+
     std::fill (outL, outL + n, 0.0f);
     std::fill (outR, outR + n, 0.0f);
     std::fill (raw, raw + n, 0.0f);
@@ -811,18 +852,24 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
         phase[u] = ph; inc[u] = incT; gL[u] = tL; gR[u] = tR;
     }
 
-    if ((s.xmodMode == XmodMode::AM || s.xmodMode == XmodMode::RM) && s.xmodSignal != nullptr && ! s.selfMod && xm > 0.0f)
+    // AM / RM: the depth moves across the block, as level, pan, warp and FM depth do
+    const bool ring = (s.xmodMode == XmodMode::AM || s.xmodMode == XmodMode::RM) && s.xmodSignal != nullptr && ! s.selfMod;
+    const float ringEnd = ring ? xm : 0.0f, ringStart = fresh ? ringEnd : ringPrev;
+    if (ring && (ringEnd > 0.0f || ringStart > 0.0f))
     {
         const bool am = s.xmodMode == XmodMode::AM;
+        const float step = (ringEnd - ringStart) * inv;
+        float depth = ringStart;
         for (int i = 0; i < n; ++i)
         {
+            depth += step;
             const float x = s.xmodSignal[i];
-            const float m = am ? 1.0f - xm * (0.5f - 0.5f * x) : 1.0f - xm * (1.0f - x);
+            const float m = am ? 1.0f - depth * (0.5f - 0.5f * x) : 1.0f - depth * (1.0f - x);
             outL[i] *= m; outR[i] *= m; raw[i] *= m;
         }
     }
 
-    posPrev = posAbs; warpPrev = warpEnd; xmodPrev = fmEnd;
+    posPrev = posAbs; warpPrev = warpEnd; xmodPrev = fmEnd; ringPrev = ringEnd;
     fresh = false;
 }
 

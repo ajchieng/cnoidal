@@ -103,6 +103,8 @@ private:
     float mipPos[kMaxUnison] {};            // which band-limited copy each voice last read: 2.25 is a quarter of the way from copy 2 to copy 3
     float spanPrev[kMaxUnison] {};          // share of the cycle each voice last spread a jump over
     float posPrev = 0.0f, warpPrev = 0.0f, xmodPrev = 0.0f;
+    float ringPrev = 0.0f;                  // AM / RM depth at the end of the last block
+    bool  inPiece = false;                  // render is playing one piece of a block (see render)
     UnisonLayout layout;
     int   layoutVoices = -1;
     float layoutDetune = -1.0f, layoutBlend = -1.0f;
