@@ -65,6 +65,7 @@ public:
         bool modelKnown = false;        // false until the model has been looked at once
         bool modelBusy = false;         // it is being started or stopped right now
         bool stopNeedsConfirm = false;  // STOP was pressed while another Cnoidal is using the model
+        bool modelStopping = false;     // STOP has been pressed and is being carried out
         bool modelReading = false;      // it has just been started and is reading Cnoidal's reference
         double modelSince = 0.0;        // when it entered this state
         juce::String modelName;

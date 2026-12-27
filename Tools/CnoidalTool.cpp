@@ -4633,6 +4633,75 @@ int assistCheck (const juce::StringArray& args)
         folder.deleteRecursively();
     }
 
+    // ---- CANCEL reaches a request wherever it is: waiting behind START, or being played and measured
+    if (assist::ModelServer::canStart())
+    {
+        using Kind = assist::Session::Entry::Kind;
+        using State = assist::ModelServer::State;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-cancel-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        auto script = std::make_unique<assist::ScriptedClient>();
+        auto* replies = script.get();
+        assist::Session session (host.proc.presets);
+        session.useForTests (std::move (script), standInModel (folder, "exec sleep 300"));
+        session.watchModel (true);
+        const auto until = [&] (const std::function<bool (const assist::Session::View&)>& done, int ms = 10000)
+        {
+            for (int waited = 0; waited < ms; waited += 10)
+            {
+                if (done (session.view())) return true;
+                pump (10);
+            }
+            return false;
+        };
+
+        // waiting behind a START that is still loading the model
+        session.startModel();
+        expect (until ([] (const auto& v) { return v.modelKnown && v.model.state == State::loading && v.modelBusy; }), "(START is loading a stand-in that never answers)");
+        session.ask ("warm pad", assist::Session::Mode::newSound, catalog.front().sound);
+        pump (100);
+        const double cancelledAt = juce::Time::getMillisecondCounterHiRes();
+        session.cancel();
+        const bool gone = until ([] (const auto& v) { return ! v.busy; }, 1000);
+        const double took = juce::Time::getMillisecondCounterHiRes() - cancelledAt;
+        auto view = session.view();
+        expect (gone && took < 500.0 && view.log.back().kind == Kind::note && view.log.back().text.startsWith ("Cancelled") && view.modelBusy,
+                "CANCEL on a request waiting behind START takes it back at once (" + juce::String (juce::roundToInt (took)) + " ms), and the start goes on");
+        session.stopModel();
+        expect (waitUntilIdle (session) && session.view().model.state == State::stopped, "(STOP)");
+
+        // being played and measured: a sound that rings for a long time takes a while to measure
+        const juce::String endless = "{\"plan\": \"Very long.\", \"name\": \"Endless\", \"category\": \"Pad\", \"notes\": \"A test.\", "
+                                     "\"set\": {\"env1_attack\": 10.0, \"env1_release\": 20.0, \"reverb_on\": true, \"reverb_decay\": 30.0, \"reverb_mix\": 0.5, "
+                                     "\"delay_on\": true, \"delay_feedback\": 0.95, \"oversample\": \"4x\", "
+                                     "\"oscA_uni_voices\": 16, \"oscB_on\": true, \"oscB_uni_voices\": 16, \"oscC_on\": true, \"oscC_uni_voices\": 16}}";
+        // how long measuring it takes in full, here and now
+        double fullMs = 0.0;
+        {
+            assist::Sound sound = catalog.front().sound;
+            assist::ApplyReport report;
+            juce::String error;
+            assist::applyReply (endless, sound, report, error);
+            assist::EnginePlayer player;
+            const double start = juce::Time::getMillisecondCounterHiRes();
+            assist::hear (player, sound);
+            fullMs = juce::Time::getMillisecondCounterHiRes() - start;
+        }
+        replies->replies = { prepared::start, endless, endless, endless };
+        session.ask ("a pad that never ends", assist::Session::Mode::newSound, catalog.front().sound);
+        expect (until ([] (const auto& v) { return v.stage == "listen"; }) , "(the request reaches the listening)");
+        juce::Thread::sleep (30);
+        const double cancelledAt2 = juce::Time::getMillisecondCounterHiRes();
+        session.cancel();
+        const bool stopped = until ([] (const auto& v) { return ! v.busy; }, 30000);
+        const double took2 = juce::Time::getMillisecondCounterHiRes() - cancelledAt2;
+        view = session.view();
+        expect (stopped && took2 < 0.25 * fullMs && fullMs > 200.0 && view.log.back().text.startsWith ("Cancelled"),
+                "CANCEL while a sound is being played and measured ends it at once (" + juce::String (juce::roundToInt (took2)) + " ms, where measuring it takes "
+                    + juce::String (juce::roundToInt (fullMs)) + " ms)");
+        folder.deleteRecursively();
+    }
+
     // ---- a server on the usual port that Cnoidal did not start: told nothing until USE IT
     {
         using Kind = assist::Session::Entry::Kind;

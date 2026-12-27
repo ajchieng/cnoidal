@@ -39,12 +39,13 @@ Session::Session (const PresetManager& p)
 
 Session::~Session()
 {
-    cancelPendingUpdate();
+    // The thread stops first: until it has, it may still finish a request and ask for the hand-over.
     cancelled.store (true);
     client->cancel();
     signalThreadShouldExit();
     notify();
     stopThread (30000);
+    cancelPendingUpdate();
     server->leave();                        // the last Cnoidal to close takes a model that START began with it
 }
 
@@ -139,11 +140,10 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
         shown.log.push_back (entry (Entry::Kind::request, request));
         while ((int) shown.log.size() > kMaxLogEntries)
             shown.log.erase (shown.log.begin());
+        cancelled.store (false);            // before the job can be seen, or an earlier CANCEL could be taken for this one's
         jobs.push_back (std::move (job));
     }
 
-    cancelled.store (false);
-    client->resume();
     touched();
     wake();
     return true;
@@ -155,9 +155,23 @@ void Session::cancel()
         const juce::ScopedLock sl (lock);
         if (! shown.busy)
             return;
+
+        // Still waiting behind START: it is taken out of the queue, and the start goes on.
+        for (auto it = jobs.begin(); it != jobs.end(); ++it)
+            if (it->kind == Job::Kind::ask)
+            {
+                jobs.erase (it);
+                shown.busy = false;
+                shown.stage.clear();
+                shown.log.push_back (entry (Entry::Kind::note, "Cancelled. The sound in the synth was left as it is."));
+                while ((int) shown.log.size() > kMaxLogEntries)
+                    shown.log.erase (shown.log.begin());
+                touched();
+                return;
+            }
+        cancelled.store (true);
     }
-    cancelled.store (true);
-    client->cancel();
+    client->cancel();                       // the request under way, whichever wait it is in
     notify();
 }
 
@@ -174,9 +188,9 @@ void Session::startModel()
             if (waiting.kind == Job::Kind::start)
                 return;
         shown.modelBusy = true;
+        stopAsked.store (false);            // (before the job can be seen)
         jobs.push_back (std::move (job));
     }
-    stopAsked.store (false);
     touched();
     wake();
 }
@@ -212,9 +226,11 @@ void Session::stopModel (bool forEveryone)
             if (waiting.kind == Job::Kind::stop)
                 return;
         shown.modelBusy = true;
+        shown.modelStopping = true;
+        stopAsked.store (true);
         jobs.push_back (std::move (job));
     }
-    stopAsked.store (true);
+    client->cancel();                       // the reference being read after START, too
     touched();
     wake();
 }
@@ -424,7 +440,7 @@ bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
         return false;
 
     player = std::make_unique<EnginePlayer>();
-    player->shouldStop = [this] { return threadShouldExit(); };
+    player->shouldStop = [this] { return threadShouldExit() || cancelled.load(); };
     designer = std::make_unique<SoundDesigner> (*client, std::move (catalog), [this] (Sound& sound)
     {
         setStage ("listen");
@@ -526,6 +542,9 @@ void Session::perform (Job& job)
 
     if (job.kind == Job::Kind::start)
     {
+        client->resume();                   // an earlier CANCEL must not call off this start's reading
+        if (stopAsked.load())
+            client->cancel();
         server->holdLease();                // this Cnoidal uses the model from now on
         const juce::String error = server->start();
         lookAtModel();
@@ -569,6 +588,7 @@ void Session::perform (Job& job)
         {
             const juce::ScopedLock sl (lock);
             shown.modelBusy = false;
+            shown.modelReading = false;
         }
         touched();
         return;
@@ -585,6 +605,7 @@ void Session::perform (Job& job)
         {
             const juce::ScopedLock sl (lock);
             shown.modelBusy = false;
+            shown.modelStopping = false;
         }
         touched();
     }
@@ -593,7 +614,8 @@ void Session::perform (Job& job)
 void Session::performAsk (Job& job)
 {
     const juce::String gaveUp = "Cancelled. The sound in the synth was left as it is.";
-    if (cancelled.load())
+    client->resume();
+    if (cancelled.load())                   // (looked at after resume(), so a CANCEL in between still reaches the client)
     {
         add (entry (Entry::Kind::note, gaveUp));
         finish();

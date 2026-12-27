@@ -479,7 +479,7 @@ void AskPage::updateButtons()
     stopButton.setVisible (known && running && view.model.canStop);
     stopButton.setButtonText (view.stopNeedsConfirm ? "STOP FOR ALL" : "STOP");
     stopButton.setSize (view.stopNeedsConfirm ? 112 : 76, stopButton.getHeight());
-    stopButton.setEnabled (! (view.modelBusy && state != State::loading));
+    stopButton.setEnabled (! view.modelStopping);                // (also while the model reads the reference after START)
 }
 
 void AskPage::send()

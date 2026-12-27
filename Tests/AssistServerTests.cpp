@@ -12,7 +12,9 @@
 #include "Assist/LocalHttp.h"
 #include "Assist/ModelClient.h"
 #include "Assist/ModelServer.h"
+#include "Assist/Session.h"
 #include "Plugin/Library.h"
+#include "Plugin/PluginProcessor.h"
 
 #include <cstdlib>
 
@@ -691,6 +693,107 @@ void orphans()
    #endif
 }
 
+// ---------------------------------------------------------------------------------------------
+// The conversation's own thread, against a model's server that the test scripts: STOP reaches
+// the reading that follows START, and an earlier CANCEL does not call off a later START's reading.
+#if JUCE_MAC || JUCE_LINUX
+struct ScriptedModel
+{
+    explicit ScriptedModel (const juce::File& folder)
+        : server ([this] (const FakeServer::Request& r, FakeServer::Conn& c) { answer (r, c); }),
+          config (serverConfig (folder, freePort()))
+    {
+        config.pidFile.getParentDirectory().createDirectory();
+        config.pidFile.replaceWithText (assist::ModelServer::recordFor ((int) process.pid, 900, server.port(), "cnoidal"), false, false, "\n");
+        config.keyFile().replaceWithText (key + "\n");
+    }
+
+    void answer (const FakeServer::Request& r, FakeServer::Conn& c)
+    {
+        if (r.path == "/health") { c.respond (200, "{}"); return; }
+        if (r.headers["authorization"] != "Bearer " + key) { c.respond (401, "{}"); return; }
+        if (r.path == "/props") { c.respond (200, "{\"model_path\":\"/m/The-Model-Q4.gguf\",\"is_sleeping\":false}"); return; }
+        const bool reading = r.body.contains ("Reply with the single word");
+        if (reading) ++readings;
+        else ++requests;
+        c.pause (reading ? readingMs.load() : requestMs.load());
+        test::streamReply (c, reading ? "ready" : "{\"start\": \"Init\"}");
+    }
+
+    int posts() const                                   { return readings.load() + requests.load(); }
+
+    const juce::String key = "00112233445566778899aabbccddeeff0011223344556677";
+    std::atomic<int> readingMs { 0 }, requestMs { 0 }, readings { 0 }, requests { 0 };
+    Bystander process;                                  // stands for the model's process: the record names it
+    FakeServer server;
+    assist::ModelServer::Config config;
+};
+#endif
+
+void pumpFor (int ms)
+{
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (ms);
+}
+
+bool waitFor (const std::function<bool()>& done, int ms)
+{
+    for (int waited = 0; waited < ms; waited += 10)
+    {
+        if (done()) return true;
+        pumpFor (10);
+    }
+    return done();
+}
+
+void sessionCancels()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    using Kind = assist::Session::Entry::Kind;
+    CnoidalProcessor proc;                              // (for the factory sounds the conversation starts from)
+    const juce::File folder = Library::userRoot().getChildFile ("Session cancels");
+
+    // STOP while the model reads the reference after START
+    {
+        ScriptedModel model (folder);
+        model.readingMs = 20000;
+        assist::Session session (proc.presets);
+        session.useForTests (nullptr, model.config);
+        session.watchModel (true);
+        session.startModel();
+        // (the page says it is reading a moment before the request reaches the server)
+        const bool reading = waitFor ([&] { return session.view().modelReading && model.readings.load() == 1; }, 10000);
+        expect (reading, "(START finds the model ready and has it read the reference)");
+        const double pressed = now();
+        session.stopModel();
+        const bool done = waitFor ([&] { return session.isIdle() && session.view().model.state != State::ready; }, 15000);
+        const double took = now() - pressed;
+        expect (done && took < 3000.0, "STOP while the model reads the reference after START ends it within " + ms (took));
+    }
+
+    // a CANCEL, then START: the start's reading is not called off by the old CANCEL
+    {
+        ScriptedModel model (folder);
+        model.requestMs = 20000;
+        assist::Session session (proc.presets);
+        session.useForTests (nullptr, model.config);
+        session.ask ("warm pad", assist::Session::Mode::newSound, assist::Sound());
+        expect (waitFor ([&] { return model.requests.load() == 1; }, 10000), "(a request reaches the model, which takes its time)");
+        session.cancel();
+        expect (waitFor ([&] { return ! session.view().busy; }, 3000) && session.view().log.back().kind == Kind::note, "(and is cancelled)");
+        const int readingsBefore = model.readings.load();
+        session.startModel();
+        const bool done = waitFor ([&] { return session.isIdle(); }, 10000);
+        bool complained = false;
+        for (const auto& e : session.view().log)
+            complained = complained || (e.kind == Kind::error && e.text.contains ("Cancelled"));
+        expect (done && model.readings.load() == readingsBefore + 1 && ! complained,
+                "START after a CANCEL has the model read the reference all the same (" + juce::String (model.readings.load() - readingsBefore) + " readings)");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -744,6 +847,7 @@ const Case cases[] = {
     { "leases",               leases },
     { "last-one-out",         lastOneOut },
     { "orphans",              orphans },
+    { "session-cancels",      sessionCancels },
 };
 } // namespace
 
