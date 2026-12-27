@@ -223,7 +223,10 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
     // What is left of the request's time, for the next call to the model; 0 once it has run out.
     const double limitMs = timeLimitSeconds * 1000.0;
     const auto timeLeft = [started, limitMs] { return juce::jmax (0, (int) (limitMs - (juce::Time::getMillisecondCounterHiRes() - started))); };
-    const juce::String tooLong = "The request took longer than " + juce::String (juce::roundToInt (timeLimitSeconds / 60.0 * 10.0) / 10.0) + " minutes, so it was given up on. The sound in the synth was left as it is.";
+    const int limitSeconds = juce::jmax (1, juce::roundToInt (timeLimitSeconds));
+    const juce::String limitText = limitSeconds < 120 ? juce::String (limitSeconds) + (limitSeconds == 1 ? " second" : " seconds")
+                                                      : juce::String (juce::roundToInt (limitSeconds / 60.0)) + " minutes";
+    const juce::String tooLong = "The request took longer than " + limitText + ", so it was given up on. The sound in the synth was left as it is.";
 
     Sound working;
     Heard heardNow = lastHeard;

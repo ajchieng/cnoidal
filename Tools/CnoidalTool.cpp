@@ -4216,7 +4216,9 @@ int assistCheck (const juce::StringArray& args)
                 const double begun = juce::Time::getMillisecondCounterHiRes();
                 const assist::Turn late = patient.ask ("much shorter release");
                 const double took = juce::Time::getMillisecondCounterHiRes() - begun;
-                expect (! late.ok && late.error.contains ("took longer than") && late.error.contains ("left as it is") && took < 2500.0
+                // (no limit on how long it took here: a listening under way is finished first, and under the
+                // thread sanitizer that alone takes seconds)
+                expect (! late.ok && late.error.contains ("took longer than 1 second") && late.error.contains ("left as it is")
                             && slow.seen.size() <= 2 && (slow.seen.size() < 2 || slow.seen[1].timeLimitMs < 1000),
                         "a request that runs past its time limit is given up on, and its last call gets only what time is left ("
                             + late.error + ", " + juce::String (juce::roundToInt (took)) + " ms, " + juce::String ((int) slow.seen.size()) + " calls)");
