@@ -4,7 +4,9 @@
 
 // Starting the server needs a way to tell afterwards which process it is (see describeProcess).
 #if JUCE_MAC || JUCE_LINUX
+ #include <fcntl.h>
  #include <signal.h>
+ #include <sys/file.h>
  #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
@@ -233,12 +235,21 @@ ModelServer::ModelServer (Config config) : settings (std::move (config))
 {
 }
 
+ModelServer::~ModelServer()
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    const juce::ScopedLock sl (leaseLock);
+    if (leaseHandle >= 0)
+        ::close (leaseHandle);                  // (the lock goes with it)
+   #endif
+}
+
 bool ModelServer::canStart() noexcept
 {
     return CNOIDAL_CAN_START_PROGRAMS != 0;
 }
 
-juce::String ModelServer::recordFor (int pid, int idleSeconds, int port)
+juce::String ModelServer::recordFor (int pid, int idleSeconds, int port, const juce::String& begun)
 {
    #if CNOIDAL_CAN_START_PROGRAMS
     juce::int64 started = 0;
@@ -251,9 +262,11 @@ juce::String ModelServer::recordFor (int pid, int idleSeconds, int port)
         text << "idle " << idleSeconds << "\n";
     if (port > 0)
         text << "port " << port << "\n";
+    if (begun.isNotEmpty())
+        text << "begun " << begun << "\n";
     return text;
    #else
-    juce::ignoreUnused (pid, idleSeconds, port);
+    juce::ignoreUnused (pid, idleSeconds, port, begun);
     return {};
    #endif
 }
@@ -277,6 +290,7 @@ ModelServer::Record ModelServer::readRecord() const
         if (line.startsWith ("started ") && value.containsOnly ("0123456789")) r.started = value.getLargeIntValue();
         if (line.startsWith ("idle ") && value.containsOnly ("0123456789"))    r.idleSeconds = value.getIntValue();
         if (line.startsWith ("port ") && value.containsOnly ("0123456789"))    r.port = juce::jlimit (0, 65535, value.getIntValue());
+        if (line.startsWith ("begun "))                                          r.begun = value;
     }
    #endif
     return r;
@@ -330,6 +344,94 @@ juce::String ModelServer::logTail() const
         if (const juce::String line = lines[i].trim(); line.isNotEmpty())
             return line.substring (0, 240);
     return {};
+}
+
+// ---------------------------------------------------------------------------------------------
+void ModelServer::holdLease()
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    const juce::ScopedLock sl (leaseLock);
+    if (leaseHandle >= 0 || ! makePrivate (settings.pidFile.getParentDirectory()))
+        return;
+    leaseHandle = ::open (settings.leaseFile().getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (leaseHandle >= 0 && ::flock (leaseHandle, LOCK_SH) != 0)
+    {
+        ::close (leaseHandle);
+        leaseHandle = -1;
+    }
+   #endif
+}
+
+bool ModelServer::holdsLease() const
+{
+    const juce::ScopedLock sl (leaseLock);
+    return leaseHandle >= 0;
+}
+
+bool ModelServer::anyoneElse()
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    // Let go of this object's own lease for a moment and see whether the lock can be had alone.
+    const int probe = ::open (settings.leaseFile().getFullPathName().toRawUTF8(), O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+    if (probe < 0)
+        return false;                                           // no file: nobody has ever held a lease
+    if (leaseHandle >= 0)
+        ::flock (leaseHandle, LOCK_UN);
+    const bool alone = ::flock (probe, LOCK_EX | LOCK_NB) == 0;
+    ::close (probe);
+    if (leaseHandle >= 0)
+        ::flock (leaseHandle, LOCK_SH);
+    return ! alone;
+   #else
+    return false;
+   #endif
+}
+
+bool ModelServer::othersUsing()
+{
+    const juce::ScopedLock sl (leaseLock);
+    return anyoneElse();
+}
+
+void ModelServer::leave()
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    {
+        const juce::ScopedLock sl (leaseLock);
+        if (leaseHandle < 0)
+            return;
+        ::close (leaseHandle);
+        leaseHandle = -1;
+        if (anyoneElse())
+            return;
+    }
+
+    // Nobody else is using the model. A server that START began goes with the last of them; one
+    // the script began belongs to whoever ran it.
+    Record record;
+    const int pid = livePid (record);
+    if (pid <= 0 || record.begun != "cnoidal")
+        return;
+    ::kill ((pid_t) pid, SIGTERM);
+    for (int waited = 0; waited < 500 && isStill (record); waited += 20)    // (collected, if it is this program's child)
+        juce::Thread::sleep (20);
+   #endif
+}
+
+bool ModelServer::retireIfOrphaned (const Status& status)
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    if (status.state != State::asleep || status.pid <= 0 || holdsLease() || othersUsing())
+        return false;
+    Record record;
+    if (livePid (record) != status.pid || record.begun != "cnoidal")
+        return false;
+    ::kill ((pid_t) status.pid, SIGTERM);
+    return true;
+   #else
+    juce::ignoreUnused (status);
+    return false;
+   #endif
 }
 
 juce::String ModelServer::programProblem() const
@@ -522,7 +624,7 @@ juce::String ModelServer::start()
     const int port = launch.port;
     const auto written = [this, port] (int pid)                  // which process it is, where only this user can read it
     {
-        const juce::String record = recordFor (pid, settings.idleSeconds, port);
+        const juce::String record = recordFor (pid, settings.idleSeconds, port, "cnoidal");
         if (record.isEmpty() || ! settings.pidFile.replaceWithText (record, false, false, "\n"))
             return false;
         ::chmod (settings.pidFile.getFullPathName().toRawUTF8(), 0600);

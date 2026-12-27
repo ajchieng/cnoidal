@@ -45,6 +45,7 @@ Session::~Session()
     signalThreadShouldExit();
     notify();
     stopThread (30000);
+    server->leave();                        // the last Cnoidal to close takes a model that START began with it
 }
 
 void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelServer::Config& config)
@@ -128,6 +129,7 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
         }
 
         held.reset();                       // asking for something else leaves a sound that was held behind
+        shown.stopNeedsConfirm = false;
         shown.held = false;
         shown.heldName.clear();
 
@@ -179,8 +181,28 @@ void Session::startModel()
     wake();
 }
 
-void Session::stopModel()
+void Session::stopModel (bool forEveryone)
 {
+    // Somebody else is using the model too (another window, the standalone application): STOP
+    // would cut them off, so it asks first.
+    if (! forEveryone && server->othersUsing())
+    {
+        {
+            const juce::ScopedLock sl (lock);
+            shown.stopNeedsConfirm = true;
+            shown.log.push_back (entry (Entry::Kind::note, "Another Cnoidal is using the model too, and STOP would cut it off. "
+                                                           "STOP FOR ALL stops it for every one of them."));
+            while ((int) shown.log.size() > kMaxLogEntries)
+                shown.log.erase (shown.log.begin());
+        }
+        touched();
+        return;
+    }
+    {
+        const juce::ScopedLock sl (lock);
+        shown.stopNeedsConfirm = false;
+    }
+
     cancel();                               // a request that is under way has nothing left to talk to
     Job job;
     job.kind = Job::Kind::stop;
@@ -357,7 +379,12 @@ void Session::lookAtModel()
         return;
     if (trustAsked.exchange (false))
         server->trustStranger (true);
-    const ModelServer::Status status = server->check();
+    ModelServer::Status status = server->check();
+
+    // A model that START began, asleep, that nobody is using any more (whoever used it closed or
+    // crashed without stopping it): it goes, rather than hold its memory until someone finds it.
+    if (! testing && server->retireIfOrphaned (status))
+        status = server->check();
     const bool settled = status.state != ModelServer::State::loading;
     nextLook = now() + (settled ? 2500.0 : 700.0);
 
@@ -366,7 +393,10 @@ void Session::lookAtModel()
         if (shown.modelKnown && shown.model == status)
             return;
         if (! shown.modelKnown || shown.model.state != status.state)
+        {
             shown.modelSince = now();
+            shown.stopNeedsConfirm = false;
+        }
         shown.model = status;
         shown.modelKnown = true;
         shown.modelName = server->modelName();
@@ -496,6 +526,7 @@ void Session::perform (Job& job)
 
     if (job.kind == Job::Kind::start)
     {
+        server->holdLease();                // this Cnoidal uses the model from now on
         const juce::String error = server->start();
         lookAtModel();
         if (error.isNotEmpty())
@@ -579,6 +610,7 @@ void Session::performAsk (Job& job)
 
     if (! testing)
     {
+        server->holdLease();
         if (! waitForModel())
         {
             finish();

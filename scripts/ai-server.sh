@@ -131,7 +131,7 @@ case "${1:-}" in
             exit 1
         fi
         # written whole and then put in place, so that nobody reading it meanwhile sees half of it
-        printf '%s\nstarted %s\nidle %s\nport %s\n' "$pid" "$began" "$IDLE" "$PORT" > "$PIDFILE.new"
+        printf '%s\nstarted %s\nidle %s\nport %s\nbegun script\n' "$pid" "$began" "$IDLE" "$PORT" > "$PIDFILE.new"
         mv -f "$PIDFILE.new" "$PIDFILE"
 
         printf 'Loading %s ' "$(basename "$MODEL")"

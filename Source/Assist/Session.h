@@ -64,6 +64,7 @@ public:
         ModelServer::Status model;
         bool modelKnown = false;        // false until the model has been looked at once
         bool modelBusy = false;         // it is being started or stopped right now
+        bool stopNeedsConfirm = false;  // STOP was pressed while another Cnoidal is using the model
         bool modelReading = false;      // it has just been started and is reading Cnoidal's reference
         double modelSince = 0.0;        // when it entered this state
         juce::String modelName;
@@ -86,7 +87,9 @@ public:
     void keepMine();                        // it is dropped; the synth stays as it is
 
     void startModel();
-    void stopModel();
+    // When another Cnoidal is using the model too, STOP first says so (view().stopNeedsConfirm);
+    // `forEveryone` stops it anyway.
+    void stopModel (bool forEveryone = false);
     void useStranger();                     // send requests to a server that Cnoidal did not start (USE IT)
     void watchModel (bool watching);        // keep the model's state current (while a window shows it)
 

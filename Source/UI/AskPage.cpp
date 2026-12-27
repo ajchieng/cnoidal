@@ -318,7 +318,7 @@ AskPage::AskPage (UiContext& c)
     startButton.setTooltip ("Load the model into memory");
     startButton.onClick = [this] { session.startModel(); };
     stopButton.setTooltip ("Stop the model and free its memory");
-    stopButton.onClick = [this] { session.stopModel(); };
+    stopButton.onClick = [this] { session.stopModel (view.stopNeedsConfirm); };
     useButton.setTooltip ("Send your requests to this server, though Cnoidal did not start it");
     useButton.onClick = [this] { session.useStranger(); };
     loadHeldButton.primary = true;
@@ -477,6 +477,8 @@ void AskPage::updateButtons()
     startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed || state == State::stranger));
     useButton.setVisible (view.modelKnown && ! view.modelBusy && state == State::stranger);
     stopButton.setVisible (known && running && view.model.canStop);
+    stopButton.setButtonText (view.stopNeedsConfirm ? "STOP FOR ALL" : "STOP");
+    stopButton.setSize (view.stopNeedsConfirm ? 112 : 76, stopButton.getHeight());
     stopButton.setEnabled (! (view.modelBusy && state != State::loading));
 }
 

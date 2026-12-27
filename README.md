@@ -159,8 +159,12 @@ can be played at once. The manual describes the page under
 START runs `llama-server` as a process of its own, listening on this computer only
 (127.0.0.1, port 8090, or a free port of its own when something else holds 8090), with
 `--sleep-idle-seconds 900`: after 15 minutes without a request
-the model unloads itself and the next request loads it again. The process outlives the window
-and the host; STOP, or `scripts/ai-server.sh stop`, ends it. Which process that is, is written
+the model unloads itself and the next request loads it again. The process outlives the window;
+STOP, or `scripts/ai-server.sh stop`, ends it. Every Cnoidal that uses it holds a shared lock
+on a file beside the process file (the system lets go of it even when a program crashes): STOP
+warns when someone else holds one, the last one to close stops a server that START began, and
+an asleep server that START began and nobody holds is stopped by the next ASK page that looks.
+A server the script began is left to whoever ran it. Which process that is, is written
 to a small file in `~/Library/Application Support/Cnoidal/Run`, a folder only you can read: the
 process number and the moment the process began. STOP and the script signal a process only if
 it has both, so a number left on file after a crash, which the system may since have given to

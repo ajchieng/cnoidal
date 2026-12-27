@@ -4597,6 +4597,42 @@ int assistCheck (const juce::StringArray& args)
         folder.deleteRecursively();
     }
 
+    // ---- STOP while another Cnoidal is using the model too
+    if (assist::ModelServer::canStart())
+    {
+        using Kind = assist::Session::Entry::Kind;
+        using State = assist::ModelServer::State;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-stop-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        const auto config = standInModel (folder, "exec sleep 300");
+        assist::Session session (host.proc.presets);
+        session.useForTests (std::make_unique<assist::ScriptedClient>(), config);
+        session.watchModel (true);
+        session.startModel();
+        const auto until = [&] (const std::function<bool (const assist::Session::View&)>& done)
+        {
+            for (int waited = 0; waited < 10000; waited += 20)
+            {
+                if (done (session.view())) return true;
+                pump (20);
+            }
+            return false;
+        };
+        expect (until ([] (const auto& v) { return v.modelKnown && v.model.state == State::loading; }), "(START runs a stand-in that never answers)");
+
+        assist::ModelServer elsewhere (config);                         // another window, using the same model
+        elsewhere.holdLease();
+        session.stopModel();
+        pump (300);
+        auto view = session.view();
+        expect (view.stopNeedsConfirm && view.log.back().kind == Kind::note && view.log.back().text.contains ("STOP FOR ALL") && elsewhere.check().state == State::loading,
+                "STOP while another Cnoidal is using the model says so, and stops nothing yet");
+        session.stopModel (true);
+        expect (waitUntilIdle (session) && elsewhere.check().state == State::stopped && ! session.view().stopNeedsConfirm, "STOP FOR ALL stops it");
+        elsewhere.leave();
+        folder.deleteRecursively();
+    }
+
     // ---- a server on the usual port that Cnoidal did not start: told nothing until USE IT
     {
         using Kind = assist::Session::Entry::Kind;

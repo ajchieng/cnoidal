@@ -636,9 +636,12 @@ While the model is loaded it takes about as much memory as the file is large, so
 | Not started here | Something answers on the model's usual port that neither Cnoidal nor its script started. Your requests are not sent to it. USE IT sends them to it anyway, for as long as it keeps answering; START runs the model beside it, on a port of its own |
 
 STOP ends the model and frees its memory at once. The model belongs to the computer and not
-to one window: every Cnoidal in a project shares it, and it keeps running when you close the
-window, the project or the host. Left alone it lets go of its memory after 15 minutes and
-takes under 1 GB from then on, but it is only gone after STOP. Activity Monitor lists it as
+to one window: every Cnoidal in a project, and the standalone application, share it. If
+another of them is using it when you press STOP, the page says so first, and STOP FOR ALL
+stops it for all of them. It keeps running when you close the window. When the last Cnoidal
+that used it closes (the project, the host), a model that START loaded stops with it. Left
+alone it lets go of its memory after 15 minutes and takes under 1 GB from then on; if
+whatever used it crashed, the next ASK page to look stops it then. Activity Monitor lists it as
 `llama-server`, with far less memory than it really takes, because the model counts as a file
 kept in memory and not as the program's own.
 

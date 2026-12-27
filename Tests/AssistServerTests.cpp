@@ -18,7 +18,9 @@
 
 #if JUCE_MAC || JUCE_LINUX
  #include <signal.h>
+ #include <fcntl.h>
  #include <spawn.h>
+ #include <sys/file.h>
  #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
@@ -570,6 +572,125 @@ void programChecks()
    #endif
 }
 
+// Who is using the model: a shared lock that each user holds, which the system lets go of even
+// when a program is killed outright.
+void leases()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    const juce::File folder = Library::userRoot().getChildFile ("Leases");
+    const auto config = serverConfig (folder, freePort());
+    assist::ModelServer a (config), b (config);
+    expect (! a.othersUsing() && ! b.othersUsing(), "with nobody using the model, nobody else is");
+    a.holdLease();
+    expect (! a.othersUsing() && b.othersUsing(), "one user is not someone else to itself, and is to another");
+    b.holdLease();
+    expect (a.othersUsing() && b.othersUsing(), "two users each see the other");
+    b.leave();
+    expect (! a.othersUsing() && ! b.holdsLease(), "one leaving leaves the other alone");
+
+    // another program holds it, and is then killed
+    const juce::File marker = folder.getChildFile ("holding");
+    juce::ChildProcess other;
+    const bool started = other.start (juce::StringArray { juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName(),
+                                                          "assist-server", "--hold-lease", config.leaseFile().getFullPathName(), marker.getFullPathName() });
+    for (int waited = 0; waited < 5000 && ! marker.exists(); waited += 20)
+        juce::Thread::sleep (20);
+    expect (started && marker.exists() && a.othersUsing(), "another program holding a lease is seen");
+    other.kill();
+    other.waitForProcessToFinish (5000);
+    bool gone = false;
+    for (int waited = 0; waited < 3000 && ! gone; waited += 20)
+    {
+        gone = ! a.othersUsing();
+        juce::Thread::sleep (20);
+    }
+    expect (gone, "and when it is killed outright its lease goes with it");
+    a.leave();
+    folder.deleteRecursively();
+   #endif
+}
+
+// The last user to leave takes a server that START began with it; one the script began stays.
+void lastOneOut()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Last one out");
+    const auto config = serverConfig (folder, freePort());
+    {
+        assist::ModelServer a (config), b (config);
+        a.holdLease();
+        expect (a.start().isEmpty() && a.check().state == State::loading, "(START runs the stand-in)");
+        b.holdLease();
+        a.leave();
+        expect (b.check().state == State::loading, "a server START began stays while someone else is using it");
+        b.leave();
+        expect (b.check().state != State::loading && ! config.pidFile.existsAsFile(), "and goes when the last user leaves");
+    }
+    {
+        Bystander process;
+        config.pidFile.replaceWithText (assist::ModelServer::recordFor ((int) process.pid, 900, freePort(), "script"), false, false, "\n");
+        assist::ModelServer a (config);
+        a.holdLease();
+        a.leave();
+        juce::Thread::sleep (200);
+        int result = 0;
+        expect (::waitpid (process.pid, &result, WNOHANG) == 0, "a server the script began belongs to whoever ran it, and stays");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
+// A server that START began, asleep, that nobody uses any more: the next look at it stops it.
+void orphans()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Orphans");
+    const juce::String key = "00112233445566778899aabbccddeeff0011223344556677";
+    struct Case { const char* what; bool asleep; const char* begun; bool someoneElse; bool retired; };
+    const Case cases[] = {
+        { "asleep, begun by START, nobody using it",   true,  "cnoidal", false, true },
+        { "awake",                                      false, "cnoidal", false, false },
+        { "begun by the script",                        true,  "script",  false, false },
+        { "with someone still using it",               true,  "cnoidal", true,  false },
+    };
+    for (const auto& c : cases)
+    {
+        const bool asleep = c.asleep;
+        FakeServer server ([asleep] (const FakeServer::Request& r, FakeServer::Conn& conn)
+        {
+            if (r.path == "/health") conn.respond (200, "{}");
+            else conn.respond (200, juce::String ("{\"model_path\":\"/m/The-Model-Q4.gguf\",\"is_sleeping\":" + juce::String (asleep ? "true" : "false") + "}").toStdString());
+        });
+        const auto config = serverConfig (folder, freePort());
+        config.pidFile.getParentDirectory().createDirectory();
+        Bystander process;
+        config.pidFile.replaceWithText (assist::ModelServer::recordFor ((int) process.pid, 900, server.port(), c.begun), false, false, "\n");
+        config.keyFile().replaceWithText (key + "\n");
+        assist::ModelServer other (config);
+        if (c.someoneElse)
+            other.holdLease();
+
+        assist::ModelServer looking (config);
+        const auto status = looking.check();
+        const bool retired = looking.retireIfOrphaned (status);
+        int result = 0;
+        bool ended = false;
+        for (int waited = 0; waited < 2000 && ! ended; waited += 20)
+        {
+            ended = ::waitpid (process.pid, &result, WNOHANG) == process.pid;
+            if (! ended) juce::Thread::sleep (20);
+        }
+        if (ended) process.pid = 0;
+        expect (status.state == (asleep ? State::asleep : State::ready) && retired == c.retired && ended == c.retired,
+                juce::String ("a server ") + c.what + (c.retired ? " is stopped" : " is left alone"));
+        other.leave();
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -620,11 +741,27 @@ const Case cases[] = {
     { "start-beside-stranger", startBesideStranger },
     { "key-and-model",        keyAndModel },
     { "program-checks",       programChecks },
+    { "leases",               leases },
+    { "last-one-out",         lastOneOut },
+    { "orphans",              orphans },
 };
 } // namespace
 
 int assistServerTests (const juce::StringArray& args)
 {
+    // (for the lease test: another program that holds a lease until it is killed)
+    if (const int at = args.indexOf ("--hold-lease"); at >= 0)
+    {
+       #if JUCE_MAC || JUCE_LINUX
+        const int handle = ::open (args[at + 1].toRawUTF8(), O_RDWR | O_CREAT, 0600);
+        if (handle < 0 || ::flock (handle, LOCK_SH) != 0)
+            return 1;
+        juce::File (args[at + 2]).create();
+        juce::Thread::sleep (60000);
+       #endif
+        return 0;
+    }
+
     const int onlyAt = args.indexOf ("--only");
     const juce::String only = onlyAt >= 0 ? args[onlyAt + 1] : juce::String();
     bool found = only.isEmpty();

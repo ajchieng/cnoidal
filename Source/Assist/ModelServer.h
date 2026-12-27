@@ -17,6 +17,11 @@
 // on that port is taken for the server only if it accepts the key and has the model that was
 // started. Anything else answering on the usual port was not started by Cnoidal or its script; it
 // is shown as such, and used only when the player says so (see trustStranger).
+//
+// Every Cnoidal that uses the model holds a shared lock on a file beside the process file for as
+// long as it might ask (see holdLease); the system lets go of it even when a program crashes. So
+// STOP can tell when someone else is using the model too, the last one to close stops a server
+// that START began, and a server left asleep with nobody using it can be stopped.
 #pragma once
 
 #include <juce_core/juce_core.h>
@@ -42,6 +47,7 @@ public:
         static Config fromEnvironment();
 
         juce::File keyFile() const                  { return pidFile.withFileExtension ("key"); }
+        juce::File leaseFile() const                { return pidFile.withFileExtension ("users"); }
         juce::StringArray command() const;          // the program and its options, as START runs them (on `port`)
     };
 
@@ -75,6 +81,7 @@ public:
     };
 
     explicit ModelServer (Config config = Config::fromEnvironment());
+    ~ModelServer();
 
     const Config& config() const noexcept           { return settings; }
     juce::String programPath() const                { return settings.program.getFullPathName(); }
@@ -88,7 +95,7 @@ public:
     // server that START began, how long it waits before it unloads the model. Empty if there is
     // no such process, or it has ended and is only waiting to be collected.
     // `port`, when not 0, is where it listens.
-    static juce::String recordFor (int pid, int idleSeconds, int port = 0);
+    static juce::String recordFor (int pid, int idleSeconds, int port = 0, const juce::String& begun = {});
 
     // A server that answers on the usual port and was not started by Cnoidal or its script is
     // used once this is set, until it stops answering.
@@ -96,6 +103,19 @@ public:
 
     // The key that requests to the server must carry, as of the last check(); empty for none.
     juce::String key() const                        { return currentKey; }
+
+    // Uses of the model. holdLease() says this object may ask the model from now on; leave()
+    // says it is done, and stops a server that START began if nobody else holds a lease.
+    // othersUsing(): whether anyone but this object holds one. From any thread.
+    void holdLease();
+    void leave();
+    bool othersUsing();
+    bool holdsLease() const;
+
+    // A server that START began, asleep, that nobody holds a lease on (whoever used it has
+    // closed or crashed): it is stopped. True if it was. For a check made while nobody here is
+    // using the model.
+    bool retireIfOrphaned (const Status& status);
 
     // These ask the server or the system and can take a moment: not for the message thread.
     Status check();
@@ -110,6 +130,7 @@ private:
         juce::int64 started = 0;        // seconds since 1970
         int idleSeconds = -1;
         int port = 0;
+        juce::String begun;             // "cnoidal" for START, "script" for scripts/ai-server.sh
     };
 
     Record readRecord() const;
@@ -121,9 +142,14 @@ private:
     juce::String programProblem() const;        // why the program may not be run; empty if it may
     bool sameModel (const juce::String& path) const;
 
+    bool anyoneElse();                          // (with leaseLock held)
+
     Config settings;
     bool trusting = false;
     juce::String currentKey;
+
+    mutable juce::CriticalSection leaseLock;
+    int leaseHandle = -1;                       // the lock file, open and locked shared while this object uses the model
     bool startedHere = false;       // by this object, and not seen answering since
     juce::String failure;           // why the server it started ended, until the next start or stop
 };
