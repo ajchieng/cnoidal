@@ -961,8 +961,11 @@ private:
                        [self] { if (self != nullptr) self->change ([] (cno::ModConnection& c) { c.via = cno::ModSrc::None; }); });
             m.addSeparator();
         }
-        for (int s = 1; s < cno::ModSrc::Count; ++s)
+        int numSources = 0;
+        const int* sources = cno::modSourceMenuOrder (numSources);
+        for (int k = 0; k < numSources; ++k)
         {
+            const int s = sources[k];
             m.addItem (modCode (s) + "   " + sourceName (page.ctx, s), true, s == current, [self, s, forVia]
             {
                 if (self == nullptr) return;
@@ -978,7 +981,7 @@ private:
                     c.source = (int16_t) s;
                 });
             });
-            if (s == cno::ModSrc::Env4 || s == cno::ModSrc::Lfo4 || s == cno::ModSrc::Macro4)
+            if (cno::modSourceEndsGroup (s))
                 m.addSeparator();
         }
         m.showMenuAsync (menuOptions (forVia ? &via : &source).withMinimumWidth (160));
@@ -989,7 +992,7 @@ private:
         // grouped the way the instrument is laid out
         static const char* const groupOrder[] = {
             "Osc A", "Osc B", "Osc C", "Sub", "Noise", "Filter 1", "Filter 2", "Filters", "Voice",
-            "Env 1", "Env 2", "Env 3", "Env 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4", nullptr,
+            "Env 1", "Env 2", "Env 3", "Env 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "Seq 1", "Seq 2", nullptr,
             "Distortion", "FX Filter", "Hyper", "Chorus", "Flanger", "Phaser", "Delay", "Reverb", "EQ", "Compressor", "Multiband", nullptr,
             "Master" };
 

@@ -83,8 +83,8 @@ load, and the MASTER volume.
 
 The `•••` menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open
 preset folder, Window size, Night chart, MIDI controllers, Stop all notes, User manual (this
-text, opened in your browser), Licences (of the third-party software Cnoidal is built with),
-and About.
+text, opened in your browser), Licences (Cnoidal's own, the GNU AGPL, then those of the
+third-party software it is built with), and About.
 
 **VOICE** is where a sound is built. 01 SOURCES: oscillators A, B and C, then the sub
 oscillator and noise. 02 SHAPE: the two filters. 03 OUT: the amp, an oscilloscope and the
@@ -435,6 +435,43 @@ square, decay, swell, pump, stairs, random steps and gates.
 A shape that goes from top to bottom in One Shot mode is a second envelope with any curve you
 like. The "Pump" shape synced to 1/4 on LEVEL gives a sidechain-style duck.
 
+## Step sequencers
+
+Two step sequencers, **S1** and **S2**, sit in the same panel as the LFOs: click S1 or S2
+after the four LFO tabs. Each plays a row of up to 32 steps, one value per step, and like an
+LFO it does nothing until you drag its code onto a fader. Use one for a rhythmic gate, a
+stepped filter line, a melody of wavetable positions or a pattern that changes with every note.
+
+**Drawing the steps.** Drag across the bars to draw them; each bar rises or falls from the
+centre line (+1 at the top, -1 at the bottom). Hold Shift to snap to eighths. Double-click a bar
+to set it back to zero. The step being played is orange. Steps after STEPS are greyed out:
+they keep their values, so you can lengthen the pattern again later.
+
+**Chance.** Click **CHANCE** at the top right and the same bars set how often each step fires,
+from 0 to 100 %. A step that does not fire holds the value of the step before it. In the VALUE
+view, steps with less chance are drawn fainter. Click **VALUE** to go back.
+
+**Slides.** The marks under the bars are the slides. Click one (or drag along them) to make
+the sequencer glide into that step instead of jumping; an orange stroke shows a slide is on.
+How long the glide takes is GLIDE.
+
+**PATTERNS** replaces the steps with a ready-made pattern: ramps, a triangle, alternating
+steps, stairs, gates (eighths, a trance gate, off-beats), random values, random values with
+every slide on, random chances, and Clear. Every pattern fills all 32 steps.
+
+| Control | What it does |
+| --- | --- |
+| STEPS | How many steps the pattern has, 1 to 32 |
+| SYNC | On: RATE is a note length, the length of one step, and follows the host's tempo. Off: RATE is in steps per second |
+| RATE | 8 bars down to 1/64 per step, with dotted (D) and triplet (T) lengths, or 0.01 to 50 steps per second |
+| MODE | **Free** runs on regardless of the notes, the same for all of them; while the host plays, a synced sequencer follows the song position, so it lands on the same step every time. **Trigger** starts again from the first step with every note (notes that start together stay together). **One Shot** plays the steps once per note and holds the last. **Per Note** moves on one step each time a note starts and holds that step for the whole note, so each new note or chord gets the next value |
+| ORDER | **Forward**, **Backward**, **Ping Pong** (forward and back) or **Random**. Random order and chance come out the same every time a passage is played |
+| GLIDE | How much of a step a slide takes. 0 % jumps even where the slide is on |
+| SWING | Lengthens every first step of a pair and shortens the second, as the arpeggiator's swing does |
+| START | The step the pattern starts from |
+
+RATE, GLIDE and SWING can be modulated like any other fader.
+
 ## Modulation
 
 Modulation means something other than your hand moves a control. Every fader can be
@@ -449,6 +486,7 @@ something.
 | --- | --- | --- |
 | E1 to E4 | ENV 1 to 4 | The envelopes |
 | L1 to L4 | LFO 1 to 4 | The LFOs |
+| S1, S2 | SEQ 1, 2 | The [step sequencers](#step-sequencers) |
 | M1 to M4 | MACRO 1 to 4 | The macros |
 | Vel | VELOCITY | How hard the key was hit |
 | Key | KEY | Which key: low keys pull one way, high keys the other, around C3 |
@@ -467,14 +505,14 @@ something.
   covers. When a fader has more tags than fit, right-click it to reach the rest.
 - **Remove**: double-click the tag, or right-click the fader, pick the route, Remove.
 - **Bipolar**: right-click the fader, pick the route, Bipolar. A bipolar route swings both ways
-  around where the fader is set; otherwise it moves one way from there. LFOs, KEY and BEND start
-  out bipolar.
+  around where the fader is set; otherwise it moves one way from there. LFOs, the step
+  sequencers, KEY and BEND start out bipolar.
 - **Scaled by**: right-click the fader, pick the route, Scaled by. A second source controls the
   depth of the first. "LFO 1 scaled by WHEEL" is vibrato you bring in with the modulation
   wheel; "ENV 2 scaled by VELOCITY" is a filter sweep that opens further the harder you play.
 
-Clicking an E or L code also brings that envelope or LFO to the front for editing. Above each
-LFO, a line says which values it drives.
+Clicking an E, L or S code also brings that envelope, LFO or step sequencer to the front for
+editing. Above each LFO and sequencer, a line says which values it drives.
 
 ### The ROUTING page
 
@@ -861,6 +899,9 @@ Back these folders up with the rest of your music. Removing or reinstalling Cnoi
 touch them.
 
 ## Acknowledgements
+
+Cnoidal is free software, released under the GNU Affero General Public License, version 3, and
+comes with no warranty. Its source code is at <https://github.com/ajchieng/cnoidal>.
 
 Cnoidal is built with JUCE and uses the IBM Plex typefaces and the VST 3, Audio Unit and CLAP
 plug-in SDKs. `•••` > Licences shows the licences of these and of the other third-party

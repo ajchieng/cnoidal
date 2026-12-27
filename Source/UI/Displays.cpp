@@ -745,6 +745,290 @@ void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 }
 
 // =============================================================================================
+StepEditor::StepEditor (UiContext& c) : ctx (c)
+{
+    setComponentID ("stepEditor");
+    ctx.addListener (this);
+    pat = ctx.patch().lfos.seq[0];
+    setTooltip ("Drag across the bars to draw the steps. Shift snaps to the grid. Double-click a bar to reset it. "
+                "Click the marks under the bars to slide into a step.");
+}
+
+StepEditor::~StepEditor()
+{
+    ctx.removeListener (this);
+}
+
+void StepEditor::setSeq (int index)
+{
+    seq = juce::jlimit (0, cno::kNumSeqs - 1, index);
+    drag = Drag::None;
+    hoverStep = -1;
+    pat = ctx.patch().lfos.seq[seq];
+    shownSteps = numSteps();
+    repaint();
+}
+
+void StepEditor::setPattern (const cno::SeqPattern& p)
+{
+    pat = p;
+    commit();
+}
+
+void StepEditor::patchChanged()
+{
+    if (drag == Drag::None)
+    {
+        pat = ctx.patch().lfos.seq[seq];
+        repaint();
+    }
+}
+
+void StepEditor::commit()
+{
+    ctx.proc.setSeqPattern (seq, pat);
+    repaint();
+}
+
+int StepEditor::numSteps() const
+{
+    return juce::jlimit (1, cno::kMaxSeqSteps, juce::roundToInt (ctx.value (cno::seqParam (seq, cno::SeqP::Steps))));
+}
+
+void StepEditor::tick()
+{
+    const int step = ctx.display().seqStep[seq].load (std::memory_order_relaxed);
+    const int n = numSteps();
+    if (step != liveStep || n != shownSteps)
+    {
+        liveStep = step;
+        shownSteps = n;
+        repaint();
+    }
+}
+
+juce::Rectangle<float> StepEditor::barArea() const
+{
+    return getLocalBounds().toFloat().withTrimmedTop (16.0f).withTrimmedBottom (14.0f);
+}
+
+juce::Rectangle<float> StepEditor::slideRow() const
+{
+    const auto b = getLocalBounds().toFloat();
+    return { b.getX(), b.getBottom() - 13.0f, b.getWidth(), 11.0f };
+}
+
+juce::Rectangle<float> StepEditor::switchBox (bool chance) const
+{
+    const float w = 46.0f;
+    const float right = (float) getWidth();
+    return chance ? juce::Rectangle<float> (right - w, 0.0f, w, 13.0f) : juce::Rectangle<float> (right - 2.0f * w - 2.0f, 0.0f, w, 13.0f);
+}
+
+int StepEditor::stepAt (float x) const
+{
+    const auto a = barArea();
+    return juce::jlimit (0, cno::kMaxSeqSteps - 1, (int) std::floor ((x - a.getX()) / stepWidth()));
+}
+
+float StepEditor::levelAt (float y, bool snap) const
+{
+    const auto a = barArea();
+    if (chanceMode)
+    {
+        float c = juce::jlimit (0.0f, 1.0f, (a.getBottom() - y) / a.getHeight());
+        if (snap) c = std::round (c * 10.0f) / 10.0f;
+        return c;
+    }
+    float v = juce::jlimit (-1.0f, 1.0f, (a.getCentreY() - y) / (a.getHeight() * 0.5f));
+    if (snap) v = std::round (v * 8.0f) / 8.0f;
+    return v;
+}
+
+void StepEditor::setLevel (int step, float level)
+{
+    if (chanceMode) pat.chance[step] = level;
+    else            pat.value[step] = level;
+}
+
+void StepEditor::paint (juce::Graphics& g)
+{
+    const auto a = barArea();
+    const float sw = stepWidth();
+    const int n = shownSteps;
+
+    // grid: a dotted line every beat of four steps, the zero line, the floor
+    for (int i = 4; i < cno::kMaxSeqSteps; i += 4)
+        dottedDown (g, std::round (a.getX() + sw * (float) i), a.getY(), a.getBottom(), col::rule (i % 16 == 0 ? 0.35f : 0.2f));
+    g.setColour (col::rule (0.35f));
+    if (chanceMode) g.fillRect (a.getX(), a.getBottom() - 0.5f, sw * (float) n, 1.0f);
+    else            g.fillRect (a.getX(), std::round (a.getCentreY()) - 0.5f, sw * (float) n, 1.0f);
+    g.fillRect (0.0f, (float) getHeight() - 1.0f, (float) getWidth(), 1.0f);
+
+    // step numbers on the beats
+    for (int i = 0; i < cno::kMaxSeqSteps; i += 4)
+        drawValue (g, juce::String (i + 1), { a.getX() + sw * (float) i + 1.0f, 1.0f, sw * 3.0f, 12.0f },
+                   i < n ? col::slate : col::rule (0.35f), juce::Justification::centredLeft, 9.5f, Weight::Regular);
+
+    // the bars
+    for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+    {
+        const bool on = i < n;
+        const bool playing = on && i == liveStep;
+        const bool hovered = i == hoverStep;
+        const float x = a.getX() + sw * (float) i + sw * 0.2f;
+        const float w = juce::jmax (2.0f, sw * 0.6f);
+        juce::Colour c = playing ? col::buoy : (on ? col::ink : col::rule (0.35f));
+
+        if (chanceMode)
+        {
+            const float h = juce::jmax (1.0f, pat.chance[i] * a.getHeight());
+            const juce::Rectangle<float> r (x, a.getBottom() - h, w, h);
+            g.setColour (c);
+            g.drawRect (r, hovered ? 1.6f : 1.0f);
+        }
+        else
+        {
+            const float y = a.getCentreY() - pat.value[i] * a.getHeight() * 0.5f;
+            const juce::Rectangle<float> r (x, juce::jmin (y, a.getCentreY()), w, juce::jmax (1.0f, std::abs (y - a.getCentreY())));
+            if (on && ! playing) c = c.withAlpha (0.35f + 0.65f * pat.chance[i]);
+            g.setColour (c);
+            g.fillRect (r);
+            if (hovered)
+            {
+                g.setColour (col::ink);
+                g.drawRect (r.expanded (1.0f), 1.0f);
+            }
+        }
+
+        // slide mark: an orange rising stroke when on, a short grey dash when off
+        const auto row = slideRow();
+        const float cx = a.getX() + sw * ((float) i + 0.5f);
+        if (pat.slide[i])
+        {
+            g.setColour (on ? col::buoy : col::rule (0.35f));
+            g.drawLine (a.getX() + sw * (float) i + 2.0f, row.getBottom() - 2.0f, a.getX() + sw * (float) (i + 1) - 2.0f, row.getY() + 2.0f, 1.3f);
+        }
+        else
+        {
+            g.setColour (on ? col::rule (0.45f) : col::rule (0.2f));
+            g.fillRect (cx - 2.0f, row.getCentreY() - 0.5f, 4.0f, 1.0f);
+        }
+    }
+
+    // the steps past STEPS are faded out
+    g.setColour (col::paper.withAlpha (0.45f));
+    g.fillRect (a.withLeft (a.getX() + sw * (float) n));
+
+    // the hovered step's value, top left after the numbers
+    if (hoverStep >= 0)
+    {
+        const juce::String v = chanceMode ? juce::String (juce::roundToInt (pat.chance[hoverStep] * 100.0f)) + " %"
+                                          : juce::String (pat.value[hoverStep], 2);
+        const auto box = juce::Rectangle<float> (switchBox (false).getX() - 112.0f, 0.0f, 108.0f, 14.0f);
+        g.setColour (col::paper);
+        g.fillRect (box);
+        drawValue (g, "STEP " + juce::String (hoverStep + 1) + "  " + v, box, col::ink, juce::Justification::centredRight, 10.0f);
+    }
+
+    // VALUE / CHANCE
+    for (const bool chance : { false, true })
+    {
+        const auto r = switchBox (chance);
+        const bool on = chance == chanceMode;
+        g.setColour (on ? col::ink : col::paper);
+        g.fillRect (r);
+        g.setColour (on ? col::ink : col::slate);
+        g.drawRect (r, 1.0f);
+        drawLabel (g, chance ? "CHANCE" : "VALUE", r, on ? col::paper : col::slate, juce::Justification::centred, 9.0f);
+    }
+}
+
+void StepEditor::mouseMove (const juce::MouseEvent& e)
+{
+    const bool inSwitch = switchBox (false).contains (e.position) || switchBox (true).contains (e.position);
+    const int step = (inSwitch || e.position.y < barArea().getY()) ? -1 : stepAt (e.position.x);
+    setMouseCursor (inSwitch ? juce::MouseCursor::PointingHandCursor
+                             : (slideRow().contains (e.position) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::CrosshairCursor));
+    if (step != hoverStep)
+    {
+        hoverStep = step;
+        repaint();
+    }
+}
+
+void StepEditor::mouseDown (const juce::MouseEvent& e)
+{
+    if (switchBox (false).contains (e.position)) { setEditingChance (false); return; }
+    if (switchBox (true).contains (e.position))  { setEditingChance (true); return; }
+    if (e.position.y < barArea().getY())
+        return;
+
+    const int step = stepAt (e.position.x);
+    lastStep = step;
+    if (slideRow().contains (e.position))
+    {
+        drag = Drag::Slides;
+        slideState = ! pat.slide[step];
+        pat.slide[step] = slideState;
+        commit();
+        return;
+    }
+
+    drag = Drag::Bars;
+    lastLevel = levelAt (e.position.y, e.mods.isShiftDown());
+    setLevel (step, lastLevel);
+    hoverStep = step;
+    commit();
+}
+
+void StepEditor::mouseDrag (const juce::MouseEvent& e)
+{
+    if (drag == Drag::None)
+        return;
+    const int step = stepAt (e.position.x);
+
+    if (drag == Drag::Slides)
+    {
+        bool changed = false;
+        for (int i = juce::jmin (step, lastStep); i <= juce::jmax (step, lastStep); ++i)
+            if (pat.slide[i] != slideState) { pat.slide[i] = slideState; changed = true; }
+        lastStep = step;
+        if (changed) commit();
+        return;
+    }
+
+    // fill every step between the last position and this one, so a quick stroke leaves no gaps
+    const float level = levelAt (e.position.y, e.mods.isShiftDown());
+    const int from = lastStep;
+    const int count = std::abs (step - from);
+    for (int k = 0; k <= count; ++k)
+    {
+        const int i = from + (step > from ? k : -k);
+        const float t = count == 0 ? 1.0f : (float) k / (float) count;
+        setLevel (i, lastLevel + (level - lastLevel) * t);
+    }
+    lastStep = step;
+    lastLevel = level;
+    hoverStep = step;
+    commit();
+}
+
+void StepEditor::mouseUp (const juce::MouseEvent&)
+{
+    drag = Drag::None;
+    repaint();
+}
+
+void StepEditor::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (e.position.y < barArea().getY() || slideRow().contains (e.position))
+        return;
+    setLevel (stepAt (e.position.x), chanceMode ? 1.0f : 0.0f);
+    commit();
+}
+
+// =============================================================================================
 LfoEditor::LfoEditor (UiContext& c) : ctx (c)
 {
     ctx.addListener (this);

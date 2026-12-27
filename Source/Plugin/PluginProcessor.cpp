@@ -511,6 +511,22 @@ void CnoidalProcessor::setLfoShape (int lfo, const cno::LfoShape& shape)
     markModified();
 }
 
+void CnoidalProcessor::setSeqPattern (int seq, const cno::SeqPattern& pattern)
+{
+    if (! juce::isPositiveAndBelow (seq, cno::kNumSeqs))
+        return;
+    const juce::ScopedLock state (stateLock);
+    const EditScope scope (*this, "Seq " + juce::String (seq + 1) + " Pattern", "seq" + juce::String (seq));
+    cno::LfoShapes shapes;
+    {
+        const juce::ScopedLock sl (patchLock);
+        current.lfos.seq[seq] = pattern;
+        shapes = current.lfos;
+    }
+    synth->setLfoShapes (shapes);
+    markModified();
+}
+
 void CnoidalProcessor::setFxOrder (const cno::FxOrder& order)
 {
     if (! order.isValid())

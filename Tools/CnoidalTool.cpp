@@ -42,6 +42,7 @@
 #include "Plugin/Settings.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/TableDraft.h"
+#include "UI/Displays.h"
 #include "UI/PluginEditor.h"
 
 #include "FactoryPresets.h"
@@ -1265,7 +1266,7 @@ int userPresets (const juce::StringArray& args)
                 "and is the whole page");
 
         const juce::String licences = settings::licencesPage().loadFileAsString();
-        for (const char* needed : { "third-party software", "SIL OPEN FONT LICENSE", "Steinberg Media Technologies", "Apache License",
+        for (const char* needed : { "third-party software", "GNU AFFERO GENERAL PUBLIC LICENSE", "SIL OPEN FONT LICENSE", "Steinberg Media Technologies", "Apache License",
                                     "Independent JPEG Group", "Xiph.Org Foundation", "Raw Material Software" })
             expect (licences.containsIgnoreCase (needed), juce::String ("the built-in licence texts include ") + needed);
     }
@@ -2183,6 +2184,71 @@ int interfaceChecks (const juce::StringArray&)
         click (at (*undoButton));
 
         // =====================================================================================
+        // The step sequencers: a tab in the LFO panel and the step editor
+        // =====================================================================================
+        {
+            auto* tab = withId (stage, "seqTab1");
+            expect (tab != nullptr, "the LFO panel has a tab for step sequencer 1");
+            if (tab != nullptr)
+            {
+                click (at (*tab));
+                auto* steps = dynamic_cast<StepEditor*> (withId (stage, "stepEditor"));
+                expect (steps != nullptr && steps->isShowing() && steps->seqIndex() == 0, "clicking it shows the step editor for S1");
+                if (steps != nullptr && steps->isShowing())
+                {
+                    const cno::SeqPattern before = proc.patch().lfos.seq[0];
+                    // across the first eight steps, from the top to the bottom
+                    const float stepW = (float) steps->getWidth() / (float) cno::kMaxSeqSteps;
+                    drag (at (*steps, 0.5f * stepW / (float) steps->getWidth(), 0.22f),
+                          at (*steps, 7.5f * stepW / (float) steps->getWidth(), 0.78f));
+                    const cno::SeqPattern drawn = proc.patch().lfos.seq[0];
+                    expect (drawn.value[0] > 0.8f && drawn.value[7] < -0.8f && drawn.value[0] > drawn.value[3] && drawn.value[3] > drawn.value[7],
+                            "a stroke across the bars draws the steps it passes");
+                    expect (juce::exactlyEqual (drawn.value[12], before.value[12]), "and leaves the others alone");
+                    expect (proc.undoName() == "Seq 1 Pattern", "the stroke is one step to undo (" + proc.undoName() + ")");
+
+                    // the marks under the bars switch slides on
+                    click (at (*steps, 2.5f * stepW / (float) steps->getWidth(), 1.0f - 7.0f / (float) steps->getHeight()));
+                    expect (proc.patch().lfos.seq[0].slide[2] && ! proc.patch().lfos.seq[0].slide[1], "a click under a bar switches its slide on");
+
+                    // CHANCE: the same bars set how often a step fires
+                    click (at (*steps, 1.0f - 20.0f / (float) steps->getWidth(), 6.0f / (float) steps->getHeight()));
+                    expect (steps->isEditingChance(), "CHANCE switches the bars to chance");
+                    click (at (*steps, 4.5f * stepW / (float) steps->getWidth(), 0.6f));
+                    const float chance = proc.patch().lfos.seq[0].chance[4];
+                    expect (chance > 0.2f && chance < 0.8f && juce::exactlyEqual (proc.patch().lfos.seq[0].value[4], drawn.value[4]),
+                            "and a click there sets a chance without touching the value (" + juce::String (chance) + ")");
+
+                    int undos = 0;
+                    while (proc.undoName() == "Seq 1 Pattern" && undos < 6) { click (at (*undoButton)); ++undos; }
+                    const cno::SeqPattern undone = proc.patch().lfos.seq[0];
+                    bool same = true;
+                    for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+                        same = same && juce::exactlyEqual (undone.value[i], before.value[i]) && undone.slide[i] == before.slide[i]
+                                    && juce::exactlyEqual (undone.chance[i], before.chance[i]);
+                    expect (same, "undo takes the pattern back step by step (" + juce::String (undos) + " undos, now " + proc.undoName()
+                                  + ", step 1 " + juce::String (undone.value[0]) + " was " + juce::String (before.value[0])
+                                  + ", chance 5 " + juce::String (undone.chance[4]) + ", slide 3 " + juce::String ((int) undone.slide[2]) + ")");
+
+                    // a pattern survives the trip through a preset
+                    for (int k = 0; k < undos; ++k) click (at (*redoButton));
+                    const Patch withPattern = proc.patch();
+                    cno::ParamValues values;
+                    Patch back;
+                    cno::ParamValues read;
+                    juce::String error;
+                    expect (Patch::fromVar (withPattern.toVar (values.v), back, read.v, error) && back.sameAs (withPattern),
+                            "a drawn pattern comes back from a preset exactly");
+                    Patch plain;
+                    expect (! plain.toVar (values.v).hasProperty ("seq"), "a sound that leaves the patterns alone writes none");
+                    for (int k = 0; k < undos; ++k) click (at (*undoButton));
+                }
+                if (auto* lfoTab = withId (stage, "lfoTab1"))
+                    click (at (*lfoTab));
+            }
+        }
+
+        // =====================================================================================
         // MIDI learn, as the panel shows it
         // =====================================================================================
         if (auto* cutoffKnob = controlFor (stage, cutoff))
@@ -2616,7 +2682,7 @@ std::vector<assist::CatalogEntry> factoryCatalog (CnoidalProcessor& proc)
         if (! info.factory) continue;
         juce::String error;
         assist::Sound sound;
-        if (assist::Sound::fromVar (proc.presets.load (info, error), sound, error))
+        if (assist::Sound::fromVar (proc.presets.load (info, error), sound, error) && ! assist::usesSequencers (sound))
             entries.push_back ({ info.name, info.category, sound.patch.notes, sound });
     }
     return entries;
@@ -3525,7 +3591,14 @@ int assistCheck (const juce::StringArray& args)
     expect (catalog.size() > 100, "the factory sounds load as starting points");
 
     const auto& table = cno::paramTable();
-    static const juce::StringArray hidden { "master_volume", "master_tune", "limiter_on", "oversample", "mpe_on", "mpe_bend", "macro1", "macro2", "macro3", "macro4" };
+    // not offered: the level and the player's setup, the macro positions, and the step sequencers (not taught yet)
+    static const juce::StringArray hidden = []
+    {
+        juce::StringArray h { "master_volume", "master_tune", "limiter_on", "oversample", "mpe_on", "mpe_bend", "macro1", "macro2", "macro3", "macro4" };
+        for (const auto& p : cno::paramTable())
+            if (juce::String (p.id).startsWith ("seq")) h.add (p.id);
+        return h;
+    }();
 
     // ---- the grammar admits every setting the model is offered, with a value of the right kind, and nothing else
     {
@@ -3567,7 +3640,7 @@ int assistCheck (const juce::StringArray& args)
                 if (rule.contains ("\"\\\"" + juce::String (c) + "\\\"\"")) ++listed;
             if (listed != (int) p.choices.size() || juce::StringArray::fromTokens (rule, "|", "\"").size() != (int) p.choices.size()) ++badChoices;
         }
-        expect (offered == cno::kNumParams - hidden.size(), "every setting but the hidden ten is offered");
+        expect (offered == cno::kNumParams - hidden.size(), "every setting but the hidden ones is offered");
         expect (missing == 0, "the grammar admits every offered setting (" + juce::String (missing) + " missing)");
         expect (wrongKind == 0, "and only with a value of its own kind");
         expect (badChoices == 0, "and a choice only with its own names");
@@ -3626,6 +3699,20 @@ int assistCheck (const juce::StringArray& args)
                         && list[0].before == "0.18062" && list[0].after == "0.25",
                     "a repeated route with a rounded depth is not a change, a deeper one is (" + juce::String ((int) list.size()) + " listed" + (error.isNotEmpty() ? ", " + error : juce::String()) + ")");
         }
+    }
+
+    // ---- the step sequencers are kept from the model: no routes from them, no settings of theirs, no sounds that use them
+    {
+        assist::Sound sound;
+        assist::ApplyReport report;
+        juce::String error;
+        assist::applyReply ("{\"set\": {\"seq1_steps\": 8}, \"mod\": [{\"src\": \"seq1\", \"dst\": \"flt1_cutoff\", \"amt\": 0.3}, "
+                            "{\"src\": \"lfo1\", \"dst\": \"seq2_rate\", \"amt\": 0.3}]}", sound, report, error);
+        expect (report.dropped.size() == 3 && sound.patch.matrix.count == 0 && juce::exactlyEqual (sound.values[cno::seqParam (0, cno::SeqP::Steps)], 16.0f),
+                "a reply cannot use the step sequencers (" + report.dropped.joinIntoString ("; ") + ")");
+        bool anyUses = false;
+        for (const auto& entry : catalog) anyUses = anyUses || assist::usesSequencers (entry.sound);
+        expect (! anyUses, "and no starting point uses them");
     }
 
     // ---- a reply can express every factory sound: its difference from a blank sound, applied to a blank sound, is that sound again

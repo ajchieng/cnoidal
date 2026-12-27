@@ -79,6 +79,17 @@ namespace
         return s;
     }
 
+    // ---- step sequencer patterns. Each fills all 32 steps, repeating, so STEPS can be changed
+    // afterwards; chances and slides are kept unless the pattern says otherwise.
+    template <typename Fn>
+    cno::SeqPattern fillSteps (cno::SeqPattern p, Fn&& valueOfStep)
+    {
+        for (int i = 0; i < cno::kMaxSeqSteps; ++i) p.value[i] = juce::jlimit (-1.0f, 1.0f, valueOfStep (i));
+        return p;
+    }
+
+    float sixteenth (int i) noexcept { return (float) (i % 16) / 15.0f; }
+
     cno::LfoShape pump()
     {
         // the side-chain shape: ducked on the beat, back up before the next one
@@ -727,12 +738,18 @@ void EnvPanel::resized()
 }
 
 // =============================================================================================
-LfoPanel::LfoPanel (UiContext& c) : Panel (c, {}), editor (c)
+std::vector<ParamControl*> LfoPanel::SeqSet::all() const
+{
+    return { steps.get(), sync.get(), rate.get(), division.get(), mode.get(), dir.get(), glide.get(), swing.get(), start.get() };
+}
+
+LfoPanel::LfoPanel (UiContext& c) : Panel (c, {}), editor (c), stepEditor (c)
 {
     using namespace cno;
     for (int l = 0; l < kNumLfos; ++l)
     {
         auto* chip = tabs.add (new ModChip (c, ModSrc::Lfo1 + l));
+        chip->setComponentID ("lfoTab" + juce::String (l + 1));
         chip->tabLook = true;
         chip->setTooltip ("Click to edit LFO " + juce::String (l + 1) + ". Drag onto any value to modulate it.");
         chip->onClick = [this, l] { select (l); };
@@ -761,11 +778,40 @@ LfoPanel::LfoPanel (UiContext& c) : Panel (c, {}), editor (c)
         s.type->onValueChange = [this] { updateVisibility(); };
     }
 
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const int index = kNumLfos + q;
+        auto* chip = tabs.add (new ModChip (c, ModSrc::Seq1 + q));
+        chip->setComponentID ("seqTab" + juce::String (q + 1));
+        chip->tabLook = true;
+        chip->setTooltip ("Click to edit step sequencer " + juce::String (q + 1) + ". Drag onto any value to modulate it.");
+        chip->onClick = [this, index] { select (index); };
+        addAndMakeVisible (chip);
+
+        auto& s = seqSets[q];
+        s.steps    = std::make_unique<Fader> (c, seqParam (q, SeqP::Steps));
+        s.sync     = std::make_unique<Toggle> (c, seqParam (q, SeqP::Sync), juce::String(), Toggle::Style::Line);
+        s.rate     = std::make_unique<Fader> (c, seqParam (q, SeqP::Rate));
+        s.division = std::make_unique<ChoiceBox> (c, seqParam (q, SeqP::Div));
+        s.mode     = std::make_unique<ChoiceBox> (c, seqParam (q, SeqP::Mode));
+        s.dir      = std::make_unique<ChoiceBox> (c, seqParam (q, SeqP::Dir));
+        s.glide    = std::make_unique<Fader> (c, seqParam (q, SeqP::Glide));
+        s.swing    = std::make_unique<Fader> (c, seqParam (q, SeqP::Swing));
+        s.start    = std::make_unique<Fader> (c, seqParam (q, SeqP::Start));
+        for (auto* comp : s.all())
+        {
+            comp->setLook (Look::Stacked);
+            addChildComponent (comp);
+        }
+        s.sync->onValueChange = [this] { updateVisibility(); };
+    }
+
     shapes.textHeight = 9.0f;
     shapes.setTooltip ("Replace the shape with a ready-made one");
     shapes.onClick = [this] { showShapeMenu(); };
     addAndMakeVisible (shapes);
     addAndMakeVisible (editor);
+    addChildComponent (stepEditor);
     ctx.addListener (this);
     select (0);
 }
@@ -777,13 +823,19 @@ LfoPanel::~LfoPanel()
 
 void LfoPanel::select (int index)
 {
-    selected = juce::jlimit (0, cno::kNumLfos - 1, index);
+    selected = juce::jlimit (0, cno::kNumLfos + cno::kNumSeqs - 1, index);
     for (int l = 0; l < tabs.size(); ++l)
     {
         tabs[l]->selected = l == selected;
         tabs[l]->repaint();
     }
-    editor.setLfo (selected);
+    if (seqSelected()) stepEditor.setSeq (selected - cno::kNumLfos);
+    else               editor.setLfo (selected);
+    editor.setVisible (! seqSelected());
+    stepEditor.setVisible (seqSelected());
+    shapes.setButtonText (seqSelected() ? "PATTERNS" : "SHAPES");
+    shapes.setTooltip (seqSelected() ? "Replace the steps with a ready-made pattern" : "Replace the shape with a ready-made one");
+    resized();
     updateVisibility();
     patchChanged();
 }
@@ -791,7 +843,7 @@ void LfoPanel::select (int index)
 juce::String LfoPanel::drives() const
 {
     const auto& m = ctx.patch().matrix;
-    const int source = cno::ModSrc::Lfo1 + selected;
+    const int source = selectedSource();
     juce::StringArray names;
     int more = 0;
     for (int i = 0; i < m.count; ++i)
@@ -845,16 +897,41 @@ void LfoPanel::updateVisibility()
         s.division->setVisible (shown && synced);
     }
 
-    if (sets[selected].type != nullptr)
+    for (int q = 0; q < cno::kNumSeqs; ++q)
+    {
+        auto& s = seqSets[q];
+        if (s.start == nullptr)
+            continue;
+        const bool shown = selected == cno::kNumLfos + q;
+        for (auto* comp : s.all())
+            comp->setVisible (shown);
+        s.rate->setVisible (shown && ! s.sync->isOn());
+        s.division->setVisible (shown && s.sync->isOn());
+    }
+
+    if (seqSelected())
+        shapes.setEnabled (true);
+    else if (sets[selected].type != nullptr)
         shapes.setEnabled (juce::roundToInt (sets[selected].type->value()) == cno::LfoType::Shape);
 }
 
 void LfoPanel::resized()
 {
     Panel::resized();
-    const int tabsEnd = layOutTabs (tabs);
-    shapes.setBounds (tabsEnd + 16, 0, 56, 17);
+    int tabsEnd = layOutTabs (tabs);
+    for (int i = cno::kNumLfos; i < tabs.size(); ++i)          // a gap between the LFOs and the sequencers
+        tabs[i]->setTopLeftPosition (tabs[i]->getX() + 10, 0);
+    tabsEnd += 10;
+    shapes.setBounds (tabsEnd + 16, 0, seqSelected() ? 66 : 56, 17);
     editor.setBounds (0, 24, getWidth(), 84);
+    stepEditor.setBounds (0, 24, getWidth(), 84);
+    for (auto& s : seqSets)
+    {
+        if (s.start == nullptr) continue;
+        layOutRow ({ s.steps.get(), s.sync.get(), s.rate.get(), s.mode.get(), s.dir.get(), s.glide.get(), s.swing.get(), s.start.get() },
+                   getWidth(), 116, 46, 8);
+        s.division->setBounds (s.rate->getBounds());
+    }
 
     for (auto& s : sets)
     {
@@ -864,8 +941,58 @@ void LfoPanel::resized()
     }
 }
 
+void LfoPanel::showPatternMenu()
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<LfoPanel> self (this);
+    const cno::SeqPattern now = stepEditor.pattern();
+    const auto add = [&m, self] (const char* name, const cno::SeqPattern& pattern)
+    {
+        m.addItem (name, [self, pattern] { if (self != nullptr) self->stepEditor.setPattern (pattern); });
+    };
+    auto& random = juce::Random::getSystemRandom();
+
+    m.addSectionHeader ("Shapes");
+    add ("Ramp up", fillSteps (now, [] (int i) { return -1.0f + 2.0f * sixteenth (i); }));
+    add ("Ramp down", fillSteps (now, [] (int i) { return 1.0f - 2.0f * sixteenth (i); }));
+    add ("Triangle", fillSteps (now, [] (int i) { const int k = i % 16; return -1.0f + 2.0f * (float) (k < 8 ? k : 16 - k) / 8.0f; }));
+    add ("Alternate", fillSteps (now, [] (int i) { return i % 2 == 0 ? 1.0f : -1.0f; }));
+    add ("Stairs, 4", fillSteps (now, [] (int i) { return -1.0f + 2.0f * (float) ((i / 4) % 4) / 3.0f; }));
+    m.addSectionHeader ("Rhythm");
+    add ("Gate, 8ths", fillSteps (now, [] (int i) { return i % 2 == 0 ? 1.0f : 0.0f; }));
+    add ("Trance gate", fillSteps (now, [] (int i) { static const int on[16] = { 1,1,0,1, 1,0,1,1, 1,1,0,1, 0,1,1,0 }; return on[i % 16] ? 1.0f : 0.0f; }));
+    add ("Off-beat", fillSteps (now, [] (int i) { return i % 4 == 2 ? 1.0f : 0.0f; }));
+    m.addSectionHeader ("Random");
+    add ("Random values", fillSteps (now, [&random] (int) { return std::round ((random.nextFloat() * 2.0f - 1.0f) * 8.0f) / 8.0f; }));
+    {
+        cno::SeqPattern p = fillSteps (now, [&random] (int) { return random.nextFloat() * 2.0f - 1.0f; });
+        for (auto& slide : p.slide) slide = true;
+        add ("Random, gliding", p);
+    }
+    {
+        cno::SeqPattern p = now;
+        for (auto& chance : p.chance) chance = std::round ((0.25f + 0.75f * random.nextFloat()) * 4.0f) / 4.0f;
+        add ("Random chances", p);
+    }
+    m.addSeparator();
+    {
+        cno::SeqPattern p = now;
+        for (auto& chance : p.chance) chance = 1.0f;
+        for (auto& slide : p.slide) slide = false;
+        add ("All steps fire, no slides", p);
+    }
+    add ("Clear", cno::SeqPattern::blank());
+
+    m.showMenuAsync (menuOptions (&shapes));
+}
+
 void LfoPanel::showShapeMenu()
 {
+    if (seqSelected())
+    {
+        showPatternMenu();
+        return;
+    }
     juce::PopupMenu m;
     juce::Component::SafePointer<LfoPanel> self (this);
     const auto add = [&m, self] (const char* name, const cno::LfoShape& shape)
@@ -1003,8 +1130,11 @@ void MacroPanel::endRename (bool keep)
 ModBar::ModBar (UiContext& c, juce::String sectionNumber, juce::String sectionTitle, juce::String hintText)
     : number (std::move (sectionNumber)), title (std::move (sectionTitle)), hint (std::move (hintText))
 {
-    for (int s = 1; s < cno::ModSrc::Count; ++s)
+    int numSources = 0;
+    const int* sources = cno::modSourceMenuOrder (numSources);
+    for (int k = 0; k < numSources; ++k)
     {
+        const int s = sources[k];
         auto* chip = chips.add (new ModChip (c, s));
         chip->onClick = [this, s] { if (onSourceClicked) onSourceClicked (s); };
         addAndMakeVisible (chip);
@@ -1104,6 +1234,7 @@ SynthPage::SynthPage (UiContext& c) : ctx (c), scope (c), meter (c), modBar (c),
     {
         if (source >= ModSrc::Env1 && source <= ModSrc::Env4) envs.select (source - ModSrc::Env1);
         if (source >= ModSrc::Lfo1 && source <= ModSrc::Lfo4) lfos.select (source - ModSrc::Lfo1);
+        if (source >= ModSrc::Seq1 && source <= ModSrc::Seq2) lfos.select (kNumLfos + source - ModSrc::Seq1);
     };
 
     openOsc (ctx.proc.uiOpenOsc.load());

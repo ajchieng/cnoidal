@@ -34,9 +34,11 @@ struct Tuning
     Tuning() noexcept { for (int i = 0; i < 128; ++i) pitch[i] = (float) i; }
 };
 
+// The drawn parts of the modulators: the LFO shapes and the step sequencers' patterns.
 struct LfoShapes
 {
     LfoShape shape[kNumLfos];
+    SeqPattern seq[kNumSeqs];
     LfoShapes() noexcept { for (auto& s : shape) s = LfoShape::triangle(); }
 };
 
@@ -53,6 +55,8 @@ struct EngineDisplay
     std::atomic<float> modNorm[kNumParams];                      // modulated position 0..1, or -1 if not modulated
     std::atomic<float> oscPos[kNumOscs];                         // playback position (sample / granular) or phase
     std::atomic<float> lfoPhase[kNumLfos], lfoValue[kNumLfos];
+    std::atomic<int>   seqStep[kNumSeqs];                        // pattern index playing, -1 when silent
+    std::atomic<float> seqValue[kNumSeqs];                       // -1..1
     std::atomic<float> envLevel[kNumEnvs];
     std::atomic<int>   envStage[kNumEnvs];                       // Envelope::Stage of the newest voice
     std::atomic<float> envPos[kNumEnvs];                         // 0..1 through that stage
@@ -67,6 +71,8 @@ struct EngineDisplay
         for (auto& o : oscPos) o.store (0.0f);
         for (auto& p : lfoPhase) p.store (0.0f);
         for (auto& v : lfoValue) v.store (0.5f);
+        for (auto& q : seqStep) q.store (-1);
+        for (auto& q : seqValue) q.store (0.0f);
         for (auto& e : envLevel) e.store (0.0f);
         for (auto& e : envStage) e.store (0);
         for (auto& e : envPos) e.store (0.0f);
@@ -214,11 +220,16 @@ private:
     ChannelState global, channel[16];
     LfoState freeLfo[kNumLfos];
     float lockedPhase[kNumLfos] {};
+    SeqState freeSeq[kNumSeqs];
+    Rng      seqRng { kSeqSeed };
+    int64_t  seqNoteCounter = 0;
+    uint64_t tickCount = 0, seqSeedTick = ~0ull;
     ModSources globalSrc;
     float modWheel = 0.0f, modWheelTarget = 0.0f, bendSmoothed = 0.0f;
     bool  sustainDown = false;
     uint64_t ageCounter = 0;
-    static constexpr uint32_t kEngineSeed = 0x2545f491u, kFreeLfoSeed = 0x1234u;
+    static constexpr uint32_t kEngineSeed = 0x2545f491u, kFreeLfoSeed = 0x1234u, kSeqSeed = 0x6a09e667u;
+    void prepareSeqNote() noexcept;
     Rng   rng { kEngineSeed };
     float lastPitch = -1.0f;
     int   numHeld = 0;

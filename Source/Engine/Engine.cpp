@@ -29,6 +29,10 @@ Engine::Engine()
     ctx.plan = &voicePlan;
     ctx.lfoShape = shapes.shape;
     ctx.freeLfo = freeLfo;
+    ctx.seqPattern = shapes.seq;
+    ctx.freeSeq = freeSeq;
+    for (int q = 0; q < kNumSeqs; ++q)
+        ctx.seqFixedSeed[q] = kSeqSeed + (uint32_t) (q + 1) * 7919u;
     ctx.tuning = tuning.pitch;
     ctx.global = &global;
     ctx.channel = channel;
@@ -116,6 +120,11 @@ void Engine::reset() noexcept
         freeLfo[l].trigger (0.0f, kFreeLfoSeed + (uint32_t) l * 7919u);
         lockedPhase[l] = 0.0f;
     }
+    for (int q = 0; q < kNumSeqs; ++q)
+        freeSeq[q].trigger (ctx.seqFixedSeed[q]);
+    seqRng.seed (kSeqSeed);
+    seqNoteCounter = 0;
+    seqSeedTick = ~0ull;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -250,6 +259,33 @@ void Engine::beginTick() noexcept
             freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, p[LfoP::Rate], dt, 0.0f, 0.0f, p[LfoP::Smooth]);
     }
 
+    // free-running sequencers, the same way: locked to the song position while the transport runs
+    ++tickCount;
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const float* p = baseValue + seqParam (q, 0);
+        SeqSettings s;
+        s.steps = toInt (p[SeqP::Steps]);
+        s.mode  = SeqMode::Free;
+        s.dir   = toInt (p[SeqP::Dir]);
+        s.start = toInt (p[SeqP::Start]) - 1;
+        s.glide = p[SeqP::Glide];
+        s.swing = p[SeqP::Swing];
+        SeqState& f = freeSeq[q];
+        if (isOn (p[SeqP::Sync]))
+        {
+            const double beats = divisionBeats (toInt (p[SeqP::Div]));
+            if (playing) f.pos = ppq / beats;
+            f.evaluate (f.pos, false, shapes.seq[q], s);
+            if (! playing) f.pos += bpm / (60.0 * beats) * dt;
+        }
+        else
+        {
+            f.evaluate (f.pos, false, shapes.seq[q], s);
+            f.pos += (double) p[SeqP::Rate] * dt;
+        }
+    }
+
     // voices
     numActive = 0;
     newest = nullptr;
@@ -278,6 +314,7 @@ void Engine::beginTick() noexcept
         globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
         globalSrc.set (ModSrc::Random, 0.0f);
         globalSrc.set (ModSrc::Slide, global.slide);
+        for (int q = 0; q < kNumSeqs; ++q) globalSrc.setBipolar (ModSrc::Seq1 + q, freeSeq[q].out);
     }
 
     std::memcpy (globalVal, baseValue, sizeof (globalVal));
@@ -311,8 +348,19 @@ Voice* Engine::allocateVoice() noexcept
     return best;
 }
 
+// Notes that start in the same control tick share the sequencers' seed and Per Note step.
+void Engine::prepareSeqNote() noexcept
+{
+    if (seqSeedTick == tickCount)
+        return;
+    seqSeedTick = tickCount;
+    ctx.seqSeed = seqRng.nextU32();
+    ctx.seqNoteStep = seqNoteCounter++;
+}
+
 void Engine::noteOn (int ch, int note, float velocity) noexcept
 {
+    prepareSeqNote();
     const int mode = toInt (baseValue[pid::VoiceMode]);
     const float glide = baseValue[pid::GlideTime];
     const bool glideLegatoOnly = isOn (baseValue[pid::GlideLegato]);
@@ -748,6 +796,12 @@ void Engine::updateDisplay (int numSamples) noexcept
         const bool free = toInt (baseValue[lfoParam (l, LfoP::Mode)]) == LfoMode::Free;
         disp.lfoPhase[l].store (newest == nullptr ? -1.0f : (free ? (float) freeLfo[l].phase : newest->lfoPhase (l)), std::memory_order_relaxed);
         disp.lfoValue[l].store (globalSrc.uni[ModSrc::Lfo1 + l], std::memory_order_relaxed);
+    }
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const bool free = toInt (baseValue[seqParam (q, SeqP::Mode)]) == SeqMode::Free;
+        disp.seqStep[q].store (newest == nullptr ? -1 : (free ? freeSeq[q].index : newest->seqIndex (q)), std::memory_order_relaxed);
+        disp.seqValue[q].store (globalSrc.bi[ModSrc::Seq1 + q], std::memory_order_relaxed);
     }
 }
 

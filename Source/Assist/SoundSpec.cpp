@@ -28,7 +28,13 @@ namespace
                                               "macro1", "macro2", "macro3", "macro4" };
         for (const auto* h : hidden)
             if (id == h) return false;
-        return true;
+        return id.compare (0, 3, "seq") != 0;        // the step sequencers: the model is not taught them yet
+    }
+
+    // The modulation sources the model may use (not the step sequencers, which it cannot draw).
+    bool isOfferedSource (int s)
+    {
+        return s > cno::ModSrc::None && s < cno::ModSrc::Count && s != cno::ModSrc::Seq1 && s != cno::ModSrc::Seq2;
     }
 
     // ---- modules that come in several identical copies --------------------------------------
@@ -500,7 +506,7 @@ juce::String referenceText()
 
     {
         juce::StringArray sources;
-        for (int s = cno::ModSrc::None + 1; s < cno::ModSrc::Count; ++s) sources.add (cno::modSourceId (s));
+        for (int s = cno::ModSrc::None + 1; s < cno::ModSrc::Count; ++s) if (isOfferedSource (s)) sources.add (cno::modSourceId (s));
         t << "\nMODULATION ROUTES\n"
              "A route lets a source move a setting marked ~. Sources: " << sources.joinIntoString (", ") << ".\n"
              "\"amt\" runs from -1 to 1. It is a fraction of the destination's WHOLE range, added to where the setting stands:\n"
@@ -659,7 +665,7 @@ juce::String replyGrammar (bool named)
 
     juce::StringArray categories, sources, shapes;
     for (const auto& c : soundCategories()) categories.add (literal (jsonText (c)));
-    for (int s = cno::ModSrc::None + 1; s < cno::ModSrc::Count; ++s) sources.add (literal (jsonText (cno::modSourceId (s))));
+    for (int s = cno::ModSrc::None + 1; s < cno::ModSrc::Count; ++s) if (isOfferedSource (s)) sources.add (literal (jsonText (cno::modSourceId (s))));
     for (const auto& s : lfoShapeNames()) shapes.add (literal (jsonText (s)));
     juce::StringArray steps;
     for (const auto& s : brightnessSteps()) steps.add (literal (jsonText (s)));
@@ -787,6 +793,15 @@ juce::var differenceAsReply (const Sound& from, const Sound& to)
     if (! routes.isEmpty())                                     set (reply, "mod", routes);
     if (macros.getDynamicObject()->getProperties().size() > 0)  set (reply, "macros", macros);
     return reply;
+}
+
+bool usesSequencers (const Sound& sound) noexcept
+{
+    const auto& m = sound.patch.matrix;
+    for (int i = 0; i < m.count; ++i)
+        for (const int s : { (int) m.c[i].source, (int) m.c[i].via })
+            if (s == cno::ModSrc::Seq1 || s == cno::ModSrc::Seq2) return true;
+    return false;
 }
 
 juce::String describe (const Sound& sound)
@@ -972,7 +987,7 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
         {
             const juce::String id = prop.name.toString();
             const int index = cno::findParam (id.toStdString());
-            if (index < 0 || params == nullptr)
+            if (index < 0 || params == nullptr || id.startsWith ("seq"))
             {
                 report.dropped.add ("there is no setting called " + id);
                 continue;
@@ -1048,7 +1063,8 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                 const juce::String src = m.getProperty ("src", "").toString(), dst = m.getProperty ("dst", "").toString();
                 const juce::String via = m.getProperty ("via", "").toString();
                 const int dest = cno::findParam (dst.toStdString());
-                if (cno::modSourceFromId (src.toStdString()) <= cno::ModSrc::None || dest < 0 || ! table[(size_t) dest].isModulatable())
+                if (! isOfferedSource (cno::modSourceFromId (src.toStdString())) || dest < 0 || ! table[(size_t) dest].isModulatable()
+                    || ! isOffered (table[(size_t) dest].id))
                 {
                     report.dropped.add ("a route from " + src + " to " + dst + " is not possible");
                     continue;
@@ -1075,7 +1091,7 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                 set (route, "dst", dst);
                 set (route, "amt", amount);
                 if ((bool) m.getProperty ("bi", false)) set (route, "bi", true);
-                if (via.isNotEmpty() && cno::modSourceFromId (via.toStdString()) > cno::ModSrc::None) set (route, "via", via);
+                if (via.isNotEmpty() && isOfferedSource (cno::modSourceFromId (via.toStdString()))) set (route, "via", via);
                 if (existing >= 0) list->set (existing, route); else list->add (route);
             }
 

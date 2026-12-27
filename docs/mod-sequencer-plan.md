@@ -1,6 +1,11 @@
 # Plan: step sequencer modulators (S1, S2)
 
-Status: plan only, nothing built. Written 2026-12-27 on `claude/tide-ui-ai`.
+Status: built 2026-12-27 on `claude/tide-ui-ai` (uncommitted), as planned with these changes:
+DIRECTION is labelled ORDER (DIRECTION did not fit its column); Shift in the step editor snaps to
+the grid, as it does in the LFO editor; notes that start in the same control tick share a seed and
+a Per Note step, so a chord moves as one; factory presets that use a sequencer are left out of
+ASK's starting points; six new presets in Sequence (158 in all). What is below is the plan as it
+was written.
 
 ## What it is
 

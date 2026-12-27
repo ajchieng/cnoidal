@@ -145,7 +145,7 @@ juce::String modCode (int s)
 {
     static const char* const codes[cno::ModSrc::Count] = {
         "-", "E1", "E2", "E3", "E4", "L1", "L2", "L3", "L4", "M1", "M2", "M3", "M4",
-        "Vel", "Key", "Whl", "AT", "Bnd", "Rnd", "Sld" };
+        "Vel", "Key", "Whl", "AT", "Bnd", "Rnd", "Sld", "S1", "S2" };
     return codes[juce::jlimit (0, cno::ModSrc::Count - 1, s)];
 }
 
@@ -154,7 +154,7 @@ juce::String modShortName (int s)
     static const char* const names[cno::ModSrc::Count] = {
         "-", "ENV 1", "ENV 2", "ENV 3", "ENV 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4",
         "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4",
-        "VELOCITY", "KEY TRACK", "MOD WHEEL", "AFTERTOUCH", "PITCH BEND", "RANDOM", "SLIDE" };
+        "VELOCITY", "KEY TRACK", "MOD WHEEL", "AFTERTOUCH", "PITCH BEND", "RANDOM", "SLIDE", "SEQ 1", "SEQ 2" };
     return names[juce::jlimit (0, cno::ModSrc::Count - 1, s)];
 }
 

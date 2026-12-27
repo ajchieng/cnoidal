@@ -42,6 +42,10 @@ juce::String referenceText();
 // difference from a blank sound in the reply's own syntax.
 juce::String describe (const Sound& sound);
 
+// Whether a sound uses the step sequencers. The model is not taught them yet, so such sounds are
+// not offered to it as starting points.
+bool usesSequencers (const Sound& sound) noexcept;
+
 // ---- what the model may write ----------------------------------------------------------------
 // GBNF grammars (llama.cpp). replyGrammar admits only real setting ids with values of the right
 // kind, real choice names, real sources and destinations, real wavetable and sample names.

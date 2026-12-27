@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+Cnoidal is now free software under the GNU Affero General Public License, version 3. The full
+text is in `LICENSE`. `•••` > Licences in the plug-in now starts with Cnoidal's copyright line,
+the no-warranty notice, where the source is, and the AGPL itself, before the third-party
+licences. JUCE is used under its AGPLv3 option.
+
+Two step sequencers, S1 and S2, in the LFO panel: a row of up to 32 steps that can be dragged
+onto any fader like an LFO.
+
+- Each step has a value, a chance of firing (a step that does not fire holds the one before)
+  and a slide. Draw the steps with the mouse; CHANCE switches the bars to chances; PATTERNS
+  has ready-made ones.
+- STEPS, SYNC / RATE, MODE (Free, Trigger, One Shot, Per Note), ORDER (Forward, Backward,
+  Ping Pong, Random), GLIDE, SWING and START. RATE, GLIDE and SWING can be modulated.
+- A synced sequencer in Free mode follows the host's song position, and random order and
+  chance are worked out from the step number, so a passage plays the same every time it is
+  played, from wherever playback starts. Notes that start together share a step.
+- Presets keep the patterns only when they differ from the default, so existing presets and
+  saved projects load and save unchanged. Every edit is one undo step.
+- The sources appear after the LFOs in the code bar and in every source menu. ASK does not use
+  them yet: the model is not offered their settings or routes.
+- Checked by engine tests (order, swing, glide, chance, One Shot, Per Note, song position, host
+  block size) and the interface test with a scripted mouse. Not listened to, not tried in a host.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.

@@ -787,12 +787,15 @@ void Fader::showMenu()
     {
         m.addSeparator();
         juce::PopupMenu add;
-        for (int s = 1; s < cno::ModSrc::Count; ++s)
+        int numSources = 0;
+        const int* sources = cno::modSourceMenuOrder (numSources);
+        for (int k = 0; k < numSources; ++k)
         {
+            const int s = sources[k];
             bool exists = false;
             for (const auto& rt : routes) exists = exists || rt.source == s;
             add.addItem (cno::modSourceName (s), ! exists, false, [self, s, dest] { if (self != nullptr) self->ctx.connect (s, dest); });
-            if (s == cno::ModSrc::Env4 || s == cno::ModSrc::Lfo4 || s == cno::ModSrc::Macro4) add.addSeparator();
+            if (cno::modSourceEndsGroup (s)) add.addSeparator();
         }
         m.addSubMenu ("Add modulation", add);
 
@@ -804,8 +807,8 @@ void Fader::showMenu()
             sub.addItem ("Bipolar", true, bipolar, [self, s, dest, bipolar] { if (self != nullptr) self->ctx.setBipolar (s, dest, ! bipolar); });
             via.addItem ("Nothing", true, rt.via == cno::ModSrc::None, [self, s, dest] { if (self != nullptr) self->ctx.setVia (s, dest, 0); });
             via.addSeparator();
-            for (int v = 1; v < cno::ModSrc::Count; ++v)
-                if (v != s)
+            for (int k = 0; k < numSources; ++k)
+                if (const int v = sources[k]; v != s)
                     via.addItem (cno::modSourceName (v), true, rt.via == v, [self, s, dest, v] { if (self != nullptr) self->ctx.setVia (s, dest, v); });
             sub.addSubMenu ("Scaled by", via);
             sub.addItem ("Remove", [self, s, dest] { if (self != nullptr) self->ctx.disconnect (s, dest); });

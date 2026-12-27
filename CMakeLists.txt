@@ -16,6 +16,7 @@ set(CNOIDAL_BUNDLE_ID         "com.chieng.cnoidal"  CACHE STRING "Bundle identif
 set(CNOIDAL_MANUFACTURER_CODE "Chng"                CACHE STRING "4 characters, at least one upper case")
 set(CNOIDAL_PLUGIN_CODE       "Cnoi"                CACHE STRING "4 characters, at least one upper case")
 set(CNOIDAL_COPYRIGHT         "Copyright (c) 2026 ${CNOIDAL_COMPANY_NAME}" CACHE STRING "Copyright line written into the bundles")
+set(CNOIDAL_SOURCE_URL        "https://github.com/ajchieng/cnoidal" CACHE STRING "Where the source is published (named in the built-in licence notice, as the AGPL asks)")
 
 option(CNOIDAL_UNIVERSAL   "Build a universal (arm64 + x86_64) binary on macOS"             OFF)
 option(CNOIDAL_BUILD_CLAP  "Also build the CLAP format (needs ./clap-juce-extensions)"      ON)

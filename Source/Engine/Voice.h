@@ -39,6 +39,11 @@ struct VoiceContext
     const ModPlan* plan = nullptr;          // per-voice modulation routes
     const LfoShape* lfoShape = nullptr;     // [kNumLfos]
     const LfoState* freeLfo = nullptr;      // [kNumLfos] free-running LFOs shared by all voices
+    const SeqPattern* seqPattern = nullptr; // [kNumSeqs]
+    const SeqState* freeSeq = nullptr;      // [kNumSeqs] free-running sequencers shared by all voices
+    uint32_t seqFixedSeed[kNumSeqs] {};     // for Per Note mode, the same for every note
+    uint32_t seqSeed = 1u;                  // for the note about to start (shared by notes that start together)
+    int64_t  seqNoteStep = 0;               // step the note about to start holds in Per Note mode
     const Resources* res = nullptr;
     const float* tuning = nullptr;          // [128] pitch of every key, in MIDI note numbers
 
@@ -89,6 +94,7 @@ public:
     const ModSources& sources() const noexcept { return src; }
     const Envelope& envelope (int e) const noexcept { return env[e]; }
     float lfoPhase (int l) const noexcept { return (float) lfo[l].phase; }
+    int   seqIndex (int s) const noexcept { return seq[s].index; }
     float oscDisplayPos (int o) const noexcept;
 
 private:
@@ -113,6 +119,9 @@ private:
 
     Envelope env[kNumEnvs];
     LfoState lfo[kNumLfos];
+    SeqState seq[kNumSeqs];
+    int64_t  noteStep = 0;
+    void triggerSeqs (const VoiceContext& ctx, bool all) noexcept;
     ModSources src;
     float val[kNumParams];
 

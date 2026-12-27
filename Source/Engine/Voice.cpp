@@ -75,6 +75,7 @@ void Voice::start (const VoiceContext& ctx, int note, float vel, int channel, fl
     for (auto& e : env) { e.reset(); e.noteOn(); }
     for (int l = 0; l < kNumLfos; ++l)
         lfo[l].trigger (val[lfoParam (l, LfoP::Phase)], rng.nextU32());
+    triggerSeqs (ctx, true);
 
     for (int o = 0; o < kNumOscs; ++o)
     {
@@ -117,9 +118,25 @@ void Voice::changeNote (const VoiceContext& ctx, int note, float vel, int channe
         for (int l = 0; l < kNumLfos; ++l)
             if (toInt (val[lfoParam (l, LfoP::Mode)]) != LfoMode::Free)
                 lfo[l].trigger (val[lfoParam (l, LfoP::Phase)], rng.nextU32());
+        triggerSeqs (ctx, false);
         for (int o = 0; o < kNumOscs; ++o)                    // one-shot samples start again
             if (oscType[o] == OscType::Sample && smpSet[o].loopMode == LoopMode::OneShot)
                 smp[o].noteOn (rng.nextU32());
+    }
+}
+
+// Starts the sequencers again for a new note. Per Note mode keeps one seed for every note, so a
+// step's chance comes out the same each time that step comes round; the others take the seed
+// shared by the notes that start together, so a chord moves as one.
+void Voice::triggerSeqs (const VoiceContext& ctx, bool all) noexcept
+{
+    noteStep = ctx.seqNoteStep;
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const int mode = toInt (val[seqParam (q, SeqP::Mode)]);
+        if (! all && mode == SeqMode::Free)
+            continue;
+        seq[q].trigger (mode == SeqMode::PerNote ? ctx.seqFixedSeed[q] : ctx.seqSeed + (uint32_t) q * 0x9E3779B9u);
     }
 }
 
@@ -176,6 +193,37 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         const float out = lfo[l].advance (ctx.lfoShape[l], toInt (p[LfoP::Type]), mode, rate, dt,
                                           p[LfoP::Delay], p[LfoP::Fade], p[LfoP::Smooth]);
         src.setFaded (ModSrc::Lfo1 + l, out, lfo[l].fade);
+    }
+
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const float* p = val + seqParam (q, 0);
+        SeqSettings s;
+        s.steps = toInt (p[SeqP::Steps]);
+        s.mode  = toInt (p[SeqP::Mode]);
+        s.dir   = toInt (p[SeqP::Dir]);
+        s.start = toInt (p[SeqP::Start]) - 1;
+        s.glide = p[SeqP::Glide];
+        s.swing = p[SeqP::Swing];
+
+        if (s.mode == SeqMode::Free)
+        {
+            src.setBipolar (ModSrc::Seq1 + q, ctx.freeSeq[q].out);
+            continue;
+        }
+        if (s.mode == SeqMode::PerNote)
+        {
+            src.setBipolar (ModSrc::Seq1 + q, seq[q].hold (noteStep, ctx.seqPattern[q], s));
+            continue;
+        }
+        float rate = p[SeqP::Rate];
+        if (isOn (p[SeqP::Sync]))
+        {
+            const float baseRate = bv[seqParam (q, SeqP::Rate)];
+            rate = ctx.bpm / (60.0f * (float) divisionBeats (toInt (p[SeqP::Div]))) * (rate / std::max (baseRate, 1.0e-4f));
+        }
+        src.setBipolar (ModSrc::Seq1 + q, seq[q].evaluate (seq[q].pos, true, ctx.seqPattern[q], s));
+        seq[q].pos += (double) rate * dt;
     }
 
     // ---- performance controllers ----

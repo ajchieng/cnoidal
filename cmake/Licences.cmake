@@ -1,7 +1,8 @@
 # Gathers the licence texts of everything that ends up inside the binary into one file,
 # "Cnoidal Licences.txt", which is built into the plug-in (the menu's "Licences" entry writes it
-# out). The texts are read from the copies of the libraries that are actually compiled, so they
-# always belong to the versions in use.
+# out). It starts with Cnoidal's own notice and the GNU AGPL (./LICENSE), under which Cnoidal is
+# released and JUCE is used. The third-party texts are read from the copies of the libraries
+# that are actually compiled, so they always belong to the versions in use.
 #
 # Sets CNOIDAL_LICENCES_FILE.
 
@@ -26,17 +27,34 @@ set(_parts
     "SheenBidi|Text layout.|${_juce}/juce_graphics/unicode/sheenbidi/LICENSE")
 
 set(_rule "================================================================================")
-set(_text "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}: third-party software\n\n")
+set(_text "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}: licences\n\n")
 string(APPEND _text
-    "${CNOIDAL_PRODUCT_NAME} contains the software listed below. Each part is used under its own\n"
-    "licence, reproduced in full after this list. Everything that makes sound in\n"
+    "${CNOIDAL_COPYRIGHT}\n\n"
+    "${CNOIDAL_PRODUCT_NAME} is free software: you can redistribute it and/or modify it under the\n"
+    "terms of the GNU Affero General Public License, version 3, as published by the Free Software\n"
+    "Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;\n"
+    "without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n"
+    "The licence is reproduced in full below. The source code is at\n"
+    "${CNOIDAL_SOURCE_URL}\n\n"
+    "${CNOIDAL_PRODUCT_NAME} also contains the third-party software listed below. Each part is used\n"
+    "under its own licence, reproduced in full after the AGPL. Everything that makes sound in\n"
     "${CNOIDAL_PRODUCT_NAME} (the synthesizer itself, its wavetables, samples and presets) was made\n"
     "for it and is not third-party material.\n\n"
     "JUCE\n    The framework ${CNOIDAL_PRODUCT_NAME} is built on: plug-in formats, windows, drawing and\n"
-    "    audio files. Copyright (c) Raw Material Software Limited. https://juce.com\n\n"
+    "    audio files. Copyright (c) Raw Material Software Limited, used under the GNU AGPL,\n"
+    "    version 3 (the licence below). https://juce.com\n\n"
     "libjpeg\n    This software is based in part on the work of the Independent JPEG Group.\n\n")
 
 set(_bodies "")
+set(_own "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_own}")
+if(EXISTS "${_own}")
+    file(READ "${_own}" _body)
+    string(STRIP "${_body}" _body)
+    string(APPEND _bodies "${_rule}\nGNU Affero General Public License, version 3 (${CNOIDAL_PRODUCT_NAME} and JUCE)\n${_rule}\n\n${_body}\n\n\n")
+else()
+    message(WARNING "${_own} not found: the AGPL is missing from ${CNOIDAL_LICENCES_FILE}")
+endif()
 foreach(_part IN LISTS _parts)
     string(REPLACE "|" ";" _fields "${_part}")
     list(GET _fields 0 _title)

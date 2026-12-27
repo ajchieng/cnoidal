@@ -72,6 +72,7 @@ public:
 
     void setModMatrix (const cno::ModMatrix& m);
     void setLfoShape (int lfo, const cno::LfoShape& shape);
+    void setSeqPattern (int seq, const cno::SeqPattern& pattern);
     void setFxOrder (const cno::FxOrder& order);
     void setMacroName (int macro, const juce::String& name);
     void setPatchInfo (const juce::String& author, const juce::String& notes);

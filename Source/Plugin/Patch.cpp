@@ -33,6 +33,14 @@ namespace
         return std::strtod (buf, nullptr);
     }
 
+    bool same (const cno::SeqPattern& a, const cno::SeqPattern& b) noexcept
+    {
+        for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+            if (! juce::exactlyEqual (a.value[i], b.value[i]) || ! juce::exactlyEqual (a.chance[i], b.chance[i]) || a.slide[i] != b.slide[i])
+                return false;
+        return true;
+    }
+
     // Wavetable frames as base64 of 16-bit little-endian samples.
     juce::String encodeTable (const cno::Wavetable& table)
     {
@@ -126,6 +134,34 @@ juce::var Patch::toVar (const float* values) const
         lfoList.add (points);
     }
     set (root, "lfo", lfoList);
+
+    // step sequencer patterns: written only when one differs from the default, so presets that
+    // do not use them stay as they were
+    bool seqDefault = true;
+    for (const auto& pattern : lfos.seq)
+        seqDefault = seqDefault && same (pattern, cno::SeqPattern());
+    if (! seqDefault)
+    {
+        juce::Array<juce::var> seqList;
+        for (const auto& pattern : lfos.seq)
+        {
+            juce::var q = object();
+            juce::Array<juce::var> stepValues, chances, slides;
+            bool anyChance = false, anySlide = false;
+            for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+            {
+                stepValues.add (tidy (pattern.value[i]));
+                chances.add (tidy (pattern.chance[i]));
+                anyChance = anyChance || pattern.chance[i] < 1.0f;
+                if (pattern.slide[i]) { slides.add (i + 1); anySlide = true; }
+            }
+            set (q, "v", stepValues);
+            if (anyChance) set (q, "c", chances);
+            if (anySlide)  set (q, "s", slides);
+            seqList.add (q);
+        }
+        set (root, "seq", seqList);
+    }
 
     juce::Array<juce::var> order;
     for (int i = 0; i < cno::Fx::Count; ++i) order.add (cno::fxId (fxOrder.slot[i]));
@@ -253,6 +289,26 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         }
     }
 
+    if (auto* seqList = data["seq"].getArray())
+    {
+        for (int q = 0; q < juce::jmin (cno::kNumSeqs, seqList->size()); ++q)
+        {
+            const juce::var& entry = seqList->getReference (q);
+            cno::SeqPattern pattern = cno::SeqPattern::blank();
+            if (auto* stepValues = entry["v"].getArray())
+                for (int i = 0; i < juce::jmin (cno::kMaxSeqSteps, stepValues->size()); ++i)
+                    pattern.value[i] = juce::jlimit (-1.0f, 1.0f, (float) (double) stepValues->getReference (i));
+            if (auto* chances = entry["c"].getArray())
+                for (int i = 0; i < juce::jmin (cno::kMaxSeqSteps, chances->size()); ++i)
+                    pattern.chance[i] = juce::jlimit (0.0f, 1.0f, (float) (double) chances->getReference (i));
+            if (auto* slides = entry["s"].getArray())
+                for (const auto& step : *slides)
+                    if (juce::isPositiveAndNotGreaterThan ((int) step, cno::kMaxSeqSteps))
+                        pattern.slide[(int) step - 1] = true;
+            patch.lfos.seq[q] = pattern;
+        }
+    }
+
     if (auto* order = data["fx"].getArray())
     {
         cno::FxOrder o;
@@ -337,6 +393,8 @@ bool Patch::sameAs (const Patch& o) const noexcept
         return false;
     for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (lfos.shape[l], o.lfos.shape[l])) return false;
+    for (int q = 0; q < cno::kNumSeqs; ++q)
+        if (! same (lfos.seq[q], o.lfos.seq[q])) return false;
     for (int i = 0; i < cno::kNumOscs; ++i)
         if (osc[i].table != o.osc[i].table || osc[i].sample != o.osc[i].sample) return false;
     for (int m = 0; m < cno::kNumMacros; ++m)
@@ -356,6 +414,9 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (from.lfos.shape[l], to.lfos.shape[l]))
             target.lfos.shape[l] = to.lfos.shape[l];
+    for (int q = 0; q < cno::kNumSeqs; ++q)
+        if (! same (from.lfos.seq[q], to.lfos.seq[q]))
+            target.lfos.seq[q] = to.lfos.seq[q];
 
     for (int i = 0; i < cno::kNumOscs; ++i)
     {

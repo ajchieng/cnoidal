@@ -53,7 +53,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <h2 id="the-window">The window</h2>
 <p>Cnoidal is drawn like a tide chart: ink on paper, one orange for whatever moves or is on. Each page is divided into numbered sections (01 SOURCES, 02 SHAPE ...), and every modulation source has a short code (E1, L1, M1, Vel ...) that marks the controls it moves.</p>
 <p><strong>The bar along the top</strong> holds, from left to right: the four page tabs (VOICE, EFFECTS, ROUTING, ASK), the preset box (arrows on either side of the preset's number, name and category), SAVE, the undo and redo arrows, the <code>•••</code> menu, the number of voices sounding, the processor load, and the MASTER volume.</p>
-<p>The <code>•••</code> menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open preset folder, Window size, Night chart, MIDI controllers, Stop all notes, User manual (this text, opened in your browser), Licences (of the third-party software Cnoidal is built with), and About.</p>
+<p>The <code>•••</code> menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open preset folder, Window size, Night chart, MIDI controllers, Stop all notes, User manual (this text, opened in your browser), Licences (Cnoidal's own, the GNU AGPL, then those of the third-party software it is built with), and About.</p>
 <p><strong>VOICE</strong> is where a sound is built. 01 SOURCES: oscillators A, B and C, then the sub oscillator and noise. 02 SHAPE: the two filters. 03 OUT: the amp, an oscilloscope and the output meter. 04 MOTION: the code bar, then envelopes, LFOs, macros and the arpeggiator.</p>
 <p><strong>EFFECTS</strong> shows the eleven effects as rows on one line, in the order the sound passes through them.</p>
 <p><strong>ROUTING</strong> draws every modulation route as a map and lists them in a table, and holds the settings that apply to the whole sound: quality, limiter, tuning, MPE, and the preset's log (its author and notes).</p>
@@ -225,6 +225,23 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 </tbody></table>
 <p><strong>Drawing a shape.</strong> Drag the points. Drag the line between two points to bend it. Double-click empty space to add a point, double-click a point to remove it. Hold Shift to snap to the grid. <strong>SHAPES</strong> replaces the drawing with a ready-made one: sine, triangle, ramps, square, decay, swell, pump, stairs, random steps and gates.</p>
 <p>A shape that goes from top to bottom in One Shot mode is a second envelope with any curve you like. The "Pump" shape synced to 1/4 on LEVEL gives a sidechain-style duck.</p>
+<h2 id="step-sequencers">Step sequencers</h2>
+<p>Two step sequencers, <strong>S1</strong> and <strong>S2</strong>, sit in the same panel as the LFOs: click S1 or S2 after the four LFO tabs. Each plays a row of up to 32 steps, one value per step, and like an LFO it does nothing until you drag its code onto a fader. Use one for a rhythmic gate, a stepped filter line, a melody of wavetable positions or a pattern that changes with every note.</p>
+<p><strong>Drawing the steps.</strong> Drag across the bars to draw them; each bar rises or falls from the centre line (+1 at the top, -1 at the bottom). Hold Shift to snap to eighths. Double-click a bar to set it back to zero. The step being played is orange. Steps after STEPS are greyed out: they keep their values, so you can lengthen the pattern again later.</p>
+<p><strong>Chance.</strong> Click <strong>CHANCE</strong> at the top right and the same bars set how often each step fires, from 0 to 100 %. A step that does not fire holds the value of the step before it. In the VALUE view, steps with less chance are drawn fainter. Click <strong>VALUE</strong> to go back.</p>
+<p><strong>Slides.</strong> The marks under the bars are the slides. Click one (or drag along them) to make the sequencer glide into that step instead of jumping; an orange stroke shows a slide is on. How long the glide takes is GLIDE.</p>
+<p><strong>PATTERNS</strong> replaces the steps with a ready-made pattern: ramps, a triangle, alternating steps, stairs, gates (eighths, a trance gate, off-beats), random values, random values with every slide on, random chances, and Clear. Every pattern fills all 32 steps.</p>
+<table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
+<tr><td>STEPS</td><td>How many steps the pattern has, 1 to 32</td></tr>
+<tr><td>SYNC</td><td>On: RATE is a note length, the length of one step, and follows the host's tempo. Off: RATE is in steps per second</td></tr>
+<tr><td>RATE</td><td>8 bars down to 1/64 per step, with dotted (D) and triplet (T) lengths, or 0.01 to 50 steps per second</td></tr>
+<tr><td>MODE</td><td><strong>Free</strong> runs on regardless of the notes, the same for all of them; while the host plays, a synced sequencer follows the song position, so it lands on the same step every time. <strong>Trigger</strong> starts again from the first step with every note (notes that start together stay together). <strong>One Shot</strong> plays the steps once per note and holds the last. <strong>Per Note</strong> moves on one step each time a note starts and holds that step for the whole note, so each new note or chord gets the next value</td></tr>
+<tr><td>ORDER</td><td><strong>Forward</strong>, <strong>Backward</strong>, <strong>Ping Pong</strong> (forward and back) or <strong>Random</strong>. Random order and chance come out the same every time a passage is played</td></tr>
+<tr><td>GLIDE</td><td>How much of a step a slide takes. 0 % jumps even where the slide is on</td></tr>
+<tr><td>SWING</td><td>Lengthens every first step of a pair and shortens the second, as the arpeggiator's swing does</td></tr>
+<tr><td>START</td><td>The step the pattern starts from</td></tr>
+</tbody></table>
+<p>RATE, GLIDE and SWING can be modulated like any other fader.</p>
 <h2 id="modulation">Modulation</h2>
 <p>Modulation means something other than your hand moves a control. Every fader can be modulated, by any number of sources.</p>
 <h3 id="sources">Sources</h3>
@@ -232,6 +249,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <table><thead><tr><th>Code</th><th>Source</th><th>What it is</th></tr></thead><tbody>
 <tr><td>E1 to E4</td><td>ENV 1 to 4</td><td>The envelopes</td></tr>
 <tr><td>L1 to L4</td><td>LFO 1 to 4</td><td>The LFOs</td></tr>
+<tr><td>S1, S2</td><td>SEQ 1, 2</td><td>The <a href="#step-sequencers">step sequencers</a></td></tr>
 <tr><td>M1 to M4</td><td>MACRO 1 to 4</td><td>The macros</td></tr>
 <tr><td>Vel</td><td>VELOCITY</td><td>How hard the key was hit</td></tr>
 <tr><td>Key</td><td>KEY</td><td>Which key: low keys pull one way, high keys the other, around C3</td></tr>
@@ -242,8 +260,8 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>Sld</td><td>SLIDE</td><td>MPE slide (the Y axis of an MPE controller; MIDI controller 74)</td></tr>
 </tbody></table>
 <h3 id="making-and-changing-a-route">Making and changing a route</h3>
-<ul><li><strong>Connect</strong>: drag a code onto a fader. Or right-click the fader &gt; Add modulation. A new route starts at a moderate depth, so you hear it at once.</li><li><strong>Depth</strong>: drag the route's tag after the fader's label, right (or up) for positive, left (or down) for negative. The shaded band along the fader shows the range the modulation covers. When a fader has more tags than fit, right-click it to reach the rest.</li><li><strong>Remove</strong>: double-click the tag, or right-click the fader, pick the route, Remove.</li><li><strong>Bipolar</strong>: right-click the fader, pick the route, Bipolar. A bipolar route swings both ways around where the fader is set; otherwise it moves one way from there. LFOs, KEY and BEND start out bipolar.</li><li><strong>Scaled by</strong>: right-click the fader, pick the route, Scaled by. A second source controls the depth of the first. "LFO 1 scaled by WHEEL" is vibrato you bring in with the modulation wheel; "ENV 2 scaled by VELOCITY" is a filter sweep that opens further the harder you play.</li></ul>
-<p>Clicking an E or L code also brings that envelope or LFO to the front for editing. Above each LFO, a line says which values it drives.</p>
+<ul><li><strong>Connect</strong>: drag a code onto a fader. Or right-click the fader &gt; Add modulation. A new route starts at a moderate depth, so you hear it at once.</li><li><strong>Depth</strong>: drag the route's tag after the fader's label, right (or up) for positive, left (or down) for negative. The shaded band along the fader shows the range the modulation covers. When a fader has more tags than fit, right-click it to reach the rest.</li><li><strong>Remove</strong>: double-click the tag, or right-click the fader, pick the route, Remove.</li><li><strong>Bipolar</strong>: right-click the fader, pick the route, Bipolar. A bipolar route swings both ways around where the fader is set; otherwise it moves one way from there. LFOs, the step sequencers, KEY and BEND start out bipolar.</li><li><strong>Scaled by</strong>: right-click the fader, pick the route, Scaled by. A second source controls the depth of the first. "LFO 1 scaled by WHEEL" is vibrato you bring in with the modulation wheel; "ENV 2 scaled by VELOCITY" is a filter sweep that opens further the harder you play.</li></ul>
+<p>Clicking an E, L or S code also brings that envelope, LFO or step sequencer to the front for editing. Above each LFO and sequencer, a line says which values it drives.</p>
 <h3 id="the-routing-page">The ROUTING page</h3>
 <p><strong>01 MAP</strong> draws every route in the sound as a line from its source on the left to its destination on the right. A dashed line ending in a diamond is a scaling source: it shows which route it scales. The selected route is orange; click a line to select it.</p>
 <p><strong>02 ROUTES</strong> lists the same routes with their source, scaling source, destination and amount, and every part can be changed in place: click a name for a menu, drag the amount left or right (Shift for fine steps, double-click for zero), click <strong>±</strong> to make the route bipolar, and × to remove it. <strong>+ ADD ROUTE</strong> makes a new one from menus instead of by dragging, which is the quickest way to reach a control on another page. A sound can have up to 64 routes.</p>
@@ -394,6 +412,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <p>The folders are made the first time they are needed. Anything you put into them by hand shows up in the lists: preset files in the browser (a file placed directly in <code>Presets</code> appears under User), audio files in the oscillators' User menus (wavetables saved from the wavetable editor are put in <code>Wavetables</code> for you). <code>•••</code> &gt; Open preset folder, and Open wavetable folder / Open sample folder in an oscillator's list, take you there.</p>
 <p>Back these folders up with the rest of your music. Removing or reinstalling Cnoidal does not touch them.</p>
 <h2 id="acknowledgements">Acknowledgements</h2>
+<p>Cnoidal is free software, released under the GNU Affero General Public License, version 3, and comes with no warranty. Its source code is at &lt;https://github.com/ajchieng/cnoidal&gt;.</p>
 <p>Cnoidal is built with JUCE and uses the IBM Plex typefaces and the VST 3, Audio Unit and CLAP plug-in SDKs. <code>•••</code> &gt; Licences shows the licences of these and of the other third-party software inside Cnoidal.</p>
 <p>VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc. All other product names belong to their owners and are mentioned only to say what Cnoidal works with.</p>
 </main>

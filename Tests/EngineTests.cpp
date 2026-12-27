@@ -682,6 +682,232 @@ void granularDensity()
 
 // Random settings for every parameter, random routes, random notes. Whatever the patch, the
 // output has to stay finite and (with the limiter on) inside full scale.
+// ---------------------------------------------------------------------------------------------
+// Step sequencers
+// ---------------------------------------------------------------------------------------------
+void sequencers()
+{
+    // ---- the pattern and the playing order ----
+    SeqSettings s;
+    s.steps = 4;
+    auto indices = [&s] (int count)
+    {
+        std::string out;
+        for (int k = 0; k < count; ++k) out += std::to_string (seqIndex (k, s, 1u));
+        return out;
+    };
+    s.dir = SeqDir::Forward;  expect (indices (6) == "012301", "forward order", indices (6));
+    s.dir = SeqDir::Backward; expect (indices (6) == "032103", "backward order", indices (6));
+    s.dir = SeqDir::PingPong; expect (indices (8) == "01232101", "ping-pong order", indices (8));
+    s.dir = SeqDir::Forward; s.start = 2;
+    expect (indices (4) == "2301", "START moves where the pattern begins", indices (4));
+    s.start = 0;
+    s.dir = SeqDir::Random;
+    {
+        bool inRange = true, varied = false;
+        for (int k = 0; k < 200; ++k)
+        {
+            const int i = seqIndex (k, s, 77u);
+            inRange = inRange && i >= 0 && i < 4;
+            varied = varied || i != seqIndex (0, s, 77u);
+        }
+        expect (inRange && varied, "random order stays inside the pattern and moves");
+    }
+    s.dir = SeqDir::Forward;
+
+    SeqPattern pat = SeqPattern::blank();
+    pat.value[0] = -1.0f; pat.value[1] = -0.25f; pat.value[2] = 0.5f; pat.value[3] = 1.0f;
+
+    {
+        SeqState st; st.trigger (5u);
+        bool exact = true;
+        for (int k = 0; k < 9; ++k)
+            exact = exact && std::abs (st.evaluate (k + 0.5, true, pat, s) - pat.value[k % 4]) < 1.0e-6f;
+        expect (exact, "inside a step the output is that step's value");
+    }
+
+    // swing: even steps last 1 + swing, odd steps 1 - swing
+    {
+        float frac = 0.0f;
+        const int64_t a = SeqState::split (0.5, 0.5f, frac);
+        expect (a == 0 && std::abs (frac - 1.0f / 3.0f) < 1.0e-5f, "swing lengthens even steps", num ((double) frac));
+        const int64_t b = SeqState::split (1.6, 0.5f, frac);
+        expect (b == 1 && std::abs (frac - 0.2f) < 1.0e-5f, "swing shortens odd steps", num ((double) frac));
+        const int64_t c = SeqState::split (2.2, 0.5f, frac);
+        expect (c == 2, "swing keeps pairs of steps on the grid");
+    }
+
+    // glide: only into steps with their slide on, reaching the value by GLIDE of the step
+    {
+        SeqPattern g = pat;
+        g.slide[1] = true;
+        SeqSettings gs = s; gs.glide = 0.5f;
+        SeqState st; st.trigger (5u);
+        st.evaluate (0.5, true, g, gs);
+        const float mid = st.evaluate (1.25, true, g, gs);
+        const float after = st.evaluate (1.75, true, g, gs);
+        const float hard = st.evaluate (2.1, true, g, gs);
+        expect (mid > -1.0f && mid < -0.25f, "a slide moves between the two values", num (mid));
+        expect (std::abs (after + 0.25f) < 1.0e-6f, "a slide has arrived after GLIDE of the step", num (after));
+        expect (std::abs (hard - 0.5f) < 1.0e-6f, "a step without slide jumps at once", num (hard));
+    }
+
+    // chance: a step that does not fire holds the step before it
+    {
+        SeqPattern c = pat;
+        c.chance[1] = 0.0f;
+        SeqState st; st.trigger (5u);
+        st.evaluate (0.5, true, c, s);
+        expect (std::abs (st.evaluate (1.5, true, c, s) + 1.0f) < 1.0e-6f, "a step with no chance keeps the value before it");
+        SeqPattern none = pat;
+        for (auto& v : none.chance) v = 0.0f;
+        SeqState quiet; quiet.trigger (5u);
+        expect (std::abs (quiet.evaluate (2.5, true, none, s)) < 1.0e-6f, "with nothing firing the output rests at zero");
+    }
+
+    // One Shot plays the steps once and holds the last
+    {
+        SeqSettings o = s; o.mode = SeqMode::OneShot;
+        SeqState st; st.trigger (5u);
+        expect (std::abs (st.evaluate (100.0, true, pat, o) - 1.0f) < 1.0e-6f && st.index == 3, "One Shot holds the last step");
+    }
+
+    // playing on or jumping to a step gives the same result, with chance and random order
+    {
+        SeqPattern c = pat;
+        for (int i = 0; i < 4; ++i) c.chance[i] = 0.5f;
+        SeqSettings r = s; r.dir = SeqDir::Random;
+        SeqState played; played.trigger (99u);
+        bool same = true;
+        for (int k = 0; k < 64; ++k)
+        {
+            const float v = played.evaluate (k + 0.5, false, c, r);
+            SeqState jumped; jumped.trigger (99u);
+            same = same && std::abs (jumped.evaluate (k + 0.5, false, c, r) - v) < 1.0e-6f;
+        }
+        expect (same, "a step comes out the same whether played to or jumped to");
+    }
+
+    // ---- in the engine ----
+    auto engine = std::make_unique<Engine>();
+    engine->prepare (48000.0);
+    engine->setResources (resources());
+    const double sr = 48000.0;
+
+    ParamValues p;
+    p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+    p[envParam (0, EnvP::Attack)] = 0.0f;
+    p[envParam (0, EnvP::Release)] = 0.01f;
+    p[pid::AmpLevel] = 0.5f;
+    p[seqParam (0, SeqP::Steps)] = 2.0f;
+    p[seqParam (0, SeqP::Sync)] = 0.0f;
+    p[seqParam (0, SeqP::Rate)] = 10.0f;                 // 0.1 s a step
+    p[seqParam (0, SeqP::Mode)] = (float) SeqMode::Trigger;
+
+    LfoShapes shapes;
+    shapes.seq[0] = SeqPattern::blank();
+    for (int i = 0; i < kMaxSeqSteps; ++i) shapes.seq[0].value[i] = i % 2 == 0 ? 1.0f : -1.0f;
+    engine->setLfoShapes (shapes);
+
+    ModMatrix m;
+    m.add (ModSrc::Seq1, pid::AmpLevel, 0.5f, true);      // level 1 on even steps, 0 on odd ones
+    engine->setModMatrix (m);
+    engine->params() = p;
+    engine->reset();
+
+    auto window = [sr] (double from, double to) { return std::make_pair ((size_t) (from * sr), (size_t) (to * sr)); };
+    {
+        const Audio a = render (*engine, { on (0, 60) }, (int) (0.4 * sr));
+        const auto w1 = window (0.02, 0.08), w2 = window (0.12, 0.18), w3 = window (0.22, 0.28);
+        const double loud = a.rms (w1.first, w1.second), quiet = a.rms (w2.first, w2.second), again = a.rms (w3.first, w3.second);
+        expect (loud > 0.01 && quiet < loud * 0.05 && again > loud * 0.8, "a sequencer on LEVEL gates the note step by step",
+                num (loud) + " / " + num (quiet) + " / " + num (again));
+    }
+
+    // Per Note: each new note moves one step on
+    {
+        p[seqParam (0, SeqP::Mode)] = (float) SeqMode::PerNote;
+        engine->params() = p;
+        engine->reset();
+        const int len = (int) (0.1 * sr);
+        const Audio a = render (*engine, { on (0, 60), off (len, 60), on (2 * len, 60), off (3 * len, 60), on (4 * len, 60), off (5 * len, 60) }, 6 * len);
+        const double first = a.rms ((size_t) (len / 4), (size_t) (len * 3 / 4));
+        const double second = a.rms ((size_t) (2 * len + len / 4), (size_t) (2 * len + len * 3 / 4));
+        const double third = a.rms ((size_t) (4 * len + len / 4), (size_t) (4 * len + len * 3 / 4));
+        expect (first > 0.01 && second < first * 0.05 && third > first * 0.8, "Per Note moves one step for every note",
+                num (first) + " / " + num (second) + " / " + num (third));
+
+        // notes that start together share a step
+        engine->reset();
+        const Audio chord = render (*engine, { on (0, 60), on (0, 64), on (0, 67) }, len);
+        expect (chord.rms ((size_t) (len / 4), (size_t) len) > first * 1.5, "the notes of a chord share one step");
+    }
+
+    // free-running and locked to the song position: the same step whichever point playback starts from
+    {
+        p[seqParam (0, SeqP::Mode)] = (float) SeqMode::Free;
+        p[seqParam (0, SeqP::Sync)] = 1.0f;
+        p[seqParam (0, SeqP::Steps)] = 7.0f;
+        p[seqParam (0, SeqP::Dir)] = (float) SeqDir::Random;
+        p[seqParam (0, SeqP::Swing)] = 0.3f;
+        engine->params() = p;
+        for (int i = 0; i < kMaxSeqSteps; ++i) shapes.seq[0].chance[i] = 0.6f;
+        engine->setLfoShapes (shapes);
+
+        Transport tr; tr.playing = true; tr.bpm = 120.0; tr.ppq = 0.0;
+        bool same = true;
+        for (const double endPpq : { 3.3, 7.9, 12.2 })
+        {
+            engine->reset();
+            render (*engine, { on (0, 60) }, (int) (endPpq * 0.5 * sr), 256, tr);
+            const float fromStart = engine->display().seqValue[0].load();
+            const int stepFromStart = engine->display().seqStep[0].load();
+
+            Transport late = tr; late.ppq = endPpq - 0.5;
+            engine->reset();
+            render (*engine, { on (0, 60) }, (int) (0.25 * sr), 256, late);
+            same = same && stepFromStart == engine->display().seqStep[0].load()
+                        && std::abs (fromStart - engine->display().seqValue[0].load()) < 1.0e-5f;
+        }
+        expect (same, "a synced free sequencer follows the song position");
+    }
+
+    // with chance and random order on, the host's block size still changes nothing
+    {
+        p[oscParam (1, OscP::On)] = 1.0f; p[oscParam (1, OscP::PhaseRand)] = 0.0f;
+        p[filterParam (0, FltP::On)] = 1.0f;
+        p[seqParam (1, SeqP::Mode)] = (float) SeqMode::Trigger;
+        p[seqParam (1, SeqP::Dir)] = (float) SeqDir::PingPong;
+        p[seqParam (1, SeqP::Glide)] = 0.4f;
+        engine->params() = p;
+        for (auto& sl : shapes.seq[1].slide) sl = true;
+        for (auto& c : shapes.seq[1].chance) c = 0.7f;
+        engine->setLfoShapes (shapes);
+        ModMatrix mm;
+        mm.add (ModSrc::Seq1, pid::AmpLevel, 0.4f, true);
+        mm.add (ModSrc::Seq2, filterParam (0, FltP::Cutoff), 0.3f, true);
+        // (not MASTER or an effect: those take their modulation in steps counted from the start of each
+        // host block, whatever the source, so there the block size makes a small difference)
+        engine->setModMatrix (mm);
+
+        Transport tr; tr.playing = true; tr.bpm = 133.0;
+        const std::vector<Event> events = { on (0, 48), on (3001, 55), off (20000, 48), on (26000, 60), off (40000, 55), off (44000, 60) };
+        engine->reset();
+        const Audio ref = render (*engine, events, 50000, 256, tr);
+        float worst = 0.0f;
+        for (int block : { 1, 33, 441, 4096 })
+        {
+            engine->reset();
+            const Audio other = render (*engine, events, 50000, block, tr);
+            for (size_t i = 0; i < other.l.size(); ++i)
+                worst = std::max ({ worst, std::abs (other.l[i] - ref.l[i]), std::abs (other.r[i] - ref.r[i]) });
+        }
+        expect (ref.rms() > 0.005 && worst <= 1.0e-6f * ref.peak(), "sequencers do not depend on the host's block size",
+                num (20.0 * std::log10 (worst / ref.peak() + 1.0e-12)) + " dB");
+    }
+    engine->setModMatrix (ModMatrix());
+}
+
 void randomPatches (int patches)
 {
     Random rnd;
@@ -756,6 +982,7 @@ int main (int argc, char** argv)
     cleanWarpsAndFm();
     tableSwap();
     granularDensity();
+    sequencers();
     randomPatches (quick ? 40 : 250);
 
     std::printf ("%d checks, %d failed\n", checks, failures);

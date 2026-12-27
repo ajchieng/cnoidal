@@ -536,6 +536,25 @@ std::vector<ParamInfo> buildTable()
         b.F (id (LfoP::Smooth), pre + "smooth", g + " Smooth", "SMOOTH", g, 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AV);
     }
 
+    // ---- step sequencers ------------------------------------------------------------------
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const std::string n = std::to_string (q + 1);
+        const std::string pre = "seq" + n + "_";
+        const std::string g = "Seq " + n;
+        auto id = [q] (int p) { return seqParam (q, p); };
+
+        b.I (id (SeqP::Steps), pre + "steps", g + " Steps",     "STEPS",     g, 1, kMaxSeqSteps, 16, PUnit::None, A);
+        b.B (id (SeqP::Sync),  pre + "sync",  g + " Sync",      "SYNC",      g, true, A);
+        b.F (id (SeqP::Rate),  pre + "rate",  g + " Rate",      "RATE",      g, 0.01f, 50.0f, 4.0f, PMap::Exp, PUnit::Hz, AV);
+        b.C (id (SeqP::Div),   pre + "div",   g + " Division",  "RATE",      g, divisionChoices(), 14, A);
+        b.C (id (SeqP::Mode),  pre + "mode",  g + " Mode",      "MODE",      g, { "Free", "Trigger", "One Shot", "Per Note" }, 0, A);
+        b.C (id (SeqP::Dir),   pre + "dir",   g + " Order",     "ORDER",     g, { "Forward", "Backward", "Ping Pong", "Random" }, 0, A);
+        b.F (id (SeqP::Glide), pre + "glide", g + " Glide",     "GLIDE",     g, 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AV);
+        b.F (id (SeqP::Swing), pre + "swing", g + " Swing",     "SWING",     g, 0.0f, 0.75f, 0.0f, L, PUnit::Percent, AV);
+        b.I (id (SeqP::Start), pre + "start", g + " Start",     "START",     g, 1, kMaxSeqSteps, 1, PUnit::None, A);
+    }
+
     return std::move (b.t);
 }
 } // namespace

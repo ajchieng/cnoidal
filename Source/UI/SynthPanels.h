@@ -154,15 +154,29 @@ private:
         std::unique_ptr<Toggle> sync;
         std::unique_ptr<Fader> rate, phase, delay, fade, smooth;
     };
+    struct SeqSet
+    {
+        std::unique_ptr<ChoiceBox> division, mode, dir;
+        std::unique_ptr<Toggle> sync;
+        std::unique_ptr<Fader> steps, rate, glide, swing, start;
+        std::vector<ParamControl*> all() const;
+    };
+
+    // tabs 0..3 are the LFOs, kNumLfos.. the step sequencers
+    bool seqSelected() const noexcept       { return selected >= cno::kNumLfos; }
+    int selectedSource() const noexcept     { return seqSelected() ? cno::ModSrc::Seq1 + selected - cno::kNumLfos : cno::ModSrc::Lfo1 + selected; }
 
     void patchChanged() override;
     void updateVisibility();
     void showShapeMenu();
-    juce::String drives() const;            // what the selected LFO modulates
+    void showPatternMenu();
+    juce::String drives() const;            // what the selected LFO or sequencer modulates
 
     juce::OwnedArray<ModChip> tabs;
     Set sets[cno::kNumLfos];
+    SeqSet seqSets[cno::kNumSeqs];
     LfoEditor editor;
+    StepEditor stepEditor;
     FlatButton shapes { "SHAPES" };
     juce::String drivesText;
     int selected = 0;

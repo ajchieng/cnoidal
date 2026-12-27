@@ -79,6 +79,7 @@ struct Sound
     Sound& f (int filter, int param, float v)   { return set (filterParam (filter, param), v); }
     Sound& e (int env, int param, float v)      { return set (envParam (env, param), v); }
     Sound& l (int lfo, int param, float v)      { return set (lfoParam (lfo, param), v); }
+    Sound& q (int seq, int param, float v)      { return set (seqParam (seq, param), v); }
 
     // ---- sources -------------------------------------------------------------------------
     Sound& wave (int osc, const char* table, float position = 0.0f, float lvl = 0.8f)
@@ -181,6 +182,37 @@ struct Sound
         p.patch.lfos.shape[index] = shape;
         return l (index, LfoP::Type, LfoType::Shape).l (index, LfoP::Sync, 0.0f).l (index, LfoP::Rate, hz).l (index, LfoP::Mode, (float) mode);
     }
+
+    // ---- step sequencers -------------------------------------------------------------------
+    // The values (-1..1) set the number of steps and repeat to fill all 32. Locked to the tempo.
+    Sound& seq (int index, std::initializer_list<float> values, int division, int mode = SeqMode::Free)
+    {
+        auto& pat = p.patch.lfos.seq[index];
+        pat = SeqPattern::blank();
+        const int n = (int) values.size();
+        for (int i = 0; i < kMaxSeqSteps; ++i) pat.value[i] = values.begin()[i % n];
+        return q (index, SeqP::Steps, (float) n).q (index, SeqP::Sync, 1.0f).q (index, SeqP::Div, (float) division).q (index, SeqP::Mode, (float) mode);
+    }
+
+    // chances (0..1), repeating like the values
+    Sound& seqChance (int index, std::initializer_list<float> chances)
+    {
+        const int n = (int) chances.size();
+        for (int i = 0; i < kMaxSeqSteps; ++i) p.patch.lfos.seq[index].chance[i] = chances.begin()[i % n];
+        return *this;
+    }
+
+    // steps (counted from 1) that slide; glide is the share of a step the slide takes
+    Sound& seqSlides (int index, std::initializer_list<int> steps, float glide)
+    {
+        const int n = juce::roundToInt (p.values[seqParam (index, SeqP::Steps)]);
+        for (int step : steps)
+            for (int i = step - 1; i < kMaxSeqSteps; i += n) p.patch.lfos.seq[index].slide[i] = true;
+        return q (index, SeqP::Glide, glide);
+    }
+
+    Sound& seqOrder (int index, int dir)        { return q (index, SeqP::Dir, (float) dir); }
+    Sound& seqSwing (int index, float amount)   { return q (index, SeqP::Swing, amount); }
 
     Sound& lfoRandom (int index, bool smooth)   { return l (index, LfoP::Type, smooth ? (float) LfoType::SmoothRandom : (float) LfoType::SampleHold); }
     Sound& lfoFade (int index, float delay, float fadeIn) { return l (index, LfoP::Delay, delay).l (index, LfoP::Fade, fadeIn); }

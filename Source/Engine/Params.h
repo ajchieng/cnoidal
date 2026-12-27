@@ -59,6 +59,7 @@ namespace OscP { enum : int {
 namespace FltP { enum : int { On, Type, Cutoff, Res, Drive, Morph, KeyTrack, Mix, Level, Pan, Count }; }
 namespace EnvP { enum : int { Delay, Attack, Hold, Decay, Sustain, Release, AtkCurve, DecCurve, RelCurve, Count }; }
 namespace LfoP { enum : int { Type, Sync, Rate, Div, Mode, Phase, Delay, Fade, Smooth, Count }; }
+namespace SeqP { enum : int { Steps, Sync, Rate, Div, Mode, Dir, Glide, Swing, Start, Count }; }
 
 // Global parameter ids. Module blocks follow at the *Base ids.
 namespace pid { enum : int {
@@ -84,7 +85,8 @@ namespace pid { enum : int {
     FilterBase = OscBase + kNumOscs * OscP::Count,
     EnvBase    = FilterBase + kNumFilters * FltP::Count,
     LfoBase    = EnvBase + kNumEnvs * EnvP::Count,
-    Count      = LfoBase + kNumLfos * LfoP::Count
+    SeqBase    = LfoBase + kNumLfos * LfoP::Count,
+    Count      = SeqBase + kNumSeqs * SeqP::Count
 }; }
 
 constexpr int kNumParams = pid::Count;
@@ -93,6 +95,7 @@ constexpr int oscParam (int osc, int p) noexcept    { return pid::OscBase + osc 
 constexpr int filterParam (int f, int p) noexcept   { return pid::FilterBase + f * FltP::Count + p; }
 constexpr int envParam (int e, int p) noexcept      { return pid::EnvBase + e * EnvP::Count + p; }
 constexpr int lfoParam (int l, int p) noexcept      { return pid::LfoBase + l * LfoP::Count + p; }
+constexpr int seqParam (int s, int p) noexcept      { return pid::SeqBase + s * SeqP::Count + p; }
 
 // Choice lists that the engine switches on
 namespace OscType   { enum : int { Wavetable, Sample, Granular, Count }; }

@@ -171,6 +171,56 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
+// The steps of a step sequencer as bars from a centre line. Drag across the bars to draw; shift
+// for fine steps; double-click a bar to set it to zero. VALUE / CHANCE (top right) switches what
+// the bars set. The marks under the bars switch a step's slide on and off.
+class StepEditor : public juce::Component, public juce::SettableTooltipClient, private UiContext::Listener
+{
+public:
+    explicit StepEditor (UiContext&);
+    ~StepEditor() override;
+
+    void setSeq (int index);
+    void setPattern (const cno::SeqPattern&);            // replace the whole pattern (the PATTERNS menu)
+    const cno::SeqPattern& pattern() const noexcept      { return pat; }
+    int seqIndex() const noexcept                        { return seq; }
+    bool isEditingChance() const noexcept                { return chanceMode; }
+    void setEditingChance (bool chance)                  { chanceMode = chance; repaint(); }
+
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override    { hoverStep = -1; repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+private:
+    enum class Drag { None, Bars, Slides };
+
+    void patchChanged() override;
+    void tick() override;
+    juce::Rectangle<float> barArea() const;
+    juce::Rectangle<float> slideRow() const;
+    juce::Rectangle<float> switchBox (bool chance) const;
+    float stepWidth() const                  { return barArea().getWidth() / (float) cno::kMaxSeqSteps; }
+    int stepAt (float x) const;
+    int numSteps() const;
+    float levelAt (float y, bool fine) const;
+    void setLevel (int step, float level);
+    void commit();
+
+    UiContext& ctx;
+    int seq = 0;
+    cno::SeqPattern pat;
+    bool chanceMode = false;
+    Drag drag = Drag::None;
+    bool slideState = false;
+    int hoverStep = -1, lastStep = -1, liveStep = -1, shownSteps = 16;
+    float lastLevel = 0.0f;
+};
+
+// ---------------------------------------------------------------------------------------------
 // Output waveform, triggered on a rising zero crossing so it stands still.
 class Scope : public juce::Component, private UiContext::Listener
 {
