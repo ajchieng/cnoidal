@@ -1042,6 +1042,75 @@ void gentleCopySwitches()
     }
 }
 
+// Each noise type's level in the audible band (20 Hz to 20 kHz) at a QUALITY, in dB, and the
+// frequency below which half that power lies (a measure of its colour). Played on its own, at
+// 48 kHz, through no filter, with the limiter off.
+std::pair<double, double> noiseLevel (int type, int quality, double rate = 48000.0)
+{
+    auto e = makeEngine (nullptr, rate);
+    ParamValues p;
+    p[oscParam (0, OscP::On)] = 0.0f;
+    p[pid::NoiseOn] = 1.0f;
+    p[pid::NoiseType] = (float) type;
+    p[pid::NoiseLevel] = 1.0f;
+    p[pid::NoiseColor] = 0.0f;
+    p[pid::NoiseFilterBal] = 0.0f;
+    p[pid::NoiseDirect] = 1.0f;
+    p[pid::Oversample] = (float) quality;
+    p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f; p[pid::ChorusOn] = 0.0f; p[pid::LimiterOn] = 0.0f;
+    e->params() = p;
+    const Event on = event (Event::NoteOn, 60);
+    std::vector<float> l (512), r (512), out;
+    Transport tr;
+    for (int b = 0; b < 200; ++b)
+    {
+        e->process (l.data(), r.data(), 512, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, tr);
+        if (b > 30) out.insert (out.end(), l.begin(), l.end());
+    }
+    // average spectrum over windows of 4096
+    const int n = 4096;
+    std::vector<double> power ((size_t) n / 2, 0.0);
+    int windows = 0;
+    for (size_t at = 0; at + (size_t) n <= out.size(); at += (size_t) n / 2, ++windows)
+    {
+        std::vector<std::complex<double>> a ((size_t) n);
+        for (int i = 0; i < n; ++i) a[(size_t) i] = (double) out[at + (size_t) i] * (0.5 - 0.5 * std::cos (2.0 * kPi * i / (n - 1)));
+        fft (a.data(), n, false);
+        for (int b = 0; b < n / 2; ++b) power[(size_t) b] += std::norm (a[(size_t) b]);
+    }
+    double total = 0.0;
+    for (int b = 0; b < n / 2; ++b)
+    {
+        const double f = b * rate / n;
+        if (f >= 20.0 && f <= 20000.0) total += power[(size_t) b];
+    }
+    double half = 0.0, median = 0.0;
+    for (int b = 0; b < n / 2; ++b)
+    {
+        const double f = b * rate / n;
+        if (f < 20.0 || f > 20000.0) continue;
+        half += power[(size_t) b];
+        if (half >= 0.5 * total) { median = f; break; }
+    }
+    return { 10.0 * std::log10 (total / (double) windows + 1.0e-30), median };
+}
+
+void noiseByQuality()
+{
+    static const char* const names[] = { "White", "Pink", "Brown", "Blue", "Crackle", "Digital" };
+    // each type's level at 2x, the default QUALITY, as it was when noise was made at the engine's rate
+    static const double atTwice[] = { 44.22, 42.50, 41.74, 37.97, 25.54, 47.90 };
+    for (int type = 0; type < NoiseType::Count; ++type)
+    {
+        const auto a = noiseLevel (type, 0), b = noiseLevel (type, 1), c = noiseLevel (type, 2);
+        const bool same = std::abs (a.first - b.first) < 0.3 && std::abs (c.first - b.first) < 0.3
+                       && std::abs (a.second - b.second) <= 0.05 * b.second + 30.0 && std::abs (c.second - b.second) <= 0.05 * b.second + 30.0;
+        expect (same, std::string (names[type]) + " noise has the same level and colour at every QUALITY (1x " + num (a.first) + " dB, " + num (a.second)
+                    + " Hz; 2x " + num (b.first) + " dB, " + num (b.second) + " Hz; 4x " + num (c.first) + " dB, " + num (c.second) + " Hz)");
+        expect (std::abs (b.first - atTwice[type]) < 0.2, std::string (names[type]) + " noise keeps its level at 2x (" + num (b.first) + " dB, was " + num (atTwice[type]) + ")");
+    }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -1069,6 +1138,7 @@ const Case cases[] = {
     { "grains-and-unison",     grainsAndUnisonStarts, nullptr },
     { "seamless-loops",        seamlessLoops,       nullptr },
     { "gentle-copy-switches",  gentleCopySwitches,  nullptr },
+    { "noise-by-quality",      noiseByQuality,      nullptr },
 };
 } // namespace
 

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Params.h"
+#include "Halfband.h"
 #include "Wavetable.h"
 
 namespace cno
@@ -224,10 +225,19 @@ private:
 };
 
 // =============================================================================================
+// Noise is made at the host's rate whatever QUALITY is, and brought up to the engine's rate through
+// half-band filters: made at the engine's rate, its level and colour would change with QUALITY
+// (white 3 dB quieter at 2x, brown's corner an octave higher, crackle's clicks shorter).
 class NoiseOsc
 {
 public:
-    void prepare (float engineRate) noexcept { sr = engineRate; }
+    void prepare (float engineRate, int oversample = 1) noexcept
+    {
+        sr = engineRate;
+        os = oversample == 2 || oversample == 4 ? oversample : 1;
+        hostRate = sr / (float) os;
+        for (auto& channel : up) for (auto& u : channel) u.reset();
+    }
     void noteOn (uint32_t seed) noexcept;
     void render (float* outL, float* outR, float* raw, int numSamples, int type, float level, float pan,
                  float color, float width) noexcept;
@@ -241,8 +251,10 @@ private:
         float next (int type, float sr, float color) noexcept;
     };
 
-    float sr = 48000.0f;
+    float sr = 48000.0f, hostRate = 48000.0f;
+    int   os = 1;
     Channel chan[2];
+    HalfbandUp up[2][2];                    // per channel: 1 to 2, then 2 to 4
     float gLPrev = 0.0f, gRPrev = 0.0f;
     bool fresh = true;
 };

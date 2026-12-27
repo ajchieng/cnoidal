@@ -57,7 +57,7 @@ class Voice
 {
 public:
     // combMemory: 4 * combSize floats that outlive the voice (two filters, two channels).
-    void prepare (float engineRate, float* combMemory, int combSize) noexcept;
+    void prepare (float engineRate, float* combMemory, int combSize, int oversample = 1) noexcept;
     void reset() noexcept;                                   // silent immediately
 
     // glideFromPitch < 0 starts on pitch.

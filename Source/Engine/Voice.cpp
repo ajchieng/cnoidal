@@ -10,7 +10,7 @@ namespace
 }
 
 // ---------------------------------------------------------------------------------------------
-void Voice::prepare (float rate, float* combMemory, int combSize) noexcept
+void Voice::prepare (float rate, float* combMemory, int combSize, int oversample) noexcept
 {
     engineRate = rate;
     for (int o = 0; o < kNumOscs; ++o)
@@ -20,7 +20,7 @@ void Voice::prepare (float rate, float* combMemory, int combSize) noexcept
         grn[o].prepare (rate);
     }
     sub.prepare (rate);
-    noise.prepare (rate);
+    noise.prepare (rate, oversample);
     for (int f = 0; f < kNumFilters; ++f)
         flt[f].prepare (rate, combMemory != nullptr ? combMemory + (size_t) (2 * f) * (size_t) combSize : nullptr,
                         combMemory != nullptr ? combMemory + (size_t) (2 * f + 1) * (size_t) combSize : nullptr, combSize);

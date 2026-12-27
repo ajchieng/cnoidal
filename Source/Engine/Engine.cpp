@@ -71,7 +71,7 @@ void Engine::setOversample (int factor) noexcept
     const float rate = (float) (sr * os);
     ctx.engineRate = rate;
     for (int v = 0; v < kNumPhysicalVoices; ++v)
-        voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize);
+        voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize, os);
     for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
     monoVoice = -1;
     numActive = 0;

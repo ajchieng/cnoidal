@@ -1357,32 +1357,58 @@ void NoiseOsc::render (float* outL, float* outR, float* raw, int n, int type, fl
     width = clamp01 (width);
     color = clamp (color, -1.0f, 1.0f);
 
+    // Made at the host's rate (a piece that is not a whole number of host samples, which the
+    // engine does not ask for, is made at its own rate)
+    const int m = (os > 1 && n % os == 0) ? n / os : n;
+    const float rate = m != n ? hostRate : sr;
+
+    // levels that keep each type where it was at 2x, the default QUALITY, when it was made at the engine's rate
+    static constexpr float kTrim[NoiseType::Count] = { 0.70711f, 1.0116f, 1.028f, 0.5565f, 0.6894f, 0.99655f };
+    const float trim = kTrim[clampi (type, 0, NoiseType::Count - 1)];
+
     // Colour: a one-pole low-pass (dark) or high-pass (bright) tilt
     const bool tilt = type != NoiseType::Digital && std::abs (color) > 0.01f;
     float coef = 1.0f, makeup = 1.0f;
     if (tilt)
     {
         const float fc = color < 0.0f ? 20000.0f * std::pow (150.0f / 20000.0f, -color) : 20.0f * std::pow (400.0f, color);
-        coef = 1.0f - std::exp (-kTwoPiF * std::min (fc, sr * 0.45f) / sr);
+        coef = 1.0f - std::exp (-kTwoPiF * std::min (fc, rate * 0.45f) / rate);
         makeup = color < 0.0f ? 1.0f + 2.5f * -color : 1.0f + color;
     }
 
-    for (int i = 0; i < n; ++i)
-    {
-        float v[2];
+    float made[2][kMaxEngineBlock], twice[2][kMaxEngineBlock], wide[2][kMaxEngineBlock];
+    const int count = std::min (m, kMaxEngineBlock);
+    for (int i = 0; i < count; ++i)
         for (int c = 0; c < 2; ++c)
         {
-            float x = chan[c].next (type, sr, color);
+            float x = chan[c].next (type, rate, color) * trim;
             if (tilt)
             {
                 chan[c].lp += (x - chan[c].lp) * coef;
                 x = (color < 0.0f ? chan[c].lp : x - chan[c].lp) * makeup;
             }
-            v[c] = x;
+            made[c][i] = x;
         }
-        const float right = v[0] + (v[1] - v[0]) * width;
+
+    float* v[2] = { made[0], made[1] };
+    if (m != n && os >= 2)
+        for (int c = 0; c < 2; ++c)
+        {
+            up[c][0].process (made[c], twice[c], count);
+            v[c] = twice[c];
+            if (os == 4)
+            {
+                up[c][1].process (twice[c], wide[c], 2 * count);
+                v[c] = wide[c];
+            }
+        }
+
+    for (int i = 0; i < std::min (n, kMaxEngineBlock); ++i)
+    {
+        const float a = v[0][i], b = v[1][i];
+        const float right = a + (b - a) * width;
         gl += dgl; gr += dgr;
-        outL[i] = v[0] * gl; outR[i] = right * gr; raw[i] = v[0];
+        outL[i] = a * gl; outR[i] = right * gr; raw[i] = a;
     }
 
     gLPrev = tL; gRPrev = tR;
