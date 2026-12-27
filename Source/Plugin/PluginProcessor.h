@@ -240,6 +240,7 @@ private:
     std::atomic<int> learnTarget { -1 }, heardController { -1 };
     std::atomic<int> learnEvents { 0 }, learnedCc { -1 }, learnedParam { -1 };
     juce::uint32 learnStarted = 0;
+    juce::uint32 lastSettingsLook = 0;
 
     // audio thread: parameters a controller has moved and the host has not been told about yet
     std::vector<int> heldIds;

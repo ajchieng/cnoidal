@@ -35,13 +35,14 @@ public:
     void forget (int paramId);
     void forgetAll();
     void reload();                                          // read the settings file again
+    void reloadIfChanged();                                 // ... if any program has written it since (message thread)
 
 private:
     ControllerMap();
-    void save() const;
 
     std::atomic<int> map[128];
     std::atomic<int> changes { 0 };
+    juce::Time seen;                                        // the settings file's time when it was last read
 };
 
 } // namespace cnoidal

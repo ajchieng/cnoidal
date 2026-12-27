@@ -46,45 +46,61 @@ bool ControllerMap::isEmpty() const noexcept
     return true;
 }
 
+// Each change is made to the assignments as the settings file holds them now, not to this
+// program's copy, so assignments another program made since are kept; then the copy is read again.
 void ControllerMap::assign (int cc, int paramId)
 {
     if (! canLearn (cc) || paramId < 0 || paramId >= cno::kNumParams)
         return;
-    for (auto& m : map)
+    const juce::String id (cno::paramInfo (paramId).id);
+    settings::updateControllers ([&] (std::map<int, juce::String>& m)
+    {
+        for (auto it = m.begin(); it != m.end();)
+            it = (it->first == cc || it->second == id) ? m.erase (it) : std::next (it);
+        m[cc] = id;
+    });
+    for (auto& m : map)                                     // (at once here, even where the file cannot be written)
         if (m.load() == paramId)
             m.store (-1);
     map[cc].store (paramId);
-    ++changes;
-    save();
+    reload();
 }
 
 void ControllerMap::forget (int paramId)
 {
-    bool any = false;
-    for (auto& m : map)
-        if (paramId >= 0 && m.load() == paramId)
-        {
-            m.store (-1);
-            any = true;
-        }
-    if (any)
+    if (paramId < 0 || paramId >= cno::kNumParams)
+        return;
+    const juce::String id (cno::paramInfo (paramId).id);
+    settings::updateControllers ([&] (std::map<int, juce::String>& m)
     {
-        ++changes;
-        save();
-    }
+        for (auto it = m.begin(); it != m.end();)
+            it = it->second == id ? m.erase (it) : std::next (it);
+    });
+    for (auto& m : map)
+        if (m.load() == paramId)
+            m.store (-1);
+    reload();
 }
 
 void ControllerMap::forgetAll()
 {
-    if (isEmpty())
-        return;
+    settings::updateControllers ([] (std::map<int, juce::String>& m) { m.clear(); });
     for (auto& m : map) m.store (-1);
-    ++changes;
-    save();
+    reload();
+}
+
+void ControllerMap::reloadIfChanged()
+{
+    if (settings::lastChanged() != seen)
+        reload();
 }
 
 void ControllerMap::reload()
 {
+    seen = settings::lastChanged();
+    if (! settings::file().existsAsFile())
+        return;                                             // (nothing written anywhere, perhaps nowhere to write: what is here stays)
+
     int fresh[128];
     for (auto& f : fresh) f = -1;
     for (const auto& entry : settings::controllers())
@@ -96,18 +112,6 @@ void ControllerMap::reload()
     for (int cc = 0; cc < 128; ++cc)
         map[cc].store (fresh[cc]);
     ++changes;
-}
-
-void ControllerMap::save() const
-{
-    std::map<int, juce::String> out;
-    for (int cc = 0; cc < 128; ++cc)
-    {
-        const int id = map[cc].load();
-        if (id >= 0 && id < cno::kNumParams)
-            out[cc] = juce::String (cno::paramInfo (id).id);
-    }
-    settings::setControllers (out);
 }
 
 } // namespace cnoidal

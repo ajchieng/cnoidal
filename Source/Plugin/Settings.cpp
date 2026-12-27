@@ -5,6 +5,12 @@
 
 #include "CnoidalAssets.h"
 
+#if JUCE_MAC || JUCE_LINUX
+ #include <fcntl.h>
+ #include <sys/file.h>
+ #include <unistd.h>
+#endif
+
 namespace cnoidal::settings
 {
 
@@ -15,6 +21,31 @@ namespace
         static juce::CriticalSection l;
         return l;
     }
+
+    // Several programs can use the file at once (hosts, the standalone application). A change
+    // reads it, changes it and writes it holding a lock on a file beside it, so no other
+    // program's change can fall between the reading and the writing and be lost.
+    struct OtherPrograms
+    {
+        OtherPrograms()
+        {
+           #if JUCE_MAC || JUCE_LINUX
+            const juce::File f = file().getSiblingFile ("Settings.lock");
+            if (f.getParentDirectory().createDirectory().wasOk())
+                handle = ::open (f.getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+            if (handle >= 0)
+                ::flock (handle, LOCK_EX);
+           #endif
+        }
+        ~OtherPrograms()
+        {
+           #if JUCE_MAC || JUCE_LINUX
+            if (handle >= 0)
+                ::close (handle);
+           #endif
+        }
+        int handle = -1;
+    };
 
     // The file is tiny and rarely touched, so it is read afresh every time: that keeps several
     // hosts running at once from overwriting each other's changes with stale copies.
@@ -27,17 +58,45 @@ namespace
         return juce::var (new juce::DynamicObject());
     }
 
+    void writeAll (const juce::var& all)
+    {
+        const juce::File f = file();
+        if (f.getParentDirectory().createDirectory().wasOk())
+            replaceFileSafely (f, juce::JSON::toString (all, false));    // a host that may not write here simply keeps no settings
+    }
+
     void write (const juce::Identifier& key, const juce::var& value)
     {
         const juce::ScopedLock sl (lock());
+        const OtherPrograms others;
         juce::var all = read();
         if (all.getProperty (key, {}) == value)
             return;
         all.getDynamicObject()->setProperty (key, value);
+        writeAll (all);
+    }
 
-        const juce::File f = file();
-        if (f.getParentDirectory().createDirectory().wasOk())
-            replaceFileSafely (f, juce::JSON::toString (all, false));    // a host that may not write here simply keeps no settings
+    std::map<int, juce::String> controllersIn (const juce::var& all)
+    {
+        std::map<int, juce::String> map;
+        if (auto* object = all.getProperty ("controllers", {}).getDynamicObject())
+        {
+            for (const auto& entry : object->getProperties())
+            {
+                const juce::String number = entry.name.toString(), id = entry.value.toString();
+                if (number.containsOnly ("0123456789") && number.length() <= 3 && number.getIntValue() < 128 && id.isNotEmpty())
+                    map[number.getIntValue()] = id;
+            }
+        }
+        return map;
+    }
+
+    juce::var controllersVar (const std::map<int, juce::String>& map)
+    {
+        auto* object = new juce::DynamicObject();
+        for (const auto& entry : map)
+            object->setProperty (juce::Identifier (juce::String (entry.first)), entry.second);
+        return juce::var (object);
     }
 }
 
@@ -92,26 +151,32 @@ void setAuthor (const juce::String& name)
 std::map<int, juce::String> controllers()
 {
     const juce::ScopedLock sl (lock());
-    std::map<int, juce::String> map;
     const juce::var all = read();                        // holds on to the object that is read below
-    if (auto* object = all.getProperty ("controllers", {}).getDynamicObject())
-    {
-        for (const auto& entry : object->getProperties())
-        {
-            const juce::String number = entry.name.toString(), id = entry.value.toString();
-            if (number.containsOnly ("0123456789") && number.length() <= 3 && number.getIntValue() < 128 && id.isNotEmpty())
-                map[number.getIntValue()] = id;
-        }
-    }
-    return map;
+    return controllersIn (all);
 }
 
 void setControllers (const std::map<int, juce::String>& map)
 {
-    auto* object = new juce::DynamicObject();
-    for (const auto& entry : map)
-        object->setProperty (juce::Identifier (juce::String (entry.first)), entry.second);
-    write ("controllers", juce::var (object));
+    write ("controllers", controllersVar (map));
+}
+
+void updateControllers (const std::function<void (std::map<int, juce::String>&)>& change)
+{
+    const juce::ScopedLock sl (lock());
+    const OtherPrograms others;
+    juce::var all = read();
+    auto map = controllersIn (all);
+    const auto before = map;
+    change (map);
+    if (map == before)
+        return;
+    all.getDynamicObject()->setProperty ("controllers", controllersVar (map));
+    writeAll (all);
+}
+
+juce::Time lastChanged()
+{
+    return file().getLastModificationTime();
 }
 
 static juce::File writeBuiltIn (const char* name)

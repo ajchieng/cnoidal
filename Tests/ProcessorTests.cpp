@@ -1511,6 +1511,45 @@ void newerStateKept()
     }
 }
 
+// Two programs using the same settings file (a host and the standalone application): an assignment
+// made in one is not wiped out by the other's next one, and the other picks it up.
+void settingsFromTwoPrograms()
+{
+    Rig rig;
+    auto& map = ControllerMap::shared();
+    const int mine = cno::filterParam (0, cno::FltP::Res), theirs = cno::filterParam (1, cno::FltP::Cutoff);
+    map.forget (mine);
+    map.forget (theirs);
+
+    // the other program assigns controller 30, writing the file itself
+    {
+        juce::var all = juce::JSON::parse (settings::file().loadFileAsString());
+        if (! all.isObject()) all = juce::var (new juce::DynamicObject());
+        auto* controllers = all.getProperty ("controllers", {}).getDynamicObject();
+        juce::var fresh (controllers != nullptr ? controllers->clone().release() : new juce::DynamicObject());
+        fresh.getDynamicObject()->setProperty ("30", juce::String (cno::paramInfo (theirs).id));
+        all.getDynamicObject()->setProperty ("controllers", fresh);
+        juce::Thread::sleep (20);                                          // (a different modification time)
+        settings::file().replaceWithText (juce::JSON::toString (all, false));
+    }
+
+    // this one learns controller 31
+    rig.proc.learnController (mine);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, 31, 64), 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+
+    const auto file = settings::controllers();
+    expect (file.count (30) == 1 && file.count (31) == 1, "an assignment another program wrote is kept when this one learns another ("
+                + juce::String ((int) file.size()) + " in the file)");
+    juce::Thread::sleep (1100);
+    rig.proc.serviceControllers();                                          // (it looks at the file once a second)
+    expect (map.paramFor (30) == theirs && map.paramFor (31) == mine, "... and this program follows it too");
+    map.forget (mine);
+    map.forget (theirs);
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1564,6 +1603,7 @@ const Case cases[] = {
     { "save-during-load",      saveDuringLoad,         nullptr },
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
     { "newer-state-kept",      newerStateKept,         nullptr },
+    { "settings-two-programs", settingsFromTwoPrograms, nullptr },
 };
 } // namespace
 

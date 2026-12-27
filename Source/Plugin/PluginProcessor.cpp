@@ -1340,6 +1340,13 @@ void CnoidalProcessor::serviceControllers()
         return;
     const juce::uint32 now = juce::Time::getMillisecondCounter();
 
+    // assignments made in another program (another host, the standalone application)
+    if (now - lastSettingsLook > 1000)
+    {
+        lastSettingsLook = now;
+        ControllerMap::shared().reloadIfChanged();
+    }
+
     // learning: the first controller that moves is the one
     if (const int target = learnTarget.load(); target >= 0)
     {
