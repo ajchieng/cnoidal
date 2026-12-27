@@ -159,11 +159,34 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
 
 juce::String PresetManager::legalName (const juce::String& name)
 {
+    // No control characters at all.
+    juce::String plain;
+    for (auto p = name.getCharPointer(); ! p.isEmpty();)
+    {
+        const juce::juce_wchar c = p.getAndAdvance();
+        if (c >= 0x20 && c != 0x7f)
+            plain += c;
+    }
+
     // "Night / Drive" loses its slash; do not leave the two spaces that were around it
     juce::StringArray words;
-    words.addTokens (juce::File::createLegalFileName (name), " \t", {});
+    words.addTokens (juce::File::createLegalFileName (plain), " \t", {});
     words.removeEmptyStrings();
-    return words.joinIntoString (" ").substring (0, 64).trim();
+    juce::String clean = words.joinIntoString (" ").substring (0, 64).trim();
+
+    // A name must not lead anywhere but where it is put: "~" is the home folder, "." and ".."
+    // are the folder itself and the one above, and a leading dot hides the file. Windows also
+    // refuses trailing dots and a few names of its own.
+    while (clean.startsWithChar ('~') || clean.startsWithChar ('.') || clean.startsWithChar (' '))
+        clean = clean.substring (1);
+    while (clean.endsWithChar ('.') || clean.endsWithChar (' '))
+        clean = clean.dropLastCharacters (1);
+    const juce::String stem = clean.upToFirstOccurrenceOf (".", false, false).toUpperCase();
+    static const juce::StringArray reserved { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+                                              "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+    if (reserved.contains (stem))
+        clean = clean + " Preset";
+    return clean;
 }
 
 juce::File PresetManager::save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error)
@@ -176,7 +199,13 @@ juce::File PresetManager::save (const juce::String& name, const juce::String& ca
         return {};
     }
 
-    const juce::File dir = Library::presetDir().getChildFile (cleanCategory);
+    const juce::File root = Library::presetDir();
+    const juce::File dir = root.getChildFile (cleanCategory);
+    if (! dir.isAChildOf (root) || dir.getParentDirectory() != root)            // (one folder down, and nowhere else)
+    {
+        error = "\"" + category + "\" cannot be used as a category.";
+        return {};
+    }
     if (! dir.isDirectory() && dir.createDirectory().failed())
     {
         error = "Could not create the folder " + dir.getFullPathName();

@@ -1371,6 +1371,45 @@ void fullDisk()
    #endif
 }
 
+// Names and categories that would lead out of the preset folder, hide the file or are refused by
+// Windows: the preset is saved inside the preset folder all the same, or refused.
+void presetNamesStayInside()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File root = Library::presetDir();
+    struct Case { juce::String name, category; };
+    const Case cases[] = {
+        { "Home",          "~" },            { "Up",           ".." },          { "Up Twice",     "../.." },
+        { "Sideways",      "a/../../b" },    { "Hidden",       ".hidden" },     { "Control",      juce::String ("A") + juce::juce_wchar (1) + "B" },
+        { "~Tilde",        "Tests" },        { "..",           "Tests" },       { "CON",          "Tests" },
+        { "Trailing...",   "Tests. " },      { "Spaces   ",    "  Tests" },
+    };
+    int inside = 0, refusedCleanly = 0;
+    for (const auto& c : cases)
+    {
+        const juce::String error = rig.proc.saveUserPreset (c.name, c.category, "me");
+        if (error.isNotEmpty()) { ++refusedCleanly; continue; }
+        // where did it go?
+        bool found = false;
+        for (const auto& f : root.findChildFiles (juce::File::findFiles, true, "*" + PresetManager::fileExtension()))
+            if (f.getLastModificationTime() > juce::Time::getCurrentTime() - juce::RelativeTime::seconds (5)
+                 && f.getParentDirectory().getParentDirectory() == root && ! f.getFileName().startsWithChar ('.')
+                 && ! f.getParentDirectory().getFileName().startsWithChar ('.'))
+                found = true;
+        inside += found ? 1 : 0;
+        for (const auto& f : root.findChildFiles (juce::File::findFiles, true, "*" + PresetManager::fileExtension()))
+            f.deleteFile();
+    }
+    const bool nothingOutside = root.getParentDirectory().findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()).isEmpty()
+                             && ! juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Home" + PresetManager::fileExtension()).exists();
+    expect (inside + refusedCleanly == (int) std::size (cases) && nothingOutside,
+            "names and categories that would lead out of the preset folder or hide the file are saved inside it, one folder down, or refused ("
+                + juce::String (inside) + " saved inside, " + juce::String (refusedCleanly) + " refused)");
+    expect (PresetManager::legalName ("~/../x") == "x" && PresetManager::legalName ("COM1") == "COM1 Preset" && PresetManager::legalName ("a\tb\nc") == "abc",
+            "the name cleaner takes off what would lead elsewhere (\"" + PresetManager::legalName ("~/../x") + "\")");
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1420,6 +1459,7 @@ const Case cases[] = {
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
     { "full-disk",             fullDisk,               nullptr },
+    { "preset-names-inside",   presetNamesStayInside,  nullptr },
 };
 } // namespace
 
