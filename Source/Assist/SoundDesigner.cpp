@@ -218,6 +218,11 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         return turn;
     };
 
+    // What is left of the request's time, for the next call to the model; 0 once it has run out.
+    const double limitMs = timeLimitSeconds * 1000.0;
+    const auto timeLeft = [started, limitMs] { return juce::jmax (0, (int) (limitMs - (juce::Time::getMillisecondCounterHiRes() - started))); };
+    const juce::String tooLong = "The request took longer than " + juce::String (juce::roundToInt (timeLimitSeconds / 60.0 * 10.0) / 10.0) + " minutes, so it was given up on. The sound in the synth was left as it is.";
+
     Sound working;
     Heard heardNow = lastHeard;
     const bool fresh = ! current.has_value();
@@ -240,6 +245,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         q.grammar = choiceGrammar (names);
         q.maxTokens = 60;
         q.temperature = 0.2;
+        q.timeLimitMs = timeLeft();
+        if (q.timeLimitMs <= 0)
+            return done (false, tooLong);
 
         if (progress) progress ("start", {});
         const ModelReply reply = model.complete (q, [&progress] (const juce::String& text) { if (progress) progress ("start", text); });
@@ -247,7 +255,7 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         if (! reply.ok)
         {
             turn.cancelled = reply.cancelled;
-            return done (false, reply.error);
+            return done (false, reply.timedOut && timeLeft() <= 0 ? tooLong : reply.error);
         }
 
         const CatalogEntry* entry = find (parseChoice (reply.text));
@@ -315,6 +323,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         q.grammar = fresh && ! haveFirst ? grammar : changeGrammar;       // a new sound has to be named, once
         q.maxTokens = 2400;
         q.temperature = attempt > 0 ? 0.3 : 0.7;
+        q.timeLimitMs = timeLeft();
+        if (q.timeLimitMs <= 0)
+            return done (false, tooLong);
 
         const char* stage = attempt > 0 ? "repair" : "write";
         if (progress) progress (stage, {});
@@ -323,7 +334,7 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         if (! reply.ok)
         {
             turn.cancelled = reply.cancelled;
-            return done (false, reply.error);
+            return done (false, reply.timedOut && timeLeft() <= 0 ? tooLong : reply.error);
         }
         turn.replies.add (reply.text);
 

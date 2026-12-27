@@ -401,6 +401,70 @@ void nothingThere()
             "an address is taken only when it is this computer's");
 }
 
+// A reply that stops before the server says it has finished is not a reply, however much text
+// came before; and a time-out or a broken connection is called what it is.
+void incompleteReplies()
+{
+    struct Case { const char* what; int kind; bool ok; const char* says; };
+    const Case cases[] = {
+        { "a stream cut off in the middle",                      0, false, "ended before its reply was complete" },
+        { "a stream that just stops, with no word that it has finished", 1, false, "ended before its reply was complete" },
+        { "a stream that ends with a reason for stopping",       2, true,  "" },
+        { "a stream that ends with [DONE]",                      3, true,  "" },
+        { "a server that goes quiet in the middle",              4, false, "stopped answering in the middle" },
+        { "a server that never begins",                          5, false, "did not begin its reply" },
+    };
+    for (const auto& c : cases)
+    {
+        const int kind = c.kind;
+        FakeServer server ([kind] (const FakeServer::Request&, FakeServer::Conn& conn)
+        {
+            if (kind == 5) { conn.pause (30000); return; }
+            if (kind == 1)                                          // no length and no chunks: the body ends when the connection does
+            {
+                conn.send ("HTTP/1.0 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
+                conn.send (("data: " + piece ("Hel") + "\n\n").toStdString());
+                return;
+            }
+            conn.startStream();
+            conn.data (piece ("Hello"));
+            if (kind == 0) return;                                  // the connection closes with the chunks unfinished
+            if (kind == 4) { conn.pause (30000); return; }
+            if (kind == 2) conn.data ("{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}");
+            if (kind == 3) conn.data ("[DONE]");
+            conn.endChunks();
+        });
+        auto client = std::make_unique<assist::LocalServerClient> (server.port());
+        assist::LocalServerClient::Timing t;
+        t.quietMs = 1000;
+        client->setTiming (t);
+        const double start = now();
+        const auto reply = client->complete (question());
+        const double took = now() - start;
+        const bool right = c.ok ? (reply.ok && reply.text == "Hello")
+                                : (! reply.ok && reply.text.isEmpty() && reply.error.contains (c.says) && ! reply.error.startsWith ("No model server")
+                                   && reply.timedOut == (kind >= 4));
+        expect (right && took < 4000.0, juce::String (c.what) + (c.ok ? " is a reply" : " is not taken for a reply") + " ("
+                    + (reply.ok ? "\"" + reply.text + "\"" : reply.error) + ", " + ms (took) + ")");
+    }
+
+    // a time limit for the whole request, kept even while text keeps coming
+    FakeServer server ([] (const FakeServer::Request&, FakeServer::Conn& conn)
+    {
+        conn.startStream();
+        for (int i = 0; i < 200 && conn.data (piece ("more ")); ++i)
+            conn.pause (100);
+    });
+    auto client = std::make_unique<assist::LocalServerClient> (server.port());
+    auto q = question();
+    q.timeLimitMs = 1500;
+    const double start = now();
+    const auto reply = client->complete (q);
+    const double took = now() - start;
+    expect (! reply.ok && reply.timedOut && reply.error.contains ("took longer than") && took > 1300.0 && took < 2500.0,
+            "a request that runs past its time limit is given up on then (" + reply.error + ", after " + ms (took) + ")");
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -446,6 +510,7 @@ const Case cases[] = {
     { "no-proxy",             noProxy },
     { "cancel-while-waiting", cancelWhileWaiting },
     { "nothing-there",        nothingThere },
+    { "incomplete-replies",   incompleteReplies },
 };
 } // namespace
 

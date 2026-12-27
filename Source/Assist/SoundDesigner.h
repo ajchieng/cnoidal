@@ -110,6 +110,10 @@ public:
     static constexpr int kMaxRepairs = 2;
     static constexpr int kMaxAimRepairs = 1;        // of which for missing the aim (see aimMisses)
 
+    // The most one request may take, its calls to the model and its listening together. A new
+    // sound usually takes under a minute; ten minutes means something is wrong.
+    double timeLimitSeconds = 600.0;
+
 private:
     struct Step { Sound sound; Heard heard; juce::StringArray requests; };
 

@@ -25,13 +25,15 @@ struct ModelRequest
     juce::String grammar;           // GBNF the reply must follow; empty for free text
     int maxTokens = 2000;
     double temperature = 0.7;
+    int timeLimitMs = 0;            // the most this request may take; 0: what the client allows
 };
 
 struct ModelReply
 {
-    bool ok = false;
+    bool ok = false;                // a whole reply came: the server said it had finished
     bool cutOff = false;            // stopped at maxTokens, so the text is incomplete
     bool cancelled = false;         // given up on with cancel(); `error` says so too
+    bool timedOut = false;          // the server stopped answering, or the time limit ran out; `error` says which
     juce::String text, error;
     int promptTokens = 0;           // read for this request (after what the server had cached)
     int cachedTokens = 0;           // reused from the previous request

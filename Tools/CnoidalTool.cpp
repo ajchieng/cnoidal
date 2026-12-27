@@ -4177,6 +4177,25 @@ int assistCheck (const juce::StringArray& args)
                             && script.seen[1].messages.back().text.contains ("Repeat the aim you gave"),
                         "the repair request gives the measured figure, the aim, and where the settings behind it stand");
 
+            // a request has one time limit, for its calls and its listening together
+            {
+                assist::ScriptedClient slow;
+                assist::SoundDesigner patient (slow, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                patient.timeLimitSeconds = 1.0;
+                patient.startFrom (roomy);
+                slow.delayMs = 700;
+                slow.replies = { reply ("\"env1_release\": 0.1"), reply ("\"reverb_on\": false") };
+                const double begun = juce::Time::getMillisecondCounterHiRes();
+                const assist::Turn late = patient.ask ("much shorter release");
+                const double took = juce::Time::getMillisecondCounterHiRes() - begun;
+                expect (! late.ok && late.error.contains ("took longer than") && late.error.contains ("left as it is") && took < 2500.0
+                            && slow.seen.size() <= 2 && (slow.seen.size() < 2 || slow.seen[1].timeLimitMs < 1000),
+                        "a request that runs past its time limit is given up on, and its last call gets only what time is left ("
+                            + late.error + ", " + juce::String (juce::roundToInt (took)) + " ms, " + juce::String ((int) slow.seen.size()) + " calls)");
+                expect (near (patient.sound().values[cno::envParam (0, cno::EnvP::Release)], roomy.values[cno::envParam (0, cno::EnvP::Release)], 1.0e-6f),
+                        "... and nothing of it is kept");
+            }
+
             // still off after the one repair: reported, not sent back again
             // (the script hands out its replies by the number of requests it has seen, so each scene starts a new one)
             {
