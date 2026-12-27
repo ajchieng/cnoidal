@@ -127,7 +127,7 @@ public:
         double next = running ? toStep : 1.0e9;
         for (int i = 0; i < numActive; ++i)
             if (! active[i].legato) next = std::min (next, active[i].left);
-        return (int) clamp ((float) std::ceil (next), 1.0f, 1.0e6f);
+        return next >= 1.0 ? (int) std::min (std::ceil (next), 1.0e6) : 1;      // (a NaN is not >= 1 either)
     }
 
     void advance (int samples) noexcept

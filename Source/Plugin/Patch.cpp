@@ -1,5 +1,7 @@
 #include "Patch.h"
 
+#include "SafeJson.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -176,7 +178,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         error = "This is not a Cnoidal preset.";
         return false;
     }
-    if ((int) data[mark] > kFormatVersion)
+    if (intFrom (data[mark], 0, 0, 1000000) > kFormatVersion)
     {
         error = "This preset was made with a newer version of Cnoidal.";
         return false;
@@ -225,7 +227,9 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             const int source = cno::modSourceFromId (m.getProperty ("src", "").toString().toStdString());
             const int dest = cno::findParam (m.getProperty ("dst", "").toString().toStdString());
             if (source <= cno::ModSrc::None || dest < 0 || ! table[(size_t) dest].isModulatable()) continue;
-            const float amount = juce::jlimit (-1.0f, 1.0f, (float) (double) m.getProperty ("amt", 0.0));
+            const juce::var amt = m.getProperty ("amt", 0.0);
+            if (! isFiniteNumber (amt)) continue;                         // "nan" and its like: no route at all
+            const float amount = (float) numberFrom (amt, 0.0, -1.0, 1.0);
             const int via = cno::modSourceFromId (m.getProperty ("via", "none").toString().toStdString());
             patch.matrix.add (source, dest, amount, (bool) m.getProperty ("bi", false), via);
         }
@@ -243,9 +247,12 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             {
                 auto* xyz = p.getArray();
                 if (xyz == nullptr || xyz->size() < 2) continue;
-                const float x = juce::jlimit (lastX, 1.0f, (float) (double) xyz->getReference (0));
-                const float y = juce::jlimit (0.0f, 1.0f, (float) (double) xyz->getReference (1));
-                const float c = xyz->size() > 2 ? juce::jlimit (-1.0f, 1.0f, (float) (double) xyz->getReference (2)) : 0.0f;
+                if (! isFiniteNumber (xyz->getReference (0)) || ! isFiniteNumber (xyz->getReference (1))
+                    || (xyz->size() > 2 && ! isFiniteNumber (xyz->getReference (2))))
+                    continue;                                             // a point that is not a place is left out
+                const float x = (float) numberFrom (xyz->getReference (0), 0.0, (double) lastX, 1.0);
+                const float y = (float) numberFrom (xyz->getReference (1), 0.0, 0.0, 1.0);
+                const float c = xyz->size() > 2 ? (float) numberFrom (xyz->getReference (2), 0.0, -1.0, 1.0) : 0.0f;
                 shape.add (x, y, c);
                 lastX = x;
             }
@@ -290,7 +297,8 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         for (const auto& prop : tables->getProperties())
         {
             const juce::String tableName = prop.name.toString();
-            auto t = decodeTable (tableName, (int) prop.value.getProperty ("frames", 1), prop.value.getProperty ("data", "").toString());
+            auto t = decodeTable (tableName, intFrom (prop.value.getProperty ("frames", 1), 1, 0, cno::Wavetable::kMaxFrames),
+                                  prop.value.getProperty ("data", "").toString());
             if (t != nullptr) patch.userTables[tableName] = t;
         }
     }

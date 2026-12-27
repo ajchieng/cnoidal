@@ -121,7 +121,8 @@ struct LfoShape
     void clear() noexcept { numPoints = 0; }
     void add (float px, float py, float pc = 0.0f) noexcept
     {
-        if (numPoints < kMaxLfoPoints) { x[numPoints] = px; y[numPoints] = py; curve[numPoints] = pc; ++numPoints; }
+        if (numPoints < kMaxLfoPoints && std::isfinite (px) && std::isfinite (py) && std::isfinite (pc))
+        { x[numPoints] = px; y[numPoints] = py; curve[numPoints] = pc; ++numPoints; }
     }
 
     static float curveMap (float t, float c) noexcept
@@ -296,7 +297,7 @@ struct ModMatrix
             if (count >= kMaxModConnections) return -1;
             i = count++;
         }
-        c[i].source = (int16_t) source; c[i].dest = (int16_t) dest; c[i].amount = amount;
+        c[i].source = (int16_t) source; c[i].dest = (int16_t) dest; c[i].amount = std::isfinite (amount) ? amount : 0.0f;
         c[i].bipolar = bipolar; c[i].via = (int16_t) via;
         return i;
     }
@@ -341,7 +342,7 @@ struct ModPlan
         {
             const auto& c = m.c[i];
             if (c.source <= ModSrc::None || c.source >= ModSrc::Count) continue;
-            if (c.dest < 0 || c.dest >= kNumParams || c.amount == 0.0f) continue;
+            if (c.dest < 0 || c.dest >= kNumParams || c.amount == 0.0f || ! std::isfinite (c.amount)) continue;
             if ((paramInfo (c.dest).flags & destFlags) == 0) continue;
 
             int slot = -1;

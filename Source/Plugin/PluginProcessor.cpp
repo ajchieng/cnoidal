@@ -1,4 +1,6 @@
 #include "PluginProcessor.h"
+
+#include "SafeJson.h"
 #include "Controllers.h"
 #include "Library.h"
 #include "Settings.h"
@@ -36,7 +38,7 @@ namespace
                 juce::NormalisableRange<float> range (info.min, info.max,
                     [pi] (float, float, float n) { return pi->toValue (n); },
                     [pi] (float, float, float v) { return pi->toNorm (v); },
-                    [pi] (float, float, float v) { return juce::jlimit (pi->min, pi->max, v); });
+                    [pi] (float, float, float v) { return std::isfinite (v) ? juce::jlimit (pi->min, pi->max, v) : pi->def; });
 
                 return std::make_unique<juce::AudioParameterFloat> (id, name, range, info.def,
                     juce::AudioParameterFloatAttributes()
@@ -345,8 +347,9 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     {
         if (const auto position = head->getPosition())
         {
-            if (const auto bpm = position->getBpm(); bpm.hasValue() && *bpm > 1.0) lastBpm = *bpm;
-            if (const auto ppq = position->getPpqPosition(); ppq.hasValue())
+            // (a host has been known to hand over numbers that are not numbers; they are not used)
+            if (const auto bpm = position->getBpm(); bpm.hasValue() && std::isfinite (*bpm) && *bpm > 1.0) lastBpm = *bpm;
+            if (const auto ppq = position->getPpqPosition(); ppq.hasValue() && std::isfinite (*ppq))
             {
                 transport.ppq = *ppq;
                 transport.playing = position->getIsPlaying();
@@ -778,9 +781,9 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
         {
             wasModified = (bool) session.getProperty ("modified", false);
             fromUserFolder = (bool) session.getProperty ("userPreset", false);
-            uiScale.store (juce::jlimit (0.5f, 3.0f, (float) (double) session.getProperty ("uiScale", 1.0)));
-            uiTab.store (juce::jlimit (0, kNumPages - 1, (int) session.getProperty ("uiTab", 0)));
-            uiOpenOsc.store (juce::jlimit (-1, cno::kNumOscs - 1, (int) session.getProperty ("uiOpenOsc", -1)));
+            uiScale.store ((float) numberFrom (session.getProperty ("uiScale", 1.0), 1.0, 0.5, 3.0));
+            uiTab.store (intFrom (session.getProperty ("uiTab", 0), 0, 0, kNumPages - 1));
+            uiOpenOsc.store (intFrom (session.getProperty ("uiOpenOsc", -1), -1, -1, cno::kNumOscs - 1));
         }
     }
 

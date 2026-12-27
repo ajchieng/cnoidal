@@ -149,7 +149,9 @@ void Engine::updateParams() noexcept
 {
     for (int i = 0; i < kNumParams; ++i)
     {
-        const float t = target.v[i];
+        float t = target.v[i];
+        if (! std::isfinite (t))                                    // not a number: the last good value stays
+            t = std::isfinite (lastTarget[i]) ? lastTarget[i] : info[i].def;
         if (t == lastTarget[i] && ! paramsFresh)
             continue;
         lastTarget[i] = t;
@@ -195,7 +197,7 @@ void Engine::beginTick() noexcept
     {
         const int i = movingList[k];
         const float d = targetNorm[i] - baseNorm[i];
-        if (std::abs (d) < 1.0e-4f)
+        if (! (std::abs (d) >= 1.0e-4f))                            // arrived (and a NaN would otherwise be carried along for good)
         {
             baseNorm[i] = targetNorm[i];
             moving[i] = false;
@@ -438,6 +440,7 @@ void Engine::releaseAll (bool immediately) noexcept
 
 void Engine::keyDown (int ch, int note, float velocity) noexcept
 {
+    velocity = clamp (velocity, 0.0f, 1.0f);
     if (arpOn) arp.keyDown (note, velocity, ch);
     else       noteOn (ch, note, velocity);
 }
@@ -551,6 +554,7 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         int len = std::min (chunk - done, tickLeft);
         if (ev < numEvents) len = std::min (len, std::max (1, events[ev].offset - now));
         if (arpOn)          len = std::min (len, arp.samplesToNextEvent());
+        len = std::max (1, len);                           // whatever the above made of it, this loop moves on
 
         float* l = mixL + done * os;
         float* r = mixR + done * os;
@@ -606,8 +610,11 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
         sustainDown = false;
     }
 
-    bpm = clamp ((float) transport.bpm, 20.0f, 999.0f);
-    playing = transport.playing;
+    // A host can hand over a tempo or a position that is not a number, or one far beyond any
+    // song. Neither is used then: the tempo stays where it was and the transport counts as stopped.
+    const bool clockOk = std::isfinite (transport.bpm) && std::isfinite (transport.ppq) && std::abs (transport.ppq) < 1.0e12;
+    if (clockOk) bpm = clamp ((float) transport.bpm, 20.0f, 999.0f);
+    playing = transport.playing && clockOk;
     if (playing) ppq = transport.ppq;
 
     int pos = 0, ev = 0;
@@ -643,14 +650,20 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
         if (isOn (baseValue[pid::LimiterOn]))
             limiter.process (chunkL, chunkR, chunk);
 
-        // never let a broken number out of the plug-in
+        // Never let a broken number out of the plug-in. A sample that is not a number, or one so
+        // large that something has run away, silences this chunk and starts everything that could
+        // be carrying the fault afresh. A sample that is merely far too loud is a real one (the
+        // limiter is off and the gains are extreme): it is held to the ceiling and played.
+        constexpr float ceiling = 64.0f, runaway = 1.0e6f;
         bool bad = false;
         float pkL = 0.0f, pkR = 0.0f;
         for (int i = 0; i < chunk; ++i)
         {
             const float al = std::abs (chunkL[i]), ar = std::abs (chunkR[i]);
-            if (! (al < 64.0f) || ! (ar < 64.0f)) bad = true;
-            pkL = std::max (pkL, al); pkR = std::max (pkR, ar);
+            if (! (al < runaway) || ! (ar < runaway)) { bad = true; break; }
+            if (al > ceiling) chunkL[i] = chunkL[i] < 0.0f ? -ceiling : ceiling;
+            if (ar > ceiling) chunkR[i] = chunkR[i] < 0.0f ? -ceiling : ceiling;
+            pkL = std::max (pkL, std::min (al, ceiling)); pkR = std::max (pkR, std::min (ar, ceiling));
         }
         if (bad)
         {
@@ -662,6 +675,14 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
             dcIn[0] = dcIn[1] = dcOut[0] = dcOut[1] = 0.0f;
             pkL = pkR = 0.0f;
+
+            // whatever was gliding or smoothed may be carrying the fault too: every parameter is
+            // read again from its target, so the sound comes back as soon as the cause has gone
+            paramsFresh = masterFresh = true;
+            tickLeft = 0;
+            if (! std::isfinite (modWheel) || ! std::isfinite (modWheelTarget)) modWheel = modWheelTarget = 0.0f;
+            if (! std::isfinite (bendSmoothed)) bendSmoothed = 0.0f;
+            disp.guardTrips.fetch_add (1, std::memory_order_relaxed);
         }
 
         std::copy (chunkL, chunkL + chunk, outL + pos);

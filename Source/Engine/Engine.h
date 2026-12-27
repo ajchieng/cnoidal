@@ -48,6 +48,7 @@ constexpr int kScopeSize = 2048;
 struct EngineDisplay
 {
     std::atomic<int>   activeVoices { 0 };
+    std::atomic<int>   guardTrips { 0 };                         // times the output's safety net has had to step in
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // highest output sample since the UI last took it
     std::atomic<float> limiterGain { 1.0f }, compressorDb { 0.0f };
     std::atomic<float> modNorm[kNumParams];                      // modulated position 0..1, or -1 if not modulated

@@ -36,7 +36,7 @@ constexpr int kBlock = 512;
 
 // Faults that are known and not fixed yet. The commit that fixes one sets its line to false, and
 // the checks it guards run from then on.
-constexpr bool kPendingNonFinite = true;        // step 1.2 of the audit fix plan: numbers that are not numbers
+constexpr bool kPendingNonFinite = false;       // (fixed in step 1.2 of the audit fix plan: numbers that are not numbers)
 constexpr bool kPendingDeepJson  = true;        // step 1.8: deeply nested or huge JSON
 
 int failures = 0, checks = 0;
@@ -794,9 +794,9 @@ struct Case
 
 const Case cases[] = {
     { "damaged-states",        damagedStates,          nullptr },
-    { "non-finite-routes",     nonFiniteRoutes,        "step 1.2 of the audit fix plan" },
-    { "typed-not-a-number",    typedNotANumber,        "step 1.2 of the audit fix plan" },
-    { "non-finite-transport",  nonFiniteTransport,     "step 1.2 of the audit fix plan" },
+    { "non-finite-routes",     nonFiniteRoutes,        nullptr },
+    { "typed-not-a-number",    typedNotANumber,        nullptr },
+    { "non-finite-transport",  nonFiniteTransport,     nullptr },
     { "stale-pid-file",        stalePidFile,           "step 1.5 of the audit fix plan" },
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
     { "lying-wav-headers",     lyingWavHeaders,        "step 1.7 of the audit fix plan" },

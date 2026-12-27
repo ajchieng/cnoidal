@@ -255,7 +255,8 @@ ParamControl::~ParamControl()
 
 void ParamControl::setValueNow (float realValue)
 {
-    attachment.setValueAsCompleteGesture (juce::jlimit (info.min, info.max, realValue));
+    if (std::isfinite (realValue))
+        attachment.setValueAsCompleteGesture (juce::jlimit (info.min, info.max, realValue));
 }
 
 void ParamControl::beginEdit()

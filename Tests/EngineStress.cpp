@@ -362,6 +362,10 @@ void nonFiniteParameters()
             }
         }
 
+    // The value is stopped where it comes in: the safety net on the output is never needed.
+    expect (e->display().guardTrips.load() == 0, "no parameter that is not a number gets as far as the output's safety net ("
+                + num (e->display().guardTrips.load()) + " trips)");
+
     // ... and the text of one never becomes a value
     for (int id : { (int) pid::MasterVolume, filterParam (0, FltP::Cutoff), oscParam (0, OscP::Fine), (int) pid::AmpLevel })
         for (const char* text : { "nan", "NaN", "-nan", "inf", "-inf", "infinity", "1e999", "nan(1)" })
@@ -412,6 +416,8 @@ void nonFiniteModulation()
         }
     }
     expect (tested > 100, "routes to more than a hundred destinations were tested");
+    expect (e->display().guardTrips.load() == 0, "no route with such an amount gets as far as the output's safety net ("
+                + num (e->display().guardTrips.load()) + " trips)");
 }
 
 // A host that hands over a tempo or a song position that is not a number must not stop the
@@ -560,9 +566,9 @@ struct Case
 };
 
 const Case cases[] = {
-    { "non-finite-parameters", nonFiniteParameters, "step 1.2 of the audit fix plan" },
-    { "non-finite-modulation", nonFiniteModulation, "step 1.2 of the audit fix plan" },
-    { "non-finite-clock",      nonFiniteClock,      "step 1.2 of the audit fix plan" },
+    { "non-finite-parameters", nonFiniteParameters, nullptr },
+    { "non-finite-modulation", nonFiniteModulation, nullptr },
+    { "non-finite-clock",      nonFiniteClock,      nullptr },
     { "voice-mode-switch",     voiceModeSwitch,     "step 1.3 of the audit fix plan" },
     { "arp-with-pedal",        arpWithPedal,        "step 1.10 of the audit fix plan" },
     { "loop-end-step",         loopEndStep,         "step 1.11 of the audit fix plan" },

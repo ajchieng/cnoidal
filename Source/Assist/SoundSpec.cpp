@@ -1,5 +1,7 @@
 #include "SoundSpec.h"
 
+#include "Plugin/SafeJson.h"
+
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -1052,7 +1054,7 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                     report.dropped.add ("a route from " + src + " to " + dst + " is not possible");
                     continue;
                 }
-                const double amount = juce::jlimit (-1.0, 1.0, (double) m.getProperty ("amt", 0.0));
+                const double amount = numberFrom (m.getProperty ("amt", 0.0), 0.0, -1.0, 1.0);
 
                 int existing = -1;
                 for (int i = 0; i < list->size(); ++i)
