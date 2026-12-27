@@ -569,7 +569,7 @@ const Case cases[] = {
     { "non-finite-parameters", nonFiniteParameters, nullptr },
     { "non-finite-modulation", nonFiniteModulation, nullptr },
     { "non-finite-clock",      nonFiniteClock,      nullptr },
-    { "voice-mode-switch",     voiceModeSwitch,     "step 1.3 of the audit fix plan" },
+    { "voice-mode-switch",     voiceModeSwitch,     nullptr },
     { "arp-with-pedal",        arpWithPedal,        "step 1.10 of the audit fix plan" },
     { "loop-end-step",         loopEndStep,         "step 1.11 of the audit fix plan" },
 };

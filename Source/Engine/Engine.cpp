@@ -183,6 +183,11 @@ void Engine::updateParams() noexcept
     const int mode = toInt (baseValue[pid::VoiceMode]);
     if (mode != lastVoiceMode)
     {
+        // What is sounding was started under the other mode's book-keeping, and a key-up in the new
+        // mode would not find it: it is let go here, as it is when the arpeggiator is switched on.
+        for (auto& v : voices)
+            if (v.isActive() && ! v.isReleased())
+                v.release();
         lastVoiceMode = mode;
         monoCount = 0;
         monoVoice = -1;
