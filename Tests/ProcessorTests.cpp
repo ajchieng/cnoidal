@@ -1007,7 +1007,10 @@ void serverFiles()
                 "START runs the stand-in" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
         expect (permissions (run) == 0700, "the folder with the process file is closed to everybody else (mode " + juce::String::toHexString (permissions (run)) + " hex)");
         expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600, "... and so are the process file and the log");
-        expect (config.pidFile.loadFileAsString() == assist::ModelServer::recordFor (status.pid, config.idleSeconds), "the process file says which process it is and when it began");
+        expect (config.pidFile.loadFileAsString() == assist::ModelServer::recordFor (status.pid, config.idleSeconds, status.port) && status.port == config.port,
+                "the process file says which process it is, when it began and where it listens");
+        expect (permissions (config.keyFile()) == 0600 && config.keyFile().loadFileAsString().trim().length() == 48,
+                "beside it is the key the server asks for, closed to everybody else");
 
         const juce::String said = script ("status");
         expect (said.contains ("Running (process " + juce::String (status.pid) + ")"), "the script takes the server START began for the server (it says: " + said + ")");

@@ -633,6 +633,7 @@ While the model is loaded it takes about as much memory as the file is large, so
 | Not installed | llama.cpp was not found |
 | No model file | Nothing was found at the place shown |
 | Could not start | The model's program ended at once; the line under it is what the program said |
+| Not started here | Something answers on the model's usual port that neither Cnoidal nor its script started. Your requests are not sent to it. USE IT sends them to it anyway, for as long as it keeps answering; START runs the model beside it, on a port of its own |
 
 STOP ends the model and frees its memory at once. The model belongs to the computer and not
 to one window: every Cnoidal in a project shares it, and it keeps running when you close the

@@ -10,7 +10,7 @@
 # only (127.0.0.1); it needs no account, no key and no network connection.
 #
 #   CNOIDAL_AI_MODEL          the model file
-#   CNOIDAL_AI_PORT           port to listen on (8090)
+#   CNOIDAL_AI_PORT           the port to try first (8090); another is taken if something holds it
 #   CNOIDAL_AI_CONTEXT        how many tokens the model can hold at once (24576)
 #   CNOIDAL_AI_IDLE_SECONDS   the model is unloaded after this long without a request (900; 0: never)
 #   CNOIDAL_AI_RUN_DIR        where the process file and the log are kept
@@ -25,16 +25,16 @@ case "$(uname -s)" in
 esac
 
 MODEL="${CNOIDAL_AI_MODEL:-$DATA/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf}"
-PORT="${CNOIDAL_AI_PORT:-8090}"
+PREFERRED="${CNOIDAL_AI_PORT:-8090}"
 CONTEXT="${CNOIDAL_AI_CONTEXT:-24576}"
 IDLE="${CNOIDAL_AI_IDLE_SECONDS:-900}"
-URL="http://127.0.0.1:$PORT"
 
 # A folder of your own, not the shared temporary folder: the process file says which process
 # "stop" signals, so nobody else may be able to put one there.
 RUN="${CNOIDAL_AI_RUN_DIR:-$DATA/Cnoidal/Run}"
 PIDFILE="${RUN%/}/cnoidal-ai-server.pid"
 LOG="${RUN%/}/cnoidal-ai-server.log"
+KEYFILE="${RUN%/}/cnoidal-ai-server.key"            # the server asks for this key; only you can read it
 
 case "$IDLE" in ''|*[!0-9]*) IDLE=900 ;; esac
 SLEEP_AFTER="$IDLE"
@@ -68,21 +68,42 @@ running_pid() {
     echo "$pid"
 }
 
-healthy() {
-    curl -s -m 3 -o /dev/null -w '%{http_code}' "$URL/health" 2> /dev/null | grep -q '^200$'
+# The port the record names (servers started before ports were recorded used the usual one).
+server_port() {
+    local port
+    port="$(sed -n 's/^port //p' "$PIDFILE" 2> /dev/null | sed -n '1p')"
+    case "$port" in ''|*[!0-9]*) echo "$PREFERRED" ;; *) echo "$port" ;; esac
+}
+
+# The status code of /health on a port: 000 when nothing answers.
+health_of() {
+    curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1/health" 2> /dev/null || true
+}
+healthy() { [ "$(health_of "$1")" = 200 ]; }
+answers() { [ "$(health_of "$1")" != 000 ]; }
+
+# The usual port if nothing holds it, otherwise the next free one.
+pick_port() {
+    local port
+    for port in $(seq "$PREFERRED" $(( PREFERRED + 200 ))); do
+        if ! answers "$port" && { ! command -v lsof > /dev/null 2>&1 || ! lsof -nP -iTCP:"$port" -sTCP:LISTEN > /dev/null 2>&1; }; then
+            echo "$port"
+            return 0
+        fi
+    done
+    return 1
 }
 
 case "${1:-}" in
     start)
         if pid="$(running_pid)"; then
-            echo "Already running (process $pid) at $URL"
+            echo "Already running (process $pid) at http://127.0.0.1:$(server_port)"
             exit 0
         fi
-        if healthy; then
-            echo "Something already answers at $URL, and it was not started from here or from Cnoidal."
-            echo "Stop it where it was started, or choose another port with CNOIDAL_AI_PORT."
-            exit 1
+        if answers "$PREFERRED"; then
+            echo "Something answers on port $PREFERRED that was not started from here or from Cnoidal. The model gets a port of its own."
         fi
+        PORT="$(pick_port)" || { echo "No free port from $PREFERRED to $(( PREFERRED + 200 ))."; exit 1; }
         command -v llama-server > /dev/null 2>&1 || { echo "llama-server not found. Install it with: brew install llama.cpp"; exit 1; }
         [ -f "$MODEL" ] || { echo "No model file at $MODEL (set CNOIDAL_AI_MODEL to use another)"; exit 1; }
 
@@ -92,12 +113,14 @@ case "${1:-}" in
             exit 1
         fi
         umask 077
-        rm -f "$PIDFILE" "$LOG"
+        rm -f "$PIDFILE" "$LOG" "$KEYFILE"
+        head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$KEYFILE"
+        echo >> "$KEYFILE"
 
         # One request at a time, thinking switched off (the reply's own "plan" is where the model
         # reasons), and the sampling the model's makers suggest for answers without thinking.
         nohup llama-server -m "$MODEL" --host 127.0.0.1 --port "$PORT" -c "$CONTEXT" -np 1 \
-            --reasoning off --top-k 20 --top-p 0.8 --sleep-idle-seconds "$SLEEP_AFTER" > "$LOG" 2>&1 &
+            --reasoning off --top-k 20 --top-p 0.8 --sleep-idle-seconds "$SLEEP_AFTER" --api-key-file "$KEYFILE" > "$LOG" 2>&1 &
         pid=$!
         disown || true
 
@@ -108,7 +131,7 @@ case "${1:-}" in
             exit 1
         fi
         # written whole and then put in place, so that nobody reading it meanwhile sees half of it
-        printf '%s\nstarted %s\nidle %s\n' "$pid" "$began" "$IDLE" > "$PIDFILE.new"
+        printf '%s\nstarted %s\nidle %s\nport %s\n' "$pid" "$began" "$IDLE" "$PORT" > "$PIDFILE.new"
         mv -f "$PIDFILE.new" "$PIDFILE"
 
         printf 'Loading %s ' "$(basename "$MODEL")"
@@ -120,8 +143,8 @@ case "${1:-}" in
                 rm -f "$PIDFILE"
                 exit 1
             fi
-            if healthy && running_pid > /dev/null; then
-                echo " ready at $URL"
+            if healthy "$PORT" && running_pid > /dev/null; then
+                echo " ready at http://127.0.0.1:$PORT"
                 exit 0
             fi
             printf '.'
@@ -143,8 +166,8 @@ case "${1:-}" in
         else
             # whatever the file names is not the server (any more): it is left alone
             rm -f "$PIDFILE"
-            if healthy; then
-                echo "Something answers at $URL, but it was not started from here or from Cnoidal: stop it where it was started."
+            if answers "$PREFERRED"; then
+                echo "Something answers on port $PREFERRED, but it was not started from here or from Cnoidal: stop it where it was started."
                 exit 1
             fi
             echo "Not running."
@@ -152,10 +175,11 @@ case "${1:-}" in
         ;;
     status)
         if pid="$(running_pid)"; then
-            if healthy; then echo "Running (process $pid) and ready at $URL"; else echo "Running (process $pid) but not answering yet at $URL"; fi
+            port="$(server_port)"
+            if healthy "$port"; then echo "Running (process $pid) and ready at http://127.0.0.1:$port"; else echo "Running (process $pid) but not answering yet at http://127.0.0.1:$port"; fi
         else
-            if healthy; then
-                echo "Something answers at $URL, but it was not started from here or from Cnoidal."
+            if answers "$PREFERRED"; then
+                echo "Something answers on port $PREFERRED, but it was not started from here or from Cnoidal."
             else
                 echo "Not running."
             fi

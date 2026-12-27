@@ -53,6 +53,7 @@
 #include "UI/PluginEditor.h"
 
 #include "FactoryPresets.h"
+#include "../Tests/FakeServer.h"
 
 namespace cnoidal { int processorTests (const juce::StringArray& args); }      // Tests/ProcessorTests.cpp
 namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  // Tests/AssistServerTests.cpp
@@ -347,6 +348,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
         status.pid = state == State::ready || state == State::asleep || state == State::loading ? 4242 : 0;
         status.canStop = status.pid > 0;
         status.idleSeconds = status.pid > 0 ? 900 : -1;
+        status.port = 8090;
         session.pinModelForTests (status, reading, 16.8);
     };
 
@@ -410,6 +412,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
     else if (scene == "nomodel")        pin (State::noModel, juce::File::getSpecialLocation (juce::File::userHomeDirectory)
                                                                  .getChildFile ("Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf").getFullPathName());
     else if (scene == "failed")         pin (State::failed, "error: failed to load model: not enough memory");
+    else if (scene == "stranger")       pin (State::stranger);
     else                                pin (State::stopped);
 }
 
@@ -2891,6 +2894,16 @@ int interfaceChecks (const juce::StringArray&)
         settle();
         expect (withId (stage, "askPage") != nullptr && (int) withId (stage, "askPage")->getProperties()["entries"] == entries && entries >= 6,
                 "coming back to the page finds the whole conversation (" + juce::String (entries) + " lines)");
+
+        // ---- a server Cnoidal did not start, on the usual port (shown as the session would see it)
+        {
+            assist::ModelServer::Status stranger;
+            stranger.state = State::stranger;
+            stranger.port = 8090;
+            proc.assistSession().pinModelForTests (stranger);
+            expect (waitFor ([&] { return buttonSaying (stage, "USE IT") != nullptr && buttonSaying (stage, "START") != nullptr && buttonSaying (stage, "STOP") == nullptr; }, 5000),
+                    "a server on the usual port that Cnoidal did not start is shown with USE IT and START, and no STOP");
+        }
     }
     {
         std::unique_ptr<juce::AudioProcessorEditor> again (proc.createEditor());
@@ -2970,6 +2983,17 @@ struct Studio
         : client (assist::LocalServerClient::portFromUrl (option (args, "--server", "http://127.0.0.1:" + juce::String (assist::LocalServerClient::defaultPort())))),
           designer (client, factoryCatalog (host.proc), [this] (assist::Sound& s) { return hear (host, s); })
     {
+        // the server scripts/ai-server.sh or START began, on its port and with its key
+        if (option (args, "--server").isEmpty())
+        {
+            assist::ModelServer server;
+            const auto status = server.check();
+            if (status.port > 0)
+                client.setEndpoint (status.port, server.key());
+            if (status.state == assist::ModelServer::State::stranger)
+                std::cout << "(The server on port " << status.port << " was not started by Cnoidal or its script.)" << std::endl;
+        }
+
         const juce::String out = option (args, "--out");
         folder = out.isNotEmpty() ? juce::File::getCurrentWorkingDirectory().getChildFile (out)
                                   : Library::userRoot().getChildFile ("AI Sessions").getChildFile (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S"));
@@ -3511,6 +3535,7 @@ int assistLive (const juce::StringArray& args)
             case State::ready:          return "ready";
             case State::asleep:         return "asleep";
             case State::failed:         return "failed";
+            case State::stranger:       return "not started by Cnoidal";
         }
         return {};
     };
@@ -4348,11 +4373,13 @@ int assistCheck (const juce::StringArray& args)
             assist::ModelServer::Config config;
             config.program = juce::File ("/somewhere/llama-server");
             config.model = juce::File ("/somewhere/model.gguf");
+            config.pidFile = juce::File ("/somewhere/run/cnoidal-ai-server.pid");
             const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
             const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
                                             .replace ("\\\n", " ").replace ("\"$MODEL\"", "/somewhere/model.gguf")
                                             .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context))
-                                            .replace ("\"$SLEEP_AFTER\"", juce::String (config.idleSeconds));
+                                            .replace ("\"$SLEEP_AFTER\"", juce::String (config.idleSeconds))
+                                            .replace ("\"$KEYFILE\"", config.keyFile().getFullPathName());
             juce::StringArray words;
             words.addTokens (line, " \t\n", {});
             words.removeEmptyStrings();
@@ -4364,6 +4391,8 @@ int assistCheck (const juce::StringArray& args)
             config.idleSeconds = 0;
             const juce::StringArray never = config.command();
             expect (never.size() == words.size() - 2 && ! never.contains ("--sleep-idle-seconds"), "told never to let go of the model, START leaves that option out");
+            expect (words.contains ("--api-key-file") && words[words.indexOf ("--api-key-file") + 1] == "/somewhere/run/cnoidal-ai-server.key",
+                    "and both give it a key in a file beside the process file");
         }
 
         if (assist::ModelServer::canStart())
@@ -4565,6 +4594,56 @@ int assistCheck (const juce::StringArray& args)
                 replies->delayMs = 0;
             }
         }
+        folder.deleteRecursively();
+    }
+
+    // ---- a server on the usual port that Cnoidal did not start: told nothing until USE IT
+    {
+        using Kind = assist::Session::Entry::Kind;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-stranger-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        std::mutex scriptLock;
+        std::vector<juce::String> script { prepared::start, prepared::pad };
+        size_t next = 0;
+        test::FakeServer stranger ([&] (const test::FakeServer::Request& r, test::FakeServer::Conn& c)
+        {
+            if (r.path == "/health") { c.respond (200, "{\"status\":\"ok\"}"); return; }
+            if (r.path == "/props")  { c.respond (200, "{\"model_path\":\"/models/Something-Else.gguf\",\"is_sleeping\":false}"); return; }
+            if (r.body.contains ("Reply with the single word")) { test::streamReply (c, "ready"); return; }
+            juce::String text = "{}";
+            {
+                const std::lock_guard<std::mutex> g (scriptLock);
+                if (next < script.size()) text = script[next++];
+            }
+            test::streamReply (c, text);
+        });
+
+        auto config = standInModel (folder);
+        config.port = stranger.port();
+        assist::Session session (host.proc.presets);
+        session.useForTests (nullptr, config);                          // the real client, against whatever answers on the port
+        std::optional<assist::Sound> got;
+        session.onSound = [&] (const assist::Sound& sound, const juce::String&) { got = sound; };
+        const assist::Sound init = catalog.front().sound;
+        const auto posted = [&stranger]
+        {
+            int n = 0;
+            for (const auto& r : stranger.requests()) n += r.method == "POST" ? 1 : 0;
+            return n;
+        };
+
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init);
+        expect (waitUntilIdle (session) && ! got.has_value() && session.view().log.back().kind == Kind::error
+                    && session.view().log.back().text.contains ("not started by Cnoidal") && session.view().log.back().text.contains ("USE IT") && posted() == 0,
+                "a request finds a server on the usual port that Cnoidal did not start, sends it nothing, and says what USE IT would do");
+
+        session.useStranger();
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init);
+        bool keyless = true;
+        const bool idle = waitUntilIdle (session);
+        for (const auto& r : stranger.requests()) keyless = keyless && ! r.headers.containsKey ("authorization");
+        expect (idle && got.has_value() && got->patch.name == "Slow Harbour" && posted() >= 2 && keyless && session.view().model.trusted,
+                "after USE IT the request goes to it, without a key of Cnoidal's, and its sound comes back (" + juce::String (posted()) + " requests)");
         folder.deleteRecursively();
     }
 

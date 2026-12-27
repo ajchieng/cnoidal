@@ -319,6 +319,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>Not installed</td><td>llama.cpp was not found</td></tr>
 <tr><td>No model file</td><td>Nothing was found at the place shown</td></tr>
 <tr><td>Could not start</td><td>The model's program ended at once; the line under it is what the program said</td></tr>
+<tr><td>Not started here</td><td>Something answers on the model's usual port that neither Cnoidal nor its script started. Your requests are not sent to it. USE IT sends them to it anyway, for as long as it keeps answering; START runs the model beside it, on a port of its own</td></tr>
 </tbody></table>
 <p>STOP ends the model and frees its memory at once. The model belongs to the computer and not to one window: every Cnoidal in a project shares it, and it keeps running when you close the window, the project or the host. Left alone it lets go of its memory after 15 minutes and takes under 1 GB from then on, but it is only gone after STOP. Activity Monitor lists it as <code>llama-server</code>, with far less memory than it really takes, because the model counts as a file kept in memory and not as the program's own.</p>
 <p><strong>Asking.</strong> Type in the box and press Return or SEND. The switch under the box decides what the request is about:</p>

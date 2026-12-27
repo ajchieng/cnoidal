@@ -53,6 +53,9 @@ public:
 
     virtual juce::String name() const = 0;
 
+    // Where the server is, and the key it asks for (empty: none). From any thread.
+    virtual void setEndpoint (int /*port*/, const juce::String& /*key*/) {}
+
     // From any thread: gives up on the reply being waited for, and on every one asked for until
     // resume(). complete() then comes back promptly with `cancelled` set.
     virtual void cancel()                                               { stopped.store (true); }
@@ -77,8 +80,7 @@ public:
     // The port in "http://127.0.0.1:8090", or -1 for an address that is not this computer's.
     static int portFromUrl (const juce::String& url);
 
-    // Where the server is now, and the key it wants (empty: none). From any thread.
-    void setEndpoint (int port, const juce::String& key);
+    void setEndpoint (int port, const juce::String& key) override;
 
     // How long to wait. A long prompt takes a while to read before any text comes back.
     struct Timing

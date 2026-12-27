@@ -18,6 +18,7 @@
  #include <fcntl.h>
  #include <libproc.h>
  #include <spawn.h>
+ #include <sys/random.h>
 #endif
 
 namespace cnoidal::assist
@@ -32,17 +33,44 @@ namespace
 
     // The status code of a GET, or 0 when nothing answers. `body` gets what came back. A server
     // that answers slowly, or at great length, gets three seconds and 64 KB, and no more.
-    int get (int port, const juce::String& path, juce::String* body = nullptr)
+    int get (int port, const juce::String& path, juce::String* body = nullptr, const juce::String& key = {})
     {
         LocalHttp::Limits limits;
         limits.connectMs = 1500;
         limits.quietMs = 1500;
         limits.totalMs = 3000;
         limits.bodyBytes = 64 * 1024;
-        return localGet (port, path, {}, body, limits);
+        return localGet (port, path, key, body, limits);
+    }
+
+    // Whether a server could listen on this port of 127.0.0.1 now.
+    bool portIsFree (int port)
+    {
+        juce::StreamingSocket probe;
+        const bool free = probe.createListener (port, "127.0.0.1");
+        probe.close();
+        return free;
+    }
+
+    // A port the system has no use for at the moment.
+    int anyFreePort()
+    {
+        juce::StreamingSocket probe;
+        const int port = probe.createListener (0, "127.0.0.1") ? probe.getBoundPort() : 0;
+        probe.close();
+        return port;
     }
 
    #if CNOIDAL_CAN_START_PROGRAMS
+    // A key nobody can guess, for a server that START begins: requests without it are refused.
+    juce::String newKey()
+    {
+        juce::uint8 bytes[24] {};
+        if (::getentropy (bytes, sizeof (bytes)) != 0)
+            return {};
+        return juce::String::toHexString (bytes, (int) sizeof (bytes), 0);
+    }
+
     // What the system says about a process: when it began (seconds since 1970), and whether it
     // has ended and is only waiting for its parent to collect it. False if there is no such
     // process. The start time stays the same for as long as the process lives, whatever program
@@ -180,6 +208,8 @@ juce::StringArray ModelServer::Config::command() const
         c.add ("--sleep-idle-seconds");
         c.add (juce::String (idleSeconds));
     }
+    c.add ("--api-key-file");                                       // (a file, so the key is not on the command line for all to see)
+    c.add (keyFile().getFullPathName());
     return c;
 }
 
@@ -193,7 +223,7 @@ bool ModelServer::canStart() noexcept
     return CNOIDAL_CAN_START_PROGRAMS != 0;
 }
 
-juce::String ModelServer::recordFor (int pid, int idleSeconds)
+juce::String ModelServer::recordFor (int pid, int idleSeconds, int port)
 {
    #if CNOIDAL_CAN_START_PROGRAMS
     juce::int64 started = 0;
@@ -204,9 +234,11 @@ juce::String ModelServer::recordFor (int pid, int idleSeconds)
     text << pid << "\n" << "started " << started << "\n";            // the first line is the number alone, for anyone who reads it by eye
     if (idleSeconds >= 0)
         text << "idle " << idleSeconds << "\n";
+    if (port > 0)
+        text << "port " << port << "\n";
     return text;
    #else
-    juce::ignoreUnused (pid, idleSeconds);
+    juce::ignoreUnused (pid, idleSeconds, port);
     return {};
    #endif
 }
@@ -229,6 +261,7 @@ ModelServer::Record ModelServer::readRecord() const
         const juce::String value = line.fromFirstOccurrenceOf (" ", false, false).trim();
         if (line.startsWith ("started ") && value.containsOnly ("0123456789")) r.started = value.getLargeIntValue();
         if (line.startsWith ("idle ") && value.containsOnly ("0123456789"))    r.idleSeconds = value.getIntValue();
+        if (line.startsWith ("port ") && value.containsOnly ("0123456789"))    r.port = juce::jlimit (0, 65535, value.getIntValue());
     }
    #endif
     return r;
@@ -284,31 +317,64 @@ juce::String ModelServer::logTail() const
     return {};
 }
 
+juce::String ModelServer::readKey() const
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    struct stat info;
+    const juce::File f = settings.keyFile();
+    if (::lstat (f.getFullPathName().toRawUTF8(), &info) != 0 || ! S_ISREG (info.st_mode) || info.st_size <= 0 || info.st_size > 1024)
+        return {};
+    const juce::String k = juce::StringArray::fromLines (f.loadFileAsString())[0].trim();
+    return k.containsOnly ("0123456789abcdefABCDEF") ? k : juce::String();
+   #else
+    return {};
+   #endif
+}
+
+bool ModelServer::sameModel (const juce::String& path) const
+{
+    return juce::File::createFileWithoutCheckingPath (path.trim()).getFileName() == settings.model.getFileName();
+}
+
 ModelServer::Status ModelServer::check()
 {
     Status s;
     Record record;
     s.pid = livePid (record);
-    s.canStop = s.pid > 0;
-    if (s.pid > 0)
-        s.idleSeconds = record.idleSeconds;                     // what was written down when it was started
+    currentKey.clear();
 
-    if (get (settings.port, "/health") == 200)
+    if (s.pid > 0)
     {
-        // The model is unloaded after a while without requests. Asking for /props does not wake it.
+        // The server the record names, on the port it was given.
+        s.canStop = true;
+        s.idleSeconds = record.idleSeconds;                     // what was written down when it was started
+        s.port = record.port > 0 ? record.port : settings.port;
+        currentKey = readKey();
+        if (get (s.port, "/health") != 200)
+        {
+            s.state = State::loading;
+            return s;
+        }
+
+        // Whatever answers there has to take the key and have the model that was started. (The
+        // model is unloaded after a while without requests; asking for /props does not wake it.)
         juce::String props;
         juce::var parsed;
-        const bool asleep = get (settings.port, "/props", &props) == 200 && parseJson (props, parsed, kMaxReplyBytes).wasOk()
-                         && (bool) parsed.getProperty ("is_sleeping", false);
-        s.state = asleep ? State::asleep : State::ready;
+        const int answer = get (s.port, "/props", &props, currentKey);
+        const juce::String path = answer == 200 && parseJson (props, parsed, kMaxReplyBytes).wasOk() ? parsed.getProperty ("model_path", "").toString() : juce::String();
+        if (answer != 200 || path.isEmpty() || ! sameModel (path))
+        {
+            s.state = State::stranger;
+            s.detail = answer == 401 ? juce::String ("it does not take the key the model was started with")
+                     : answer != 200 ? juce::String ("it does not say which model it holds")
+                     : path.isEmpty() ? juce::String ("it does not say which model it holds")
+                                      : "it holds another model, " + juce::File::createFileWithoutCheckingPath (path).getFileName();
+            currentKey.clear();
+            return s;
+        }
+        s.state = (bool) parsed.getProperty ("is_sleeping", false) ? State::asleep : State::ready;
         startedHere = false;
         failure.clear();
-        return s;
-    }
-
-    if (s.pid > 0)
-    {
-        s.state = State::loading;
         return s;
     }
 
@@ -326,6 +392,26 @@ ModelServer::Status ModelServer::check()
         removeRecord (record);
     }
     startedHere = false;
+
+    // Something else on the usual port: shown for what it is, and used only once the player has
+    // said so. (It is told nothing until then: these two requests carry nothing of theirs.)
+    s.port = settings.port;
+    if (const int health = get (settings.port, "/health"); health != 0)
+    {
+        if (! trusting)
+        {
+            s.state = State::stranger;
+            return s;
+        }
+        juce::String props;
+        juce::var parsed;
+        const bool asleep = get (settings.port, "/props", &props) == 200 && parseJson (props, parsed, kMaxReplyBytes).wasOk()
+                         && (bool) parsed.getProperty ("is_sleeping", false);
+        s.state = health != 200 ? State::loading : asleep ? State::asleep : State::ready;
+        s.trusted = true;
+        return s;
+    }
+    trusting = false;                                           // it has gone: the next one there is a stranger again
 
     if (failure.isNotEmpty())
     {
@@ -350,7 +436,7 @@ juce::String ModelServer::start()
    #if CNOIDAL_CAN_START_PROGRAMS
     failure.clear();
     Record old;
-    if (get (settings.port, "/health") != 0 || livePid (old) > 0)
+    if (livePid (old) > 0)
         return {};                                              // already there, or on its way
     if (! settings.program.existsAsFile())
         return "llama-server was not found at " + settings.program.getFullPathName();
@@ -358,13 +444,28 @@ juce::String ModelServer::start()
         return "There is no model file at " + settings.model.getFullPathName();
 
     const juce::String refused = "This program is not allowed to start the model here. Start it in Terminal instead: scripts/ai-server.sh start";
-    const juce::StringArray command = settings.command();
     if (! makePrivate (settings.pidFile.getParentDirectory()) || ! makePrivate (settings.logFile.getParentDirectory()))
         return "The folder for the model's process file could not be made private: " + settings.pidFile.getParentDirectory().getFullPathName();
+
+    // The usual port, unless something else answers there or holds it: then one of its own.
+    Config launch = settings;
+    if (get (settings.port, "/health") != 0 || ! portIsFree (settings.port))
+        launch.port = anyFreePort();
+    if (launch.port <= 0)
+        return "No port on this computer is free for the model.";
+
+    const juce::String key = newKey();
+    settings.keyFile().deleteFile();
+    if (key.isEmpty() || ! settings.keyFile().replaceWithText (key + "\n", false, false, "\n")
+         || ::chmod (settings.keyFile().getFullPathName().toRawUTF8(), 0600) != 0)
+        return "The model's key could not be written to " + settings.keyFile().getFullPathName();
+
+    const juce::StringArray command = launch.command();
     settings.pidFile.deleteFile();
-    const auto written = [this] (int pid)                        // which process it is, where only this user can read it
+    const int port = launch.port;
+    const auto written = [this, port] (int pid)                  // which process it is, where only this user can read it
     {
-        const juce::String record = recordFor (pid, settings.idleSeconds);
+        const juce::String record = recordFor (pid, settings.idleSeconds, port);
         if (record.isEmpty() || ! settings.pidFile.replaceWithText (record, false, false, "\n"))
             return false;
         ::chmod (settings.pidFile.getFullPathName().toRawUTF8(), 0600);
@@ -402,12 +503,12 @@ juce::String ModelServer::start()
     }
    #else
     // A shell puts it in the background and writes down its process number, as the script does.
-    juce::StringArray launch { "/bin/sh", "-c",
-                               "umask 077; log=\"$1\"; pid=\"$2\"; shift 2; rm -f \"$log\"; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
-                               "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() };
-    launch.addArray (command);
+    juce::StringArray line { "/bin/sh", "-c",
+                             "umask 077; log=\"$1\"; pid=\"$2\"; shift 2; rm -f \"$log\"; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
+                             "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() };
+    line.addArray (command);
     juce::ChildProcess shell;
-    if (! shell.start (launch, 0) || ! shell.waitForProcessToFinish (10000) || ! settings.pidFile.existsAsFile())
+    if (! shell.start (line, 0) || ! shell.waitForProcessToFinish (10000) || ! settings.pidFile.existsAsFile())
         return refused;
 
     // ... and then, here, when that process began, so that it can be told from any other later on
@@ -432,6 +533,7 @@ juce::String ModelServer::stop()
    #if CNOIDAL_CAN_START_PROGRAMS
     failure.clear();
     startedHere = false;
+    trusting = false;
     Record record;
     const int pid = livePid (record);
     if (pid <= 0)
@@ -439,7 +541,7 @@ juce::String ModelServer::stop()
         // Nothing that is known to be the server. Whatever the file names is left alone.
         removeRecord (record);
         if (get (settings.port, "/health") != 0)
-            return "The model was not started by Cnoidal or its script, so it has to be stopped where it was started.";
+            return "The server on port " + juce::String (settings.port) + " was not started by Cnoidal or its script, so it has to be stopped where it was started.";
         return {};
     }
 

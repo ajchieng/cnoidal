@@ -195,6 +195,12 @@ void Session::stopModel()
     wake();
 }
 
+void Session::useStranger()
+{
+    trustAsked.store (true);
+    wake();
+}
+
 void Session::watchModel (bool watch)
 {
     watching.store (watch);
@@ -347,6 +353,8 @@ void Session::lookAtModel()
 {
     if (pinned.load())
         return;
+    if (trustAsked.exchange (false))
+        server->trustStranger (true);
     const ModelServer::Status status = server->check();
     const bool settled = status.state != ModelServer::State::loading;
     nextLook = now() + (settled ? 2500.0 : 700.0);
@@ -463,6 +471,11 @@ bool Session::waitForModel()
             case State::failed:
                 add (entry (Entry::Kind::error, "The model could not be started: " + status.detail));
                 return false;
+            case State::stranger:
+                add (entry (Entry::Kind::error, "Something answers on port " + juce::String (status.port) + " that was not started by Cnoidal or its script"
+                                                    + (status.detail.isNotEmpty() ? " (" + status.detail + ")" : juce::String())
+                                                    + ", so your request was not sent to it. USE IT sends requests to it anyway; START runs the model beside it."));
+                return false;
         }
     }
     add (entry (Entry::Kind::error, "The model is still loading after ten minutes."));
@@ -501,6 +514,10 @@ void Session::perform (Job& job)
 
         if (error.isEmpty() && state == ModelServer::State::ready && ! testing && ! stopAsked.load() && prepareTools (job.factory))
         {
+            {
+                const juce::ScopedLock sl (lock);
+                client->setEndpoint (shown.model.port, server->key());
+            }
             {
                 const juce::ScopedLock sl (lock);
                 shown.modelReading = true;
@@ -568,6 +585,7 @@ void Session::performAsk (Job& job)
             const juce::ScopedLock sl (lock);
             status = shown.model;
         }
+        client->setEndpoint (status.port, server->key());
         const bool asleep = status.state == ModelServer::State::asleep;
         if ((asleep || readFor != status.pid) && ! readReference (asleep))
         {

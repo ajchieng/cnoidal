@@ -157,13 +157,19 @@ can be played at once. The manual describes the page under
 [Asking for a sound](docs/MANUAL.md#asking-for-a-sound).
 
 START runs `llama-server` as a process of its own, listening on this computer only
-(127.0.0.1, port 8090), with `--sleep-idle-seconds 900`: after 15 minutes without a request
+(127.0.0.1, port 8090, or a free port of its own when something else holds 8090), with
+`--sleep-idle-seconds 900`: after 15 minutes without a request
 the model unloads itself and the next request loads it again. The process outlives the window
 and the host; STOP, or `scripts/ai-server.sh stop`, ends it. Which process that is, is written
 to a small file in `~/Library/Application Support/Cnoidal/Run`, a folder only you can read: the
 process number and the moment the process began. STOP and the script signal a process only if
 it has both, so a number left on file after a crash, which the system may since have given to
-another program, is never acted on. The server's log is in the same folder. A request runs on a thread of its
+another program, is never acted on. The file also gives the port, and beside it is a key that
+START makes for each launch and passes to the server with `--api-key-file`: the server refuses
+requests without it, and the plug-in takes what answers on that port for the model only if it
+accepts the key and holds the model that was started. Anything else answering on port 8090 is
+shown as "Not started here" and sent nothing unless you press USE IT. Requests go to
+127.0.0.1 alone and follow no redirect. The server's log is in the same folder. A request runs on a thread of its
 own with an engine of its own for listening, and touches the synth being played once, when the
 finished sound is handed over. These environment variables change where things are (the
 scripts read all but the first as well):
@@ -172,7 +178,7 @@ scripts read all but the first as well):
 | --- | --- | --- |
 | `CNOIDAL_AI_SERVER` | the `llama-server` program | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
 | `CNOIDAL_AI_MODEL` | the model file | the path above |
-| `CNOIDAL_AI_PORT` | the port | 8090 |
+| `CNOIDAL_AI_PORT` | the port tried first | 8090 |
 | `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
 | `CNOIDAL_AI_IDLE_SECONDS` | idle time before the model unloads (0: never) | 900 |
 | `CNOIDAL_AI_RUN_DIR` | the folder for the process file and the log | `~/Library/Application Support/Cnoidal/Run` |

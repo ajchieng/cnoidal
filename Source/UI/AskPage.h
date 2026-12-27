@@ -57,7 +57,7 @@ private:
     juce::TextEditor input;
     Segmented mode { { "New", "Change" } };
     FlatButton sendButton { "SEND" }, cancelButton { "CANCEL" }, undoButton { "UNDO" }, saveButton { "SAVE AS..." };
-    FlatButton startButton { "START" }, stopButton { "STOP" };
+    FlatButton startButton { "START" }, stopButton { "STOP" }, useButton { "USE IT" };
     FlatButton loadHeldButton { "LOAD IT" }, keepMineButton { "KEEP MINE" };       // for a sound that arrived after the synth's own had changed
 
     std::vector<float> wave;

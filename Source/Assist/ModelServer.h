@@ -11,6 +11,12 @@
 // alone is not enough, because the system hands numbers out again: after a crash the number on
 // file can belong to any other program. A process that does not also have the recorded start time
 // is not the server. It is never signalled, and the server counts as stopped.
+//
+// The file also says which port the server listens on (the usual one, or another if something
+// else holds that), and beside it is a key the server was started with and asks for. What answers
+// on that port is taken for the server only if it accepts the key and has the model that was
+// started. Anything else answering on the usual port was not started by Cnoidal or its script; it
+// is shown as such, and used only when the player says so (see trustStranger).
 #pragma once
 
 #include <juce_core/juce_core.h>
@@ -26,7 +32,7 @@ public:
         juce::File program;             // llama-server
         juce::File model;               // the .gguf file
         juce::File pidFile, logFile;    // in a folder only this user can read
-        int port = 8090;
+        int port = 8090;                // tried first; START takes another if something holds it
         int context = 24576;            // how many tokens the model can hold at once
         int idleSeconds = 900;          // the model is unloaded after this long without a request; 0: never
 
@@ -35,8 +41,8 @@ public:
         // llama-server, the model file scripts/ai-server.sh expects and the folder it uses.
         static Config fromEnvironment();
 
-        juce::String url() const                    { return "http://127.0.0.1:" + juce::String (port); }
-        juce::StringArray command() const;          // the program and its options, as START runs them
+        juce::File keyFile() const                  { return pidFile.withFileExtension ("key"); }
+        juce::StringArray command() const;          // the program and its options, as START runs them (on `port`)
     };
 
     enum class State
@@ -47,7 +53,8 @@ public:
         loading,            // started, and not answering yet
         ready,
         asleep,             // running with the model unloaded; the next request loads it again
-        failed              // it was started here and ended by itself; `detail` has the reason
+        failed,             // it was started here and ended by itself; `detail` has the reason
+        stranger            // something answers that was not started by Cnoidal or its script
     };
 
     struct Status
@@ -58,9 +65,12 @@ public:
         bool canStop = false;
         int idleSeconds = -1;           // how long it waits without a request before it unloads the model; 0: it never
                                         // does; -1: not known (it was not started from Cnoidal)
+        int port = 0;                   // where requests go
+        bool trusted = false;           // a stranger the player chose to use
 
         bool answers() const noexcept   { return state == State::ready || state == State::asleep; }
-        bool operator== (const Status& o) const noexcept { return state == o.state && detail == o.detail && pid == o.pid && canStop == o.canStop && idleSeconds == o.idleSeconds; }
+        bool operator== (const Status& o) const noexcept { return state == o.state && detail == o.detail && pid == o.pid && canStop == o.canStop
+                                                                   && idleSeconds == o.idleSeconds && port == o.port && trusted == o.trusted; }
         bool operator!= (const Status& o) const noexcept { return ! (*this == o); }
     };
 
@@ -76,7 +86,15 @@ public:
     // What the process file says about a running process: its number, when it began and, for a
     // server that START began, how long it waits before it unloads the model. Empty if there is
     // no such process, or it has ended and is only waiting to be collected.
-    static juce::String recordFor (int pid, int idleSeconds);
+    // `port`, when not 0, is where it listens.
+    static juce::String recordFor (int pid, int idleSeconds, int port = 0);
+
+    // A server that answers on the usual port and was not started by Cnoidal or its script is
+    // used once this is set, until it stops answering.
+    void trustStranger (bool trust) noexcept        { trusting = trust; }
+
+    // The key that requests to the server must carry, as of the last check(); empty for none.
+    juce::String key() const                        { return currentKey; }
 
     // These ask the server or the system and can take a moment: not for the message thread.
     Status check();
@@ -90,6 +108,7 @@ private:
         int pid = 0;
         juce::int64 started = 0;        // seconds since 1970
         int idleSeconds = -1;
+        int port = 0;
     };
 
     Record readRecord() const;
@@ -97,8 +116,12 @@ private:
     int livePid (Record& record) const;         // reads the record: its process number if isStill, else 0
     void removeRecord (const Record&) const;    // ... unless somebody has written a new one since it was read
     juce::String logTail() const;
+    juce::String readKey() const;
+    bool sameModel (const juce::String& path) const;
 
     Config settings;
+    bool trusting = false;
+    juce::String currentKey;
     bool startedHere = false;       // by this object, and not seen answering since
     juce::String failure;           // why the server it started ended, until the next start or stop
 };

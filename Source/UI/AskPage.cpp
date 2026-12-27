@@ -319,6 +319,8 @@ AskPage::AskPage (UiContext& c)
     startButton.onClick = [this] { session.startModel(); };
     stopButton.setTooltip ("Stop the model and free its memory");
     stopButton.onClick = [this] { session.stopModel(); };
+    useButton.setTooltip ("Send your requests to this server, though Cnoidal did not start it");
+    useButton.onClick = [this] { session.useStranger(); };
     loadHeldButton.primary = true;
     loadHeldButton.setComponentID ("askLoadHeld");
     loadHeldButton.setTooltip ("Put the new sound in the synth, in place of the one there now");
@@ -327,7 +329,7 @@ AskPage::AskPage (UiContext& c)
     keepMineButton.setTooltip ("Leave the synth as it is and drop the new sound");
     keepMineButton.onClick = [this] { session.keepMine(); refresh(); };
 
-    for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton, &loadHeldButton, &keepMineButton })
+    for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton, &useButton, &loadHeldButton, &keepMineButton })
     {
         b->textHeight = 10.0f;
         b->weight = Weight::SemiBold;
@@ -380,6 +382,7 @@ void AskPage::resized()
 
     startButton.setBounds (kSoundX, by, 76, 26);
     stopButton.setBounds (kSoundX, by, 76, 26);
+    useButton.setBounds (kSoundX + 84, by, 76, 26);
     refresh();
 }
 
@@ -471,7 +474,8 @@ void AskPage::updateButtons()
     const State state = view.model.state;
     const bool known = view.modelKnown && ModelServer::canStart();
     const bool running = state == State::ready || state == State::asleep || state == State::loading;
-    startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed));
+    startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed || state == State::stranger));
+    useButton.setVisible (view.modelKnown && ! view.modelBusy && state == State::stranger);
     stopButton.setVisible (known && running && view.model.canStop);
     stopButton.setEnabled (! (view.modelBusy && state != State::loading));
 }
@@ -677,7 +681,15 @@ void AskPage::paintModel (juce::Graphics& g)
             title = "Could not start";
             detail = view.model.detail;
             break;
+        case State::stranger:
+            title = "Not started here";
+            detail = "Something answers on port " + juce::String (view.model.port) + " that Cnoidal and its script did not start"
+                   + (view.model.detail.isNotEmpty() ? " (" + view.model.detail + ")" : juce::String()) + ". Nothing is sent to it unless you press USE IT."
+                   + (ModelServer::canStart() ? " START runs the model beside it." : "");
+            break;
     }
+    if (view.model.trusted && (state == State::ready || state == State::asleep || state == State::loading))
+        detail = "A server on port " + juce::String (view.model.port) + " that Cnoidal did not start. Requests go to it because you pressed USE IT.";
     if (view.modelBusy && state != State::loading && ! view.modelReading && view.modelKnown)
         title = state == State::stopped || state == State::failed ? "Starting" : "Stopping";
 

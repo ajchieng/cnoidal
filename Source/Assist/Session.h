@@ -86,6 +86,7 @@ public:
 
     void startModel();
     void stopModel();
+    void useStranger();                     // send requests to a server that Cnoidal did not start (USE IT)
     void watchModel (bool watching);        // keep the model's state current (while a window shows it)
 
     int version() const noexcept            { return changes.load (std::memory_order_relaxed); }   // goes up whenever view() would differ
@@ -162,6 +163,7 @@ private:
     std::atomic<int> changes { 0 };
     std::atomic<bool> cancelled { false }, watching { false }, pinned { false };
     std::atomic<bool> stopAsked { false };  // STOP was pressed: give up waiting for the model to load
+    std::atomic<bool> trustAsked { false }; // USE IT was pressed
 };
 
 } // namespace cnoidal::assist
