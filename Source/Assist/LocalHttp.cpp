@@ -1,0 +1,338 @@
+#include "LocalHttp.h"
+
+namespace cnoidal::assist
+{
+
+namespace
+{
+    double now() noexcept                           { return juce::Time::getMillisecondCounterHiRes(); }
+    constexpr int kSliceMs = 50;                    // how often a wait looks at cancel() and the clock
+}
+
+LocalHttp::LocalHttp (int p, Limits l) : port (p), limits (l)
+{
+}
+
+LocalHttp::~LocalHttp()
+{
+    socket.close();
+}
+
+bool LocalHttp::fail (Problem p)
+{
+    if (trouble == Problem::none)
+        trouble = p;
+    return false;
+}
+
+juce::String LocalHttp::describe() const
+{
+    switch (trouble)
+    {
+        case Problem::none:      return {};
+        case Problem::noAnswer:  return "nothing answers on port " + juce::String (port);
+        case Problem::timedOut:  return "it stopped answering";
+        case Problem::cutOff:    return "the connection ended in the middle of its answer";
+        case Problem::tooLong:   return "its answer was far longer than any it should send";
+        case Problem::malformed: return "its answer was not understood";
+        case Problem::cancelled: return "cancelled";
+    }
+    return {};
+}
+
+juce::String LocalHttp::header (const juce::String& name) const
+{
+    return headers.getValue (name.toLowerCase(), {});
+}
+
+// ---------------------------------------------------------------------------------------------
+bool LocalHttp::send (const juce::String& method, const juce::String& path, const juce::StringArray& extra, const juce::String& content)
+{
+    deadline = limits.totalMs > 0 ? now() + limits.totalMs : 0.0;
+    if (cancelled.load())
+        return fail (Problem::cancelled);
+    if (port <= 0 || port > 65535)
+        return fail (Problem::noAnswer);
+
+    // The address is fixed: this client talks to this computer and to nothing else.
+    if (! socket.connect ("127.0.0.1", port, juce::jmax (1, limits.connectMs)))
+        return fail (Problem::noAnswer);
+
+    const std::string payload = content.toStdString();
+    juce::String head;
+    head << method << " " << path << " HTTP/1.1\r\n"
+         << "Host: 127.0.0.1:" << port << "\r\n"
+         << "Connection: close\r\n"
+         << "Accept: */*\r\n";
+    for (const auto& h : extra)
+        if (h.isNotEmpty() && ! h.containsAnyOf ("\r\n"))
+            head << h << "\r\n";
+    if (! payload.empty() || method == "POST")
+        head << "Content-Length: " << (juce::int64) payload.size() << "\r\n";
+    head << "\r\n";
+
+    const std::string request = head.toStdString() + payload;
+    for (size_t sent = 0; sent < request.size();)
+    {
+        if (cancelled.load())
+            return fail (Problem::cancelled);
+        if (deadline > 0.0 && now() > deadline)
+            return fail (Problem::timedOut);
+        const int ready = socket.waitUntilReady (false, kSliceMs);
+        if (ready < 0)
+            return fail (Problem::cutOff);
+        if (ready == 0)
+            continue;
+        const int n = socket.write (request.data() + sent, (int) juce::jmin<size_t> (request.size() - sent, 65536));
+        if (n <= 0)
+            return fail (Problem::cutOff);
+        sent += (size_t) n;
+    }
+
+    // ---- the status line and the headers
+    std::string line;
+    size_t headerBytes = 0;
+    if (! rawLine (line, limits.headerBytes))
+        return fail (trouble == Problem::none ? Problem::cutOff : trouble);
+    headerBytes += line.size();
+
+    const juce::String statusLine = juce::String::fromUTF8 (line.data(), (int) line.size()).trim();
+    if (! statusLine.startsWith ("HTTP/1."))
+        return fail (Problem::malformed);
+    statusCode = statusLine.fromFirstOccurrenceOf (" ", false, false).trim().getIntValue();
+    if (statusCode < 100 || statusCode > 999)
+        return fail (Problem::malformed);
+
+    for (;;)
+    {
+        if (! rawLine (line, limits.headerBytes - juce::jmin (headerBytes, limits.headerBytes)))
+            return fail (trouble == Problem::none ? Problem::cutOff : trouble);
+        headerBytes += line.size() + 2;
+        if (headerBytes > limits.headerBytes)
+            return fail (Problem::tooLong);
+        if (line.empty())
+            break;
+        const juce::String h = juce::String::fromUTF8 (line.data(), (int) line.size());
+        const int colon = h.indexOfChar (':');
+        if (colon <= 0)
+            return fail (Problem::malformed);
+        headers.set (h.substring (0, colon).trim().toLowerCase(), h.substring (colon + 1).trim());
+    }
+
+    if (header ("transfer-encoding").containsIgnoreCase ("chunked"))
+        framing = Framing::chunked;
+    else if (const juce::String length = header ("content-length"); length.isNotEmpty())
+    {
+        if (! length.containsOnly ("0123456789"))
+            return fail (Problem::malformed);
+        framing = Framing::length;
+        left = length.getLargeIntValue();
+        bodyDone = left == 0;
+    }
+    else
+        framing = Framing::untilClosed;
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+bool LocalHttp::fill()
+{
+    if (closed)
+        return false;
+    const double quietUntil = now() + juce::jmax (1, limits.quietMs);
+    for (;;)
+    {
+        if (cancelled.load())
+            return fail (Problem::cancelled);
+        const double t = now();
+        if (t > quietUntil || (deadline > 0.0 && t > deadline))
+            return fail (Problem::timedOut);
+
+        const int ready = socket.waitUntilReady (true, kSliceMs);
+        if (ready < 0)
+        {
+            closed = true;
+            return false;
+        }
+        if (ready == 0)
+            continue;
+
+        char piece[16384];
+        const int n = socket.read (piece, (int) sizeof (piece), false);
+        if (n <= 0)
+        {
+            closed = true;                          // ready to read, and nothing there: the other end has closed
+            return false;
+        }
+        if (rawPos > 0 && rawPos == raw.size())
+        {
+            raw.clear();
+            rawPos = 0;
+        }
+        raw.append (piece, (size_t) n);
+        return true;
+    }
+}
+
+bool LocalHttp::rawLine (std::string& line, size_t limit)
+{
+    for (;;)
+    {
+        const size_t end = raw.find ('\n', rawPos);
+        if (end != std::string::npos)
+        {
+            if (end - rawPos > limit)
+                return fail (Problem::tooLong);
+            line.assign (raw, rawPos, end - rawPos);
+            if (! line.empty() && line.back() == '\r')
+                line.pop_back();
+            rawPos = end + 1;
+            return true;
+        }
+        if (raw.size() - rawPos > limit)
+            return fail (Problem::tooLong);
+        if (! fill())
+            return false;
+    }
+}
+
+bool LocalHttp::moreBody()
+{
+    if (bodyDone || trouble != Problem::none)
+        return false;
+
+    // Moves what has arrived of the body (no more than `left` of it when the length is known) to
+    // `body`, waiting for more if nothing has arrived.
+    const auto take = [this] (bool counted)
+    {
+        if (rawPos == raw.size() && ! fill())
+            return false;
+        const juce::int64 most = counted ? left : std::numeric_limits<juce::int64>::max();
+        const size_t n = (size_t) juce::jmin<juce::int64> (most, (juce::int64) (raw.size() - rawPos));
+        if (bodyPos > 0 && bodyPos == body.size())
+        {
+            body.clear();
+            bodyPos = 0;
+        }
+        body.append (raw, rawPos, n);
+        rawPos += n;
+        if (counted)
+            left -= (juce::int64) n;
+        return true;
+    };
+
+    switch (framing)
+    {
+        case Framing::length:
+            if (left <= 0)
+            {
+                bodyDone = true;
+                return false;
+            }
+            if (! take (true))
+                return fail (trouble == Problem::none ? Problem::cutOff : trouble);
+            return true;
+
+        case Framing::chunked:
+            if (left <= 0)
+            {
+                std::string line;
+                if (! firstChunk && (! rawLine (line, 2) || ! line.empty()))           // the end of the chunk before
+                    return fail (trouble == Problem::none ? Problem::cutOff : trouble);
+                firstChunk = false;
+                if (! rawLine (line, 1024))
+                    return fail (trouble == Problem::none ? Problem::cutOff : trouble);
+                const juce::String size = juce::String (line).upToFirstOccurrenceOf (";", false, false).trim();
+                if (size.isEmpty() || size.length() > 12 || ! size.containsOnly ("0123456789abcdefABCDEF"))
+                    return fail (Problem::malformed);
+                left = size.getHexValue64();
+                if (left == 0)
+                {
+                    for (int trailers = 0; trailers < 64; ++trailers)                 // the trailer, if any, then the end
+                        if (! rawLine (line, 8192) || line.empty())
+                            break;
+                    trouble = trouble == Problem::cutOff ? Problem::none : trouble;   // a server may close before the last line end
+                    bodyDone = true;
+                    return false;
+                }
+            }
+            if (! take (true))
+                return fail (trouble == Problem::none ? Problem::cutOff : trouble);
+            return true;
+
+        case Framing::untilClosed:
+            if (! take (false))
+            {
+                if (trouble == Problem::none)
+                    bodyDone = true;                // the server closing the connection is how this body ends
+                return false;
+            }
+            return true;
+    }
+    return false;
+}
+
+bool LocalHttp::readAll (juce::String& out)
+{
+    while (moreBody())
+        if (body.size() - bodyPos > limits.bodyBytes)
+            return fail (Problem::tooLong);
+    if (trouble != Problem::none)
+        return false;
+    out = juce::String::fromUTF8 (body.data() + bodyPos, (int) (body.size() - bodyPos));
+    bodyPos = body.size();
+    return true;
+}
+
+bool LocalHttp::readLine (juce::String& line)
+{
+    for (size_t searched = bodyPos;;)
+    {
+        const size_t end = body.find ('\n', searched);
+        if (end != std::string::npos)
+        {
+            size_t stop = end;
+            if (stop > bodyPos && body[stop - 1] == '\r')
+                --stop;
+            line = juce::String::fromUTF8 (body.data() + bodyPos, (int) (stop - bodyPos));
+            bodyPos = end + 1;
+            return true;
+        }
+        if (body.size() - bodyPos > limits.lineBytes)
+            return fail (Problem::tooLong);
+
+        const size_t offset = body.size() - bodyPos;            // (moreBody may move what is left to the front)
+        if (! moreBody())
+        {
+            if (trouble != Problem::none)
+                return false;
+            if (body.size() > bodyPos)                          // a last line with no line end
+            {
+                line = juce::String::fromUTF8 (body.data() + bodyPos, (int) (body.size() - bodyPos));
+                bodyPos = body.size();
+                return true;
+            }
+            return false;
+        }
+        searched = bodyPos + offset;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+int localGet (int port, const juce::String& path, const juce::String& key, juce::String* body, LocalHttp::Limits limits)
+{
+    LocalHttp http (port, limits);
+    juce::StringArray headers;
+    if (key.isNotEmpty())
+        headers.add ("Authorization: Bearer " + key);
+    if (! http.send ("GET", path, headers))
+        return 0;
+    juce::String text;
+    if (! http.readAll (text))
+        return 0;                                   // an answer that cannot be read whole does not count as one
+    if (body != nullptr)
+        *body = text;
+    return http.status();
+}
+
+} // namespace cnoidal::assist

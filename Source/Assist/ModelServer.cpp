@@ -1,4 +1,5 @@
 #include "ModelServer.h"
+#include "LocalHttp.h"
 #include "Plugin/SafeJson.h"
 
 // Starting the server needs a way to tell afterwards which process it is (see describeProcess).
@@ -29,20 +30,16 @@ namespace
         return juce::SystemStats::getEnvironmentVariable (name, {}).trim();
     }
 
-    // The status code of a GET, or 0 when nothing answers. `body` gets what came back.
-    int get (const juce::String& url, juce::String* body = nullptr, int timeoutMs = 1500)
+    // The status code of a GET, or 0 when nothing answers. `body` gets what came back. A server
+    // that answers slowly, or at great length, gets three seconds and 64 KB, and no more.
+    int get (int port, const juce::String& path, juce::String* body = nullptr)
     {
-        int status = 0;
-        const auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                 .withConnectionTimeoutMs (timeoutMs)
-                                 .withStatusCode (&status);
-        if (auto stream = juce::URL (url).createInputStream (options))
-        {
-            const juce::String text = stream->readEntireStreamAsString();
-            if (body != nullptr)
-                *body = text;
-        }
-        return status;
+        LocalHttp::Limits limits;
+        limits.connectMs = 1500;
+        limits.quietMs = 1500;
+        limits.totalMs = 3000;
+        limits.bodyBytes = 64 * 1024;
+        return localGet (port, path, {}, body, limits);
     }
 
    #if CNOIDAL_CAN_START_PROGRAMS
@@ -296,12 +293,12 @@ ModelServer::Status ModelServer::check()
     if (s.pid > 0)
         s.idleSeconds = record.idleSeconds;                     // what was written down when it was started
 
-    if (get (settings.url() + "/health") == 200)
+    if (get (settings.port, "/health") == 200)
     {
         // The model is unloaded after a while without requests. Asking for /props does not wake it.
         juce::String props;
         juce::var parsed;
-        const bool asleep = get (settings.url() + "/props", &props) == 200 && parseJson (props, parsed, kMaxReplyBytes).wasOk()
+        const bool asleep = get (settings.port, "/props", &props) == 200 && parseJson (props, parsed, kMaxReplyBytes).wasOk()
                          && (bool) parsed.getProperty ("is_sleeping", false);
         s.state = asleep ? State::asleep : State::ready;
         startedHere = false;
@@ -353,7 +350,7 @@ juce::String ModelServer::start()
    #if CNOIDAL_CAN_START_PROGRAMS
     failure.clear();
     Record old;
-    if (get (settings.url() + "/health") != 0 || livePid (old) > 0)
+    if (get (settings.port, "/health") != 0 || livePid (old) > 0)
         return {};                                              // already there, or on its way
     if (! settings.program.existsAsFile())
         return "llama-server was not found at " + settings.program.getFullPathName();
@@ -441,7 +438,7 @@ juce::String ModelServer::stop()
     {
         // Nothing that is known to be the server. Whatever the file names is left alone.
         removeRecord (record);
-        if (get (settings.url() + "/health") != 0)
+        if (get (settings.port, "/health") != 0)
             return "The model was not started by Cnoidal or its script, so it has to be stopped where it was started.";
         return {};
     }

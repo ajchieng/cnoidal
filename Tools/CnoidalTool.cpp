@@ -55,6 +55,7 @@
 #include "FactoryPresets.h"
 
 namespace cnoidal { int processorTests (const juce::StringArray& args); }      // Tests/ProcessorTests.cpp
+namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  // Tests/AssistServerTests.cpp
 #include "Engine/Fft.h"
 
 #include <functional>
@@ -2966,7 +2967,7 @@ void playDemo (Host& host, const juce::String& category, std::vector<float>& l, 
 struct Studio
 {
     explicit Studio (const juce::StringArray& args)
-        : client (option (args, "--server", assist::LocalServerClient::defaultUrl())),
+        : client (assist::LocalServerClient::portFromUrl (option (args, "--server", "http://127.0.0.1:" + juce::String (assist::LocalServerClient::defaultPort())))),
           designer (client, factoryCatalog (host.proc), [this] (assist::Sound& s) { return hear (host, s); })
     {
         const juce::String out = option (args, "--out");
@@ -4601,8 +4602,9 @@ static int run (const juce::StringArray& args)
     if (command == "assist-check") return assistCheck (args);
     if (command == "assist-show")  return assistShow (args);
     if (command == "assist-live")  return assistLive (args);
+    if (command == "assist-server") return assistServerTests (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|processor|repeat|fingerprint|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|processor|repeat|fingerprint|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-server|assist-show|assist-live ..." << std::endl;
     return 2;
 }
 

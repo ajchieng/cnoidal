@@ -61,25 +61,47 @@ protected:
     std::atomic<bool> stopped { false };
 };
 
-// A llama.cpp server (or anything else that speaks the same chat API) on this computer.
+// A llama.cpp server (or anything else that speaks the same chat API) on this computer. It is
+// reached at 127.0.0.1 and nowhere else (see LocalHttp).
+class LocalHttp;
+
 class LocalServerClient final : public ModelClient
 {
 public:
-    explicit LocalServerClient (juce::String baseUrl);
+    explicit LocalServerClient (int port = defaultPort(), juce::String key = {});
 
-    static juce::String defaultUrl()                                    { return "http://127.0.0.1:8090"; }
+    static int defaultPort() noexcept                                   { return 8090; }
+
+    // The port in "http://127.0.0.1:8090", or -1 for an address that is not this computer's.
+    static int portFromUrl (const juce::String& url);
+
+    // Where the server is now, and the key it wants (empty: none). From any thread.
+    void setEndpoint (int port, const juce::String& key);
+
+    // How long to wait. A long prompt takes a while to read before any text comes back.
+    struct Timing
+    {
+        int connectMs = 3000;
+        int quietMs = 5 * 60 * 1000;    // the longest silence in the middle of a request
+        int totalMs = 15 * 60 * 1000;   // for one request from start to end
+    };
+    void setTiming (Timing);
 
     // Whether the server answers and has its model loaded; `detail` says what was found.
     bool isReady (juce::String& detail);
 
     ModelReply complete (const ModelRequest& request, const OnText& onText = {}) override;
-    juce::String name() const override                                  { return model.isEmpty() ? base : model + " at " + base; }
+    juce::String name() const override;
     void cancel() override;
 
 private:
-    juce::String base, model;
+    juce::String address() const;
+
     juce::CriticalSection streamLock;
-    juce::WebInputStream* reading = nullptr;                            // the reply being read, so cancel() can end it
+    int port;
+    juce::String key, model;
+    Timing timing;
+    LocalHttp* reading = nullptr;                                       // the request under way, so cancel() can end it
 };
 
 // Hands out prepared replies in order and remembers what it was asked. For tests.

@@ -31,7 +31,7 @@ namespace
 Session::Session (const PresetManager& p)
     : juce::Thread ("Cnoidal ask"), presets (p), server (std::make_unique<ModelServer>())
 {
-    client = std::make_unique<LocalServerClient> (server->config().url());
+    client = std::make_unique<LocalServerClient> (server->config().port);
     shown.modelName = server->modelName();
     shown.modelGigabytes = server->modelGigabytes();
 }
@@ -54,7 +54,7 @@ void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelSer
     if (scripted != nullptr)
         client = std::move (scripted);
     else
-        client = std::make_unique<LocalServerClient> (config.url());
+        client = std::make_unique<LocalServerClient> (config.port);
 
     const juce::ScopedLock sl (lock);
     shown.modelName = server->modelName();

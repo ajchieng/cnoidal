@@ -9,6 +9,7 @@ target_sources(CnoidalTool PRIVATE
     Tools/PresetsSpace.cpp
     Tools/PresetsMotion.cpp
     Tests/ProcessorTests.cpp
+    Tests/AssistServerTests.cpp
     ${CNOIDAL_PLUGIN_SOURCES}
     ${CNOIDAL_UI_SOURCES}
     ${CNOIDAL_ASSIST_SOURCES})
@@ -131,6 +132,11 @@ set_tests_properties(processor PROPERTIES TIMEOUT 600)
 add_test(NAME assist COMMAND CnoidalTool assist-check)
 set_tests_properties(assist PROPERTIES TIMEOUT 300)
 
+# Talking to the model's server, against a scripted server on this computer that answers at
+# endless length, redirects, trickles, goes quiet or is not there (Tests/AssistServerTests.cpp).
+add_test(NAME assist-server COMMAND CnoidalTool assist-server)
+set_tests_properties(assist-server PROPERTIES TIMEOUT 300)
+
 # The manual page built into the plug-in has to match docs/MANUAL.md.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
@@ -152,5 +158,5 @@ endif()
 # build.
 if(CNOIDAL_SANITIZE)
     set_tests_properties(engine engine-stress presets-level presets-state presets-repeat presets-reference
-                         presets-user edits ui processor assist PROPERTIES TIMEOUT 3600)
+                         presets-user edits ui processor assist assist-server PROPERTIES TIMEOUT 3600)
 endif()
