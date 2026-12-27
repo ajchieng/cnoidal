@@ -207,6 +207,18 @@ inline float polyBlep (float t, float dt) noexcept
     return 0.0f;
 }
 
+// The same for a corner (a sudden change of slope rather than of value): polyBLEP integrated,
+// (1 - |x|)^3 / 6 within a sample of the corner, x being the distance in samples. `d` is the
+// phase from the corner, `dt` the phase step per sample. Multiplied by the change of slope per sample.
+inline float polyBlamp (float d, float dt) noexcept
+{
+    d -= std::floor (d + 0.5f);
+    const float x = std::abs (d) / dt;
+    if (x >= 1.0f) return 0.0f;
+    const float y = 1.0f - x;
+    return y * y * y * (1.0f / 6.0f);
+}
+
 struct HannTable
 {
     static constexpr int kSize = 1024;
@@ -1097,7 +1109,11 @@ void SubOsc::render (float* outL, float* outR, float* raw, int n, int shape, flo
         float v;
         switch (shape)
         {
-            case SubShape::Triangle: v = p < 0.25f ? 4.0f * p : (p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f); break;
+            case SubShape::Triangle:
+                // its two corners rounded off, as the other shapes' edges are, so high notes do not alias
+                v = p < 0.25f ? 4.0f * p : (p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f);
+                v += 8.0f * inc * (polyBlamp (p - 0.75f, inc) - polyBlamp (p - 0.25f, inc));
+                break;
             case SubShape::Saw:
             {
                 float q = p + 0.5f; if (q >= 1.0f) q -= 1.0f;          // zero crossing at phase 0

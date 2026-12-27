@@ -15,6 +15,7 @@
 // integer on Intel, so some faults only crash there. ctest does the Intel run where it can.
 
 #include "Engine/Engine.h"
+#include "Engine/Fft.h"
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -739,6 +740,57 @@ void heldKeys()
     expect (stray < 60.0f, "with a key held, a note-off for another key that is not down does not stop the next note gliding (it starts at " + num (stray) + ")");
 }
 
+// The loudest tone in a signal that is not one of the harmonics of `f0`, against the loudest
+// harmonic, in dB (Hann window, 32768 points).
+double aliasDb (const std::vector<float>& x, double rate, double f0)
+{
+    const int n = 32768;
+    std::vector<std::complex<double>> a ((size_t) n);
+    for (int i = 0; i < n; ++i)
+        a[(size_t) i] = (double) x[x.size() - (size_t) n + (size_t) i] * (0.5 - 0.5 * std::cos (2.0 * kPi * i / (n - 1)));
+    fft (a.data(), n, false);
+    double harmonic = 1.0e-30, other = 1.0e-30;
+    for (int b = 2; b < n / 2 - 2; ++b)
+    {
+        const double f = b * rate / n, mag = std::abs (a[(size_t) b]);
+        const double k = f / f0;
+        const bool isHarmonic = std::abs (k - std::round (k)) * f0 < 4.0 * rate / n && std::round (k) >= 1.0;
+        (isHarmonic ? harmonic : other) = std::max (isHarmonic ? harmonic : other, mag);
+    }
+    return 20.0 * std::log10 (other / harmonic);
+}
+
+// The sub oscillator's triangle on a high note at QUALITY 1x: aliases are as far down as the other
+// band-limited shapes keep theirs.
+void subTriangleAliases()
+{
+    auto e = makeEngine();
+    ParamValues p;
+    p[oscParam (0, OscP::On)] = 0.0f;
+    p[pid::SubOn] = 1.0f;
+    p[pid::SubShape] = (float) SubShape::Triangle;
+    p[pid::SubOctave] = 2.0f;
+    p[pid::SubLevel] = 1.0f;
+    p[pid::SubFilterBal] = 0.0f;
+    p[pid::SubDirect] = 1.0f;
+    p[pid::Oversample] = 0.0f;
+    p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f; p[pid::ChorusOn] = 0.0f;
+    p[pid::LimiterOn] = 0.0f;
+    e->params() = p;
+    const int note = 86;                                                // D6: the sub two octaves up is about 4.7 kHz
+    const double f0 = 440.0 * std::pow (2.0, (note - 69) / 12.0) * 4.0;
+    const Event on = event (Event::NoteOn, note);
+    std::vector<float> l (512), r (512), out;
+    Transport tr;
+    for (int b = 0; b < 100; ++b)
+    {
+        e->process (l.data(), r.data(), 512, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, tr);
+        out.insert (out.end(), l.begin(), l.end());
+    }
+    const double db = aliasDb (out, 48000.0, f0);
+    expect (db < -45.0, "the sub's triangle at " + num (f0) + " Hz, QUALITY 1x: the loudest alias is " + num (db) + " dB against the loudest harmonic");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -761,6 +813,7 @@ const Case cases[] = {
     { "slow-tempo",            slowTempo,           nullptr },
     { "free-lfo-routes",       freeLfoRoutes,       nullptr },
     { "held-keys",             heldKeys,            nullptr },
+    { "sub-triangle-aliases",  subTriangleAliases,  nullptr },
 };
 } // namespace
 
