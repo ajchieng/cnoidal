@@ -1463,6 +1463,16 @@ void saveDuringLoad()
                 + juce::String (torn.load()) + " of " + juce::String (saved.load()) + " were mixed)");
 }
 
+// Loading a preset tells the host that the sound and its name changed.
+void hostToldOfLoads()
+{
+    Rig rig;
+    HostEar ear (rig.proc);
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    expect (ear.stateChanges >= 1 && ear.programChanges >= 1, "loading a preset tells the host that the sound and its name changed ("
+                + juce::String (ear.stateChanges) + " state changes, " + juce::String (ear.programChanges) + " program changes)");
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1514,6 +1524,7 @@ const Case cases[] = {
     { "full-disk",             fullDisk,               nullptr },
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
     { "save-during-load",      saveDuringLoad,         nullptr },
+    { "host-told-of-loads",    hostToldOfLoads,        nullptr },
 };
 } // namespace
 

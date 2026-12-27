@@ -882,6 +882,12 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
         clearHistory();
 
     patchChanged.sendChangeMessage();
+
+    // The host is told too: a sound that differs only in its routing, wavetables or name is
+    // still a change to the project, and its name is the program's name. (Hosts expect this on
+    // the message thread; a session restored on another thread changed nothing they don't know.)
+    if (onMessageThread())
+        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true).withProgramChanged (true));
     return {};
 }
 
