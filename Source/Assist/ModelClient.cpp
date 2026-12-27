@@ -81,7 +81,7 @@ bool LocalServerClient::isReady (juce::String& detail)
     const int status = localGet (p, "/health", k, &body, limits);
     if (status == 0)
     {
-        detail = "No model server answers at " + address() + ". Start it with scripts/ai-server.sh start";
+        detail = "No model server answers at " + address() + ".";
         return false;
     }
     if (status != 200)
@@ -167,7 +167,7 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         switch (h.problem())
         {
             case P::noAnswer:
-                return "No model server answers at " + where + ". Start it with scripts/ai-server.sh start";
+                return "No model server answers at " + where + ".";
             case P::timedOut:
                 reply.timedOut = true;
                 if (limits.totalMs > 0 && juce::Time::getMillisecondCounterHiRes() - started >= limits.totalMs - 100)

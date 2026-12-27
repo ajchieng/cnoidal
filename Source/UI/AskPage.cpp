@@ -674,7 +674,11 @@ void AskPage::paintModel (juce::Graphics& g)
             break;
         case State::notInstalled:
             title = "Not installed";
+           #if JUCE_MAC
             detail = "The program that runs the model was not found. In Terminal: brew install llama.cpp";
+           #else
+            detail = "The program that runs the model (llama-server, from llama.cpp) was not found. Install llama.cpp and START finds it.";
+           #endif
             break;
         case State::noModel:
             title = "No model file";

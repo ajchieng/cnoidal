@@ -4,9 +4,11 @@
 
 // Starting the server needs a way to tell afterwards which process it is (see describeProcess).
 #if JUCE_MAC || JUCE_LINUX
+ #include <climits>
  #include <fcntl.h>
  #include <signal.h>
  #include <sys/file.h>
+ #include <sys/random.h>
  #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
@@ -174,12 +176,23 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
         c.program = juce::File::createFileWithoutCheckingPath (program);
     else
    #endif
-        for (const char* place : { "/opt/homebrew/bin/llama-server", "/usr/local/bin/llama-server", "/usr/bin/llama-server" })
+    {
+        // where each system's usual ways of installing llama.cpp put it
+       #if JUCE_MAC
+        const juce::StringArray places { "/opt/homebrew/bin/llama-server", "/usr/local/bin/llama-server" };
+       #elif JUCE_LINUX
+        const juce::StringArray places { "/usr/local/bin/llama-server", "/usr/bin/llama-server",
+                                         juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".local/bin/llama-server").getFullPathName() };
+       #else
+        const juce::StringArray places;                                 // (START does not work here yet: nothing is looked for)
+       #endif
+        for (const auto& place : places)
         {
             c.program = juce::File (place);
             if (c.program.existsAsFile())
                 break;
         }
+    }
 
     if (const juce::String model = environment ("CNOIDAL_AI_MODEL"); model.isNotEmpty())
         c.model = juce::File::createFileWithoutCheckingPath (model);
@@ -565,6 +578,9 @@ ModelServer::Status ModelServer::check()
     }
     trusting = false;                                           // it has gone: the next one there is a stranger again
 
+    if (! canStart())
+        return s;                                               // nothing this build could start: it is simply not running
+
     if (failure.isNotEmpty())
     {
         s.state = State::failed;
@@ -602,7 +618,8 @@ juce::String ModelServer::start()
     if (! settings.model.existsAsFile())
         return "There is no model file at " + settings.model.getFullPathName();
 
-    const juce::String refused = "This program is not allowed to start the model here. Start it in Terminal instead: scripts/ai-server.sh start";
+    const juce::String refused = "This host does not let plug-ins start other programs. Start the model from Cnoidal's standalone application, "
+                                 "or start llama-server yourself, and this page finds it.";
     if (! makePrivate (settings.pidFile.getParentDirectory()) || ! makePrivate (settings.logFile.getParentDirectory()))
         return "The folder for the model's process file could not be made private: " + settings.pidFile.getParentDirectory().getFullPathName();
 
@@ -669,9 +686,13 @@ juce::String ModelServer::start()
     }
    #else
     // A shell puts it in the background and writes down its process number, as the script does.
+    // It first closes every file the host had open, which it would otherwise hand on to a
+    // server that outlives the host (a child of the host gets them all, and juce::ChildProcess
+    // closes none).
     juce::StringArray line { "/usr/bin/env", "-i" };
     line.addArray (minimalEnvironment());
     line.addArray ({ "/bin/sh", "-c",
+                             "for fd in $(ls /proc/$$/fd 2> /dev/null); do [ \"$fd\" -gt 2 ] 2> /dev/null && eval \"exec $fd>&-\" 2> /dev/null; done; "
                              "umask 077; log=\"$1\"; pid=\"$2\"; shift 2; rm -f \"$log\"; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
                              "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() });
     line.addArray (command);

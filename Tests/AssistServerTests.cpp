@@ -278,7 +278,8 @@ void nothingThere()
     auto client = clientFor (port);
     const double start = now();
     const auto reply = client->complete (question());
-    expect (! reply.ok && reply.error.startsWith ("No model server answers") && now() - start < 2000.0, "with nothing on the port, the request says so at once (" + reply.error + ")");
+    expect (! reply.ok && reply.error.startsWith ("No model server answers") && now() - start < 2000.0 && ! reply.error.contains ("scripts/"),
+            "with nothing on the port, the request says so at once, without sending the player to a developer's script (" + reply.error + ")");
     expect (assist::LocalServerClient::portFromUrl ("http://127.0.0.1:8090") == 8090 && assist::LocalServerClient::portFromUrl ("http://localhost:9000/") == 9000
                 && assist::LocalServerClient::portFromUrl ("http://example.com:8090") < 0 && assist::LocalServerClient::portFromUrl ("http://192.168.1.4:8090") < 0,
             "an address is taken only when it is this computer's");

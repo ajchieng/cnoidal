@@ -843,8 +843,9 @@ program wrote while it ran is in the file `cnoidal-ai-server.log`, in the folder
 `~/Library/Application Support/Cnoidal/Run`.
 
 **START does nothing useful in GarageBand.** GarageBand runs plug-ins in a restricted
-environment, and the ASK page has not been tried there. Start the model from the standalone
-application; ASK in any other Cnoidal then finds it running.
+environment, and the ASK page has not been tried there. A plug-in there may not start other
+programs, nor read the key that a model started by Cnoidal asks for, so ASK in GarageBand
+cannot use the model. Use Logic, MainStage, another host or the standalone application.
 
 ## Files and folders
 
