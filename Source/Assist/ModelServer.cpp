@@ -68,25 +68,22 @@ namespace
        #else
         // /proc/<pid>/stat: "pid (name) state ...", the 22nd field being the start in clock ticks
         // since the system came up. The name can hold spaces and brackets, so count from the last ")".
-        const juce::File stat ("/proc/" + juce::String (pid) + "/stat");
-        juce::FileInputStream in (stat);
-        if (! in.openedOk())
-            return false;
-        const juce::String line = in.readString();
+        // (These files report a length of zero, so they are read to their end and not by length.)
+        const auto contents = [] (const juce::String& path)
+        {
+            juce::FileInputStream in { juce::File (path) };
+            return in.openedOk() ? in.readEntireStreamAsString() : juce::String();
+        };
         juce::StringArray fields;
-        fields.addTokens (line.fromLastOccurrenceOf (")", false, false).trim(), " ", {});
+        fields.addTokens (contents ("/proc/" + juce::String (pid) + "/stat").fromLastOccurrenceOf (")", false, false).trim(), " \n", {});
         if (fields.size() < 20)
             return false;
         ended = fields[0] == "Z" || fields[0] == "X";
 
         juce::int64 upSince = 0;
-        juce::FileInputStream system (juce::File ("/proc/stat"));
-        while (system.openedOk() && ! system.isExhausted())
-            if (const juce::String l = system.readNextLine(); l.startsWith ("btime "))
-            {
+        for (const auto& l : juce::StringArray::fromLines (contents ("/proc/stat")))
+            if (l.startsWith ("btime "))
                 upSince = l.substring (6).trim().getLargeIntValue();
-                break;
-            }
         const long ticks = ::sysconf (_SC_CLK_TCK);
         if (upSince <= 0 || ticks <= 0)
             return false;
