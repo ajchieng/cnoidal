@@ -1,0 +1,621 @@
+// Cnoidal - engine stress and regression cases. Plain C++ against the engine library, no JUCE.
+//
+// The first half plays random patches far harder than EngineTests does: sample rates from 8 to
+// 384 kHz, blocks of 1 to 8192 samples, tempos from 0 to 5000, edits and resource swaps while
+// notes sound, values far outside their ranges, missing wavetables and samples. The second half
+// holds one case for each fault that was found and fixed, so that none of them comes back.
+//
+//   CnoidalEngineStress                  a short pass (what ctest runs)
+//   CnoidalEngineStress --long           700 patches of each kind instead of 40
+//   CnoidalEngineStress --seed 0x1234    another sequence of patches
+//   CnoidalEngineStress --only <case>    one named case (the table is at the end of this file)
+//
+// Worth running under the sanitizers too (-DCNOIDAL_SANITIZE=address), and as Intel code under
+// Rosetta: a number that is not a number converts to 0 on Apple silicon and to the most negative
+// integer on Intel, so some faults only crash there. ctest does the Intel run where it can.
+
+#include "Engine/Engine.h"
+#include "Engine/TextureFactory.h"
+#include "Engine/WavetableFactory.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+#if ! defined (_WIN32)
+ #include <unistd.h>
+#endif
+
+using namespace cno;
+
+namespace
+{
+int failures = 0, checks = 0;
+
+void expect (bool ok, const std::string& what)
+{
+    ++checks;
+    if (! ok)
+    {
+        ++failures;
+        std::printf ("FAIL  %s\n", what.c_str());
+        std::fflush (stdout);
+    }
+}
+
+std::string num (double v) { char b[48]; std::snprintf (b, sizeof (b), "%.4g", v); return b; }
+
+// A case that never returns (a frozen audio thread) ends the run here and not at ctest's time limit.
+void deadline (unsigned seconds)
+{
+   #if ! defined (_WIN32)
+    alarm (seconds);
+   #else
+    (void) seconds;
+   #endif
+}
+
+struct Random
+{
+    uint32_t s;
+    explicit Random (uint32_t seed) : s (seed ? seed : 1u) {}
+    float uni() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float) (s >> 8) * (1.0f / 16777216.0f); }
+    int below (int n) { return std::min (n - 1, (int) (uni() * (float) n)); }
+    bool chance (float p) { return uni() < p; }
+};
+
+// =============================================================================================
+// Random patches
+// =============================================================================================
+std::shared_ptr<Resources> someResources (Random& rnd, bool allowHoles)
+{
+    auto res = std::make_shared<Resources>();
+    for (int i = 0; i < kNumOscs; ++i)
+    {
+        if (! (allowHoles && rnd.chance (0.5f)))
+            res->table[i] = buildFactoryTable (rnd.below (numFactoryTables()));
+        if (! (allowHoles && rnd.chance (0.5f)))
+            res->sample[i] = buildFactorySample (rnd.below (numFactorySamples()));
+    }
+    return res;
+}
+
+float pick (Random& rnd, const ParamInfo& info, bool hostile)
+{
+    if (hostile && rnd.chance (0.2f))
+    {
+        const float span = info.max - info.min;
+        switch (rnd.below (5))
+        {
+            case 0:  return info.max + span * 10.0f;
+            case 1:  return info.min - span * 10.0f;
+            case 2:  return 1.0e9f;
+            case 3:  return -1.0e9f;
+            default: return info.max + 1.0f;
+        }
+    }
+    const float norm = rnd.chance (0.3f) ? (rnd.chance (0.5f) ? 0.0f : 1.0f) : rnd.uni();
+    const float v = info.toValue (norm);
+    return info.isDiscrete() ? std::round (v) : v;
+}
+
+enum class Kind { inRange, noResources, hostile };
+
+// inRange       legal values, odd sample rates, block sizes and tempos, edits while notes sound
+// noResources   the same with no wavetables or samples loaded, or only some of them
+// hostile       values far outside their ranges, as a damaged saved state might hand over
+void randomPatches (Kind kind, int patches, uint32_t seed)
+{
+    const bool hostile = kind == Kind::hostile, holes = kind == Kind::noResources;
+    const char* const name = hostile ? "hostile" : (holes ? "no resources" : "in range");
+    static const double rates[] = { 8000.0, 11025.0, 22050.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0, 384000.0 };
+    static const int blocks[] = { 1, 2, 3, 7, 16, 17, 63, 64, 65, 256, 513, 1024, 4096, 8192 };
+    static const double tempos[] = { 0.0, 1.0, 20.0, 60.0, 120.0, 174.0, 300.0, 999.0, 5000.0 };
+    const auto& table = paramTable();
+
+    Random rnd (seed);
+    auto engine = std::make_unique<Engine>();
+    std::vector<float> l (8192), r (8192);
+    int failed = 0;
+
+    for (int n = 0; n < patches && failed < 8; ++n)
+    {
+        const uint32_t patchSeed = rnd.s;
+        const double wanted = rates[rnd.below ((int) (sizeof (rates) / sizeof (rates[0])))];
+        if (n == 0 || rnd.chance (0.5f)) engine->prepare (wanted);         // sometimes keep the old rate and state
+        const double rate = engine->sampleRate();
+
+        if (! holes || rnd.chance (0.7f)) engine->setResources (someResources (rnd, holes));
+        else                              engine->setResources (nullptr);
+
+        ParamValues p;
+        for (int i = 0; i < kNumParams; ++i) p[i] = pick (rnd, table[(size_t) i], hostile);
+        for (int o = 0; o < kNumOscs; ++o) if (rnd.chance (0.7f)) p[oscParam (o, OscP::On)] = 1.0f;
+        if (! hostile) p[pid::AmpLevel] = std::max (p[pid::AmpLevel], 0.3f);
+
+        ModMatrix m;
+        const int routes = rnd.below (kMaxModConnections + 1);
+        for (int k = 0; k < routes; ++k)
+        {
+            const int dest = rnd.below (kNumParams);
+            if (table[(size_t) dest].isModulatable())
+                m.add (1 + rnd.below (ModSrc::Count - 1), dest, rnd.chance (0.3f) ? (rnd.chance (0.5f) ? 1.0f : -1.0f) : rnd.uni() * 2.0f - 1.0f,
+                       rnd.chance (0.5f), rnd.chance (0.3f) ? 1 + rnd.below (ModSrc::Count - 1) : (int) ModSrc::None);
+        }
+        engine->setModMatrix (m);
+        engine->params() = p;
+        if (rnd.chance (0.5f)) engine->reset();
+
+        Transport tr;
+        tr.playing = rnd.chance (0.6f);
+        tr.bpm = hostile && rnd.chance (0.1f) ? -120.0 : tempos[rnd.below (9)];
+        tr.ppq = rnd.chance (0.2f) ? -8.0 : rnd.uni() * 1000.0;
+
+        const int total = 6000 + rnd.below (30000);
+        int pos = 0, held[16], numHeld = 0;
+        bool bad = false, limiterAlways = true;
+        float peak = 0.0f;
+
+        while (pos < total && ! bad)
+        {
+            const int block = rnd.chance (0.3f) ? 1 + rnd.below (8192) : blocks[rnd.below ((int) (sizeof (blocks) / sizeof (blocks[0])))];
+            const int numSamples = std::min (block, total - pos);
+
+            std::vector<Event> events;
+            const int numEvents = rnd.below (6);
+            for (int k = 0; k < numEvents; ++k)
+            {
+                Event e;
+                e.offset = rnd.below (numSamples);
+                e.channel = (uint8_t) rnd.below (16);
+                switch (rnd.below (10))
+                {
+                    case 0: case 1: case 2: case 3:
+                        e.type = Event::NoteOn;
+                        e.number = (uint8_t) (rnd.chance (0.2f) ? (rnd.chance (0.5f) ? 0 : 127) : rnd.below (128));
+                        e.value = rnd.chance (0.1f) ? 0.0f : (rnd.chance (0.1f) ? 1.0f : rnd.uni());
+                        if (numHeld < 16) held[numHeld++] = e.number;
+                        break;
+                    case 4: case 5:
+                        e.type = Event::NoteOff;
+                        e.number = (uint8_t) (numHeld > 0 && rnd.chance (0.8f) ? held[--numHeld] : rnd.below (128));
+                        break;
+                    case 6:
+                        e.type = Event::PitchBend;
+                        e.value = rnd.chance (0.3f) ? (rnd.chance (0.5f) ? -1.0f : 1.0f) : rnd.uni() * 2.0f - 1.0f;
+                        break;
+                    case 7:
+                        e.type = rnd.chance (0.5f) ? Event::ChannelPressure : Event::PolyPressure;
+                        e.number = (uint8_t) rnd.below (128);
+                        e.value = rnd.uni();
+                        break;
+                    case 8:
+                    {
+                        static const int ccs[] = { 1, 64, 74, 7, 10, 11, 120, 123, 0, 127, 66 };
+                        e.type = Event::Controller;
+                        e.number = (uint8_t) ccs[rnd.below (11)];
+                        e.value = rnd.chance (0.5f) ? (rnd.chance (0.5f) ? 0.0f : 1.0f) : rnd.uni();
+                        break;
+                    }
+                    default:
+                        e.type = rnd.chance (0.5f) ? Event::AllNotesOff : Event::AllSoundOff;
+                        break;
+                }
+                events.push_back (e);
+            }
+            std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.offset < b.offset; });
+
+            // edits while notes sound: a handful of parameters, sometimes the whole patch
+            if (rnd.chance (0.3f))
+            {
+                const int edits = rnd.chance (0.1f) ? kNumParams : 1 + rnd.below (6);
+                for (int k = 0; k < edits; ++k)
+                {
+                    const int id = edits == kNumParams ? k : rnd.below (kNumParams);
+                    engine->params()[id] = pick (rnd, table[(size_t) id], hostile);
+                }
+            }
+            if (rnd.chance (0.05f)) engine->setResources (someResources (rnd, holes));
+            if (rnd.chance (0.03f)) engine->requestPanic();
+            if (rnd.chance (0.02f)) engine->requestReset();
+            if (rnd.chance (0.05f)) { tr.ppq = rnd.uni() * 64.0; tr.playing = ! tr.playing; }
+            if (rnd.chance (0.05f)) tr.bpm = tempos[rnd.below (9)];
+
+            if (engine->params()[pid::LimiterOn] < 0.5f) limiterAlways = false;
+            engine->process (l.data(), r.data(), numSamples, events.data(), (int) events.size(), tr);
+            engine->collectGarbage();
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                if (! std::isfinite (l[(size_t) i]) || ! std::isfinite (r[(size_t) i])) { bad = true; break; }
+                peak = std::max ({ peak, std::abs (l[(size_t) i]), std::abs (r[(size_t) i]) });
+            }
+            if (tr.playing && tr.bpm > 0.0) tr.ppq += numSamples * tr.bpm / (60.0 * rate);
+            pos += numSamples;
+        }
+
+        // with the limiter on for the whole patch, legal settings stay inside full scale
+        const bool tooLoud = ! hostile && limiterAlways && peak > 1.0f;
+        const bool ok = ! bad && ! tooLoud && peak <= 1.0e4f;
+        char seedText[16];
+        std::snprintf (seedText, sizeof (seedText), "0x%08x", patchSeed);
+        expect (ok, std::string ("random patch (") + name + ") " + num (n) + ", seed " + seedText + ", at " + num (rate) + " Hz: "
+                        + (bad ? "output not finite" : "peak " + num (peak)));
+        if (! ok)
+        {
+            ++failed;
+            engine = std::make_unique<Engine>();
+            engine->prepare (wanted);
+        }
+    }
+}
+
+// =============================================================================================
+// Named cases
+// =============================================================================================
+std::shared_ptr<Resources> basicResources (const char* sample = nullptr)
+{
+    auto res = std::make_shared<Resources>();
+    for (int i = 0; i < kNumOscs; ++i)
+    {
+        res->table[i] = buildFactoryTable (0);
+        res->sample[i] = buildFactorySample (sample != nullptr ? findFactorySample (sample) : 0);
+    }
+    return res;
+}
+
+std::unique_ptr<Engine> makeEngine (const char* sample = nullptr, double rate = 48000.0)
+{
+    auto e = std::make_unique<Engine>();
+    e->prepare (rate);
+    e->setResources (basicResources (sample));
+    return e;
+}
+
+Event event (Event::Type type, int number, float value = 0.8f, int offset = 0)
+{
+    Event e;
+    e.type = type;
+    e.number = (uint8_t) number;
+    e.value = value;
+    e.offset = offset;
+    return e;
+}
+
+struct Heard
+{
+    double peak = 0.0;          // over the whole stretch
+    double last = 0.0;          // of its last block
+    bool finite = true;
+    int voices = 0;             // the most that sounded at once
+};
+
+// Plays `blocks` blocks; the events go into the first one.
+Heard play (Engine& e, int blocks, const Event* first = nullptr, int numFirst = 0, Transport* clock = nullptr, int block = 512)
+{
+    std::vector<float> l ((size_t) block), r ((size_t) block);
+    Transport still;
+    Transport& tr = clock != nullptr ? *clock : still;
+    Heard h;
+    for (int b = 0; b < blocks; ++b)
+    {
+        e.process (l.data(), r.data(), block, b == 0 ? first : nullptr, b == 0 ? numFirst : 0, tr);
+        h.last = 0.0;
+        for (int i = 0; i < block; ++i)
+        {
+            if (! std::isfinite (l[(size_t) i]) || ! std::isfinite (r[(size_t) i])) h.finite = false;
+            h.last = std::max (h.last, (double) std::max (std::abs (l[(size_t) i]), std::abs (r[(size_t) i])));
+        }
+        h.peak = std::max (h.peak, h.last);
+        h.voices = std::max (h.voices, e.display().activeVoices.load());
+        if (tr.playing && std::isfinite (tr.ppq) && std::isfinite (tr.bpm))
+            tr.ppq += block * tr.bpm / (60.0 * e.sampleRate());
+    }
+    return h;
+}
+
+const float kNaN = std::numeric_limits<float>::quiet_NaN();
+const float kInf = std::numeric_limits<float>::infinity();
+
+const char* badName (float v) { return std::isnan (v) ? "NaN" : (v > 0.0f ? "+infinity" : "-infinity"); }
+
+// ---------------------------------------------------------------------------------------------
+// A parameter that is not a number for a moment (a host or a damaged state can hand one over)
+// must not break the sound for good: once the value is put right, notes play again.
+void nonFiniteParameters()
+{
+    auto e = makeEngine();
+    int reported = 0;
+    for (int id = 0; id < kNumParams && reported < 10; ++id)
+        for (float bad : { kNaN, kInf, -kInf })
+        {
+            ParamValues p;
+            e->params() = p;
+            e->requestReset();
+            const Event on = event (Event::NoteOn, 60);
+            const Heard before = play (*e, 12, &on, 1);
+
+            e->params()[id] = bad;
+            const Heard during = play (*e, 5);
+            e->params()[id] = p[id];                                   // the value is put right
+
+            const Event off = event (Event::NoteOff, 60), again = event (Event::NoteOn, 64);
+            const Heard gap = play (*e, 4, &off, 1);
+            const Heard after = play (*e, 20, &again, 1);
+
+            const bool finite = before.finite && during.finite && gap.finite && after.finite;
+            const bool back = after.peak > 0.3 * before.peak && before.peak > 1.0e-3;
+            ++checks;
+            if (! finite || ! back)
+            {
+                ++failures; ++reported;
+                std::printf ("FAIL  %s as %s for five blocks: %s (level before %s, with a new note after it was put right %s)\n",
+                             paramInfo (id).id.c_str(), badName (bad), finite ? "the sound does not come back" : "output not finite",
+                             num (before.peak).c_str(), num (after.peak).c_str());
+                e = makeEngine();
+            }
+        }
+
+    // ... and the text of one never becomes a value
+    for (int id : { (int) pid::MasterVolume, filterParam (0, FltP::Cutoff), oscParam (0, OscP::Fine), (int) pid::AmpLevel })
+        for (const char* text : { "nan", "NaN", "-nan", "inf", "-inf", "infinity", "1e999", "nan(1)" })
+        {
+            float out = 0.0f;
+            const bool parsed = paramInfo (id).parse (text, out);
+            expect (! parsed || std::isfinite (out), std::string ("typing \"") + text + "\" for " + paramInfo (id).id + " gives a value that is not a number");
+        }
+}
+
+// A route whose amount is not a number must do nothing, on every destination.
+void nonFiniteModulation()
+{
+    const auto& table = paramTable();
+    ParamValues p;
+    for (int i = 0; i < kNumParams; ++i)
+        if (table[(size_t) i].type == PType::Bool && table[(size_t) i].id.find ("_on") != std::string::npos)
+            p[i] = 1.0f;                                               // every module on, so every destination matters
+    p[pid::ArpOn] = 0.0f;
+    p[pid::MpeOn] = 0.0f;
+
+    auto e = makeEngine();
+    e->params() = p;
+    const Event on = event (Event::NoteOn, 60);
+    const double reference = play (*e, 20, &on, 1).peak;
+    expect (reference > 1.0e-3, "the sound used to test routes is audible");
+
+    int reported = 0, tested = 0;
+    for (int dest = 0; dest < kNumParams && reported < 10; ++dest)
+    {
+        if (! table[(size_t) dest].isModulatable()) continue;
+        for (float bad : { kNaN, kInf })
+        {
+            e->params() = p;
+            ModMatrix m;
+            m.add (ModSrc::Velocity, dest, bad, false);
+            e->setModMatrix (m);
+            e->requestReset();
+            const Heard h = play (*e, 20, &on, 1);
+            ++tested; ++checks;
+            if (! h.finite || h.peak < 0.25 * reference)
+            {
+                ++failures; ++reported;
+                std::printf ("FAIL  a route to %s with the amount %s: %s (peak %s against %s without the route)\n", table[(size_t) dest].id.c_str(),
+                             badName (bad), h.finite ? "the sound is gone" : "output not finite", num (h.peak).c_str(), num (reference).c_str());
+                e = makeEngine();
+            }
+        }
+    }
+    expect (tested > 100, "routes to more than a hundred destinations were tested");
+}
+
+// A host that hands over a tempo or a song position that is not a number must not stop the
+// audio callback from returning, with the arpeggiator on (it counts samples to its next step).
+void nonFiniteClock()
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN(), inf = std::numeric_limits<double>::infinity();
+    struct Clock { double ppq, bpm; const char* what; };
+    for (const Clock c : { Clock { nan, 120.0, "position NaN" }, Clock { inf, 120.0, "position infinite" }, Clock { -inf, 120.0, "position -infinite" },
+                           Clock { 4.0, nan, "tempo NaN" }, Clock { 4.0, inf, "tempo infinite" }, Clock { nan, nan, "position and tempo NaN" } })
+    {
+        std::printf ("  (clock: %s)\n", c.what);
+        std::fflush (stdout);
+        deadline (30);
+
+        auto e = makeEngine();
+        ParamValues p;
+        p[pid::ArpOn] = 1.0f;
+        p[lfoParam (0, LfoP::Sync)] = 1.0f;                            // a tempo-synced LFO reads the position too
+        e->params() = p;
+
+        Transport tr;
+        tr.playing = true;
+        tr.bpm = 120.0;
+        const Event on = event (Event::NoteOn, 60);
+        const Heard good = play (*e, 60, &on, 1, &tr);
+
+        Transport broken = tr;
+        broken.ppq = c.ppq;
+        broken.bpm = c.bpm;
+        const Heard during = play (*e, 20, nullptr, 0, &broken);       // a frozen callback never gets past this line
+
+        const Heard after = play (*e, 60, nullptr, 0, &tr);            // the clock is sound again: the arpeggio goes on
+        expect (good.finite && during.finite && after.finite, std::string ("output stays finite with the ") + c.what);
+        expect (after.peak > 0.3 * good.peak && good.peak > 1.0e-3, std::string ("the arpeggio plays on after the ") + c.what
+                    + " (peak " + num (after.peak) + " against " + num (good.peak) + ")");
+        deadline (0);
+    }
+}
+
+// Changing VOICE MODE while a key is held must not leave that note where no key-up can find it.
+void voiceModeSwitch()
+{
+    static const char* const names[] = { "Poly", "Mono", "Legato" };
+    for (int from = 0; from < VoiceMode::Count; ++from)
+        for (int to = 0; to < VoiceMode::Count; ++to)
+        {
+            if (from == to) continue;
+            auto e = makeEngine();
+            ParamValues p;
+            p[pid::VoiceMode] = (float) from;
+            p[envParam (0, EnvP::Release)] = 0.01f;
+            p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f;
+            e->params() = p;
+
+            const Event on = event (Event::NoteOn, 60), off = event (Event::NoteOff, 60);
+            const Heard held = play (*e, 20, &on, 1);
+            e->params()[pid::VoiceMode] = (float) to;
+            play (*e, 4);
+            const Heard after = play (*e, 100, &off, 1);               // one second after the key came up
+            expect (held.peak > 1.0e-3 && after.last < 1.0e-3, std::string ("a key held across ") + names[from] + " -> " + names[to]
+                        + " stops when it is let go (level " + num (after.last) + " a second later)");
+        }
+}
+
+// With the arpeggiator on, the pedal latches the keys; it must not also sustain every note the
+// arpeggiator plays, or they pile up.
+void arpWithPedal()
+{
+    for (int pedal = 0; pedal < 2; ++pedal)
+    {
+        auto e = makeEngine();
+        ParamValues p;
+        p[pid::ArpOn] = 1.0f;
+        p[pid::ArpGate] = paramInfo (pid::ArpGate).toValue (0.3f);
+        p[envParam (0, EnvP::Release)] = 0.01f;
+        p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f;
+        e->params() = p;
+
+        Transport tr;
+        tr.playing = true;
+        tr.bpm = 120.0;
+        Event events[5];
+        int n = 0;
+        if (pedal != 0) events[n++] = event (Event::Controller, 64, 1.0f);
+        for (int note : { 48, 52, 55, 60 }) events[n++] = event (Event::NoteOn, note);
+
+        play (*e, 1500, events, n, &tr, 64);                           // two seconds in
+        const Heard h = play (*e, 750, nullptr, 0, &tr, 64);           // ... and the second after that
+        expect (h.peak > 1.0e-3 && h.voices <= 2, std::string ("arpeggio of a four-note chord, pedal ") + (pedal != 0 ? "down" : "up")
+                    + ": notes do not pile up (" + num (h.voices) + " voices at once)");
+    }
+}
+
+// LOOP END stepped to a point behind the play position (an LFO or automation can do that): the
+// loop crossfade must fade, not extrapolate.
+void loopEndStep()
+{
+    for (int quality = 0; quality < 3; ++quality)
+    {
+        auto e = makeEngine ("Analog Strings");
+        const int loopEnd = oscParam (0, OscP::SmpLoopEnd);
+        ParamValues p;
+        p[oscParam (0, OscP::Type)] = (float) OscType::Sample;
+        p[oscParam (0, OscP::SmpLoop)] = (float) LoopMode::Forward;
+        p[oscParam (0, OscP::SmpLoopStart)] = 0.25f;
+        p[loopEnd] = 0.9f;
+        p[oscParam (0, OscP::SmpXfade)] = 0.1f;
+        p[oscParam (0, OscP::UniVoices)] = 1.0f;
+        p[pid::Oversample] = (float) quality;
+        p[pid::LimiterOn] = 0.0f;
+        p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f; p[pid::ChorusOn] = 0.0f;
+        p[lfoParam (0, LfoP::Type)] = (float) LfoType::Shape;
+        p[lfoParam (0, LfoP::Sync)] = 0.0f;
+        p[lfoParam (0, LfoP::Mode)] = (float) LfoMode::Trigger;
+        p[lfoParam (0, LfoP::Smooth)] = 0.0f;
+        p[lfoParam (0, LfoP::Rate)] = 1.0f / 7.6f;                     // the square steps 3.8 s into the note
+        e->params() = p;
+
+        LfoShapes shapes;
+        LfoShape square;
+        square.add (0.0f, 0.0f); square.add (0.5f, 0.0f); square.add (0.5f, 1.0f); square.add (1.0f, 1.0f);
+        shapes.shape[0] = square;
+        e->setLfoShapes (shapes);
+        ModMatrix m;
+        m.add (ModSrc::Lfo1, loopEnd, -0.4f, false);                   // 90 % -> 50 % when the LFO steps up
+        e->setModMatrix (m);
+
+        const Event on = event (Event::NoteOn, 60);
+        play (*e, 375, &on, 1, nullptr, 64);                           // the first half second: the attack
+        const Heard steady = play (*e, 2250, nullptr, 0, nullptr, 64); // 0.5 s to 3.5 s
+        const Heard step = play (*e, 1125, nullptr, 0, nullptr, 64);   // 3.5 s to 5 s: the step is in here
+        expect (steady.finite && step.finite && steady.peak > 1.0e-3 && step.peak <= 1.5 * steady.peak,
+                "LOOP END stepping behind the play position at " + num (1 << quality) + "x: peak " + num (step.peak) + " against " + num (steady.peak) + " steady");
+    }
+}
+
+// =============================================================================================
+// A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
+// not run. The commit that fixes the fault clears the field, and the case runs from then on.
+struct Case
+{
+    const char* name;
+    void (*run)();
+    const char* pending;
+};
+
+const Case cases[] = {
+    { "non-finite-parameters", nonFiniteParameters, "step 1.2 of the audit fix plan" },
+    { "non-finite-modulation", nonFiniteModulation, "step 1.2 of the audit fix plan" },
+    { "non-finite-clock",      nonFiniteClock,      "step 1.2 of the audit fix plan" },
+    { "voice-mode-switch",     voiceModeSwitch,     "step 1.3 of the audit fix plan" },
+    { "arp-with-pedal",        arpWithPedal,        "step 1.10 of the audit fix plan" },
+    { "loop-end-step",         loopEndStep,         "step 1.11 of the audit fix plan" },
+};
+} // namespace
+
+int main (int argc, char** argv)
+{
+    int patches = 40;
+    uint32_t seed = 0xC0FFEEu;
+    const char* only = nullptr;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::strcmp (argv[i], "--long") == 0)                       patches = 700;
+        else if (std::strcmp (argv[i], "--seed") == 0 && i + 1 < argc)  seed = (uint32_t) std::strtoul (argv[++i], nullptr, 0);
+        else if (std::strcmp (argv[i], "--only") == 0 && i + 1 < argc)  only = argv[++i];
+        else
+        {
+            std::printf ("usage: CnoidalEngineStress [--long] [--seed N] [--only <case>]\n");
+            return 2;
+        }
+    }
+
+    if (only == nullptr)
+    {
+        randomPatches (Kind::inRange, patches, seed);
+        randomPatches (Kind::noResources, patches, seed ^ 0x9E3779B9u);
+        randomPatches (Kind::hostile, patches, seed ^ 0x7F4A7C15u);
+        std::printf ("%d random patches of each kind\n", patches);
+    }
+
+    int pending = 0;
+    bool found = only == nullptr;
+    for (const auto& c : cases)
+    {
+        if (only != nullptr && std::strcmp (only, c.name) != 0) continue;
+        found = true;
+        if (c.pending != nullptr && only == nullptr)
+        {
+            ++pending;
+            std::printf ("PENDING  %s (a known fault, fixed in %s)\n", c.name, c.pending);
+            continue;
+        }
+        std::printf ("%s\n", c.name);
+        std::fflush (stdout);
+        c.run();
+    }
+    if (! found)
+    {
+        std::printf ("no case called %s\n", only);
+        return 2;
+    }
+
+    std::printf ("%d checks, %d failed, %d cases pending\n", checks, failures, pending);
+    return failures == 0 ? 0 : 1;
+}

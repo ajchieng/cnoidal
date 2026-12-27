@@ -15,6 +15,8 @@
 //                                                 a folder named by CNOIDAL_USER_DIR has to be empty here as well
 //   CnoidalTool ui                                the editor itself, worked with a scripted mouse and keyboard and with no
 //                                                 window on screen; a folder named by CNOIDAL_USER_DIR has to be empty
+//   CnoidalTool processor [--long] [--only <case>]  damaged saved states, lying audio files, a broken host clock: what the
+//                                                 plug-in does with input it did not write (Tests/ProcessorTests.cpp)
 //   CnoidalTool repeat [--preset "Name"]          a render after a reset is the same every time, whatever came before
 //   CnoidalTool survey [--category X] [--note N]  measured attack, tail, balance, offset, brightness and pitch per preset
 //   CnoidalTool sample <audio file>               what a file loads as: length, rate, root note
@@ -49,6 +51,8 @@
 #include "UI/PluginEditor.h"
 
 #include "FactoryPresets.h"
+
+namespace cnoidal { int processorTests (const juce::StringArray& args); }      // Tests/ProcessorTests.cpp
 #include "Engine/Fft.h"
 
 #include <functional>
@@ -4236,6 +4240,7 @@ static int run (const juce::StringArray& args)
     if (command == "user")     return userPresets (args);
     if (command == "edits")    return edits (args);
     if (command == "ui")       return interfaceChecks (args);
+    if (command == "processor") return cnoidal::processorTests (args);
     if (command == "sample")   return sampleInfo (args);
     if (command == "repeat")   return repeatable (args);
     if (command == "survey")   return survey (args);
@@ -4248,7 +4253,7 @@ static int run (const juce::StringArray& args)
     if (command == "assist-show")  return assistShow (args);
     if (command == "assist-live")  return assistLive (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|processor|repeat|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
     return 2;
 }
 

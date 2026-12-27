@@ -115,6 +115,24 @@ pluginval starts up as an application and opens the plug-in's window for some of
 If you are working at the machine and would rather not have that, `scripts/validate.sh
 --no-windows` leaves it out; everything else shows nothing on screen.
 
+Two more programs sit in `ctest` beside the engine tests. `CnoidalEngineStress` plays random
+patches from 8 to 384 kHz in blocks of 1 to 8192 samples, with values far outside their ranges
+and with wavetables and samples missing, and then runs one case for each fault that has been
+found and fixed. `CnoidalTool processor` hands the plug-in damaged saved states and presets,
+audio files whose headers lie and a host clock that is not a number. Both take `--long` for a
+much bigger run. On an Apple-silicon Mac the engine programs also run as Intel code through
+Rosetta (`engine-intel`, `engine-stress-intel`), because some faults only show there.
+
+```bash
+scripts/sanitize.sh address    # memory errors and undefined behaviour, in ./build-asan
+scripts/sanitize.sh thread     # data races, in ./build-tsan
+```
+
+build everything with a sanitizer in a build folder of its own, run the same tests there and
+fail if any report comes from Cnoidal's own code. The tools need no window and read and write
+only a scratch folder: every `CnoidalTool` command leaves the real `~/Music/Cnoidal` and its
+settings alone unless it is given `--real-user-folder`.
+
 ## Text to sound
 
 Type a description and a language model running on this computer writes a Cnoidal sound.

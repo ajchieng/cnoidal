@@ -43,6 +43,25 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# A checked build of everything, for the tests: -DCNOIDAL_SANITIZE=address (which also looks for
+# undefined behaviour) or -DCNOIDAL_SANITIZE=thread. It needs a build folder of its own, which
+# scripts/sanitize.sh gives it. Never ship one.
+set(CNOIDAL_SANITIZE "" CACHE STRING "Build with a sanitizer, for the tests: address or thread")
+set_property(CACHE CNOIDAL_SANITIZE PROPERTY STRINGS "" address thread)
+if(CNOIDAL_SANITIZE)
+    if(MSVC)
+        message(FATAL_ERROR "CNOIDAL_SANITIZE is set up for Clang and GCC only.")
+    elseif(CNOIDAL_SANITIZE STREQUAL "address")
+        set(CNOIDAL_SANITIZE_FLAGS -fsanitize=address,undefined)
+    elseif(CNOIDAL_SANITIZE STREQUAL "thread")
+        set(CNOIDAL_SANITIZE_FLAGS -fsanitize=thread)
+    else()
+        message(FATAL_ERROR "CNOIDAL_SANITIZE is \"${CNOIDAL_SANITIZE}\"; it can be address or thread.")
+    endif()
+    add_compile_options(${CNOIDAL_SANITIZE_FLAGS} -fno-omit-frame-pointer -g)
+    add_link_options(${CNOIDAL_SANITIZE_FLAGS})
+endif()
+
 # JUCE lives in ./JUCE (see scripts/bootstrap.sh). Override with -DJUCE_PATH=/path/to/JUCE.
 set(JUCE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/JUCE" CACHE PATH "Path to the JUCE framework")
 if(NOT EXISTS "${JUCE_PATH}/CMakeLists.txt")
@@ -61,16 +80,20 @@ endif()
 # ---------------------------------------------------------------------------------------------
 include(cmake/Sources.cmake)
 
-add_library(cnoidal_engine STATIC ${CNOIDAL_ENGINE_SOURCES})
-target_include_directories(cnoidal_engine PUBLIC Source)
-target_compile_features(cnoidal_engine PUBLIC cxx_std_20)
-if(MSVC)
-    target_compile_options(cnoidal_engine PRIVATE /W4 /fp:fast)
-else()
-    target_compile_options(cnoidal_engine PRIVATE
-        -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
-        -fno-math-errno -fno-trapping-math -ffp-contract=fast)
-endif()
+# (A function, because the tests build a second copy of it as Intel code: see cmake/Tests.cmake.)
+function(cnoidal_add_engine name)
+    add_library(${name} STATIC ${CNOIDAL_ENGINE_SOURCES})
+    target_include_directories(${name} PUBLIC "${CMAKE_SOURCE_DIR}/Source")
+    target_compile_features(${name} PUBLIC cxx_std_20)
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W4 /fp:fast)
+    else()
+        target_compile_options(${name} PRIVATE
+            -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
+            -fno-math-errno -fno-trapping-math -ffp-contract=fast)
+    endif()
+endfunction()
+cnoidal_add_engine(cnoidal_engine)
 
 # ---------------------------------------------------------------------------------------------
 # Assets

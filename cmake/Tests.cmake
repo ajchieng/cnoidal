@@ -8,6 +8,7 @@ target_sources(CnoidalTool PRIVATE
     Tools/PresetsSynth.cpp
     Tools/PresetsSpace.cpp
     Tools/PresetsMotion.cpp
+    Tests/ProcessorTests.cpp
     ${CNOIDAL_PLUGIN_SOURCES}
     ${CNOIDAL_UI_SOURCES}
     ${CNOIDAL_ASSIST_SOURCES})
@@ -33,13 +34,53 @@ target_link_libraries(CnoidalTool
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
-# Engine tests: plain C++ against the engine library, no JUCE.
+# Engine tests: plain C++ against the engine library, no JUCE. The second program plays random
+# patches much harder and holds one case for each fault that has been found and fixed.
 add_executable(CnoidalEngineTests Tests/EngineTests.cpp)
 target_include_directories(CnoidalEngineTests PRIVATE Source)
 target_link_libraries(CnoidalEngineTests PRIVATE cnoidal_engine)
 
+add_executable(CnoidalEngineStress Tests/EngineStress.cpp)
+target_include_directories(CnoidalEngineStress PRIVATE Source)
+target_link_libraries(CnoidalEngineStress PRIVATE cnoidal_engine)
+
 enable_testing()
 add_test(NAME engine          COMMAND CnoidalEngineTests)
+add_test(NAME engine-stress   COMMAND CnoidalEngineStress)
+set_tests_properties(engine-stress PROPERTIES TIMEOUT 900)
+
+# The same two programs as Intel code, on an Apple-silicon Mac, through Rosetta. Some faults only
+# show there: a number that is not a number converts to 0 on Apple silicon and to the most
+# negative integer on Intel. (Not in a sanitizer build: the sanitizers do not run under Rosetta.)
+if(APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT CNOIDAL_SANITIZE)
+    execute_process(COMMAND arch -x86_64 /usr/bin/true RESULT_VARIABLE CNOIDAL_NO_ROSETTA OUTPUT_QUIET ERROR_QUIET)
+    if(CNOIDAL_NO_ROSETTA)
+        message(STATUS "Rosetta is not installed: the Intel runs of the engine tests are skipped")
+        add_test(NAME engine-intel        COMMAND ${CMAKE_COMMAND} -E echo "SKIP: Rosetta is not installed")
+        add_test(NAME engine-stress-intel COMMAND ${CMAKE_COMMAND} -E echo "SKIP: Rosetta is not installed")
+        set_tests_properties(engine-intel engine-stress-intel PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP")
+    elseif(CNOIDAL_UNIVERSAL)
+        add_test(NAME engine-intel        COMMAND arch -x86_64 $<TARGET_FILE:CnoidalEngineTests> --quick)
+        add_test(NAME engine-stress-intel COMMAND arch -x86_64 $<TARGET_FILE:CnoidalEngineStress>)
+        set_tests_properties(engine-intel engine-stress-intel PROPERTIES TIMEOUT 1800)
+    else()
+        cnoidal_add_engine(cnoidal_engine_intel)
+        add_executable(CnoidalEngineTestsIntel Tests/EngineTests.cpp)
+        add_executable(CnoidalEngineStressIntel Tests/EngineStress.cpp)
+        foreach(target cnoidal_engine_intel CnoidalEngineTestsIntel CnoidalEngineStressIntel)
+            set_target_properties(${target} PROPERTIES OSX_ARCHITECTURES x86_64)
+        endforeach()
+        foreach(target CnoidalEngineTestsIntel CnoidalEngineStressIntel)
+            target_include_directories(${target} PRIVATE Source)
+            target_link_libraries(${target} PRIVATE cnoidal_engine_intel)
+        endforeach()
+        add_test(NAME engine-intel        COMMAND CnoidalEngineTestsIntel --quick)
+        add_test(NAME engine-stress-intel COMMAND CnoidalEngineStressIntel)
+        set_tests_properties(engine-intel engine-stress-intel PROPERTIES TIMEOUT 1800)
+    endif()
+endif()
+# CnoidalTool gives itself an empty scratch user folder unless CNOIDAL_USER_DIR names one, so
+# these read the factory bank alone and never the real ~/Music/Cnoidal.
 add_test(NAME presets-level   COMMAND CnoidalTool check)
 add_test(NAME presets-state   COMMAND CnoidalTool state)
 add_test(NAME presets-repeat  COMMAND CnoidalTool repeat)
@@ -77,6 +118,11 @@ set_tests_properties(ui PROPERTIES
     FIXTURES_REQUIRED ui_folder
     ENVIRONMENT "CNOIDAL_USER_DIR=${CNOIDAL_TEST_UI_DIR}"
     TIMEOUT 300)
+
+# What the plug-in does with input it did not write: damaged saved states and presets, audio files
+# whose headers lie, a host clock that is not a number (Tests/ProcessorTests.cpp).
+add_test(NAME processor COMMAND CnoidalTool processor)
+set_tests_properties(processor PROPERTIES TIMEOUT 600)
 
 # Text to sound (development prototype): the reply grammar, applying a reply to a sound, the
 # checks and the repair loop, all with scripted replies, so no model has to be running.
