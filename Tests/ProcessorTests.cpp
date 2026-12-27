@@ -12,6 +12,7 @@
 #include "Assist/ModelServer.h"
 #include "Assist/SoundSpec.h"
 #include "Engine/WavetableFactory.h"
+#include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SafeJson.h"
@@ -1114,6 +1115,95 @@ void editorOpensAtSavedSize()
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// What the host hears about: gestures, and changes to the sound that are not parameters.
+struct HostEar : public juce::AudioProcessorListener
+{
+    explicit HostEar (juce::AudioProcessor& p) : proc (p)   { proc.addListener (this); }
+    ~HostEar() override                                    { proc.removeListener (this); }
+
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override
+    {
+        if (d.nonParameterStateChanged) ++stateChanges;
+        if (d.programChanged) ++programChanges;
+    }
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override   { ++begins; }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override     { ++ends; }
+
+    juce::AudioProcessor& proc;
+    int begins = 0, ends = 0, stateChanges = 0, programChanges = 0;
+};
+
+// A learned controller while the song plays is most likely recorded data being played back: it
+// moves its parameter, and adds no undo steps, opens no gestures and does not make the sound
+// "modified". Stopped, it is someone's hand. Host automation never counts as editing.
+void controllersAndAutomation()
+{
+    Rig rig;
+    rig.proc.setPlayHead (&rig.clock);
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 22;
+    juce::MidiBuffer midi;
+    const auto turn = [&] (int value)
+    {
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, value), 0);
+        rig.block (midi);
+        rig.proc.serviceControllers();
+    };
+    rig.proc.learnController (id);
+    turn (64);
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+    rig.proc.endUndoGroup();
+    juce::Thread::sleep (450);                                  // (any gesture from the learning has come to rest)
+    rig.proc.serviceControllers();
+
+    // played back: the song is running
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    HostEar ear (rig.proc);
+    const int historyBefore = rig.proc.historyVersion();
+    rig.clock.playing = true;
+    for (int v = 0; v < 120; v += 10)
+        turn (v);
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();
+    expect (std::abs (rig.proc.param (id).getValue() - rig.proc.param (id).convertTo0to1 (cno::paramInfo (id).toValue (110.0f / 127.0f))) < 0.01f,
+            "a learned controller moves its parameter while the song plays");
+    expect (ear.begins == 0 && ear.ends == 0 && rig.proc.historyVersion() == historyBefore && ! rig.proc.isModified(),
+            "... and adds no undo step, opens no gesture for the host to record, and does not count as editing the sound ("
+                + juce::String (ear.begins) + " gestures, " + juce::String (rig.proc.historyVersion() - historyBefore) + " history changes)");
+
+    // by hand: the song is stopped
+    rig.clock.playing = false;
+    turn (20);
+    turn (30);
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();
+    expect (ear.begins == 1 && ear.ends == 1 && rig.proc.historyVersion() > historyBefore && rig.proc.isModified(),
+            "with the song stopped, the same move is one gesture and one undo step, and the sound counts as edited");
+
+    // the panel holds the parameter's gesture while the controller moves it: one gesture, not two nested
+    rig.proc.endUndoGroup();
+    const int begins = ear.begins, ends = ear.ends;
+    rig.proc.param (id).beginChangeGesture();
+    turn (90);
+    rig.proc.param (id).endChangeGesture();
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();
+    expect (ear.begins == begins + 1 && ear.ends == ends + 1, "a controller moving a parameter whose gesture the panel holds opens no second gesture ("
+                + juce::String (ear.begins - begins) + " begun, " + juce::String (ear.ends - ends) + " ended)");
+
+    // automation: the host moves a parameter, with no gesture
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int level = (int) cno::pid::AmpLevel;
+    for (float x : { 0.2f, 0.5f, 0.8f })
+        rig.proc.param (level).setValueNotifyingHost (x);
+    rig.block (midi);
+    expect (! rig.proc.isModified(), "host automation does not count as editing the sound");
+    ControllerMap::shared().forget (id);
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1157,6 +1247,7 @@ const Case cases[] = {
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
     { "lying-wav-headers",     lyingWavHeaders,        nullptr },
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
+    { "controllers-and-automation", controllersAndAutomation, nullptr },
 };
 } // namespace
 

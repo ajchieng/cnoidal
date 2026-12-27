@@ -98,7 +98,8 @@ namespace
     constexpr juce::uint32 kControllerRestMs = 400;        // a controller that has been still this long has finished its move
 }
 
-// Flags the patch as edited when any parameter moves. May be called on the audio thread.
+// Hears the parameters' gestures, which is where edits are recorded. (A parameter that simply
+// moves, as host automation moves it, is not an edit: see gestureChanged.)
 struct CnoidalProcessor::ParamWatcher : public juce::AudioProcessorParameter::Listener
 {
     explicit ParamWatcher (CnoidalProcessor& p) : owner (p)
@@ -111,11 +112,7 @@ struct CnoidalProcessor::ParamWatcher : public juce::AudioProcessorParameter::Li
         for (auto* prm : owner.params) prm->removeListener (this);
     }
 
-    void parameterValueChanged (int, float) override
-    {
-        if (! owner.loading.load (std::memory_order_relaxed))
-            owner.modified.store (true, std::memory_order_relaxed);
-    }
+    void parameterValueChanged (int index, float) override    { owner.valueMoved (index); }
 
     void parameterGestureChanged (int index, bool starting) override   { owner.gestureChanged (index, starting); }
 
@@ -357,6 +354,7 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
     transport.bpm = lastBpm;
+    transportRunning.store (transport.playing, std::memory_order_relaxed);
 
     // ---- audio ----
     // Stereo renders straight into the host's buffer. Mono (or no output at all) renders into
@@ -991,6 +989,16 @@ void CnoidalProcessor::clearHistory()
 
 // A gesture is one move of a control on the panel, or of a learned controller: press, turn,
 // let go. Whatever it changed is one step, recorded when it ends.
+void CnoidalProcessor::valueMoved (int parameterIndex)
+{
+    // Only a move made in a gesture, on the message thread, is someone editing the sound.
+    if (! onMessageThread() || loading.load() || restoring.load() || ! juce::isPositiveAndBelow (parameterIndex, (int) idOfIndex.size()))
+        return;
+    const int id = idOfIndex[(size_t) parameterIndex];
+    if (id >= 0 && gestureOpen[(size_t) id] && ! modified.exchange (true))
+        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+}
+
 void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
 {
     if (! onMessageThread() || ! juce::isPositiveAndBelow (parameterIndex, (int) idOfIndex.size()))
@@ -1016,6 +1024,11 @@ void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
     if (juce::exactlyEqual (before, after) || restoring.load() || loading.load()
          || gestureEpoch[at] != stateEpoch.load())      // the whole sound changed underneath: not this control's doing
         return;
+
+    // A move made by hand (on the panel, or with a learned controller while the song is stopped)
+    // is an edit: the sound now differs from its preset. Automation is not, and has no gesture.
+    if (! modified.exchange (true))
+        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
 
     if (editActive.load())
     {
@@ -1223,7 +1236,12 @@ void CnoidalProcessor::serviceControllers()
             auto& prm = param (id);
             const float norm = prm.convertTo0to1 (cno::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed)));
 
-            if (! controllerIsOpen[at])
+            // While the song plays, a learned controller is most likely recorded data being played
+            // back: it moves the parameter and nothing else, so it adds no undo steps, does not
+            // count as editing the sound, and opens no gesture for a host to record. A gesture the
+            // panel already has open for this parameter is not opened a second time either.
+            const bool performing = transportRunning.load (std::memory_order_relaxed);
+            if (! controllerIsOpen[at] && ! gestureOpen[at] && ! performing)
             {
                 // one gesture for the whole move, so a host that is recording automation writes it properly
                 controllerGesture = true;

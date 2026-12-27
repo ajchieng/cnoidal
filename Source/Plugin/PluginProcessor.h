@@ -172,6 +172,7 @@ private:
     void clearHistory();
     void restore (const Edit& edit, bool back);
     void gestureChanged (int parameterIndex, bool starting);
+    void valueMoved (int parameterIndex);
 
     // controllers
     bool controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept;
@@ -217,6 +218,7 @@ private:
     std::vector<char>  gestureOpen, gestureWasModified;
     std::vector<int>   gestureEpoch;
     bool controllerGesture = false;                 // the gesture being opened or closed belongs to a MIDI controller
+    std::atomic<bool> transportRunning { false };   // the host's song is playing (audio thread writes)
 
     // ---- MIDI learn ----
     struct ControllerValue
