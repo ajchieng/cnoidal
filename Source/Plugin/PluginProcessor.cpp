@@ -205,6 +205,7 @@ CnoidalProcessor::CnoidalProcessor()
     controllerValues = std::make_unique<ControllerValue[]> (n);
     heldIds.reserve (n);
     heldValue.assign (n, 0.0f);
+    heldRaw.assign (n, 0.0f);
     isHeld.assign (n, 0);
     controllerOpen.reserve (n);
     controllerIsOpen.assign (n, 0);
@@ -278,12 +279,15 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         target.v[i] = raw[(size_t) i]->load (std::memory_order_relaxed);
 
     // What a MIDI controller has just set stays set until the parameter itself has caught up
-    // (that happens on the message thread, a moment later).
+    // (that happens on the message thread, a moment later), or until something else moves the
+    // parameter: automation or a restored state must not be held off for good where the message
+    // thread is not running (an offline render, a host with no window).
     for (size_t k = 0; k < heldIds.size();)
     {
         const int id = heldIds[k];
         const auto& c = controllerValues[(size_t) id];
-        if (c.taken.load (std::memory_order_acquire) == c.posted.load (std::memory_order_relaxed))
+        if (c.taken.load (std::memory_order_acquire) == c.posted.load (std::memory_order_relaxed)
+             || ! juce::exactlyEqual (target.v[id], heldRaw[(size_t) id]))
         {
             isHeld[(size_t) id] = 0;
             heldIds[k] = heldIds.back();
@@ -1186,6 +1190,7 @@ bool CnoidalProcessor::controllerMoved (int controller, float value01, cno::Para
 
     const float real = cno::paramInfo (id).toValue (value01);
     const auto at = (size_t) id;
+    heldRaw[at] = raw[at]->load (std::memory_order_relaxed);    // the parameter as the controller found it
     target.v[id] = real;                                 // heard at once ...
     heldValue[at] = real;
     if (! isHeld[at])

@@ -1204,6 +1204,35 @@ void controllersAndAutomation()
     ControllerMap::shared().forget (id);
 }
 
+// Where nothing services the controllers (an offline render, a host with no window), the value a
+// learned controller set is held: until automation or a restored state moves the parameter.
+void controllerHoldLetsGo()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 23;
+    juce::MidiBuffer midi;
+    rig.proc.learnController (id);
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 64), 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+
+    const float top = cno::paramInfo (id).max;
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 127), 0);
+    rig.block (midi);
+    rig.run (20);                                                       // nothing services the controllers
+    expect (std::abs (rig.proc.engine().params().v[id] - top) < 1.0f, "with nothing servicing the controllers, the controller's value holds");
+
+    const float low = cno::paramInfo (id).toValue (0.2f);
+    rig.proc.param (id).setValueNotifyingHost (rig.proc.param (id).convertTo0to1 (low));     // automation
+    rig.run (2);
+    expect (std::abs (rig.proc.engine().params().v[id] - low) < 1.0f, "until automation moves the parameter: then the automation is heard ("
+                + juce::String (rig.proc.engine().params().v[id], 1) + " Hz, automation says " + juce::String (low, 1) + ")");
+    ControllerMap::shared().forget (id);
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1248,6 +1277,7 @@ const Case cases[] = {
     { "lying-wav-headers",     lyingWavHeaders,        nullptr },
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
     { "controllers-and-automation", controllersAndAutomation, nullptr },
+    { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
 };
 } // namespace
 

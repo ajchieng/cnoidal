@@ -235,6 +235,7 @@ private:
     // audio thread: parameters a controller has moved and the host has not been told about yet
     std::vector<int> heldIds;
     std::vector<float> heldValue;
+    std::vector<float> heldRaw;                     // the parameter's own value when its controller last moved
     std::vector<char> isHeld;
 
     // message thread: the gestures opened for controllers
