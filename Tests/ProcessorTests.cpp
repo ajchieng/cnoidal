@@ -19,6 +19,7 @@
 #include "UI/Theme.h"
 
 #include <functional>
+#include <thread>
 #include <iostream>
 
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
@@ -1252,6 +1253,50 @@ void emptyBlockMidi()
     expect (playing > 1.0e-3f && after < 1.0e-4f, "a note-off in a block of no samples stops the note (level " + juce::String (after) + " two seconds later)");
 }
 
+// The on-screen keyboard: its notes are played, the host's notes are shown on it and not played a
+// second time, and the audio thread never waits for it.
+void onScreenKeyboard()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::MidiBuffer midi;
+
+    rig.proc.keyboardState.noteOn (1, 60, 0.8f);                       // a click on the keyboard
+    const float clicked = juce::jmax (rig.block (midi), rig.run (5));
+    rig.proc.keyboardState.noteOff (1, 60, 0.0f);
+    rig.run (200);
+    expect (clicked > 1.0e-3f && rig.run (5) < 1.0e-4f, "a note clicked on the keyboard plays, and stops when it is let go");
+
+    midi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.8f), 0);         // a note the host plays
+    rig.block (midi);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (150);    // (the keyboard is shown it on the message thread)
+    rig.run (5);
+    expect (rig.proc.keyboardState.isNoteOn (1, 64) && rig.proc.engine().display().activeVoices.load() == 1,
+            "a note the host plays is shown on the keyboard, and is not played a second time ("
+                + juce::String (rig.proc.engine().display().activeVoices.load()) + " voices)");
+    midi.addEvent (juce::MidiMessage::noteOff (1, 64), 0);
+    rig.block (midi);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+    expect (! rig.proc.keyboardState.isNoteOn (1, 64), "... and taken off it when it ends");
+
+    // something holds the keyboard for a third of a second (it does while it hands out a click)
+    struct Slow : public juce::MidiKeyboardState::Listener
+    {
+        void handleNoteOn (juce::MidiKeyboardState*, int, int, float) override   { juce::Thread::sleep (300); }
+        void handleNoteOff (juce::MidiKeyboardState*, int, int, float) override  {}
+    } slow;
+    rig.proc.keyboardState.addListener (&slow);
+    std::thread clicker ([&rig] { rig.proc.keyboardState.noteOn (1, 67, 0.5f); });
+    juce::Thread::sleep (50);
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    rig.block (midi);
+    const double took = juce::Time::getMillisecondCounterHiRes() - start;
+    clicker.join();
+    rig.proc.keyboardState.removeListener (&slow);
+    rig.proc.keyboardState.allNotesOff (1);
+    expect (took < 100.0, "the audio thread does not wait while the keyboard is busy (a block took " + juce::String (juce::roundToInt (took)) + " ms)");
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1298,6 +1343,7 @@ const Case cases[] = {
     { "controllers-and-automation", controllersAndAutomation, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
+    { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
 };
 } // namespace
 

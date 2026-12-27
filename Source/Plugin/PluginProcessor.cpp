@@ -124,7 +124,30 @@ struct CnoidalProcessor::ControllerTimer : public juce::Timer
 {
     explicit ControllerTimer (CnoidalProcessor& p) : owner (p)   { startTimerHz (30); }
     ~ControllerTimer() override                                  { stopTimer(); }
-    void timerCallback() override                                { owner.serviceControllers(); }
+    void timerCallback() override                                { owner.serviceControllers(); owner.showPlayedKeys(); }
+
+    CnoidalProcessor& owner;
+};
+
+// Notes clicked on the on-screen keyboard (message thread) go to the audio thread through a queue
+// that takes no lock. (JUCE's own way, processNextMidiBuffer on the audio thread, takes a lock the
+// keyboard holds while it is clicked, and adds to the host's MIDI buffer.)
+struct CnoidalProcessor::KeyboardFeed : public juce::MidiKeyboardState::Listener
+{
+    explicit KeyboardFeed (CnoidalProcessor& p) : owner (p)    { owner.keyboardState.addListener (this); }
+    ~KeyboardFeed() override                                   { owner.keyboardState.removeListener (this); }
+
+    void handleNoteOn (juce::MidiKeyboardState*, int, int note, float velocity) override   { send (note, velocity, true); }
+    void handleNoteOff (juce::MidiKeyboardState*, int, int note, float velocity) override  { send (note, velocity, false); }
+
+    void send (int note, float velocity, bool on)
+    {
+        if (owner.echoingKeys)                                  // a note the host played, being shown: not to be played again
+            return;
+        const auto scope = owner.keysToAudio.write (1);
+        if (scope.blockSize1 > 0)
+            owner.keysToAudioData[scope.startIndex1] = { (juce::uint8) juce::jlimit (0, 127, note), velocity, on };
+    }
 
     CnoidalProcessor& owner;
 };
@@ -214,6 +237,7 @@ CnoidalProcessor::CnoidalProcessor()
 
     events.resize ((size_t) kMaxEvents);
     watcher = std::make_unique<ParamWatcher> (*this);
+    keyboardFeed = std::make_unique<KeyboardFeed> (*this);
     uiScale.store (settings::windowScale());        // a saved session brings its own
 
     currentResources = resolveResources (current, missing);
@@ -229,7 +253,26 @@ CnoidalProcessor::~CnoidalProcessor()
     controllerTimer.reset();
     if (onMessageThread())
         closeControllerGestures (true);
+    keyboardFeed.reset();
     watcher.reset();
+}
+
+void CnoidalProcessor::showPlayedKeys()
+{
+    const auto scope = keysToDisplay.read (keysToDisplay.getNumReady());
+    const auto show = [this] (int start, int size)
+    {
+        for (int i = start; i < start + size; ++i)
+        {
+            const KeyNote& k = keysToDisplayData[i];
+            echoingKeys = true;
+            if (k.on) keyboardState.noteOn (1, k.note, juce::jmax (0.01f, k.velocity));
+            else      keyboardState.noteOff (1, k.note, k.velocity);
+            echoingKeys = false;
+        }
+    };
+    show (scope.startIndex1, scope.blockSize1);
+    show (scope.startIndex2, scope.blockSize2);
 }
 
 // =============================================================================================
@@ -270,8 +313,6 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const auto startTicks = juce::Time::getHighResolutionTicks();
     const int n = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
-
-    keyboardState.processNextMidiBuffer (midi, 0, n, true);       // adds notes clicked on the on-screen keyboard
 
     // ---- parameters ----
     auto& target = synth->params();
@@ -316,6 +357,29 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         e.value = v;
     };
 
+    // notes clicked on the on-screen keyboard, at the start of the block
+    {
+        const auto scope = keysToAudio.read (keysToAudio.getNumReady());
+        const auto take = [&] (int start, int size)
+        {
+            for (int i = start; i < start + size; ++i)
+            {
+                const KeyNote& k = keysToAudioData[i];
+                push (0, k.on ? cno::Event::NoteOn : cno::Event::NoteOff, 0, k.note, k.velocity, ! k.on);
+            }
+        };
+        take (scope.startIndex1, scope.blockSize1);
+        take (scope.startIndex2, scope.blockSize2);
+    }
+
+    // and the notes the host plays are shown on it (on the message thread, a moment later)
+    const auto showKey = [this] (int note, float velocity, bool on)
+    {
+        const auto scope = keysToDisplay.write (1);
+        if (scope.blockSize1 > 0)
+            keysToDisplayData[scope.startIndex1] = { (juce::uint8) juce::jlimit (0, 127, note), velocity, on };
+    };
+
     for (const auto meta : midi)
     {
         if (meta.numBytes > 3)                                    // system exclusive: nothing for us
@@ -323,8 +387,8 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const auto msg = meta.getMessage();
         const int ch = msg.getChannel() - 1, at = meta.samplePosition;
 
-        if (msg.isNoteOn())                 push (at, cno::Event::NoteOn, ch, msg.getNoteNumber(), msg.getFloatVelocity(), false);
-        else if (msg.isNoteOff())           push (at, cno::Event::NoteOff, ch, msg.getNoteNumber(), msg.getFloatVelocity(), true);
+        if (msg.isNoteOn())                 { push (at, cno::Event::NoteOn, ch, msg.getNoteNumber(), msg.getFloatVelocity(), false); showKey (msg.getNoteNumber(), msg.getFloatVelocity(), true); }
+        else if (msg.isNoteOff())           { push (at, cno::Event::NoteOff, ch, msg.getNoteNumber(), msg.getFloatVelocity(), true); showKey (msg.getNoteNumber(), 0.0f, false); }
         else if (msg.isPitchWheel())
         {
             const int w = msg.getPitchWheelValue() - 8192;
@@ -413,7 +477,7 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
 void CnoidalProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
-    keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
+    keysToAudio.read (keysToAudio.getNumReady());               // clicked notes are not played while bypassed
     midi.clear();
     buffer.clear();
     // Nothing is left over when the bypass ends: no hanging note, and no delay or reverb tail from

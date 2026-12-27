@@ -146,6 +146,8 @@ public:
 
     // ---- for the editor and the tools ----
     cno::Engine& engine() noexcept                           { return *synth; }
+    // The on-screen keyboard. Its notes reach the audio thread through a queue that takes no lock,
+    // and the notes the host plays reach its display the other way, on the message thread.
     juce::MidiKeyboardState keyboardState;
     void panic()                                             { synth->requestPanic(); }
     std::atomic<float> uiScale { 1.0f };
@@ -245,6 +247,16 @@ private:
 
     struct ControllerTimer;
     std::unique_ptr<ControllerTimer> controllerTimer;
+
+    // ---- the on-screen keyboard ----
+    struct KeyNote { juce::uint8 note = 0; float velocity = 0.0f; bool on = false; };
+    static constexpr int kKeyQueue = 256;
+    struct KeyboardFeed;
+    std::unique_ptr<KeyboardFeed> keyboardFeed;
+    juce::AbstractFifo keysToAudio { kKeyQueue }, keysToDisplay { kKeyQueue };
+    KeyNote keysToAudioData[kKeyQueue], keysToDisplayData[kKeyQueue];
+    bool echoingKeys = false;                       // (message thread) the display is being told; not a note to play
+    void showPlayedKeys();                          // message thread: notes the host played, onto the keyboard
 
     static constexpr int kMaxEvents = 4096;
     std::vector<cno::Event> events;
