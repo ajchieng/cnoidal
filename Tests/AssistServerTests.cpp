@@ -371,13 +371,16 @@ struct Bystander                                    // some program of the user'
 };
 #endif
 
+// What a stand-in answers to --version: the build START was tested with.
+const char* const kVersion = "case \"$1\" in --version) echo \"version: 1.2.0 (build 13368, commit 0)\" >&2; exit 0 ;; esac\n";
+
 assist::ModelServer::Config serverConfig (const juce::File& folder, int port)
 {
     folder.deleteRecursively();
     folder.createDirectory();
     assist::ModelServer::Config config;
     config.program = folder.getChildFile ("llama-server");
-    config.program.replaceWithText ("#!/bin/sh\necho \"$@\" > '" + folder.getChildFile ("arguments.txt").getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
+    config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "echo \"$@\" > '" + folder.getChildFile ("arguments.txt").getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
     config.program.setExecutePermission (true);
     config.model = folder.getChildFile ("The-Model-Q4.gguf");
     config.model.replaceWithText ("not a model");
@@ -556,7 +559,7 @@ void programChecks()
     {
         auto config = serverConfig (folder, nowhere);
         const juce::File seen = folder.getChildFile ("environment.txt");
-        config.program.replaceWithText ("#!/bin/sh\nenv > '" + seen.getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
+        config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "env > '" + seen.getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
         config.program.setExecutePermission (true);
         ::setenv ("CNOIDAL_TEST_SECRET", "from the host", 1);
         assist::ModelServer server (config);
@@ -821,6 +824,39 @@ void serverHangsUp()
     expect (! reply.ok && reply.error.isNotEmpty(), "a server that hangs up in the middle of a request is reported, and the program goes on (" + reply.error + ")");
 }
 
+// START asks the program which build of llama.cpp it is, and refuses one older than the build it
+// was tried with.
+void programVersion()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Program version");
+    struct Case { const char* what; const char* says; bool runs; };
+    const Case cases[] = {
+        { "an older build",                       "version: 1.0.0 (build 9000, commit abc)",  false },
+        { "the build it was tried with",          "version: 1.2.0 (build 13368, commit abc)", true },
+        { "a newer build",                        "version: 2.0.0 (build 20000, commit abc)", true },
+        { "a program that does not say",          "",                                          true },
+    };
+    for (const auto& c : cases)
+    {
+        auto config = serverConfig (folder, freePort());
+        config.program.replaceWithText ("#!/bin/sh\ncase \"$1\" in --version) echo \"" + juce::String (c.says) + "\" >&2; exit 0 ;; esac\nexec sleep 300\n", false, false, "\n");
+        config.program.setExecutePermission (true);
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        const auto status = server.check();
+        if (c.runs)
+            expect (error.isEmpty() && status.state == State::loading, juce::String (c.what) + " is run" + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+        else
+            expect (error.contains ("build 9000") && error.contains ("13368") && status.state != State::loading && ! config.pidFile.existsAsFile(),
+                    juce::String (c.what) + " is refused, and START says why (" + error + ")");
+        server.stop();
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -872,6 +908,7 @@ const Case cases[] = {
     { "start-beside-stranger", startBesideStranger },
     { "key-and-model",        keyAndModel },
     { "program-checks",       programChecks },
+    { "program-version",      programVersion },
     { "leases",               leases },
     { "last-one-out",         lastOneOut },
     { "orphans",              orphans },

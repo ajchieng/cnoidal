@@ -296,6 +296,9 @@ namespace prepared
         "\"set\": {\"env1_release\": 3.5, \"reverb_decay\": 6.0}}";
 }
 
+// What a stand-in for llama-server answers to --version: the build START was tested with.
+const char* const kStandInVersion = "case \"$1\" in --version) echo \"version: 1.2.0 (build 13368, commit 0)\" >&2; exit 0 ;; esac\n";
+
 // Where a model's program would be if there were one: stand-ins in `folder`, on a port nobody uses.
 // `program` is what the stand-in for llama-server does when it is started.
 assist::ModelServer::Config standInModel (const juce::File& folder, const juce::String& program = "exec sleep 30")
@@ -303,7 +306,7 @@ assist::ModelServer::Config standInModel (const juce::File& folder, const juce::
     folder.createDirectory();
     assist::ModelServer::Config config;
     config.program = folder.getChildFile ("stand-in-server");
-    config.program.replaceWithText ("#!/bin/sh\n" + program + "\n", false, false, "\n");
+    config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kStandInVersion) + program + "\n", false, false, "\n");
     config.program.setExecutePermission (true);
     config.model = folder.getChildFile ("Stand-In-Model.gguf");
     config.model.replaceWithText ("not a model");

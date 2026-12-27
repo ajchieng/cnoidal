@@ -91,6 +91,10 @@ public:
     // Whether this build can start a program at all (not on Windows yet).
     static bool canStart() noexcept;
 
+    // The build of llama.cpp that START was tested with (llama.cpp 1.2.0). An older one may not
+    // know the options START gives it, so START refuses it.
+    static constexpr int kTestedLlamaBuild = 13368;
+
     // What the process file says about a running process: its number, when it began and, for a
     // server that START began, how long it waits before it unloads the model. Empty if there is
     // no such process, or it has ended and is only waiting to be collected.
@@ -140,6 +144,7 @@ private:
     juce::String logTail() const;
     juce::String readKey() const;
     juce::String programProblem() const;        // why the program may not be run; empty if it may
+    int programBuild() const;                   // the llama.cpp build it says it is; 0 if it does not say
     bool sameModel (const juce::String& path) const;
 
     bool anyoneElse();                          // (with leaseLock held)

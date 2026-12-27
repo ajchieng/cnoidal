@@ -863,7 +863,7 @@ assist::ModelServer::Config serverIn (const juce::File& folder, const juce::Stri
     folder.createDirectory();
     assist::ModelServer::Config config;
     config.program = folder.getChildFile ("llama-server");          // found under this name by the script too
-    config.program.replaceWithText ("#!/bin/sh\n" + program + "\n", false, false, "\n");
+    config.program.replaceWithText ("#!/bin/sh\ncase \"$1\" in --version) echo \"version: 1.2.0 (build 13368, commit 0)\"; exit 0 ;; esac\n" + program + "\n", false, false, "\n");
     config.program.setExecutePermission (true);
     config.model = folder.getChildFile ("model.gguf");
     config.model.replaceWithText ("not a model");

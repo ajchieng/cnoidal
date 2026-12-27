@@ -145,10 +145,15 @@ Type a description and a language model running on this computer writes a Cnoida
 Nothing is sent anywhere, and there is no account or key.
 
 It needs [llama.cpp](https://github.com/ggml-org/llama.cpp) (`brew install llama.cpp`) and a
-model file, neither of which is part of Cnoidal or downloaded by it. Cnoidal expects
-Qwen3.6-27B at 4-bit (about 17 GB, Apache 2.0 licence) in
-`~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`. A Mac with 32 GB of
-memory or more is a sensible minimum for that model.
+model file, neither of which is part of Cnoidal or downloaded by it. It was tried with
+llama.cpp 1.2.0 (build 13368); START refuses an older build, which may not know the options it
+is given. Cnoidal expects Qwen3.6-27B at 4-bit (Apache 2.0 licence): the file
+`Qwen3.6-27B-Q4_K_M.gguf` from [unsloth/Qwen3.6-27B-GGUF](https://huggingface.co/unsloth/Qwen3.6-27B-GGUF)
+on Hugging Face, 16,817,244,384 bytes, SHA-256
+`5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0`
+(`shasum -a 256` on the file prints it), in
+`~/Library/Application Support/Cnoidal/Models/`. A Mac with 32 GB of memory or more is a
+sensible minimum for that model.
 
 **In the plug-in: the ASK page.** The fourth page of the window holds the conversation, the
 list of what the last answer changed, the sound that is loaded with its measurements, and the

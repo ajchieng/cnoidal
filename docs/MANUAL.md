@@ -614,9 +614,13 @@ Cnoidal can be built without this page. If your copy has no ASK tab, it was.
 **What it needs.** Two things that Cnoidal does not install or download:
 
 - The program that runs the model, llama.cpp. In Terminal: `brew install llama.cpp`
-  (that needs [Homebrew](https://brew.sh)).
-- A model file. Cnoidal looks for Qwen3.6-27B at 4 bits, a file of about 17 GB, at
-  `~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`.
+  (that needs [Homebrew](https://brew.sh)). Cnoidal was tried with llama.cpp 1.2.0, and START
+  refuses an older one: `brew upgrade llama.cpp` brings it up to date.
+- A model file: Qwen3.6-27B at 4 bits, the file `Qwen3.6-27B-Q4_K_M.gguf` from
+  [unsloth/Qwen3.6-27B-GGUF](https://huggingface.co/unsloth/Qwen3.6-27B-GGUF) on Hugging Face
+  (about 17 GB). Put it in `~/Library/Application Support/Cnoidal/Models/`. To check that the
+  download is whole, `shasum -a 256` followed by the file's path, in Terminal, should print
+  `5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0`.
 
 While the model is loaded it takes about as much memory as the file is large, so a Mac with
 32 GB of memory or more is a sensible minimum. START and STOP work on macOS.

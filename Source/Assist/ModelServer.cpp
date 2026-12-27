@@ -482,6 +482,29 @@ juce::String ModelServer::programProblem() const
    #endif
 }
 
+int ModelServer::programBuild() const
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    // "version: 1.2.0 (build 13368, commit 7b923e60a)", on either stream
+    juce::StringArray line { "/usr/bin/env", "-i" };
+    line.addArray (minimalEnvironment());
+    line.addArray ({ settings.program.getFullPathName(), "--version" });
+    juce::ChildProcess process;
+    if (! process.start (line, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
+        return 0;
+    if (! process.waitForProcessToFinish (5000))
+    {
+        process.kill();
+        return 0;
+    }
+    const juce::String said = process.readAllProcessOutput();
+    const juce::String number = said.fromFirstOccurrenceOf ("(build ", false, false).initialSectionContainingOnly ("0123456789");
+    return number.isNotEmpty() ? juce::jlimit (0, 100000000, number.getIntValue()) : 0;
+   #else
+    return 0;
+   #endif
+}
+
 juce::String ModelServer::readKey() const
 {
    #if CNOIDAL_CAN_START_PROGRAMS
@@ -615,6 +638,13 @@ juce::String ModelServer::start()
         return "llama-server was not found at " + settings.program.getFullPathName();
     if (const juce::String problem = programProblem(); problem.isNotEmpty())
         return "Cnoidal will not run llama-server from where it is: " + problem + ".";
+    if (const int build = programBuild(); build > 0 && build < kTestedLlamaBuild)
+        return "This llama-server is build " + juce::String (build) + " of llama.cpp, older than the build " + juce::String (kTestedLlamaBuild)
+               + " Cnoidal was tried with, and may not know the options START gives it. Update llama.cpp"
+              #if JUCE_MAC
+               + " (in Terminal: brew upgrade llama.cpp)"
+              #endif
+               + ".";
     if (! settings.model.existsAsFile())
         return "There is no model file at " + settings.model.getFullPathName();
 
