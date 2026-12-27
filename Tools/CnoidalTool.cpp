@@ -1444,7 +1444,9 @@ int userPresets (const juce::StringArray& args)
         }
 
         expect (proc.importSample (0, wav).isEmpty(), "a WAV file loads as a sample");
-        expect (proc.patch().osc[0].sample == "file:" + wav.getFullPathName(), "the sound refers to the file");
+        const juce::File kept = Library::sampleDir().getChildFile (wav.getFileName());
+        expect (proc.patch().osc[0].sample == "sample:" + wav.getFileName() && kept.hasIdenticalContentTo (wav),
+                "the sound refers to a copy kept in the samples folder, by its name there (" + proc.patch().osc[0].sample + ")");
         expect (std::abs (proc.value (cno::oscParam (0, cno::OscP::SmpRoot)) - 48.0f) < 0.5f, "the root note comes from the file name (C2)");
         expect (proc.missingSample (0).isEmpty(), "and nothing is reported missing");
 
@@ -1456,7 +1458,7 @@ int userPresets (const juce::StringArray& args)
         expect (measure (l, r).peak > 0.01f, "the sample is heard");
 
         expect (proc.saveUserPreset ("With My Sample", "User", "").isEmpty(), "a sound using it saves");
-        expect (wav.deleteFile(), "remove the sample file");
+        expect (wav.deleteFile() && kept.deleteFile(), "remove the sample file, and its copy");
         proc.loadPreset (original);
         expect (proc.loadPreset (proc.presets.indexOf ("With My Sample", "User", true)).isEmpty(), "the preset still loads without its sample");
         expect (proc.missingSample (0) == "Test Pad C2.wav", "and says which file is missing");
@@ -1821,7 +1823,8 @@ int edits (const juce::StringArray&)
             juce::String why;
             expect (proc.undo() && Sound (proc).sameAs (start, &why) && proc.resources()->sample[0] != nullptr
                      && proc.patch().osc[0].sample == start.patch.osc[0].sample, "which undo takes back, root note and all (" + why + ")");
-            expect (proc.redo() && proc.patch().osc[0].sample == "file:" + wav.getFullPathName() && near (proc.value (rootId), 57.0f, 0.5f),
+            expect (proc.redo() && proc.patch().osc[0].sample == Library::sampleReference (Library::sampleDir().getChildFile (wav.getFileName()))
+                        && near (proc.value (rootId), 57.0f, 0.5f),
                     "and redo brings back");
 
             // a wavetable made in the editor

@@ -11,13 +11,13 @@ namespace
 
     constexpr const char* kAudioFiles = "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3";
 
-    // "factory:Saw" -> "Saw", "file:/Users/me/Pad C3.wav" -> "Pad C3"
+    // "factory:Saw" -> "Saw", "sample:Pads/Pad C3.wav" (or an old "file:/Users/me/Pad C3.wav") -> "Pad C3"
     juce::String referenceName (const juce::String& reference)
     {
-        if (reference.startsWith ("file:"))
+        if (reference.startsWith ("file:") || reference.startsWith ("sample:"))
         {
-            const juce::String path = reference.substring (5);
-            return juce::File::isAbsolutePath (path) ? juce::File (path).getFileNameWithoutExtension() : path;
+            const juce::String name = reference.fromFirstOccurrenceOf (":", false, false).fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+            return name.upToLastOccurrenceOf (".", false, false).isNotEmpty() ? name.upToLastOccurrenceOf (".", false, false) : name;
         }
         return reference.fromFirstOccurrenceOf (":", false, false);
     }
@@ -426,7 +426,7 @@ void OscPanel::patchChanged()
         source.repaint();
         repaint (kLeftWidth - 74, 10, 74, 22);
     }
-    source.setTooltip (gone ? "The file for this sample was not found: " + name
+    source.setTooltip (gone ? "This sample is not in your samples folder: " + name + ". Click to find it."
                             : (wavetable ? "Choose a wavetable" : "Choose a sample"));
 }
 
@@ -536,7 +536,7 @@ void OscPanel::showSourceMenu()
         }
         else
         {
-            const bool ticked = current == "file:" + file.getFullPathName();
+            const bool ticked = current == Library::sampleReference (file) || current == "file:" + file.getFullPathName();
             userHoldsCurrent = userHoldsCurrent || ticked;
             user.addItem (file.getFileNameWithoutExtension(), true, ticked,
                           [self, file] { if (self != nullptr) self->report (self->ctx.proc.importSample (self->osc, file)); });
@@ -553,6 +553,9 @@ void OscPanel::showSourceMenu()
         m.addItem ("Edit this wavetable...", [self] { if (self != nullptr && self->ctx.openWavetableEditor) self->ctx.openWavetableEditor (self->osc, false); });
         m.addItem ("Draw a new wavetable...", [self] { if (self != nullptr && self->ctx.openWavetableEditor) self->ctx.openWavetableEditor (self->osc, true); });
     }
+    // a sample that was not found (moved, or from a sound made elsewhere): found again here, and kept in the samples folder
+    if (! wavetable && ctx.proc.missingSample (osc).isNotEmpty())
+        m.addItem ("Find " + ctx.proc.missingSample (osc) + "...", [self] { if (self != nullptr) self->chooseFile (false); });
     m.addItem (wavetable ? "Import wavetable..." : "Load sample...", [self, wavetable] { if (self != nullptr) self->chooseFile (wavetable); });
     m.addItem (wavetable ? "Open wavetable folder" : "Open sample folder", [wavetable]
     {

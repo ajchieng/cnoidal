@@ -296,10 +296,14 @@ and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a long
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
 in the file name (`Pad C3.wav`, `bass_F#1.aif`), where C3 is middle C.
 
-A sample is not copied into the preset: the preset remembers where the file is. If you move or
-delete the file, the oscillator is silent and its name turns red. Keeping samples in your
-Samples folder ([Files and folders](#files-and-folders)) makes them appear in the list and
-keeps them in one place.
+Cnoidal keeps your samples in your Samples folder ([Files and folders](#files-and-folders)). A
+file loaded from anywhere else is copied there first (a different file with the same name is
+given a number), and the preset remembers the sample by its name in that folder, so it works
+on another computer once the file is in that computer's Samples folder too. The sample itself
+is not copied into the preset. If the file is not there (moved, deleted, or the preset came
+from elsewhere), the oscillator is silent and its name turns red; **Find** followed by the
+file's name, at the top of the oscillator's list, lets you pick the file wherever it is and
+copies it in. A preset never makes Cnoidal open a file outside that folder.
 
 ### Granular
 
@@ -594,7 +598,7 @@ goes to the Trash. Factory presets cannot be deleted.
 one anywhere you like; `•••` > Import preset or dropping the file onto the window loads one.
 SHOW FILE in the browser reveals a preset of yours in the Finder. A preset contains every
 setting, its modulation routes and LFO shapes, and any wavetables you imported for it. It does
-not contain samples of your own: send those along with it.
+not contain samples of your own: send those along with it, from your Samples folder.
 
 **In a host.** The host saves the complete state of every Cnoidal in the project, including
 sounds you never saved as presets. Nothing is lost if a preset is later renamed or deleted.
@@ -832,7 +836,8 @@ been taught to it. `•••` > MIDI controllers shows what is assigned; choose
 right-click the control.
 
 **A preset sounds different on another computer.** It uses a sample of yours that is missing
-there. Presets that use only built-in sounds and imported wavetables are self-contained.
+there: put the file in that computer's Samples folder, or use **Find** in the oscillator's
+list. Presets that use only built-in sounds and imported wavetables are self-contained.
 
 **My presets saved in GarageBand do not show up elsewhere.** GarageBand runs plug-ins in a
 restricted environment and may keep their files in its own container instead of your Music

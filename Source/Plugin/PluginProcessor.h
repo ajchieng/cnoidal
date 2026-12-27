@@ -79,7 +79,8 @@ public:
     void setMacroName (int macro, const juce::String& name);
     void setPatchInfo (const juce::String& author, const juce::String& notes);
 
-    // reference: "factory:<name>", "user:<name>" (tables) or "file:<path>" (samples).
+    // reference: "factory:<name>", "user:<name>" (tables) or "sample:<path in the samples folder>".
+    // importSample keeps a copy of a file from anywhere else in the samples folder.
     // All return an error message, or an empty string on success.
     juce::String setOscTable (int osc, const juce::String& reference);
     juce::String setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop);

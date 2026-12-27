@@ -31,8 +31,8 @@ namespace
         const auto& src = ctx.patch().osc[osc];
         const juce::String reference = type == OscType::Wavetable ? src.table : src.sample;
         juce::String name = reference.fromFirstOccurrenceOf (":", false, false);
-        if (reference.startsWith ("file:") && juce::File::isAbsolutePath (name))
-            name = juce::File (name).getFileNameWithoutExtension();
+        if (reference.startsWith ("file:") || reference.startsWith ("sample:"))
+            name = name.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false).upToLastOccurrenceOf (".", false, true);
         static const char* const kinds[] = { "Wavetable", "Sample", "Granular" };
         return juce::String (kinds[juce::jlimit (0, 2, type)]) + juce::String::fromUTF8 ("  \xc2\xb7  ") + name;
     }

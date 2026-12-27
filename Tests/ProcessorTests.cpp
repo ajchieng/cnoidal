@@ -1550,6 +1550,56 @@ void settingsFromTwoPrograms()
     map.forget (theirs);
 }
 
+// Samples come from the user's samples folder and nowhere else: a file imported from elsewhere is
+// copied there and named by where it is in it, and a sound naming any other place finds nothing.
+void samplePaths()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
+    const juce::File outside = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cnoidal-outside-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    outside.createDirectory();
+    const juce::File wav = outside.getChildFile ("Outside Pad C3.wav");
+    writeWav (wav, 48000u, 1, 16, 96000u, 96000);
+
+    // imported from elsewhere: copied in, and named by where it is in the samples folder
+    expect (rig.proc.importSample (0, wav).isEmpty(), "(a sample from outside the samples folder is imported)");
+    const juce::String reference = rig.proc.patch().osc[0].sample;
+    const juce::File kept = Library::sampleDir().getChildFile (wav.getFileName());
+    const juce::String saved = juce::JSON::toString (rig.proc.stateToVar (true), true);
+    expect (reference == "sample:" + wav.getFileName() && kept.hasIdenticalContentTo (wav) && ! saved.contains (outside.getFullPathName())
+                && ! saved.contains (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName()),
+            "a sample from elsewhere is copied into the samples folder, and the sound names it there, with no full path anywhere (" + reference + ")");
+    expect (rig.proc.importSample (0, wav).isEmpty() && Library::sampleDir().findChildFiles (juce::File::findFiles, false).size() == 1,
+            "importing the same file again uses the same copy");
+    outside.getChildFile ("other").createDirectory();
+    writeWav (outside.getChildFile ("other").getChildFile (wav.getFileName()), 48000u, 1, 16, 48000u, 48000);
+    expect (rig.proc.importSample (1, outside.getChildFile ("other").getChildFile (wav.getFileName())).isEmpty()
+                && rig.proc.patch().osc[1].sample == "sample:Outside Pad C3 2.wav",
+            "a different file of the same name gets a name of its own (" + rig.proc.patch().osc[1].sample + ")");
+
+    // a sound that names any other place
+    const auto named = [&] (const juce::String& ref)
+    {
+        juce::var v = rig.proc.stateToVar (false);
+        if (auto* oscs = v["osc"].getArray())
+            oscs->getReference (0).getDynamicObject()->setProperty ("sample", ref);
+        rig.proc.applyState (v, true);
+        return rig.proc.missingSample (0);
+    };
+    for (const juce::String& ref : { "file:" + wav.getFullPathName(), juce::String ("sample:../../x.wav"), juce::String ("sample:/etc/hosts"),
+                                     juce::String ("sample:~/x.wav"), juce::String ("sample:a/../../x.wav"), juce::String ("file:~/x.wav") })
+        expect (named (ref).isNotEmpty(), "a sound naming a sample outside the samples folder finds nothing there: " + ref);
+    expect (named ("file:" + kept.getFullPathName()).isEmpty(), "an older sound naming a file in the samples folder by its full path still finds it");
+    expect (named ("sample:" + wav.getFileName()).isEmpty(), "and a sound naming it by its place in the folder finds it");
+
+    // found again: the missing one is imported, and with it the sound is whole
+    named ("file:" + wav.getFullPathName());
+    expect (rig.proc.importSample (0, wav).isEmpty() && rig.proc.missingSample (0).isEmpty(), "a missing sample is found again by importing it");
+
+    outside.deleteRecursively();
+    Library::sampleDir().deleteRecursively();
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1604,6 +1654,7 @@ const Case cases[] = {
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
     { "newer-state-kept",      newerStateKept,         nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
+    { "sample-paths",          samplePaths,            nullptr },
 };
 } // namespace
 

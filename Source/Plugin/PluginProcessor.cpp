@@ -765,10 +765,14 @@ juce::String CnoidalProcessor::setOscSample (int osc, const juce::String& refere
 
 juce::String CnoidalProcessor::importSample (int osc, const juce::File& file)
 {
+    // read first, then keep a copy in the samples folder, which is where the sound names it from
     juce::String error;
     if (Library::instance().sampleFromFile (file, error) == nullptr)
         return error.isEmpty() ? "Could not read " + file.getFileName() : error;
-    return setOscSample (osc, "file:" + file.getFullPathName(), true);
+    const juce::File kept = Library::keepSample (file, error);
+    if (kept == juce::File())
+        return error;
+    return setOscSample (osc, Library::sampleReference (kept), true);
 }
 
 // =============================================================================================

@@ -231,6 +231,75 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
 }
 
 // =============================================================================================
+juce::String Library::sampleReference (const juce::File& file)
+{
+    const juce::File folder = sampleDir();
+    if (! file.isAChildOf (folder))
+        return {};
+    return "sample:" + file.getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+}
+
+juce::File Library::sampleFile (const juce::String& reference, juce::String& why)
+{
+    const juce::File folder = sampleDir();
+    juce::File file;
+    if (reference.startsWith ("sample:"))
+    {
+        const juce::String path = reference.substring (7);
+        juce::StringArray parts;
+        parts.addTokens (path, "/", {});
+        const bool tidy = path.isNotEmpty() && ! path.startsWithChar ('/') && ! path.startsWithChar ('~') && ! path.containsAnyOf ("\\:")
+                       && ! parts.contains ("..") && ! parts.contains (".") && ! parts.contains ({});
+        if (tidy)
+            file = folder.getChildFile (path);
+    }
+    else if (reference.startsWith ("file:") && juce::File::isAbsolutePath (reference.substring (5)) && ! reference.substring (5).startsWithChar ('~'))
+        file = juce::File (reference.substring (5));
+
+    if (file == juce::File() || ! file.isAChildOf (folder))
+    {
+        why = "it is not in your samples folder";
+        return {};
+    }
+    return file;
+}
+
+juce::File Library::keepSample (const juce::File& source, juce::String& error)
+{
+    const juce::File folder = sampleDir();
+    if (source.isAChildOf (folder))
+        return source;
+    if (! source.existsAsFile())
+    {
+        error = "File not found: " + source.getFileName();
+        return {};
+    }
+    if (folder.createDirectory().failed())
+    {
+        error = "Could not create the folder " + folder.getFullPathName();
+        return {};
+    }
+
+    // "Kick.wav", or "Kick 2.wav" if a different Kick.wav is there already
+    juce::File target = folder.getChildFile (source.getFileName());
+    for (int n = 2; target.exists() && ! target.hasIdenticalContentTo (source); ++n)
+    {
+        if (n > 999)
+        {
+            error = "Could not find a name for " + source.getFileName() + " in " + folder.getFullPathName();
+            return {};
+        }
+        target = folder.getChildFile (source.getFileNameWithoutExtension() + " " + juce::String (n) + source.getFileExtension());
+    }
+    if (! target.exists() && ! source.copyFileTo (target))
+    {
+        target.deleteFile();
+        error = "Could not copy " + source.getFileName() + " into " + folder.getFullPathName();
+        return {};
+    }
+    return target;
+}
+
 std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::String* missingOut)
 {
     auto& library = Library::instance();
@@ -256,14 +325,15 @@ std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::St
         cno::SamplePtr sample;
         juce::String problem;
         const juce::String& s = p.osc[o].sample;
-        if (s.startsWith ("file:"))
+        if (s.startsWith ("sample:") || s.startsWith ("file:"))
         {
-            const juce::String path = s.substring (5);
-            juce::String error;
-            if (juce::File::isAbsolutePath (path))
-                sample = library.sampleFromFile (juce::File (path), error);
+            // only ever a file in the user's samples folder: anything else is missing, until it is found again
+            juce::String why, error;
+            const juce::File file = Library::sampleFile (s, why);
+            if (file != juce::File())
+                sample = library.sampleFromFile (file, error);
             if (sample == nullptr)
-                problem = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+                problem = s.fromFirstOccurrenceOf (":", false, false).fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
         }
         else if (s.startsWith ("factory:"))
             sample = library.factorySample (s.substring (8));

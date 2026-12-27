@@ -32,6 +32,21 @@ public:
 
     juce::String audioFileWildcard()  { return formats.getWildcardForAllFormats(); }
 
+    // Samples of the user's own live in sampleDir(), and a sound names one by where it is in that
+    // folder: "sample:Drums/Kick C1.wav". A sound from somewhere else can therefore not make the
+    // synth open just any file on the computer (or on a server), and does not carry the name of
+    // the folder it was made in.
+    //
+    // sampleReference: the reference for a file in that folder, or empty for one outside it.
+    // sampleFile: the file a reference names, if it is in that folder; otherwise an invalid File,
+    // and `why` says what is wrong. An old reference by full path ("file:/...") is taken if the
+    // path is in that folder.
+    // keepSample: the file in that folder to use for `source`: source itself if it is already
+    // there, otherwise a copy (an identical copy already there is used again). Invalid on failure.
+    static juce::String sampleReference (const juce::File& file);
+    static juce::File   sampleFile (const juce::String& reference, juce::String& why);
+    static juce::File   keepSample (const juce::File& source, juce::String& error);
+
     // What a sound file may be: its header is not believed beyond these.
     static constexpr double kMaxSampleSeconds = 90.0;
     static constexpr double kMinSampleRate = 1000.0, kMaxSampleRate = 768000.0;
