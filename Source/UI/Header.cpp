@@ -388,12 +388,19 @@ void Overlay::paintCard (juce::Graphics& g, const juce::String& number, const ju
 // =============================================================================================
 struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
 {
-    List() : juce::ListBox ({}, this)
+    // The list is its own model, and the model half of this object does not exist yet while the
+    // ListBox half is being built: handing `this` to the ListBox constructor made it read the
+    // model's memory before anything had been put there. So the model is set once both exist, and
+    // taken away again before either goes.
+    List() : juce::ListBox ({}, nullptr)
     {
+        setModel (this);
         setRowHeight (30);
         setOutlineThickness (0);
         setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     }
+
+    ~List() override            { setModel (nullptr); }
 
     int getNumRows() override   { return count ? count() : 0; }
 
