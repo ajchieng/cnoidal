@@ -776,6 +776,9 @@ juce::String CnoidalProcessor::importSample (int osc, const juce::File& file)
 // =============================================================================================
 juce::var CnoidalProcessor::stateToVar (bool forSession) const
 {
+    // A host may save from a thread of its own while a preset is loading: the whole change is
+    // waited for, so the parameters and the patch saved always belong together.
+    const juce::ScopedLock state (stateLock);
     float values[cno::kNumParams];
     for (int i = 0; i < cno::kNumParams; ++i)
         values[i] = valueForState (i);
@@ -1145,6 +1148,10 @@ bool CnoidalProcessor::undo()
     if (! onMessageThread())
         return false;
     closeControllerGestures (true);             // a controller that has only just moved is the newest step
+
+    // Held from taking the step to putting it back: a session restored by the host in between
+    // (which empties the history) cannot be overwritten by a step from before it.
+    const juce::ScopedLock state (stateLock);
     Edit e;
     {
         const juce::ScopedLock sl (historyLock);
@@ -1161,6 +1168,7 @@ bool CnoidalProcessor::redo()
     if (! onMessageThread())
         return false;
     closeControllerGestures (true);             // (and, being a new change, leaves nothing to redo)
+    const juce::ScopedLock state (stateLock);
     Edit e;
     {
         const juce::ScopedLock sl (historyLock);

@@ -1410,6 +1410,59 @@ void presetNamesStayInside()
             "the name cleaner takes off what would lead elsewhere (\"" + PresetManager::legalName ("~/../x") + "\")");
 }
 
+// A host that saves on a thread of its own while presets are loading: every saved state holds one
+// sound, never the parameters of one with the patch of another.
+void saveDuringLoad()
+{
+    Rig rig;
+    const int a = rig.proc.presets.indexOf ("Init", {});
+    int b = -1;
+    juce::var stateA, stateB;
+    rig.proc.loadPreset (a);
+    stateA = rig.proc.stateToVar (false);
+    // a second preset whose parameters differ from Init's in many places
+    for (int i = 0; i < rig.proc.presets.presets().size() && b < 0; ++i)
+        if (i != a && rig.proc.presets.presets().getReference (i).category == "Pad")
+            b = i;
+    rig.proc.loadPreset (b);
+    stateB = rig.proc.stateToVar (false);
+    const juce::String nameA = stateA["name"].toString(), nameB = stateB["name"].toString();
+
+    const auto belongs = [&] (const juce::var& v)
+    {
+        const juce::var& want = v["name"].toString() == nameA ? stateA : stateB;
+        if (v["name"].toString() != nameA && v["name"].toString() != nameB) return false;
+        auto* got = v["params"].getDynamicObject();
+        auto* expected = want["params"].getDynamicObject();
+        if (got == nullptr || expected == nullptr) return false;
+        for (const auto& p : expected->getProperties())
+            if (got->getProperty (p.name) != p.value) return false;
+        return true;
+    };
+
+    std::atomic<bool> stop { false };
+    std::atomic<int> saved { 0 }, torn { 0 };
+    std::thread host ([&]
+    {
+        while (! stop.load())
+        {
+            juce::MemoryBlock block;
+            rig.proc.getStateInformation (block);
+            juce::MemoryInputStream in (static_cast<const char*> (block.getData()) + 8, block.getSize() - 8, false);
+            juce::GZIPDecompressorInputStream unzip (in);
+            const juce::var v = juce::JSON::parse (unzip.readEntireStreamAsString());
+            ++saved;
+            if (! belongs (v)) ++torn;
+        }
+    });
+    for (int i = 0; i < 60; ++i)
+        rig.proc.loadPreset (i % 2 == 0 ? a : b);
+    stop.store (true);
+    host.join();
+    expect (saved.load() > 20 && torn.load() == 0, "states saved on another thread while presets load each hold one whole sound ("
+                + juce::String (torn.load()) + " of " + juce::String (saved.load()) + " were mixed)");
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1460,6 +1513,7 @@ const Case cases[] = {
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
     { "full-disk",             fullDisk,               nullptr },
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
+    { "save-during-load",      saveDuringLoad,         nullptr },
 };
 } // namespace
 

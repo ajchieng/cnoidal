@@ -188,7 +188,7 @@ private:
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<std::atomic<float>*> raw;
 
-    juce::CriticalSection stateLock;                // held for the whole of any change to the patch
+    mutable juce::CriticalSection stateLock;        // held for the whole of any change to the patch, and to read it whole
     mutable juce::CriticalSection patchLock;        // held briefly, to read or swap the members below
     Patch current;
     bool userPreset = false;                        // the patch came from the user's folder, not from the factory bank
