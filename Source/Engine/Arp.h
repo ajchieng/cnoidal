@@ -89,7 +89,7 @@ public:
         set.octaves = clampi (set.octaves, 1, 4);
 
         stepBeats = divisionBeats (set.division);
-        samplesPerBeat = 60.0 / std::max (bpm, 20.0) * sampleRate;
+        samplesPerBeat = 60.0 / std::max (bpm, 1.0) * sampleRate;
         stepLen = stepBeats * samplesPerBeat;
         ppqNow = ppq;
 

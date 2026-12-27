@@ -532,7 +532,7 @@ void PhaserFx::process (float* l, float* r, int n, const float* v) noexcept
 double DelayFx::timeSeconds (const float* v, double bpm) noexcept
 {
     double seconds = v[pid::DelaySync] > 0.5f
-                       ? divisionBeats ((int) std::lround (v[pid::DelayDiv])) * 60.0 / std::max (bpm, 20.0)
+                       ? divisionBeats ((int) std::lround (v[pid::DelayDiv])) * 60.0 / std::max (bpm, 1.0)
                        : (double) v[pid::DelayTime] * 0.001;
     while (seconds > (double) kMaxSeconds) seconds *= 0.5;      // stay in time with the tempo
     return std::max (seconds, 0.001);

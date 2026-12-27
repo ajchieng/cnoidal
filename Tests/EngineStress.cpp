@@ -648,6 +648,38 @@ void overloudSample()
     }
 }
 
+// A song slower than 20 BPM: the arpeggiator keeps its time, and is not run as if at 20.
+void slowTempo()
+{
+    for (double tempo : { 10.0, 5.0 })
+    {
+        auto e = makeEngine();
+        ParamValues p;
+        p[pid::ArpOn] = 1.0f;
+        p[pid::ArpGate] = paramInfo (pid::ArpGate).toValue (0.3f);
+        p[envParam (0, EnvP::Release)] = 0.01f;
+        p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f;
+        e->params() = p;
+        Transport tr;
+        tr.bpm = tempo;                                                 // stopped: the arpeggiator keeps its own time at the song's tempo
+        const Event on = event (Event::NoteOn, 60);
+        int notes = 0;
+        bool sounding = false;
+        std::vector<float> l (512), r (512);
+        for (int b = 0; b < (int) (24.0 * 48000.0 / 512.0); ++b)          // 24 seconds
+        {
+            e->process (l.data(), r.data(), 512, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, tr);
+            const bool now = e->display().activeVoices.load() > 0;
+            if (now && ! sounding) ++notes;
+            sounding = now;
+        }
+        const double beats = 24.0 * tempo / 60.0;
+        const double expected = beats / divisionBeats ((int) std::lround (p[pid::ArpRate]));
+        expect (std::abs ((double) notes - expected) <= 1.5, "the arpeggiator at " + num (tempo) + " BPM plays " + num (notes)
+                    + " notes in 24 seconds (it should play about " + num (expected) + ")");
+    }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -667,6 +699,7 @@ const Case cases[] = {
     { "arp-with-pedal",        arpWithPedal,        nullptr },
     { "loop-end-step",         loopEndStep,         nullptr },
     { "overloud-sample",       overloudSample,      nullptr },
+    { "slow-tempo",            slowTempo,           nullptr },
 };
 } // namespace
 

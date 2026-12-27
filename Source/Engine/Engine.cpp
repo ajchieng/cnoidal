@@ -621,7 +621,7 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
     // A host can hand over a tempo or a position that is not a number, or one far beyond any
     // song. Neither is used then: the tempo stays where it was and the transport counts as stopped.
     const bool clockOk = std::isfinite (transport.bpm) && std::isfinite (transport.ppq) && std::abs (transport.ppq) < 1.0e12;
-    if (clockOk) bpm = clamp ((float) transport.bpm, 20.0f, 999.0f);
+    if (clockOk) bpm = clamp ((float) transport.bpm, 1.0f, 999.0f);         // (a very slow song is still that slow)
     playing = transport.playing && clockOk;
     if (playing) ppq = transport.ppq;
 
