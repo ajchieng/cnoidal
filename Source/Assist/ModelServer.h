@@ -77,6 +77,7 @@ public:
     explicit ModelServer (Config config = Config::fromEnvironment());
 
     const Config& config() const noexcept           { return settings; }
+    juce::String programPath() const                { return settings.program.getFullPathName(); }
     juce::String modelName() const                  { return settings.model.getFileNameWithoutExtension(); }
     double modelGigabytes() const                   { return (double) settings.model.getSize() / 1.0e9; }
 
@@ -117,6 +118,7 @@ private:
     void removeRecord (const Record&) const;    // ... unless somebody has written a new one since it was read
     juce::String logTail() const;
     juce::String readKey() const;
+    juce::String programProblem() const;        // why the program may not be run; empty if it may
     bool sameModel (const juce::String& path) const;
 
     Config settings;

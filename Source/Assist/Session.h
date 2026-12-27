@@ -67,6 +67,7 @@ public:
         bool modelReading = false;      // it has just been started and is reading Cnoidal's reference
         double modelSince = 0.0;        // when it entered this state
         juce::String modelName;
+        juce::String modelProgram;      // what START runs
         double modelGigabytes = 0.0;
     };
 

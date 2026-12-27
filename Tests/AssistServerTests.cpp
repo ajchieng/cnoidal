@@ -19,7 +19,9 @@
 #if JUCE_MAC || JUCE_LINUX
  #include <signal.h>
  #include <spawn.h>
+ #include <sys/stat.h>
  #include <sys/wait.h>
+ #include <unistd.h>
  extern char** environ;
 #endif
 #include <functional>
@@ -496,6 +498,78 @@ void keyAndModel()
    #endif
 }
 
+// START runs a program only if it, and the folder it is in, belong to this user or the system
+// and nobody else can change them; and it runs it with an environment of its own.
+void programChecks()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Program checks");
+    const int nowhere = freePort();
+    const auto mode = [] (const juce::File& f, int bits) { ::chmod (f.getFullPathName().toRawUTF8(), (mode_t) bits); };
+
+    struct Case { const char* what; int kind; bool allowed; const char* says; };
+    const Case cases[] = {
+        { "a program others can change",                       0, false, "can be changed by other users" },
+        { "a program in a folder others can change",           1, false, "can be changed by other users" },
+        { "a link to a program others can change",             2, false, "can be changed by other users" },
+        { "a link, in a folder others can change, to a program nobody else can", 3, true, "" },
+        { "a program nobody else can change",                  4, true, "" },
+    };
+    for (const auto& c : cases)
+    {
+        auto config = serverConfig (folder, nowhere);
+        const juce::File real = config.program;
+        if (c.kind == 0) mode (real, 0775);
+        if (c.kind == 1) mode (folder, 0777);
+        if (c.kind == 2 || c.kind == 3)
+        {
+            const juce::File links = folder.getChildFile ("links");
+            links.createDirectory();
+            if (c.kind == 2) mode (real, 0757);
+            if (c.kind == 3) mode (links, 0777);
+            config.program = links.getChildFile ("llama-server");
+            ::symlink (real.getFullPathName().toRawUTF8(), config.program.getFullPathName().toRawUTF8());
+        }
+
+        assist::ModelServer server (config);
+        const auto before = server.check();
+        const juce::String error = server.start();
+        const auto after = server.check();
+        if (c.allowed)
+            expect (before.state == State::stopped && error.isEmpty() && after.state == State::loading,
+                    juce::String (c.what) + " is run" + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+        else
+            expect (before.state == State::failed && before.detail.contains (c.says) && error.contains (c.says) && after.state == State::failed
+                        && ! config.pidFile.existsAsFile(),
+                    juce::String (c.what) + " is not run, and the page says why before START is pressed (" + before.detail + ")");
+        server.stop();
+        mode (folder, 0755);
+    }
+
+    // the environment it gets: its own, not the host's
+    {
+        auto config = serverConfig (folder, nowhere);
+        const juce::File seen = folder.getChildFile ("environment.txt");
+        config.program.replaceWithText ("#!/bin/sh\nenv > '" + seen.getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
+        config.program.setExecutePermission (true);
+        ::setenv ("CNOIDAL_TEST_SECRET", "from the host", 1);
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        for (int waited = 0; waited < 5000 && seen.getSize() == 0; waited += 20)
+            juce::Thread::sleep (20);
+        ::unsetenv ("CNOIDAL_TEST_SECRET");
+        const juce::String env = seen.loadFileAsString();
+        expect (error.isEmpty() && env.contains ("HOME=") && env.contains ("PATH=/usr/bin:/bin:/usr/sbin:/sbin") && env.contains ("TMPDIR=")
+                    && ! env.contains ("CNOIDAL_TEST_SECRET") && ! env.contains ("CNOIDAL_USER_DIR"),
+                "the program starts with an environment of its own: home, the system's commands, the temporary folder, and nothing of the host's ("
+                    + (error.isNotEmpty() ? error : env.replace ("\n", "; ")) + ")");
+        server.stop();
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -545,6 +619,7 @@ const Case cases[] = {
     { "stranger-on-port",     strangerOnPort },
     { "start-beside-stranger", startBesideStranger },
     { "key-and-model",        keyAndModel },
+    { "program-checks",       programChecks },
 };
 } // namespace
 

@@ -132,6 +132,16 @@ namespace
         return (info.st_mode & 077) == 0 || ::chmod (path.toRawUTF8(), 0700) == 0;
     }
 
+    // What the model's program is started with: where home is, where the system's commands are,
+    // and the temporary folder. Nothing else of the host's environment.
+    juce::StringArray minimalEnvironment()
+    {
+        const juce::String home = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName();
+        const juce::String temp = environment ("TMPDIR");
+        return { "HOME=" + home, "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+                 "TMPDIR=" + (temp.isNotEmpty() && juce::File::isAbsolutePath (temp) ? temp : juce::String ("/tmp")) };
+    }
+
     // Ends a process this one has just started, and collects it.
     void endChild (pid_t pid)
     {
@@ -154,9 +164,14 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
 {
     Config c;
 
+    // Which program START runs is not something the environment decides in the product: anything
+    // that can set a variable for the host could otherwise have its own program run by it. The
+    // tools and debug builds take it, for development.
+   #if CNOIDAL_DEVELOPMENT
     if (const juce::String program = environment ("CNOIDAL_AI_SERVER"); program.isNotEmpty())
         c.program = juce::File::createFileWithoutCheckingPath (program);
     else
+   #endif
         for (const char* place : { "/opt/homebrew/bin/llama-server", "/usr/local/bin/llama-server", "/usr/bin/llama-server" })
         {
             c.program = juce::File (place);
@@ -317,6 +332,41 @@ juce::String ModelServer::logTail() const
     return {};
 }
 
+juce::String ModelServer::programProblem() const
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    // The program itself, wherever its links lead, and the folder it is in: both have to belong
+    // to this user or to the system, and nobody else may be able to change them. Otherwise
+    // whoever can, decides what runs when START is pressed inside the host.
+    char real[PATH_MAX] {};
+    if (::realpath (settings.program.getFullPathName().toRawUTF8(), real) == nullptr)
+        return "it was not found";
+    const juce::File file (juce::String::fromUTF8 (real));
+    const auto unsafe = [] (const juce::File& f, bool folder) -> juce::String
+    {
+        struct stat info;
+        if (::stat (f.getFullPathName().toRawUTF8(), &info) != 0)
+            return f.getFullPathName() + " cannot be looked at";
+        if (folder ? ! S_ISDIR (info.st_mode) : ! S_ISREG (info.st_mode))
+            return f.getFullPathName() + " is not " + (folder ? "a folder" : "a program");
+        if (info.st_uid != ::getuid() && info.st_uid != 0)
+            return f.getFullPathName() + " belongs to another user";
+        if ((info.st_mode & (S_IWGRP | S_IWOTH)) != 0)
+            return f.getFullPathName() + " can be changed by other users";
+        return {};
+    };
+    if (const juce::String problem = unsafe (file, false); problem.isNotEmpty())
+        return problem;
+    if (const juce::String problem = unsafe (file.getParentDirectory(), true); problem.isNotEmpty())
+        return problem;
+    if (::access (real, X_OK) != 0)
+        return file.getFullPathName() + " cannot be run";
+    return {};
+   #else
+    return {};
+   #endif
+}
+
 juce::String ModelServer::readKey() const
 {
    #if CNOIDAL_CAN_START_PROGRAMS
@@ -423,6 +473,11 @@ ModelServer::Status ModelServer::check()
         s.state = State::notInstalled;
         s.detail = settings.program.getFullPathName();
     }
+    else if (const juce::String problem = programProblem(); problem.isNotEmpty())
+    {
+        s.state = State::failed;
+        s.detail = "Cnoidal will not run llama-server from where it is: " + problem + ".";
+    }
     else if (! settings.model.existsAsFile())
     {
         s.state = State::noModel;
@@ -440,6 +495,8 @@ juce::String ModelServer::start()
         return {};                                              // already there, or on its way
     if (! settings.program.existsAsFile())
         return "llama-server was not found at " + settings.program.getFullPathName();
+    if (const juce::String problem = programProblem(); problem.isNotEmpty())
+        return "Cnoidal will not run llama-server from where it is: " + problem + ".";
     if (! settings.model.existsAsFile())
         return "There is no model file at " + settings.model.getFullPathName();
 
@@ -490,8 +547,15 @@ juce::String ModelServer::start()
     posix_spawn_file_actions_addopen (&files, 1, settings.logFile.getFullPathName().toRawUTF8(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     posix_spawn_file_actions_adddup2 (&files, 1, 2);
 
+    // Its own small environment, not the host's: nothing the host was started with is passed on.
+    const juce::StringArray given = minimalEnvironment();
+    std::vector<char*> variables;
+    for (const auto& v : given)
+        variables.push_back (const_cast<char*> (v.toRawUTF8()));
+    variables.push_back (nullptr);
+
     pid_t pid = 0;
-    const int error = ::posix_spawn (&pid, arguments[0], &files, &attributes, arguments.data(), *_NSGetEnviron());
+    const int error = ::posix_spawn (&pid, arguments[0], &files, &attributes, arguments.data(), variables.data());
     posix_spawn_file_actions_destroy (&files);
     posix_spawnattr_destroy (&attributes);
     if (error != 0 || pid <= 1)
@@ -503,9 +567,11 @@ juce::String ModelServer::start()
     }
    #else
     // A shell puts it in the background and writes down its process number, as the script does.
-    juce::StringArray line { "/bin/sh", "-c",
+    juce::StringArray line { "/usr/bin/env", "-i" };
+    line.addArray (minimalEnvironment());
+    line.addArray ({ "/bin/sh", "-c",
                              "umask 077; log=\"$1\"; pid=\"$2\"; shift 2; rm -f \"$log\"; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
-                             "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() };
+                             "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() });
     line.addArray (command);
     juce::ChildProcess shell;
     if (! shell.start (line, 0) || ! shell.waitForProcessToFinish (10000) || ! settings.pidFile.existsAsFile())

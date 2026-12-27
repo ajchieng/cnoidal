@@ -33,6 +33,7 @@ Session::Session (const PresetManager& p)
 {
     client = std::make_unique<LocalServerClient> (server->config().port);
     shown.modelName = server->modelName();
+    shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
 }
 
@@ -58,6 +59,7 @@ void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelSer
 
     const juce::ScopedLock sl (lock);
     shown.modelName = server->modelName();
+    shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
     shown.modelKnown = false;
 }
@@ -368,6 +370,8 @@ void Session::lookAtModel()
         shown.model = status;
         shown.modelKnown = true;
         shown.modelName = server->modelName();
+        shown.modelProgram = server->programPath();
+    shown.modelProgram = server->programPath();
         shown.modelGigabytes = server->modelGigabytes();
     }
     touched();

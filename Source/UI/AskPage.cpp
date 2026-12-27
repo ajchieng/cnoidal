@@ -667,6 +667,7 @@ void AskPage::paintModel (juce::Graphics& g)
         case State::stopped:
             title = "Stopped";
             detail = ModelServer::canStart() ? name + ". START loads it into memory, which takes under a minute" + (size.isNotEmpty() ? " and about " + size + " of memory." : juce::String ("."))
+                                                 + (view.modelProgram.isNotEmpty() ? " It runs " + tildePath (view.modelProgram) + "." : juce::String())
                                              : juce::String ("Start llama-server on this computer and this page finds it.");
             break;
         case State::notInstalled:

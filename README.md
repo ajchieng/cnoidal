@@ -176,7 +176,7 @@ scripts read all but the first as well):
 
 | Variable | What it sets | Default |
 | --- | --- | --- |
-| `CNOIDAL_AI_SERVER` | the `llama-server` program | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
+| `CNOIDAL_AI_SERVER` | the `llama-server` program (debug builds and the tools only) | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
 | `CNOIDAL_AI_MODEL` | the model file | the path above |
 | `CNOIDAL_AI_PORT` | the port tried first | 8090 |
 | `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
