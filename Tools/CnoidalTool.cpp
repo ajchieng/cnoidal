@@ -4592,6 +4592,26 @@ int assistCheck (const juce::StringArray& args)
                 expect (taken && ! session.view().held, "asking for something else leaves a held sound behind");
                 expect (waitUntilIdle (session) && steps.size() == before + 3 && ! session.view().held, "... and that request's own sound is loaded as usual");
                 replies->delayMs = 0;
+                session.soundRevision = nullptr;                        // (`revision` is about to go)
+            }
+
+            // a long conversation about one sound: the model is told the most recent requests, not all of them
+            {
+                for (int i = 1; i <= 14; ++i)
+                {
+                    replies->replies = { prepared::brighter };
+                    replies->seen.clear();
+                    session.ask ("brighter, step " + juce::String (i), assist::Session::Mode::changeSound, *got);
+                    waitUntilIdle (session);
+                }
+                const juce::String last = replies->seen.empty() ? juce::String() : replies->seen.back().messages.back().text;
+                const juce::String earlier = last.fromFirstOccurrenceOf ("earlier in this conversation", false, false);
+                int listed = 0;
+                for (const auto& line : juce::StringArray::fromLines (earlier))
+                    listed += line.startsWith ("- ") ? 1 : 0;
+                expect (listed == assist::SoundDesigner::kMaxEarlier && earlier.contains ("- brighter, step 13\n") && ! earlier.contains ("- brighter, step 1\n"),
+                        "after many requests about one sound the model is told the last " + juce::String (assist::SoundDesigner::kMaxEarlier) + " of them ("
+                            + juce::String (listed) + " were listed)");
             }
         }
         folder.deleteRecursively();

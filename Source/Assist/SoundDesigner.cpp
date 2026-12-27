@@ -178,6 +178,8 @@ void SoundDesigner::startFrom (const Sound& sound, const juce::StringArray& earl
     startNew();
     current = sound;
     requests = earlier;
+    if (requests.size() > kMaxEarlier)
+        requests.removeRange (0, requests.size() - kMaxEarlier);
     if (held)
         lastHeard = known;
     else if (listen)
@@ -420,6 +422,8 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
     current = working;
     lastHeard = heardNow;
     requests.add (request);
+    if (requests.size() > kMaxEarlier)                  // a long conversation must not outgrow what the model can read
+        requests.removeRange (0, requests.size() - kMaxEarlier);
 
     turn.problems = rulesBroken;
     turn.heard = heardNow;

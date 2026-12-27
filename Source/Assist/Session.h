@@ -125,7 +125,8 @@ private:
     };
 
     // A sound this session handed over, and the requests that led to it.
-    struct Delivered { juce::String data, name; juce::StringArray requests; };
+    // (A fingerprint of the sound, not its text: that can run to megabytes with imported wavetables.)
+    struct Delivered { juce::int64 fingerprint; juce::String name; juce::StringArray requests; };
 
     void run() override;
     void handleAsyncUpdate() override;

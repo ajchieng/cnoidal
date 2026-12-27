@@ -108,6 +108,7 @@ public:
     const juce::String& systemText() const noexcept                      { return system; }
 
     static constexpr int kMaxRepairs = 2;
+    static constexpr int kMaxEarlier = 12;          // earlier requests told to the model: the most recent this many
     static constexpr int kMaxAimRepairs = 1;        // of which for missing the aim (see aimMisses)
 
     // The most one request may take, its calls to the model and its listening together. A new

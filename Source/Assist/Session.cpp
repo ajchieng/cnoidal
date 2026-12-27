@@ -9,7 +9,7 @@ namespace
     constexpr int kMaxDelivered = 40;
 
     double now()                                    { return juce::Time::getMillisecondCounterHiRes(); }
-    juce::String asData (const Sound& sound)        { return juce::JSON::toString (sound.toVar(), true); }
+    juce::int64 fingerprint (const Sound& sound)    { return juce::JSON::toString (sound.toVar(), true).hashCode64(); }
 
     // "Ask: warm pad that opens slowly", cut to a length that fits a menu
     juce::String stepNameFor (const juce::String& request)
@@ -104,11 +104,11 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
         if (info.factory)
             job.factory.add (info);
 
-    juce::String data;
+    juce::int64 print = 0;
     if (mode == Mode::changeSound)
     {
         job.sound = inTheSynth;
-        data = asData (inTheSynth);
+        print = fingerprint (inTheSynth);
     }
 
     {
@@ -122,7 +122,7 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
         {
             const Delivered* match = nullptr;
             for (auto it = delivered.rbegin(); it != delivered.rend() && match == nullptr; ++it)
-                if (it->data == data) match = &*it;
+                if (it->fingerprint == print) match = &*it;
             for (auto it = delivered.rbegin(); it != delivered.rend() && match == nullptr; ++it)
                 if (it->name == inTheSynth.patch.name) match = &*it;
             if (match != nullptr)
@@ -689,6 +689,9 @@ void Session::performAsk (Job& job)
 
         juce::StringArray requests = job.earlier;
         requests.add (job.request);
+        if (requests.size() > SoundDesigner::kMaxEarlier)
+            requests.removeRange (0, requests.size() - SoundDesigner::kMaxEarlier);
+        const juce::int64 print = fingerprint (sound);
 
         {
             const juce::ScopedLock sl (lock);
@@ -698,7 +701,7 @@ void Session::performAsk (Job& job)
             shown.heard = turn.heard;
             shown.heardName = sound.patch.name;
 
-            delivered.push_back ({ asData (sound), sound.patch.name, requests });
+            delivered.push_back ({ print, sound.patch.name, requests });
             while ((int) delivered.size() > kMaxDelivered)
                 delivered.pop_front();
 
