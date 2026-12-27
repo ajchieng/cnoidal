@@ -72,19 +72,35 @@ static const juce::Array<PresetInfo>& factoryPresets()
 
 PresetManager::PresetManager()
 {
-    rescan();
+}
+
+void PresetManager::scanOnce() const
+{
+    if (scanned.load (std::memory_order_acquire))
+        return;
+    const juce::ScopedLock sl (scanLock);
+    if (! scanned.load())
+        const_cast<PresetManager*> (this)->rescan();
 }
 
 void PresetManager::rescan()
 {
+    const juce::ScopedLock sl (scanLock);
     list = factoryPresets();
 
+    // The categories are folders one level down; nothing deeper is looked at, and a folder with
+    // a great many files (or a link that loops back on itself) is read only so far.
     const juce::File dir = Library::presetDir();
     if (dir.isDirectory())
     {
+        int seen = 0;
         for (const auto& entry : juce::RangedDirectoryIterator (dir, true, "*" + fileExtension(), juce::File::findFiles))
         {
+            if (++seen > kMaxUserPresets)
+                break;
             const juce::File f = entry.getFile();
+            if (f.getParentDirectory() != dir && f.getParentDirectory().getParentDirectory() != dir)
+                continue;
             PresetInfo info;
             info.factory = false;
             info.file = f;
@@ -97,10 +113,12 @@ void PresetManager::rescan()
 
     Sorter sorter;
     list.sort (sorter, true);
+    scanned.store (true, std::memory_order_release);
 }
 
 juce::StringArray PresetManager::categories() const
 {
+    scanOnce();
     juce::StringArray c;
     for (const auto& p : list) c.addIfNotAlreadyThere (p.category);
     return c;
@@ -108,6 +126,7 @@ juce::StringArray PresetManager::categories() const
 
 int PresetManager::indexOf (const juce::String& name, const juce::String& category, bool preferUser) const
 {
+    scanOnce();
     int other = -1;
     for (int i = 0; i < list.size(); ++i)
     {

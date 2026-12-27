@@ -521,7 +521,19 @@ void OscPanel::showSourceMenu()
         }
     }
 
-    auto files = (wavetable ? Library::wavetableDir() : Library::sampleDir()).findChildFiles (juce::File::findFiles, true, kAudioFiles);
+    // (a folder of thousands of files, or one on a slow volume, is read only so far)
+    juce::Array<juce::File> files;
+    {
+        const juce::File folder = wavetable ? Library::wavetableDir() : Library::sampleDir();
+        int looked = 0;
+        if (folder.isDirectory())
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, kAudioFiles, juce::File::findFiles))
+            {
+                if (++looked > 2000)
+                    break;
+                files.add (entry.getFile());
+            }
+    }
     files.sort();
     int listed = 0;
     for (const auto& file : files)

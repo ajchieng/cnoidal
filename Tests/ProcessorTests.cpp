@@ -1600,6 +1600,59 @@ void samplePaths()
     Library::sampleDir().deleteRecursively();
 }
 
+// Presets and the files they name, without the window waiting: the user folder is read the first
+// time the list is wanted, not when the plug-in is made; only a category's folder is looked in;
+// and a preset loaded from the window has its sample files read on another thread first.
+void presetLoading()
+{
+    const juce::File root = Library::presetDir();
+    root.getChildFile ("Later").createDirectory();
+    {
+        CnoidalProcessor proc;                                          // made first ...
+        root.getChildFile ("Later").getChildFile ("Made Later" + PresetManager::fileExtension()).replaceWithText ("{}");
+        root.getChildFile ("Later").getChildFile ("Deeper").createDirectory();
+        root.getChildFile ("Later").getChildFile ("Deeper").getChildFile ("Too Deep" + PresetManager::fileExtension()).replaceWithText ("{}");
+        expect (proc.presets.indexOf ("Made Later", "Later", true) >= 0, "the user folder is read when the list is first wanted, not when the plug-in is made");
+        expect (proc.presets.indexOf ("Too Deep", {}, true) < 0, "only a category's own folder is looked in");
+    }
+    root.getChildFile ("Later").deleteRecursively();
+
+    // a preset with a long sample of the user's own
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
+    const juce::File wav = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cnoidal-long-sample.wav");
+    {
+        juce::AudioBuffer<float> audio (2, 48000 * 60);
+        for (int i = 0; i < audio.getNumSamples(); ++i) audio.setSample (0, i, std::sin ((float) i * 0.05f) * 0.5f), audio.setSample (1, i, audio.getSample (0, i));
+        juce::WavAudioFormat format;
+        wav.deleteFile();
+        std::unique_ptr<juce::OutputStream> out (wav.createOutputStream());
+        if (auto writer = format.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (16)))
+            writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+    }
+    expect (rig.proc.importSample (0, wav).isEmpty() && rig.proc.saveUserPreset ("Long Sample", "Loading", "").isEmpty(), "(a preset with a long sample of the user's own)");
+    const int index = rig.proc.presets.indexOf ("Long Sample", "Loading", true);
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+
+    // nothing holds the sample now: loading the preset reads it from disk
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    juce::String result = "(not yet)";
+    rig.proc.loadPresetSoon (index, [&result] (const juce::String& error) { result = error; });
+    const double asked = juce::Time::getMillisecondCounterHiRes() - start;
+    const bool notYet = rig.proc.currentPatchName() == "Init";
+    for (int waited = 0; waited < 10000 && result == "(not yet)"; waited += 10)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    const double done = juce::Time::getMillisecondCounterHiRes() - start;
+    expect (asked < 20.0 && notYet && result.isEmpty() && rig.proc.currentPatchName() == "Long Sample" && rig.proc.missingSample (0).isEmpty(),
+            "a preset loaded from the window reads its sample on another thread: the window waited " + juce::String (asked, 1) + " ms of the "
+                + juce::String (juce::roundToInt (done)) + " the load took");
+
+    juce::File (wav).deleteFile();
+    root.getChildFile ("Loading").deleteRecursively();
+    Library::sampleDir().deleteRecursively();
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1655,6 +1708,7 @@ const Case cases[] = {
     { "newer-state-kept",      newerStateKept,         nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
     { "sample-paths",          samplePaths,            nullptr },
+    { "preset-loading",        presetLoading,          nullptr },
 };
 } // namespace
 

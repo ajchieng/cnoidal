@@ -94,8 +94,8 @@ Header::Header (UiContext& c)
         }
     };
 
-    previous.onClick = [this] { ctx.proc.stepPreset (-1); };
-    next.onClick = [this] { ctx.proc.stepPreset (1); };
+    previous.onClick = [this] { ctx.proc.stepPresetSoon (-1); };
+    next.onClick = [this] { ctx.proc.stepPresetSoon (1); };
     name.onClick = [this] { if (onBrowse) onBrowse(); };
     save.onClick = [this] { if (onSave) onSave(); };
     menu.onClick = [this] { showMenu(); };
@@ -664,9 +664,12 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     {
         if (! juce::isPositiveAndBelow (row, shownPresets.size()))
             return;
-        const auto error = ctx.proc.loadPreset (shownPresets[row]);
-        if (error.isNotEmpty() && ctx.showMessage)
-            ctx.showMessage (error);
+        juce::Component::SafePointer<PresetBrowser> self (this);
+        ctx.proc.loadPresetSoon (shownPresets[row], [self] (const juce::String& error)
+        {
+            if (self != nullptr && error.isNotEmpty() && self->ctx.showMessage)
+                self->ctx.showMessage (error);
+        });
     };
     presetList->onDoubleClick = [this] (int) { close(); };
 

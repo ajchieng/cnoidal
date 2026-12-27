@@ -251,6 +251,9 @@ CnoidalProcessor::~CnoidalProcessor()
     // conversation's hand-over, the change broadcaster and the parameter tree all call back on the
     // message thread, and one of them could be in the middle of doing so as the members it uses
     // go. With the message thread held until the last member has gone, none of them is.
+    alive->store (false);                           // (a preset still loading in the background is let go of)
+    if (loader != nullptr)
+        loader->removeAllJobs (true, 10000);
     if (! juce::MessageManager::existsAndIsCurrentThread() && juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         teardownLock = std::make_unique<juce::MessageManagerLock>();
 
@@ -997,7 +1000,74 @@ juce::String CnoidalProcessor::loadPreset (int index)
     const juce::var data = presets.load (info, error);
     if (error.isNotEmpty())
         return error;
+    return loadPresetFrom (info, data);
+}
 
+namespace
+{
+    // The samples of the user's own that a sound names, read now (and so kept in the library's
+    // memory for as long as these are held).
+    std::vector<cno::SamplePtr> readSamplesOf (const juce::var& data)
+    {
+        std::vector<cno::SamplePtr> held;
+        if (auto* oscs = data["osc"].getArray())
+            for (const auto& o : *oscs)
+            {
+                juce::String why, error;
+                const juce::File file = Library::sampleFile (o.getProperty ("sample", "").toString(), why);
+                if (file != juce::File())
+                    if (auto sample = Library::instance().sampleFromFile (file, error))
+                        held.push_back (std::move (sample));
+            }
+        return held;
+    }
+}
+
+void CnoidalProcessor::loadPresetSoon (int index, std::function<void (const juce::String&)> then)
+{
+    if (! juce::isPositiveAndBelow (index, presets.presets().size()))
+    {
+        if (then) then ("No such preset.");
+        return;
+    }
+    if (loader == nullptr)
+        loader = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions{}.withThreadName ("Cnoidal presets").withNumberOfThreads (1));
+
+    pendingPreset = index;
+    const PresetInfo info = presets.presets().getReference (index);
+    const PresetManager* manager = &presets;
+    std::weak_ptr<std::atomic<bool>> stillHere = alive;
+    loader->addJob ([this, info, manager, stillHere, index, then]
+    {
+        juce::String error;
+        const juce::var data = manager->load (info, error);
+        auto read = readSamplesOf (data);                       // the slow part, off the message thread
+        juce::MessageManager::callAsync ([this, info, data, error, stillHere, index, then, held = std::move (read)]
+        {
+            const auto here = stillHere.lock();
+            if (here == nullptr || ! here->load())
+                return;
+            if (pendingPreset == index)
+                pendingPreset = -1;
+            const juce::String problem = error.isNotEmpty() ? error : loadPresetFrom (info, data);
+            if (then) then (problem);
+        });
+    });
+}
+
+void CnoidalProcessor::stepPresetSoon (int direction)
+{
+    const int n = presets.presets().size();
+    if (n == 0)
+        return;
+    int i = pendingPreset >= 0 ? pendingPreset : currentPresetIndex();       // a step taken while the last is loading follows on from it
+    i = i < 0 ? (direction > 0 ? 0 : n - 1) : (i + (direction > 0 ? 1 : n - 1)) % n;
+    loadPresetSoon (i);
+}
+
+juce::String CnoidalProcessor::loadPresetFrom (const PresetInfo& info, const juce::var& data)
+{
+    juce::String error;
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Load", "load", true);
     error = applyState (data, true);

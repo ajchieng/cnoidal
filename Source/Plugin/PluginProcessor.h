@@ -27,6 +27,7 @@ class CnoidalProcessor : public juce::AudioProcessor
 {
     // Declared first, so it goes last: held while everything else is taken down (see the destructor).
     std::unique_ptr<juce::MessageManagerLock> teardownLock;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);  // for work that ends after this has gone
 
 public:
     CnoidalProcessor();
@@ -102,6 +103,12 @@ public:
     int  currentPresetIndex() const;                         // -1 if the patch is not in the preset list
     juce::String loadPreset (int index);                     // returns an error message, or empty
     void stepPreset (int direction);
+
+    // The same for the window: the sample files a preset names are read on a thread of their own
+    // first, so the window does not stop while they load, and the sound changes once they have.
+    // `then` gets the error message, or empty, on the message thread. Message thread.
+    void loadPresetSoon (int index, std::function<void (const juce::String&)> then = {});
+    void stepPresetSoon (int direction);
     void initPatch();
     juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author);
     juce::String loadPresetFile (const juce::File& file);
@@ -272,6 +279,11 @@ private:
     std::vector<float> scratch;
     int scratchSize = 0;
     double lastBpm = 120.0;
+
+    // preset loads from the window (message thread)
+    std::unique_ptr<juce::ThreadPool> loader;
+    int pendingPreset = -1;                         // the last one asked for and not loaded yet
+    juce::String loadPresetFrom (const PresetInfo& info, const juce::var& data);
 
     // a state this version could not read, kept to be handed back as it was (stateLock)
     juce::MemoryBlock unreadableState;
