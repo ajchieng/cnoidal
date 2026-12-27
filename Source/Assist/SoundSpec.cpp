@@ -367,6 +367,12 @@ const juce::StringArray& soundCategories()
     return list;
 }
 
+const juce::StringArray& brightnessSteps()
+{
+    static const juce::StringArray steps { "much darker", "darker", "as it is", "brighter", "much brighter" };
+    return steps;
+}
+
 const juce::StringArray& lfoShapeNames()
 {
     static const juce::StringArray list { "triangle", "sine", "saw up", "saw down", "square", "decay", "swell" };
@@ -374,6 +380,16 @@ const juce::StringArray& lfoShapeNames()
 }
 
 // =============================================================================================
+namespace
+{
+    juce::String quotedList (const juce::StringArray& words)
+    {
+        juce::StringArray quoted;
+        for (const auto& w : words) quoted.add (w.quoted());
+        return quoted.joinIntoString (", ");
+    }
+}
+
 juce::String referenceText()
 {
     const auto& table = cno::paramTable();
@@ -500,12 +516,74 @@ juce::String referenceText()
              "written as M1, M2, M3, M4.\n";
     }
 
+    // What the usual words mean in these settings. The model knows synthesis in general; what it
+    // gets wrong without this is which of these settings decides a thing, and by how much.
+    t << "\nHOW SOUNDS ARE BUILT\n"
+         "What a musician's words usually mean in these settings. Use it to decide the aim and to reach it.\n"
+         "How a note starts, holds and ends is envelope 1:\n"
+         "- plucked, struck, percussive, short, stab: env1_attack 0.001, env1_sustain 0, env1_decay 0.1 to 0.5 (that is the "
+         "length of the note), env1_release no longer than the decay. A bell or a piano is the same with a long decay (1.5 to 6) "
+         "and a release to match: it rings out by itself, it does not hold.\n"
+         "- held (organ, lead, strings, brass, pad, drone): env1_sustain 0.7 to 1.\n"
+         "- soft, slow, swelling, fading in: env1_attack is the fade-in time: 0.03 to 0.1 soft, 0.3 to 1.5 a pad, more a swell. "
+         "Keep env1_atk_curve at 0 unless asked: negative values rise early.\n"
+         "- what is heard after the key is let go is env1_release PLUS the delay and the reverb. For short, tight, dry, close: "
+         "env1_release under 0.15, reverb_on false, delay_on false. For a long tail, a wash, huge, distant: a long release, and "
+         "reverb_on true with reverb_decay 4 or more and reverb_mix 0.3 to 0.5.\n"
+         "How bright it is:\n"
+         "- the wave: Sine and Triangle are dark and pure, Square hollow, Saw bright and full; FM and Digital tables are glassy or metallic.\n"
+         "- a low-pass filter (flt1_on true): a cutoff of 150 to 500 Hz is dark or muffled, 800 to 2500 warm or mellow, 4000 and "
+         "up bright. With no filter on, the sound is as bright as its wave. Brighter or darker means moving the cutoff by an "
+         "octave or more (double or half), and every route that moves the cutoff counts as well.\n"
+         "- a note that starts bright and closes (pluck, bass) is an envelope with sustain 0 routed to flt1_cutoff. One that "
+         "opens (brass, a swell, \"opens slowly\") is the same route from an envelope with a slow attack and a high sustain. "
+         "The route adds octaves to the cutoff: amt 0.1 is one, 0.2 two (400 Hz becomes 1600), 0.3 three. Two or three octaves "
+         "is a clear sweep. Set the cutoff where the sound should be at its darkest and choose amt so that its brightest point is "
+         "still what was asked for: a warm or dark sound should not open past about 2000 Hz.\n"
+         "- flt?_res above 0.5 rings at the cutoff: squelchy, acid, nasal, whistling.\n"
+         "Thickness and width: osc?_uni_voices 3 to 7 with osc?_uni_detune 0.1 to 0.3 (fat, wide, lush, supersaw); a second "
+         "oscillator an octave down, or the sub, for weight; chorus for a soft ensemble.\n"
+         "Movement:\n"
+         "- vibrato: an LFO at 5 to 6 Hz to osc?_coarse, amt 0.002 to 0.005, bi true. Tremolo: an LFO to amp_level. Wobble or "
+         "wah: an LFO to flt1_cutoff, amt 0.1 to 0.3, bi true.\n"
+         "- slow, evolving, drifting: lfo?_sync false and lfo?_rate 0.05 to 0.3, routed to a cutoff, a wavetable position "
+         "(osc?_pos) or a pan.\n"
+         "- a pitch that drops or zaps (kick, tom, laser): an envelope with sustain 0 routed to osc?_coarse. A decay of 0.03 to "
+         "0.08 with amt 0.2 to 0.4 is the thump of a kick; a decay of 0.15 to 0.5 is a laser.\n"
+         "Character:\n"
+         "- warm, analogue: saw or square through a low-pass near 1000 Hz, a little detune, a little flt?_drive. Cold, glassy, "
+         "digital: FM or Digital tables, bright, no drive.\n"
+         "- bell, metallic: FM (osc?_xmod_mode \"FM\", osc?_xmod 0.2 to 0.6) or the Bell Tones table, with the struck envelope above.\n"
+         "- breathy, airy: noise_on true with noise_level 0.1 to 0.3. A flute is a Sine, a Triangle or the Flute table with a "
+         "little noise, env1_attack 0.04 to 0.1 and a vibrato that arrives late (lfo?_fade).\n"
+         "- an organ starts at once and holds at full level: env1_attack under 0.01, env1_sustain 1, a short env1_release, no "
+         "envelope on the filter. A church or cathedral organ rings on in its reverb.\n"
+         "- aggressive, dirty, gritty, screaming: dist_on true with dist_drive 0.6 to 0.9, and resonance.\n"
+         "- a drum or an effect that should not follow the keys: osc?_keytrack false.\n";
+
     t << "\nHOW TO REPLY\n"
          "Reply with one JSON object and nothing else, with these keys in this order:\n"
-         "\"plan\": two short sentences on what the sound should be and how you get there.\n"
-         "\"name\": a short name for the sound, two or three words.\n"
-         "\"category\": one of " << soundCategories().joinIntoString (", ") << ".\n"
-         "\"notes\": one or two sentences for the player, ending with what each macro does, for example \"M1 cutoff, M2 space.\"\n"
+         "\"aim\": what the finished sound should measure as. Decide it from the request before anything else. It is in the "
+         "units of the measurements you are shown: {\"attack_ms\": ..., \"held_db\": ..., \"tail_s\": ..., \"bright\": ...}\n"
+         "  attack_ms: how long a held note takes to reach half its loudest level. 0 to 20 starts at once (pluck, bass, organ, "
+         "drum, most leads); 40 to 150 is soft; 300 to 1500 a pad; more is a swell.\n"
+         "  held_db: its level as the key is let go, against its loudest moment. The key is held for one second, or four for "
+         "pads and other sustained kinds. 0 holds (organ, pad, lead, strings, brass); -6 to -15 fades slowly (piano, bell); "
+         "-30 has died away under the finger (pluck, drum).\n"
+         "  tail_s: how long it rings after the key is let go, echoes and reverb included. Under 0.3 is tight and dry, 0.5 to 2 "
+         "natural, 3 and more a wash.\n"
+         "  bright: how bright it should be against the current sound, one of " << quotedList (brightnessSteps()) << ". The current "
+         "sound's bright_hz is the centre of its spectrum. \"brighter\" and \"darker\" are a clear step (that figure moves by a "
+         "fifth, up to threefold); \"much\" is a large one (it at least doubles or halves).\n"
+         "  Aim only at what the request speaks of. Everything it does not speak of keeps the current sound's measurement (for a "
+         "new sound that is the starting sound's): repeat that figure, and say \"as it is\" unless brighter or darker was asked for "
+         "or follows from the request.\n"
+         "\"plan\": one sentence of at most 25 words on how you get from the current sound to the aim.\n"
+         "\"name\", \"category\", \"notes\": always for a new sound. For a change to an existing sound leave all three out, unless "
+         "the change is large enough that the name or the notes no longer fit; then give all three.\n"
+         "  name: a short name for the sound, two or three words.\n"
+         "  category: one of " << soundCategories().joinIntoString (", ") << ".\n"
+         "  notes: one or two sentences for the player, ending with what each macro does, for example \"M1 cutoff, M2 space.\"\n"
          "\"set\": only the settings you are changing, as \"id\": value. Everything you leave out stays as it is.\n"
          "\"tables\": optional, the wavetable of an oscillator, for example {\"A\": \"Analog Saw\"}.\n"
          "\"samples\": optional, the sample of a Sample or Granular oscillator, for example {\"B\": \"Choir Aah\"}.\n"
@@ -513,24 +591,30 @@ juce::String referenceText()
          "\"mod\": optional, routes to add or change, each {\"src\": ..., \"dst\": ..., \"amt\": ...} with optional \"bi\" and \"via\". "
          "A route with amt 0 removes the route between that source and destination. Routes you do not mention stay.\n"
          "\"macros\": optional macro names, for example {\"1\": \"CUTOFF\", \"2\": \"SPACE\"}.\n"
+         "After you reply, the sound is played and measured. If it misses the aim you are told by how much and asked to put it right.\n"
+         "A whole reply to a small change, here \"darker\" asked of a pad whose filter stands at 1800 Hz:\n"
+         "{\"aim\": {\"attack_ms\": 400, \"held_db\": 0, \"tail_s\": 2.5, \"bright\": \"darker\"}, \"plan\": \"Lower the cutoff by more than "
+         "an octave.\", \"set\": {\"flt1_cutoff\": 700}}\n"
+         "It names one setting because one setting changes. The routes, macros and other settings of the sound are not repeated.\n"
 
          "\nRULES\n"
-         "- You are always shown the current sound as its difference from a blank sound, in this same syntax. Change what "
-         "the request needs and keep the rest. For a small request such as \"brighter\" or \"less reverb\", change a few "
-         "settings and keep the name.\n"
+         "- You are always shown the current sound as its difference from a blank sound, in this same syntax, with its "
+         "measurements. Keep what already fits the request and change what does not. Never write a setting, a route or a "
+         "macro name that stays as it is: leaving it out keeps it. For a small request such as \"brighter\" or \"less reverb\", "
+         "change a few settings and leave out the name, the category and the notes.\n"
          "- A source that is off makes no sound: to use oscillator B set oscB_on to true. A filter does nothing until its "
          "flt?_on is true, and an effect nothing until its _on is true.\n"
-         "- Never route modulation to a module that is switched off. Check the routes the sound already has as well as your own: "
-         "when you switch an oscillator, filter or effect off, remove every route into it (amt 0); when you add a route into one "
-         "that is off, switch it on in \"set\".\n"
-         "- Every macro with a route must have a name, every named macro must have a route, and the notes must mention it.\n"
+         "- Never route modulation to a module that is switched off: when you add a route into one that is off, switch it on in \"set\".\n"
+         "- Every macro with a route must have a name, every named macro must have a route into a module that is switched on, "
+         "and the notes must mention it. A macro that has nothing left to move is retired by giving it the name \"\" and "
+         "leaving it out of the notes.\n"
          "- Use only ids, choices, wavetables, samples and sources that appear above.\n";
 
     return t;
 }
 
 // =============================================================================================
-juce::String replyGrammar()
+juce::String replyGrammar (bool named)
 {
     const auto& table = cno::paramTable();
     juce::String rules;
@@ -576,13 +660,21 @@ juce::String replyGrammar()
     for (const auto& c : soundCategories()) categories.add (literal (jsonText (c)));
     for (int s = cno::ModSrc::None + 1; s < cno::ModSrc::Count; ++s) sources.add (literal (jsonText (cno::modSourceId (s))));
     for (const auto& s : lfoShapeNames()) shapes.add (literal (jsonText (s)));
+    juce::StringArray steps;
+    for (const auto& s : brightnessSteps()) steps.add (literal (jsonText (s)));
 
     auto listOf = [] (const juce::String& item) { return "(" + item + " (\",\" ws " + item + ")*)?"; };
     auto key = [] (const char* name) { return literal (jsonText (name) + ":") + " ws "; };
 
     juce::String g;
-    g << "root ::= \"{\" ws " << key ("plan") << "str \",\" ws " << key ("name") << "str \",\" ws " << key ("category") << "category \",\" ws "
-      << key ("notes") << "str \",\" ws " << key ("set") << "\"{\" ws " << listOf ("setting") << " ws \"}\" tables? samples? shapes? routes? macros? ws \"}\"\n"
+    g << "root ::= \"{\" ws " << key ("aim") << "aim \",\" ws " << key ("plan") << "str \",\" ws " << (named ? "titles " : "titles? ")
+      << key ("set") << "\"{\" ws " << listOf ("setting") << " ws \"}\" tables? samples? shapes? routes? macros? ws \"}\"\n"
+      << "titles ::= " << key ("name") << "str \",\" ws " << key ("category") << "category \",\" ws " << key ("notes") << "str \",\" ws\n"
+      << "aim ::= \"{\" ws " << key ("attack_ms") << "whole \",\" ws " << key ("held_db") << "fall \",\" ws " << key ("tail_s") << "secs \",\" ws "
+      << key ("bright") << "(" << alternatives (steps) << ") ws \"}\"\n"
+      << "whole ::= \"0\" | [1-9] [0-9]{0,4}\n"
+      << "fall ::= \"0\" | \"-\" [1-9] [0-9]?\n"
+      << "secs ::= (\"0\" | [1-9] [0-9]?) (\".\" [0-9]{1,2})?\n"
       << "tables ::= \",\" ws " << key ("tables") << "\"{\" ws " << listOf ("table") << " ws \"}\"\n"
       << "samples ::= \",\" ws " << key ("samples") << "\"{\" ws " << listOf ("sample") << " ws \"}\"\n"
       << "shapes ::= \",\" ws " << key ("lfo_shapes") << "\"{\" ws " << listOf ("shape") << " ws \"}\"\n"
@@ -733,6 +825,109 @@ juce::String describe (const Sound& sound)
 }
 
 // =============================================================================================
+juce::String Change::asText() const
+{
+    const auto& table = cno::paramTable();
+    const juce::String letter = juce::String::charToString ((juce::juce_wchar) ('A' + index));
+    switch (kind)
+    {
+        case Kind::Setting:       return juce::String (table[(size_t) param].id) + ": " + before + " -> " + after;
+        case Kind::Wavetable:     return "oscillator " + letter + " wavetable: " + after;
+        case Kind::Sample:        return "oscillator " + letter + " sample: " + after;
+        case Kind::LfoShape:      return "LFO " + juce::String (index + 1) + " shape: " + after;
+        case Kind::Route:         return juce::String ("route ") + cno::modSourceId (source) + " -> " + juce::String (table[(size_t) param].id) + ": "
+                                       + after + (bipolar ? " both ways" : "")
+                                       + (via != cno::ModSrc::None ? juce::String (" via ") + cno::modSourceId (via) : juce::String());
+        case Kind::RouteRemoved:  return juce::String ("route ") + cno::modSourceId (source) + " -> " + juce::String (table[(size_t) param].id) + ": removed";
+        case Kind::MacroName:     return "macro " + juce::String (index + 1) + " name: " + after;
+    }
+    return {};
+}
+
+std::vector<Change> differences (const Sound& before, const Sound& after)
+{
+    const auto& table = cno::paramTable();
+    std::vector<Change> changes;
+    const auto add = [&changes] (Change::Kind kind) -> Change&
+    {
+        changes.emplace_back();
+        changes.back().kind = kind;
+        return changes.back();
+    };
+
+    // (a value that only went through the preset format and back can differ in its last bit: that is not a change)
+    for (int i = 0; i < cno::kNumParams; ++i)
+        if (std::abs (table[(size_t) i].toNorm (before.values[i]) - table[(size_t) i].toNorm (after.values[i])) > 1.0e-6f)
+        {
+            Change& c = add (Change::Kind::Setting);
+            c.param = i;
+            c.before = juce::String (table[(size_t) i].format (before.values[i]));
+            c.after = juce::String (table[(size_t) i].format (after.values[i]));
+        }
+    for (int o = 0; o < cno::kNumOscs; ++o)
+    {
+        if (before.patch.osc[o].table != after.patch.osc[o].table)
+        {
+            Change& c = add (Change::Kind::Wavetable);
+            c.index = o;
+            c.before = factoryName (before.patch.osc[o].table);
+            c.after = factoryName (after.patch.osc[o].table);
+        }
+        if (before.patch.osc[o].sample != after.patch.osc[o].sample)
+        {
+            Change& c = add (Change::Kind::Sample);
+            c.index = o;
+            c.before = factoryName (before.patch.osc[o].sample);
+            c.after = factoryName (after.patch.osc[o].sample);
+        }
+    }
+    const auto shapeName = [] (const auto& shape) { return shapeIndex (shape) >= 0 ? lfoShapeNames()[shapeIndex (shape)] : juce::String ("drawn"); };
+    for (int l = 0; l < cno::kNumLfos; ++l)
+        if (! sameShape (before.patch.lfos.shape[l], after.patch.lfos.shape[l]))
+        {
+            Change& c = add (Change::Kind::LfoShape);
+            c.index = l;
+            c.before = shapeName (before.patch.lfos.shape[l]);
+            c.after = shapeName (after.patch.lfos.shape[l]);
+        }
+    for (int i = 0; i < after.patch.matrix.count; ++i)
+    {
+        const auto& route = after.patch.matrix.c[i];
+        const int j = before.patch.matrix.find (route.source, route.dest);
+
+        // (a model that repeats a route it was shown tends to round the depth a little: a depth that
+        // still reads the same is not a change)
+        const bool sameDepth = j >= 0 && shortNumber (before.patch.matrix.c[j].amount) == shortNumber (route.amount);
+        if (j < 0 || ! sameDepth || before.patch.matrix.c[j].bipolar != route.bipolar || before.patch.matrix.c[j].via != route.via)
+        {
+            Change& c = add (Change::Kind::Route);
+            c.source = route.source;
+            c.param = route.dest;
+            c.via = route.via;
+            c.bipolar = route.bipolar;
+            c.before = j >= 0 ? shortNumber (before.patch.matrix.c[j].amount) : juce::String();
+            c.after = shortNumber (route.amount);
+        }
+    }
+    for (int i = 0; i < before.patch.matrix.count; ++i)
+        if (after.patch.matrix.find (before.patch.matrix.c[i].source, before.patch.matrix.c[i].dest) < 0)
+        {
+            Change& c = add (Change::Kind::RouteRemoved);
+            c.source = before.patch.matrix.c[i].source;
+            c.param = before.patch.matrix.c[i].dest;
+            c.before = shortNumber (before.patch.matrix.c[i].amount);
+        }
+    for (int m = 0; m < cno::kNumMacros; ++m)
+        if (before.patch.macroName[m] != after.patch.macroName[m])
+        {
+            Change& c = add (Change::Kind::MacroName);
+            c.index = m;
+            c.before = before.patch.macroName[m];
+            c.after = after.patch.macroName[m];
+        }
+    return changes;
+}
+
 bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, juce::String& error)
 {
     juce::var r;
@@ -747,6 +942,15 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
     juce::var data = sound.toVar();
     auto* root = data.getDynamicObject();
     report.plan = r.getProperty ("plan", "").toString().trim();
+    if (const auto* aim = r["aim"].getDynamicObject())
+    {
+        report.aim.given = aim->hasProperty ("attack_ms") && aim->hasProperty ("held_db") && aim->hasProperty ("tail_s") && aim->hasProperty ("bright");
+        report.aim.attackMs = juce::jmax (0.0, (double) aim->getProperty ("attack_ms"));
+        report.aim.heldDb = juce::jlimit (-99.0, 0.0, (double) aim->getProperty ("held_db"));
+        report.aim.tailSeconds = juce::jmax (0.0, (double) aim->getProperty ("tail_s"));
+        report.aim.brighter = juce::jmax (0, brightnessSteps().indexOf (aim->getProperty ("bright").toString())) - 2;
+        report.aim.given = report.aim.given && brightnessSteps().contains (aim->getProperty ("bright").toString());
+    }
 
     const juce::String name = r.getProperty ("name", "").toString().trim();
     const juce::String category = r.getProperty ("category", "").toString().trim();
@@ -881,12 +1085,12 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
             {
                 const int m = prop.name.toString().getIntValue() - 1;
                 const juce::String label = prop.value.toString().trim().toUpperCase().substring (0, 24);
-                if (m < 0 || m >= list->size() || label.isEmpty())
+                if (m < 0 || m >= list->size())
                 {
                     report.dropped.add ("there is no macro " + prop.name.toString());
                     continue;
                 }
-                list->set (m, label);
+                list->set (m, label.isEmpty() ? "MACRO " + juce::String (m + 1) : label);       // no name: the macro is not in use
             }
 
     Sound after;
@@ -894,36 +1098,8 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
         return false;
 
     // what actually changed, in the words the window uses
-    // (a value that only went through the preset format and back can differ in its last bit: that is not a change)
-    for (int i = 0; i < cno::kNumParams; ++i)
-        if (std::abs (table[(size_t) i].toNorm (before.values[i]) - table[(size_t) i].toNorm (after.values[i])) > 1.0e-6f)
-            report.changes.add (juce::String (table[(size_t) i].id) + ": " + juce::String (table[(size_t) i].format (before.values[i]))
-                                + " -> " + juce::String (table[(size_t) i].format (after.values[i])));
-    for (int o = 0; o < cno::kNumOscs; ++o)
-    {
-        const juce::String letter = juce::String::charToString ((juce::juce_wchar) ('A' + o));
-        if (before.patch.osc[o].table != after.patch.osc[o].table)   report.changes.add ("oscillator " + letter + " wavetable: " + factoryName (after.patch.osc[o].table));
-        if (before.patch.osc[o].sample != after.patch.osc[o].sample) report.changes.add ("oscillator " + letter + " sample: " + factoryName (after.patch.osc[o].sample));
-    }
-    for (int l = 0; l < cno::kNumLfos; ++l)
-        if (! sameShape (before.patch.lfos.shape[l], after.patch.lfos.shape[l]))
-            report.changes.add ("LFO " + juce::String (l + 1) + " shape: " + (shapeIndex (after.patch.lfos.shape[l]) >= 0 ? lfoShapeNames()[shapeIndex (after.patch.lfos.shape[l])] : juce::String ("drawn")));
-    for (int i = 0; i < after.patch.matrix.count; ++i)
-    {
-        const auto& c = after.patch.matrix.c[i];
-        const int j = before.patch.matrix.find (c.source, c.dest);
-        if (j < 0 || ! juce::exactlyEqual (before.patch.matrix.c[j].amount, c.amount) || before.patch.matrix.c[j].bipolar != c.bipolar || before.patch.matrix.c[j].via != c.via)
-            report.changes.add (juce::String ("route ") + cno::modSourceId (c.source) + " -> " + juce::String (table[(size_t) c.dest].id) + ": "
-                                + shortNumber (c.amount) + (c.bipolar ? " both ways" : "")
-                                + (c.via != cno::ModSrc::None ? juce::String (" via ") + cno::modSourceId (c.via) : juce::String()));
-    }
-    for (int i = 0; i < before.patch.matrix.count; ++i)
-        if (after.patch.matrix.find (before.patch.matrix.c[i].source, before.patch.matrix.c[i].dest) < 0)
-            report.changes.add (juce::String ("route ") + cno::modSourceId (before.patch.matrix.c[i].source) + " -> "
-                                + juce::String (table[(size_t) before.patch.matrix.c[i].dest].id) + ": removed");
-    for (int m = 0; m < cno::kNumMacros; ++m)
-        if (before.patch.macroName[m] != after.patch.macroName[m])
-            report.changes.add ("macro " + juce::String (m + 1) + " name: " + after.patch.macroName[m]);
+    for (const auto& change : differences (before, after))
+        report.changes.add (change.asText());
 
     sound = after;
     return true;

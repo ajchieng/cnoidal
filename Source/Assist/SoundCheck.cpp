@@ -3,6 +3,35 @@
 namespace cnoidal::assist
 {
 
+namespace
+{
+    // Why nothing routed to this setting can be heard, or nullptr when it can: its module is off.
+    const char* whyUnheard (int dest, const cno::ParamValues& values)
+    {
+        using namespace cno;
+        for (int o = 0; o < kNumOscs; ++o)
+            if (dest >= oscParam (o, 0) && dest < oscParam (o, OscP::Count) && values[oscParam (o, OscP::On)] < 0.5f)
+                return "that oscillator is off";
+        for (int f = 0; f < kNumFilters; ++f)
+            if (dest >= filterParam (f, 0) && dest < filterParam (f, FltP::Count) && values[filterParam (f, FltP::On)] < 0.5f)
+                return "that filter is off";
+
+        struct Switch { int first, last, on; };
+        static const Switch modules[] = {
+            { pid::DistOn, pid::DistLevel, pid::DistOn },         { pid::CompOn, pid::CompMix, pid::CompOn },
+            { pid::MbOn, pid::MbOut, pid::MbOn },                 { pid::ChorusOn, pid::ChorusMix, pid::ChorusOn },
+            { pid::FlangerOn, pid::FlangerMix, pid::FlangerOn },  { pid::PhaserOn, pid::PhaserMix, pid::PhaserOn },
+            { pid::DelayOn, pid::DelayMix, pid::DelayOn },        { pid::ReverbOn, pid::ReverbMix, pid::ReverbOn },
+            { pid::EqOn, pid::EqHighGain, pid::EqOn },            { pid::FxfOn, pid::FxfMix, pid::FxfOn },
+            { pid::HyperOn, pid::HyperMix, pid::HyperOn },        { pid::SubOn, pid::SubDirect, pid::SubOn },
+            { pid::NoiseOn, pid::NoiseDirect, pid::NoiseOn } };
+        for (const auto& m : modules)
+            if (dest >= m.first && dest <= m.last && values[m.on] < 0.5f)
+                return "that module is off";
+        return nullptr;
+    }
+}
+
 juce::StringArray bankRuleProblems (const Patch& patch, const cno::ParamValues& values)
 {
     using namespace cno;
@@ -31,28 +60,84 @@ juce::StringArray bankRuleProblems (const Patch& patch, const cno::ParamValues& 
         const auto& dest = paramInfo (c.dest);
         if (c.amount == 0.0f)
             problems.add ("a route to " + juce::String (dest.id) + " has no depth");
-        for (int o = 0; o < kNumOscs; ++o)
-            if (c.dest >= oscParam (o, 0) && c.dest < oscParam (o, OscP::Count) && values[oscParam (o, OscP::On)] < 0.5f)
-                problems.add (juce::String (dest.id) + " is modulated but that oscillator is off");
-        for (int f = 0; f < kNumFilters; ++f)
-            if (c.dest >= filterParam (f, 0) && c.dest < filterParam (f, FltP::Count) && values[filterParam (f, FltP::On)] < 0.5f)
-                problems.add (juce::String (dest.id) + " is modulated but that filter is off");
-
-        struct Switch { int first, last, on; };
-        static const Switch effects[] = {
-            { pid::DistOn, pid::DistLevel, pid::DistOn },         { pid::CompOn, pid::CompMix, pid::CompOn },
-            { pid::MbOn, pid::MbOut, pid::MbOn },                 { pid::ChorusOn, pid::ChorusMix, pid::ChorusOn },
-            { pid::FlangerOn, pid::FlangerMix, pid::FlangerOn },  { pid::PhaserOn, pid::PhaserMix, pid::PhaserOn },
-            { pid::DelayOn, pid::DelayMix, pid::DelayOn },        { pid::ReverbOn, pid::ReverbMix, pid::ReverbOn },
-            { pid::EqOn, pid::EqHighGain, pid::EqOn },            { pid::FxfOn, pid::FxfMix, pid::FxfOn },
-            { pid::HyperOn, pid::HyperMix, pid::HyperOn },        { pid::SubOn, pid::SubDirect, pid::SubOn },
-            { pid::NoiseOn, pid::NoiseDirect, pid::NoiseOn } };
-        for (const auto& e : effects)
-            if (c.dest >= e.first && c.dest <= e.last && values[e.on] < 0.5f)
-                problems.add (juce::String (dest.id) + " is modulated but that module is off");
+        if (const char* why = whyUnheard (c.dest, values))
+            problems.add (juce::String (dest.id) + " is modulated but " + why);
     }
 
     return problems;
+}
+
+namespace
+{
+    bool macroMoves (const cno::ModMatrix& matrix, int macro)
+    {
+        for (int i = 0; i < matrix.count; ++i)
+            if (matrix.c[i].source == cno::ModSrc::Macro1 + macro || matrix.c[i].via == cno::ModSrc::Macro1 + macro)
+                return true;
+        return false;
+    }
+
+    // The notes without what they say macro `macro` does, when they say it the way the factory
+    // bank does ("M1 cutoff, M2 space."): the clause from its tag to the next comma or full stop
+    // goes. Anything else (a clause that speaks of two macros, a tag that is still there after)
+    // and the notes come back as they were.
+    juce::String withoutMacro (const juce::String& notes, int macro)
+    {
+        const juce::String tag = "M" + juce::String (macro + 1);
+        const int at = notes.indexOf (tag);
+        if (at < 0) return notes;
+
+        int end = at;
+        while (end < notes.length() && ! juce::String (",;.").containsChar (notes[end])) ++end;
+        const juce::String clause = notes.substring (at + tag.length(), end);
+        for (int other = 0; other < cno::kNumMacros; ++other)
+            if (clause.contains ("M" + juce::String (other + 1)))
+                return notes;
+
+        juce::String head = notes.substring (0, at).trimEnd(), tail = notes.substring (end);
+        if (head.endsWithIgnoreCase (" and")) head = head.dropLastCharacters (4).trimEnd();
+        if (head.endsWithChar (',') || head.endsWithChar (';'))
+            head = head.dropLastCharacters (1).trimEnd();
+        else if (tail.startsWithChar (',') || tail.startsWithChar (';'))
+            tail = (head.isEmpty() ? "" : " ") + tail.substring (1).trimStart();
+        if (tail.startsWithChar ('.') && (head.isEmpty() || head.endsWithChar ('.')))
+            tail = tail.substring (1);
+
+        const juce::String result = (head + tail).trim();
+        return result.contains (tag) || result.isEmpty() ? notes : result;
+    }
+}
+
+juce::StringArray dropLeftoverRoutes (Patch& patch, const cno::ParamValues& values, const cno::ModMatrix& before)
+{
+    juce::StringArray dropped;
+    for (int i = patch.matrix.count - 1; i >= 0; --i)
+    {
+        const auto& c = patch.matrix.c[i];
+        const int was = before.find (c.source, c.dest);
+        if (was < 0 || whyUnheard (c.dest, values) == nullptr)
+            continue;
+        const auto& old = before.c[was];
+        if (! juce::exactlyEqual (old.amount, c.amount) || old.bipolar != c.bipolar || old.via != c.via)
+            continue;                                                   // the reply touched it: its author is asked
+        dropped.insert (0, "route " + juce::String (cno::modSourceId (c.source)) + " -> " + juce::String (cno::paramInfo (c.dest).id)
+                              + ": removed, because " + whyUnheard (c.dest, values));
+        patch.matrix.remove (i);
+    }
+
+    // a macro that only moved what is gone has nothing to be named for
+    if (! dropped.isEmpty())
+        for (int m = 0; m < cno::kNumMacros; ++m)
+        {
+            const juce::String unnamed = "MACRO " + juce::String (m + 1);
+            if (macroMoves (before, m) && ! macroMoves (patch.matrix, m) && patch.macroName[m] != unnamed)
+            {
+                dropped.add ("macro " + juce::String (m + 1) + " (" + patch.macroName[m] + "): no longer moves anything, so it is unnamed again");
+                patch.macroName[m] = unnamed;
+                patch.notes = withoutMacro (patch.notes, m);
+            }
+        }
+    return dropped;
 }
 
 juce::StringArray designProblems (const Patch&, const cno::ParamValues& values)

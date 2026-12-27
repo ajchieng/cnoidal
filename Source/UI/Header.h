@@ -35,7 +35,11 @@ private:
     void updateHistoryButtons();
 
     UiContext& ctx;
+   #if CNOIDAL_ASSIST
+    Segmented tabs { { "VOICE", "EFFECTS", "ROUTING", "ASK" } };
+   #else
     Segmented tabs { { "VOICE", "EFFECTS", "ROUTING" } };
+   #endif
     FlatButton previous, next, name, save { "SAVE" }, menu, undo, redo;
     Fader master;
     juce::Rectangle<int> presetBox;
@@ -44,6 +48,10 @@ private:
     int voices = -1, cpu = -1, historySeen = -1;
     std::unique_ptr<juce::FileChooser> chooser;
 };
+
+// One cycle of oscillator A's wave at the position the sound sets, as `points` values scaled to a
+// peak of 1. Empty when oscillator A plays a sample or grains.
+std::vector<float> oscShape (const Patch& patch, const float* values, int points);
 
 // ---------------------------------------------------------------------------------------------
 // Base for the panels that open over the editor: fades what is behind, closes on Escape or on a
@@ -80,6 +88,9 @@ public:
 
     std::function<void()> onSave;
 
+    // A wave, as oscShape() gives it, drawn across `area`.
+    static void drawShape (juce::Graphics&, const std::vector<float>&, juce::Rectangle<float>, juce::Colour, float thickness);
+
     // The page columns
     static constexpr int kIndexX = 24, kIndexW = 190, kListX = 262, kListW = 600, kEntryX = 910, kEntryW = 346;
 
@@ -98,7 +109,6 @@ private:
     // source.
     const std::vector<float>* shapeFor (int presetIndex);
     static juce::String shapeKey (const PresetInfo&);
-    static void drawShape (juce::Graphics&, const std::vector<float>&, juce::Rectangle<float>, juce::Colour, float thickness);
 
     UiContext& ctx;
     juce::StringArray categories;           // [0] is "All"
@@ -124,6 +134,9 @@ public:
     void resized() override;
     void visibilityChanged() override;
 
+    // The category the dialog opens with next time, in place of the sound's own.
+    void suggestCategory (const juce::String& category)    { suggested = category; }
+
 private:
     void commit();
     void updateNote();
@@ -131,7 +144,7 @@ private:
     UiContext& ctx;
     juce::TextEditor nameBox, categoryBox, authorBox;
     FlatButton categories, cancel { "CANCEL" }, ok { "SAVE" };
-    juce::String note, prefilledAuthor;
+    juce::String note, prefilledAuthor, suggested;
     bool noteIsError = false;
 };
 

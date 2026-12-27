@@ -11,10 +11,13 @@ juce::String Heard::asText() const
     if (! finite)  return "its output is not a valid signal";
     if (silent)    return "it is silent when a key is played";
 
+    // In the reply's own terms, so that an aim can be set against it figure for figure.
     juce::String t;
-    t << "a held note reaches half its loudest level after " << juce::String (juce::roundToInt (speakMs)) << " ms; "
-      << "it rings for " << (tailSeconds >= 14.9 ? juce::String ("more than 15") : juce::String (tailSeconds, 1)) << " s after the key is let go, echoes and reverb included; "
-      << "its energy is centred at " << juce::String (juce::roundToInt (centreHz)) << " Hz (higher is brighter); ";
+    t << "attack_ms " << juce::roundToInt (speakMs) << " (until a held note reaches half its loudest level); "
+      << "held_db " << juce::roundToInt (heldDb) << " (its level after " << juce::roundToInt (heldSeconds) << " s under the key, against its loudest moment); "
+      << "tail_s " << (tailSeconds >= 14.9 ? juce::String ("more than 15") : juce::String (tailSeconds, 1)) << " (ringing after the key is let go, echoes and reverb included); "
+      << "bright_hz " << juce::roundToInt (centreHz) << " (the centre of its spectrum: " << juce::roundToInt (startHz) << " as the note starts, "
+      << juce::roundToInt (endHz) << " as the key is let go); ";
     if (clarity >= 0.5)
         t << "it is " << juce::String (std::abs (pitchOffset), 2) << " semitones " << (pitchOffset >= 0.0 ? "above" : "below") << " the key played";
     else
@@ -23,8 +26,102 @@ juce::String Heard::asText() const
 }
 
 // =============================================================================================
+std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& after, const Sound& sound)
+{
+    using namespace cno;
+    std::vector<Miss> misses;
+    if (! aim.given || ! after.played || ! after.finite || after.silent)
+        return misses;
+
+    const auto& v = sound.values;
+    const auto num = [] (double x)
+    {
+        const juce::String t = juce::String (x, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+        return t.isEmpty() || t == "-" ? juce::String ("0") : t;
+    };
+    const auto ms = [] (double x) { return juce::String (juce::roundToInt (x)) + " ms"; };
+    const auto secs = [] (double x) { return juce::String (x, 1) + " s"; };
+    const auto hz = [] (double x) { return juce::String (juce::roundToInt (x)) + " Hz"; };
+    const auto setting = [&v, &num] (int param) { return juce::String (paramInfo (param).id) + " is " + num (v[param]); };
+    const juce::String held = juce::String (juce::roundToInt (after.heldSeconds)) + " s";
+
+    // ---- how it starts ------------------------------------------------------------------------
+    {
+        const double a = aim.attackMs, m = after.speakMs, whole = after.heldSeconds * 1000.0;
+        const bool pastMeasuring = a > 0.5 * whole && m > 0.35 * whole;      // both slower than one held note can show
+        const juce::String figures = "attack_ms measures " + juce::String (juce::roundToInt (m)) + ", the aim was " + juce::String (juce::roundToInt (a)) + ". "
+                                   + setting (envParam (0, EnvP::Attack)) + " and " + setting (envParam (0, EnvP::Delay));
+        if (! pastMeasuring && m > 3.0 * a && m - a > 40.0)
+            misses.push_back ({ "starts more slowly than aimed for (" + ms (m) + ", aim " + ms (a) + ")",
+                                figures + ". An envelope or LFO with a slow start that is routed to a level or a cutoff holds the start back too." });
+        else if (! pastMeasuring && a > 3.0 * m && a - m > 40.0)
+            misses.push_back ({ "starts faster than aimed for (" + ms (m) + ", aim " + ms (a) + ")",
+                                figures + ". The fade-in is env1_attack; a negative env1_atk_curve makes it rise early." });
+    }
+
+    // ---- whether it holds under the key ---------------------------------------------------------
+    if (v[pid::ArpOn] < 0.5f)
+    {
+        const double a = aim.heldDb, m = after.heldDb;
+        const juce::String figures = "held_db measures " + juce::String (juce::roundToInt (m)) + " after " + held + " under the key, the aim was " + juce::String (juce::roundToInt (a)) + ". "
+                                   + setting (envParam (0, EnvP::Sustain)) + " and " + setting (envParam (0, EnvP::Decay));
+        if (a >= -8.0 && m <= -18.0)
+            misses.push_back ({ "dies away under the key where it was meant to hold (" + juce::String (juce::roundToInt (m)) + " dB after " + held + ")",
+                                figures + ". A note that holds needs env1_sustain 0.7 to 1; a route that closes a filter or lowers a level as the note goes on has the same effect." });
+        else if (a <= -18.0 && m >= -3.0)       // (a bell that is 6 dB down after a second is dying away, only slowly)
+            misses.push_back ({ "holds under the key where it was meant to die away (" + juce::String (juce::roundToInt (m)) + " dB after " + held + ")",
+                                figures + ". A note that dies away needs env1_sustain 0 and an env1_decay well under " + held + "." });
+    }
+
+    // ---- how long it rings ----------------------------------------------------------------------
+    {
+        const double a = aim.tailSeconds, m = after.tailSeconds;
+        juce::String figures = "tail_s measures " + num (m) + ", the aim was " + num (a) + ". " + setting (envParam (0, EnvP::Release));
+        figures << (v[pid::DelayOn] > 0.5f ? "; the delay is on (" + setting (pid::DelayFb) + ", " + setting (pid::DelayMix) + ")" : juce::String ("; the delay is off"))
+                << (v[pid::ReverbOn] > 0.5f ? "; the reverb is on (" + setting (pid::ReverbDecay) + ", " + setting (pid::ReverbMix) + ")" : juce::String ("; the reverb is off"))
+                << ". All three ring on after the key is let go.";
+        if (m > 2.5 * a && m - a > 0.4)
+            misses.push_back ({ "rings longer after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
+        else if (a > 2.5 * m && a - m > 0.4 && m < 14.9 && after.heldDb > -20.0)
+            misses.push_back ({ "stops sooner after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
+    }
+
+    // ---- how bright it is -----------------------------------------------------------------------
+    // Only the direction that was asked for is held to account: a sound that was to get brighter
+    // and did not. Getting brighter than meant, or brighter when nothing was said, is left alone:
+    // distortion, noise and a shorter note all move the figure as a side effect of what was asked.
+    // The note's start counts as well as the whole of it, because a change to how long the note
+    // lasts changes how much of its darker end is in the average. Two notes on different keys do
+    // not compare: a sound that became a bass is played two octaves lower.
+    if (aim.brighter != 0 && before.played && ! before.silent && before.centreHz > 0.0 && after.centreHz > 0.0 && before.root == after.root)
+    {
+        const double m = after.centreHz, b = before.centreHz;
+        const double whole = m / b, start = before.startHz > 0.0 && after.startHz > 0.0 ? after.startHz / before.startHz : whole;
+        const double most = juce::jmax (whole, start), least = juce::jmin (whole, start);
+        const juce::String step = brightnessSteps()[juce::jlimit (0, 4, aim.brighter + 2)];
+        juce::String figures = "bright_hz measures " + juce::String (juce::roundToInt (m)) + ", it was " + juce::String (juce::roundToInt (b))
+                             + " before your change and the aim was \"" + step + "\".";
+        for (int f = 0; f < kNumFilters; ++f)
+            figures << (v[filterParam (f, FltP::On)] > 0.5f ? " " + setting (filterParam (f, FltP::Cutoff)) + "." : " Filter " + juce::String (f + 1) + " is off.");
+        figures << " A cutoff has to move by an octave or more to be heard, and every route into it counts; the wave an oscillator plays sets how bright it can be.";
+        const juce::String change = "(" + hz (m) + ", was " + hz (b) + ")";
+
+        if (aim.brighter > 0 && most < 1.12)
+            misses.push_back ({ "is no brighter than before " + change, figures });
+        else if (aim.brighter == 2 && most < 1.5)
+            misses.push_back ({ "is only a little brighter than before " + change, figures });
+        else if (aim.brighter < 0 && least > 0.9)
+            misses.push_back ({ "is no darker than before " + change, figures });
+        else if (aim.brighter == -2 && least > 0.67)
+            misses.push_back ({ "is only a little darker than before " + change, figures });
+    }
+
+    return misses;
+}
+
+// =============================================================================================
 SoundDesigner::SoundDesigner (ModelClient& m, std::vector<CatalogEntry> factorySounds, Listener listener)
-    : model (m), factory (std::move (factorySounds)), listen (std::move (listener)), grammar (replyGrammar())
+    : model (m), factory (std::move (factorySounds)), listen (std::move (listener)), grammar (replyGrammar (true)), changeGrammar (replyGrammar (false))
 {
     // The fixed part of every request: the reference, then the sounds that can be started from.
     // It never changes within a session, so a model server reads it once and keeps it.
@@ -71,6 +168,20 @@ void SoundDesigner::startFrom (const Sound& sound)
     startNew();
     current = sound;
     if (listen) lastHeard = listen (*current);
+}
+
+void SoundDesigner::startFrom (const Sound& sound, const juce::StringArray& earlier)
+{
+    const bool held = current.has_value() && lastHeard.played
+                   && juce::JSON::toString (current->toVar(), true) == juce::JSON::toString (sound.toVar(), true);
+    const Heard known = lastHeard;
+    startNew();
+    current = sound;
+    requests = earlier;
+    if (held)
+        lastHeard = known;
+    else if (listen)
+        lastHeard = listen (*current);
 }
 
 bool SoundDesigner::undo()
@@ -130,10 +241,14 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         q.maxTokens = 60;
         q.temperature = 0.2;
 
+        if (progress) progress ("start", {});
         const ModelReply reply = model.complete (q, [&progress] (const juce::String& text) { if (progress) progress ("start", text); });
         count (turn, reply);
         if (! reply.ok)
+        {
+            turn.cancelled = reply.cancelled;
             return done (false, reply.error);
+        }
 
         const CatalogEntry* entry = find (parseChoice (reply.text));
         if (entry == nullptr) entry = find ("Init");
@@ -146,9 +261,14 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
     {
         working = *current;
     }
+    const Sound began = working;
+    const Heard heardBefore = heardNow;
 
     // ---- write the changes, check them, repair if needed --------------------------------------
-    juce::StringArray problems;
+    juce::StringArray problems;                 // what the next attempt is asked to put right
+    juce::StringArray rulesBroken;
+    int aimRepairs = 0;
+    bool haveFirst = false;                     // an answer that could be read has come in
     for (int attempt = 0; attempt <= kMaxRepairs; ++attempt)
     {
         juce::String ask;
@@ -156,20 +276,26 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         {
             ask << "The sound you just made has these problems:\n";
             for (const auto& p : problems) ask << "- " << p << "\n";
-            ask << "Fix exactly these and change nothing else. Keep its name.";
+            ask << "Fix exactly these and change nothing else. Repeat the aim you gave, and leave out the name, category and notes unless they are what is wrong.";
         }
         else if (fresh)
         {
             ask << "A musician asks for a new sound: \"" << request << "\"\n"
-                << "You chose the factory sound \"" << turn.startedFrom << "\" as the starting point. Turn it into the sound they asked "
-                   "for: change what is needed, and give it a new name and notes of its own.";
+                << "You chose the factory sound \"" << turn.startedFrom << "\" as the starting point because it is close. Decide what the "
+                   "sound they asked for should measure as (the aim). Then make every quality the request names unmistakable in the "
+                   "result, changing the settings that produce it by as much as that takes, and leave alone the parts of the starting "
+                   "sound that the request says nothing about. A starting sound that already is what they asked for needs very little. "
+                   "Something it came with that works against the request has to go: a reverb or delay on a sound asked to be dry or "
+                   "short, movement on one asked to be still. Give it a new name and notes of its own.";
         }
         else
         {
-            ask << "The musician asks: \"" << request << "\"";
+            ask << "The musician asks for a change to the current sound: \"" << request << "\"\n"
+                << "Do what was asked, by enough to be heard clearly, and leave the rest of the sound as it is.";
         }
 
-        ask << "\n\nThe current sound:\n" << describe (working);
+        ask << "\n\nThe current sound, for reference. Do not copy any of it into your reply: a reply lists only what you change, "
+               "and every setting, wavetable, LFO shape, route and macro name you leave out stays exactly as it is here.\n" << describe (working);
         if (heardNow.played)
             ask << "measured when played: " << heardNow.asText() << "\n";
         if (! requests.isEmpty())
@@ -186,15 +312,20 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         ModelRequest q;
         q.messages.push_back ({ "system", system });
         q.messages.push_back ({ "user", ask });
-        q.grammar = grammar;
+        q.grammar = fresh && ! haveFirst ? grammar : changeGrammar;       // a new sound has to be named, once
         q.maxTokens = 2400;
         q.temperature = attempt > 0 ? 0.3 : 0.7;
 
         const char* stage = attempt > 0 ? "repair" : "write";
+        if (progress) progress (stage, {});
         const ModelReply reply = model.complete (q, [&progress, stage] (const juce::String& text) { if (progress) progress (stage, text); });
         count (turn, reply);
         if (! reply.ok)
+        {
+            turn.cancelled = reply.cancelled;
             return done (false, reply.error);
+        }
+        turn.replies.add (reply.text);
 
         Sound candidate = working;
         ApplyReport report;
@@ -211,9 +342,14 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
             continue;
         }
 
-        if (attempt == 0)
+        // routes that the change has left with nothing to move go without asking
+        report.changes.addArray (dropLeftoverRoutes (candidate.patch, candidate.values, working.patch.matrix));
+
+        if (! haveFirst)
         {
+            haveFirst = true;
             turn.report = report;
+            turn.aim = report.aim;                          // a repair is held to the first aim, not to one it restates
         }
         else
         {
@@ -222,19 +358,38 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         }
 
         working = candidate;
-        problems = bankRuleProblems (working.patch, working.values);
-        problems.addArray (designProblems (working.patch, working.values));
+        rulesBroken = bankRuleProblems (working.patch, working.values);
+        rulesBroken.addArray (designProblems (working.patch, working.values));
+        std::vector<Miss> misses;
         if (listen)
         {
             heardNow = listen (working);
             if (! heardNow.played || ! heardNow.finite || heardNow.silent)
-                problems.add (heardNow.asText());
+                rulesBroken.add (heardNow.asText());
+            else
+                misses = aimMisses (turn.aim, heardBefore, heardNow, working);
         }
+        turn.missed.clear();
+        for (const auto& m : misses) turn.missed.add (m.what);
 
-        if (problems.isEmpty() || attempt == kMaxRepairs)
+        // a miss is sent back once: a second answer that still misses is not likely to be put
+        // right by a third, and each one is a long wait
+        const bool sendMisses = ! misses.empty() && aimRepairs < kMaxAimRepairs;
+        if ((rulesBroken.isEmpty() && ! sendMisses) || attempt == kMaxRepairs)
             break;
+
+        problems = rulesBroken;
+        turn.repaired.addArray (rulesBroken);
+        if (sendMisses)
+        {
+            ++aimRepairs;
+            for (const auto& m : misses)
+            {
+                problems.add ("it " + m.what + ". " + m.how);
+                turn.repaired.add ("it " + m.what);
+            }
+        }
         turn.repairs = attempt + 1;
-        turn.repaired.addArray (problems);
     }
 
     // ---- keep it -------------------------------------------------------------------------
@@ -244,8 +399,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
     lastHeard = heardNow;
     requests.add (request);
 
-    turn.problems = problems;
+    turn.problems = rulesBroken;
     turn.heard = heardNow;
+    turn.changes = differences (began, working);
     return done (true);
 }
 

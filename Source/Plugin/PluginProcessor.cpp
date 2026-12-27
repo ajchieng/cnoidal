@@ -3,6 +3,10 @@
 #include "Library.h"
 #include "Settings.h"
 
+#if CNOIDAL_ASSIST
+ #include "Assist/Session.h"
+#endif
+
 #include <optional>
 
 namespace cnoidal
@@ -65,17 +69,6 @@ namespace
                         .withAutomatable (automatable));
         }
         return {};
-    }
-
-    // Imported wavetables that no oscillator uses any more are dropped (each one is megabytes).
-    void pruneUserTables (Patch& p)
-    {
-        for (auto it = p.userTables.begin(); it != p.userTables.end();)
-        {
-            bool used = false;
-            for (const auto& o : p.osc) used = used || o.table == "user:" + it->first;
-            it = used ? std::next (it) : p.userTables.erase (it);
-        }
     }
 
     bool onMessageThread()
@@ -230,6 +223,9 @@ CnoidalProcessor::CnoidalProcessor()
 
 CnoidalProcessor::~CnoidalProcessor()
 {
+   #if CNOIDAL_ASSIST
+    assist.reset();                                 // its thread reads the preset list and hands sounds to this object
+   #endif
     controllerTimer.reset();
     if (onMessageThread())
         closeControllerGestures (true);
@@ -556,52 +552,6 @@ void CnoidalProcessor::setPatchInfo (const juce::String& author, const juce::Str
 }
 
 // ---------------------------------------------------------------------------------------------
-std::shared_ptr<const cno::Resources> CnoidalProcessor::resolveResources (const Patch& p, juce::String* missingOut) const
-{
-    auto& library = Library::instance();
-    auto res = std::make_shared<cno::Resources>();
-
-    for (int o = 0; o < cno::kNumOscs; ++o)
-    {
-        // wavetable: one that came with the patch, or one of ours; never nothing
-        cno::WavetablePtr table;
-        const juce::String& t = p.osc[o].table;
-        if (t.startsWith ("user:"))
-        {
-            const auto it = p.userTables.find (t.substring (5));
-            if (it != p.userTables.end()) table = it->second;
-        }
-        else if (t.startsWith ("factory:"))
-            table = library.factoryTable (t.substring (8));
-        if (table == nullptr)
-            table = library.factoryTable ("Basic Shapes");
-        res->table[o] = table;
-
-        // sample: a file that has gone missing leaves the oscillator silent, and the editor says why
-        cno::SamplePtr sample;
-        juce::String problem;
-        const juce::String& s = p.osc[o].sample;
-        if (s.startsWith ("file:"))
-        {
-            const juce::String path = s.substring (5);
-            juce::String error;
-            if (juce::File::isAbsolutePath (path))
-                sample = library.sampleFromFile (juce::File (path), error);
-            if (sample == nullptr)
-                problem = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
-        }
-        else if (s.startsWith ("factory:"))
-            sample = library.factorySample (s.substring (8));
-        if (sample == nullptr && problem.isEmpty())
-            sample = library.factorySample ("Analog Strings");
-        res->sample[o] = sample;
-
-        if (missingOut != nullptr)
-            missingOut[o] = problem;
-    }
-    return res;
-}
-
 juce::String CnoidalProcessor::setOscTable (int osc, const juce::String& reference)
 {
     if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
@@ -829,7 +779,7 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
             wasModified = (bool) session.getProperty ("modified", false);
             fromUserFolder = (bool) session.getProperty ("userPreset", false);
             uiScale.store (juce::jlimit (0.5f, 3.0f, (float) (double) session.getProperty ("uiScale", 1.0)));
-            uiTab.store (juce::jlimit (0, 2, (int) session.getProperty ("uiTab", 0)));
+            uiTab.store (juce::jlimit (0, kNumPages - 1, (int) session.getProperty ("uiTab", 0)));
             uiOpenOsc.store (juce::jlimit (-1, cno::kNumOscs - 1, (int) session.getProperty ("uiOpenOsc", -1)));
         }
     }
@@ -992,7 +942,7 @@ void CnoidalProcessor::endEdit()
         return;                                         // nothing happened (the action failed, or changed nothing)
 
     e.hasPatch = e.isLoad || patchMoved;
-    if (e.isLoad)
+    if (e.isLoad && e.key == "load")
         e.name = "Load " + e.patchAfter.name;
     if (! e.hasPatch)
         e.patchBefore = e.patchAfter = Patch();
@@ -1370,6 +1320,40 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
     }
     return error;
 }
+
+juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::String& stepName)
+{
+    const juce::ScopedLock state (stateLock);
+
+    // A key of its own: unlike presets clicked through in the browser, two of these in a row are
+    // two steps, and undo takes back one at a time.
+    const EditScope scope (*this, stepName, "sound" + juce::String (++soundsLoaded), true);
+    const juce::String error = applyState (data, true);
+    if (error.isEmpty())
+    {
+        {
+            const juce::ScopedLock sl (patchLock);
+            userPreset = false;
+        }
+        modified.store (true);                          // it exists nowhere but here until it is saved
+    }
+    return error;
+}
+
+#if CNOIDAL_ASSIST
+assist::Session& CnoidalProcessor::assistSession()
+{
+    if (assist == nullptr)
+    {
+        assist = std::make_unique<assist::Session> (presets);
+        assist->onSound = [this] (const assist::Sound& sound, const juce::String& stepName)
+        {
+            loadSound (sound.toVar(), stepName);
+        };
+    }
+    return *assist;
+}
+#endif
 
 } // namespace cnoidal
 

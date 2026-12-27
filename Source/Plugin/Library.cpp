@@ -1,5 +1,7 @@
 #include "Library.h"
 
+#include "Patch.h"
+
 namespace cnoidal
 {
 
@@ -209,6 +211,63 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
         return {};
     }
     return table;
+}
+
+// =============================================================================================
+std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::String* missingOut)
+{
+    auto& library = Library::instance();
+    auto res = std::make_shared<cno::Resources>();
+
+    for (int o = 0; o < cno::kNumOscs; ++o)
+    {
+        // wavetable: one that came with the patch, or one of ours; never nothing
+        cno::WavetablePtr table;
+        const juce::String& t = p.osc[o].table;
+        if (t.startsWith ("user:"))
+        {
+            const auto it = p.userTables.find (t.substring (5));
+            if (it != p.userTables.end()) table = it->second;
+        }
+        else if (t.startsWith ("factory:"))
+            table = library.factoryTable (t.substring (8));
+        if (table == nullptr)
+            table = library.factoryTable ("Basic Shapes");
+        res->table[o] = table;
+
+        // sample: a file that has gone missing leaves the oscillator silent, and the editor says why
+        cno::SamplePtr sample;
+        juce::String problem;
+        const juce::String& s = p.osc[o].sample;
+        if (s.startsWith ("file:"))
+        {
+            const juce::String path = s.substring (5);
+            juce::String error;
+            if (juce::File::isAbsolutePath (path))
+                sample = library.sampleFromFile (juce::File (path), error);
+            if (sample == nullptr)
+                problem = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+        }
+        else if (s.startsWith ("factory:"))
+            sample = library.factorySample (s.substring (8));
+        if (sample == nullptr && problem.isEmpty())
+            sample = library.factorySample ("Analog Strings");
+        res->sample[o] = sample;
+
+        if (missingOut != nullptr)
+            missingOut[o] = problem;
+    }
+    return res;
+}
+
+void pruneUserTables (Patch& p)
+{
+    for (auto it = p.userTables.begin(); it != p.userTables.end();)
+    {
+        bool used = false;
+        for (const auto& o : p.osc) used = used || o.table == "user:" + it->first;
+        it = used ? std::next (it) : p.userTables.erase (it);
+    }
 }
 
 } // namespace cnoidal

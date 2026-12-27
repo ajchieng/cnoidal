@@ -21,6 +21,7 @@ option(CNOIDAL_UNIVERSAL   "Build a universal (arm64 + x86_64) binary on macOS" 
 option(CNOIDAL_BUILD_CLAP  "Also build the CLAP format (needs ./clap-juce-extensions)"      ON)
 option(CNOIDAL_BUILD_TESTS "Build the engine tests, the offline renderer and the UI snapshot tool" ON)
 option(CNOIDAL_COPY_AFTER_BUILD "Install the plug-ins into the user's plug-in folders after each build" OFF)
+option(CNOIDAL_ASSIST      "Build text to sound (the ASK page) into the plug-in"            ON)
 
 # These two must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version")
@@ -95,6 +96,13 @@ set_target_properties(CnoidalAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # ---------------------------------------------------------------------------------------------
 # Plug-in
 # ---------------------------------------------------------------------------------------------
+# Text to sound talks to a model server on this computer over plain HTTP (127.0.0.1); the
+# standalone application says so, so that the system lets it.
+set(CNOIDAL_PLIST_EXTRA "")
+if(CNOIDAL_ASSIST)
+    set(CNOIDAL_PLIST_EXTRA "<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>")
+endif()
+
 juce_add_plugin(Cnoidal
     VERSION                     ${PROJECT_VERSION}
     COMPANY_NAME                "${CNOIDAL_COMPANY_NAME}"
@@ -114,10 +122,13 @@ juce_add_plugin(Cnoidal
     AU_MAIN_TYPE                kAudioUnitType_MusicDevice
     VST3_CATEGORIES             Instrument Synth
     MICROPHONE_PERMISSION_ENABLED FALSE
-    PLIST_TO_MERGE              "<plist><dict><key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string></dict></plist>"
+    PLIST_TO_MERGE              "<plist><dict><key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>${CNOIDAL_PLIST_EXTRA}</dict></plist>"
     COPY_PLUGIN_AFTER_BUILD     ${CNOIDAL_COPY_AFTER_BUILD})
 
 target_sources(Cnoidal PRIVATE ${CNOIDAL_PLUGIN_SOURCES} ${CNOIDAL_UI_SOURCES})
+if(CNOIDAL_ASSIST)
+    target_sources(Cnoidal PRIVATE ${CNOIDAL_ASSIST_SOURCES})
+endif()
 target_include_directories(Cnoidal PRIVATE Source)
 
 target_compile_definitions(Cnoidal PUBLIC
@@ -129,6 +140,7 @@ target_compile_definitions(Cnoidal PUBLIC
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     JUCE_USE_FLAC=1
     JUCE_USE_OGGVORBIS=1
+    CNOIDAL_ASSIST=$<BOOL:${CNOIDAL_ASSIST}>
     CNOIDAL_VERSION_STRING="${PROJECT_VERSION}"
     CNOIDAL_PRODUCT_NAME="${CNOIDAL_PRODUCT_NAME}"
     CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}")

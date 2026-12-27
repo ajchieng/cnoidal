@@ -1,7 +1,9 @@
 // CnoidalTool - development helper. Not part of the product.
 //
-//   CnoidalTool snapshot <out.png> [--tab 0|1|2] [--browser] [--save] [--scale 1.0] [--preset "Name"] [--silent]
+//   CnoidalTool snapshot <out.png> [--tab 0|1|2|3] [--browser] [--save] [--scale 1.0] [--preset "Name"] [--silent]
 //                                 [--wavetable <osc> [--blank]] [--learn <parameter id>] [--do "click:x,y;..."]
+//                                 [--night] [--ask empty|reply|working|error|loading|reading|asleep|notinstalled|nomodel|failed]
+//                                 --ask puts a prepared conversation or model state on the ASK page; no model is asked
 //                                 nothing is shown on screen while it works; --window uses a real window instead
 //   CnoidalTool render   <preset name | file.cnopreset> <out.wav> [--seconds 4] [--note 60] [--chord]
 //   CnoidalTool presets  <output folder>          write the factory bank
@@ -27,7 +29,13 @@
 //   CnoidalTool assist-check [--verbose]          the same code checked on prepared replies; needs no model
 //   CnoidalTool assist-show reference|grammar|system|describe "<preset>"
 //                                                 what the model is given
+//   CnoidalTool assist-live ["request"] ["change"] ["change after the sleep"]
+//                                                 the ASK page's own path against the real model, with no window: START,
+//                                                 a new sound, a change, sleep and wake (if CNOIDAL_AI_IDLE_SECONDS is 120
+//                                                 or less), STOP. Loads the model; begins only if none is running
+#include "Assist/Audition.h"
 #include "Assist/SoundCheck.h"
+#include "Assist/Session.h"
 #include "Assist/SoundDesigner.h"
 #include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
@@ -46,14 +54,17 @@
  #include <objc/message.h>
  #include <objc/runtime.h>
 #endif
+#if ! JUCE_WINDOWS
+ #include <signal.h>
+#endif
 
 using namespace cnoidal;
 
 namespace
 {
 
-constexpr double kRate = 48000.0;
-constexpr int kBlock = 256;
+constexpr double kRate = assist::Player::kRate;
+constexpr int kBlock = assist::Player::kBlock;
 
 void pump (int ms)
 {
@@ -157,7 +168,9 @@ struct Stage final : public juce::Component
     const bool real;
 };
 
-struct Host
+// The whole plug-in processor, played without a host. It is also a player for the listening code
+// in Source/Assist/Audition (levelling and measuring a sound).
+struct Host final : public assist::Player
 {
     Host()
     {
@@ -165,14 +178,17 @@ struct Host
         proc.prepareToPlay (kRate, kBlock);
     }
 
-    ~Host() { proc.releaseResources(); }
+    ~Host() override { proc.releaseResources(); }
 
-    void noteOn (int note, float velocity = 0.8f)   { pending.addEvent (juce::MidiMessage::noteOn (1, note, velocity), 0); }
-    void noteOff (int note)                         { pending.addEvent (juce::MidiMessage::noteOff (1, note), 0); }
-    void controller (int number, int value)         { pending.addEvent (juce::MidiMessage::controllerEvent (1, number, value), 0); }
+    bool load (const assist::Sound& sound) override            { return proc.applyState (sound.toVar(), true).isEmpty(); }
+    void setParam (int paramId, float realValue) override      { proc.setValue (paramId, realValue); }
+    void reset() override                                      { proc.reset(); }
+    void noteOn (int note, float velocity = 0.8f) override     { pending.addEvent (juce::MidiMessage::noteOn (1, note, velocity), 0); }
+    void noteOff (int note) override                           { pending.addEvent (juce::MidiMessage::noteOff (1, note), 0); }
+    void controller (int number, int value)                    { pending.addEvent (juce::MidiMessage::controllerEvent (1, number, value), 0); }
 
     // Runs `blocks` blocks; appends to `out` when given. Returns the processing time in seconds.
-    double run (int blocks, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr)
+    double run (int blocks, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr) override
     {
         double seconds = 0.0;
         for (int b = 0; b < blocks; ++b)
@@ -239,20 +255,138 @@ bool writeWav (const juce::File& file, const std::vector<float>& l, const std::v
     return writeAudio (wav, file, l, r);
 }
 
-struct Level { float peak = 0.0f, rms = 0.0f; bool finite = true; };
+// Levels, auditions and single-note measurements are in Source/Assist/Audition, shared with the plug-in.
+using assist::Level, assist::measure, assist::Audition, assist::audition, assist::Measured, assist::measureNote;
+using assist::kTargetLoudness, assist::kTargetPeak, assist::slowStart, assist::hear;
 
-Level measure (const std::vector<float>& l, const std::vector<float>& r)
+// ---------------------------------------------------------------------------------------------
+// Prepared replies for the ASK page: what a model might send for "warm pad that opens slowly" and
+// then "brighter". They follow the reply format and the factory bank's rules, so nothing is sent
+// back for repair.
+namespace prepared
 {
-    Level v;
-    double sum = 0.0;
-    for (size_t i = 0; i < l.size(); ++i)
+    const char* const start = "{\"start\": \"Solina\"}";
+    const char* const pad =
+        "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
+        "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
+        "\"notes\": \"Warm strings that open over two seconds. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"set\": {\"env1_attack\": 2.0, \"env1_release\": 2.2, \"flt2_cutoff\": 1600.0, \"reverb_decay\": 4.5, \"reverb_mix\": 0.3, \"oscB_level\": 0.55, \"env2_attack\": 2.5}, "
+        "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.35}]}";
+    const char* const brighter =
+        "{\"plan\": \"Raised the filter and the wave position for more top end, and let the envelope open it further.\", "
+        "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
+        "\"notes\": \"Warm strings that open over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"set\": {\"flt2_cutoff\": 3200.0, \"oscA_pos\": 0.72, \"eq_on\": true, \"eq_high_gain\": 3.0}, "
+        "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.5}]}";
+    const char* const longerTail =
+        "{\"plan\": \"Lengthened the release and the hall.\", \"name\": \"Slow Harbour\", \"category\": \"Pad\", "
+        "\"notes\": \"Warm strings that open over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"set\": {\"env1_release\": 3.5, \"reverb_decay\": 6.0}}";
+}
+
+// Where a model's program would be if there were one: stand-ins in `folder`, on a port nobody uses.
+// `program` is what the stand-in for llama-server does when it is started.
+assist::ModelServer::Config standInModel (const juce::File& folder, const juce::String& program = "exec sleep 30")
+{
+    folder.createDirectory();
+    assist::ModelServer::Config config;
+    config.program = folder.getChildFile ("stand-in-server");
+    config.program.replaceWithText ("#!/bin/sh\n" + program + "\n", false, false, "\n");
+    config.program.setExecutePermission (true);
+    config.model = folder.getChildFile ("Stand-In-Model.gguf");
+    config.model.replaceWithText ("not a model");
+    config.pidFile = folder.getChildFile ("server.pid");
+    config.logFile = folder.getChildFile ("server.log");
+    config.port = 47617;
+    return config;
+}
+
+bool waitUntilIdle (assist::Session& session, int timeoutMs = 60000)
+{
+    for (int waited = 0; waited < timeoutMs && ! session.isIdle(); waited += 10)
+        pump (10);
+    pump (40);
+    return session.isIdle();
+}
+
+assist::Sound soundIn (CnoidalProcessor& proc)
+{
+    assist::Sound sound;
+    juce::String error;
+    assist::Sound::fromVar (proc.stateToVar (false), sound, error);
+    return sound;
+}
+
+// Puts a prepared conversation or model state behind the ASK page, for a picture of it. This has
+// to happen before the window exists. Nothing here asks a model or starts one.
+void prepareAskScene (Host& host, const juce::String& scene)
+{
+    using State = assist::ModelServer::State;
+    auto& session = host.proc.assistSession();
+    const juce::File folder = Library::userRoot().getChildFile ("Model Stand-In");
+    auto config = standInModel (folder);
+    config.model = folder.getChildFile ("Qwen3.6-27B-Q4_K_M.gguf");
+    config.model.replaceWithText ("not a model");
+
+    const auto pin = [&session] (State state, const juce::String& detail = {}, bool reading = false)
     {
-        if (! std::isfinite (l[i]) || ! std::isfinite (r[i])) { v.finite = false; continue; }
-        v.peak = juce::jmax (v.peak, std::abs (l[i]), std::abs (r[i]));
-        sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+        assist::ModelServer::Status status;
+        status.state = state;
+        status.detail = detail;
+        status.pid = state == State::ready || state == State::asleep || state == State::loading ? 4242 : 0;
+        status.canStop = status.pid > 0;
+        status.idleSeconds = status.pid > 0 ? 900 : -1;
+        session.pinModelForTests (status, reading, 16.8);
+    };
+
+    if (scene == "error")
+    {
+        // nothing is scripted and nothing runs: the request finds no model and says so
+        session.useForTests (nullptr, config);
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        return;
     }
-    v.rms = l.empty() ? 0.0f : (float) std::sqrt (sum / (double) l.size());
-    return v;
+
+    auto script = std::make_unique<assist::ScriptedClient>();
+    auto* replies = script.get();
+    session.useForTests (std::move (script), config);
+
+    if (scene == "missed")
+    {
+        // an answer that leaves the reverb ringing past its own aim, twice: kept, with the miss listed
+        const juce::String shorter = "{\"aim\": {\"attack_ms\": 400, \"held_db\": 0, \"tail_s\": 0.3, \"bright\": \"as it is\"}, "
+                                     "\"plan\": \"Shorten the amp envelope's release so the note stops soon after the key.\", \"set\": {\"env1_release\": 0.1}}";
+        replies->replies = { prepared::start, prepared::pad, shorter, shorter };
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        session.ask ("much shorter release", assist::Session::Mode::changeSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        pin (State::ready);
+    }
+    else if (scene == "reply" || scene == "working")
+    {
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter, prepared::longerTail };
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        session.ask ("brighter", assist::Session::Mode::changeSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        if (scene == "working")
+        {
+            replies->delayMs = 10 * 60 * 1000;          // still being written when the picture is taken
+            session.ask ("less reverb, longer tail", assist::Session::Mode::changeSound, soundIn (host.proc));
+            pump (2600);
+        }
+        pin (State::ready);
+    }
+    else if (scene == "loading")        pin (State::loading);
+    else if (scene == "reading")        pin (State::ready, {}, true);
+    else if (scene == "asleep")         pin (State::asleep);
+    else if (scene == "notinstalled")   pin (State::notInstalled, "/opt/homebrew/bin/llama-server");
+    else if (scene == "nomodel")        pin (State::noModel, juce::File::getSpecialLocation (juce::File::userHomeDirectory)
+                                                                 .getChildFile ("Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf").getFullPathName());
+    else if (scene == "failed")         pin (State::failed, "error: failed to load model: not enough memory");
+    else                                pin (State::stopped);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -265,6 +399,8 @@ int snapshot (const juce::StringArray& args)
     const juce::String preset = option (args, "--preset");
     if (preset.isNotEmpty())
         host.load (preset);
+    if (const juce::String scene = option (args, "--ask"); scene.isNotEmpty())
+        prepareAskScene (host, scene);
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (host.proc.createEditor());
     auto* cnoidal = dynamic_cast<CnoidalEditor*> (editor.get());
@@ -274,6 +410,11 @@ int snapshot (const juce::StringArray& args)
     const float scale = option (args, "--scale", "1").getFloatValue();
     editor->setSize (juce::roundToInt ((float) kEditorWidth * scale), juce::roundToInt ((float) kEditorHeight * scale));
     Stage stage (*editor, args.contains ("--window"));
+    if (args.contains ("--night") != isNightPalette())
+    {
+        CnoidalEditor::setNightChart (args.contains ("--night"));       // (this run's settings folder remembers it)
+        pump (60);
+    }
 
     cnoidal->showTab (option (args, "--tab", "0").getIntValue());
     if (args.contains ("--browser")) cnoidal->showBrowser (true);
@@ -485,74 +626,6 @@ int render (const juce::StringArray& args)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Level targets for the factory bank: the loudest 400 ms of a typical phrase sits at
-// kTargetLoudness (RMS, dBFS) unless that would put its peaks above kTargetPeak.
-constexpr float kTargetLoudness = -17.0f;
-constexpr float kTargetPeak = -3.0f;
-
-// How loud a preset is when it is played the way its category usually is.
-struct Audition { float peak = 0.0f, rms = 0.0f, loud = 0.0f; double load = 0.0; bool finite = true; };
-
-// A preset is played three times and the loudest take counts. Each take starts from a reset (so
-// the result is repeatable), at a different point of the free-running LFOs and a few keys away
-// from the last, which covers sounds whose level moves slowly or changes across the keyboard.
-// `held` (seconds) holds the notes longer than the category's usual phrase, for a sound that is
-// known to take that long to reach its level; 0 is the phrase the factory bank is levelled with.
-Audition audition (Host& host, const juce::String& category, double held = 0.0)
-{
-    const bool low = category == "Bass" || category == "Drums";
-    const bool mono = low || category == "Lead" || category == "FX";
-    const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
-                        || category == "Arp" || category == "Sequence" || category == "FX" || held > 0.0;
-    const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
-    const int phrase = (int) ((sustained ? juce::jmax (6.0, held * 1.5) : 0.5) * kRate / kBlock);   // two thirds of it held
-    const int repeats = sustained ? 1 : 4;
-    const int transpose[3] = { 0, 5, -4 };
-    const size_t window = (size_t) (0.4 * kRate);
-
-    Audition a;
-    double time = 0.0, played = 0.0;
-
-    for (int take = 0; take < 3; ++take)
-    {
-        const int base = root + transpose[take];
-        const std::vector<int> notes = mono ? std::vector<int> { base } : std::vector<int> { base, base + 7, base + 12, base + 16 };
-
-        host.proc.reset();
-        host.run (8 + take * (int) (5.3 * kRate / kBlock));
-
-        std::vector<float> l, r;
-        for (int rep = 0; rep < repeats; ++rep)
-        {
-            for (int n : notes) host.noteOn (n, 0.8f);
-            time += host.run (phrase * 2 / 3, &l, &r);
-            for (int n : notes) host.noteOff (n);
-            time += host.run (phrase / 3, &l, &r);
-        }
-        time += host.run ((int) (1.0 * kRate / kBlock), &l, &r);
-        played += (double) l.size() / kRate;
-
-        const Level level = measure (l, r);
-        a.peak = juce::jmax (a.peak, level.peak);
-        a.rms = juce::jmax (a.rms, level.rms);
-        a.finite = a.finite && level.finite;
-
-        // loudness: the level of the loudest 400 ms
-        double best = 0.0;
-        for (size_t start = 0; start + window <= l.size(); start += window / 4)
-        {
-            double sum = 0.0;
-            for (size_t i = start; i < start + window; ++i)
-                sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
-            best = juce::jmax (best, sum / (double) window);
-        }
-        a.loud = juce::jmax (a.loud, (float) std::sqrt (best));
-    }
-
-    a.load = time / played;
-    return a;
-}
-
 int writePresets (const juce::StringArray& args)
 {
     if (args.size() < 2)
@@ -721,125 +794,6 @@ int repeatable (const juce::StringArray& args)
     return problems == 0 && tested > 0 ? 0 : 1;
 }
 
-// What one held note of the sound now loaded measures as: how fast it speaks, how long it rings,
-// its balance and offset, where its energy sits and whether it is in tune. The note and its
-// length follow the category (a bass is played low, a pad is held), unless a note is given.
-struct Measured
-{
-    int root = 60;
-    double hold = 1.0, speak = 0.0, tail = 0.0, balance = 0.0, dc = 0.0, centre = 0.0, offset = 0.0, clarity = 0.0, rms = 0.0;
-};
-
-Measured measureNote (Host& host, const juce::String& c, int noteOption)
-{
-    const bool low = c == "Bass" || c == "Drums";
-    const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX";
-    const int root = noteOption >= 0 ? noteOption : (low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48));
-    const double hold = sustained ? 4.0 : 1.0;
-
-    std::vector<float> l, r;
-    host.proc.reset();
-    host.run (8);
-    host.noteOn (root, 0.8f);
-    host.run ((int) (hold * kRate / kBlock), &l, &r);
-    host.noteOff (root);
-    const size_t held = l.size();
-
-    auto rmsOf = [&l, &r] (size_t from, size_t to)
-    {
-        double sum = 0.0;
-        for (size_t k = from; k < to; ++k) sum += 0.5 * ((double) l[k] * l[k] + (double) r[k] * r[k]);
-        return to > from ? std::sqrt (sum / (double) (to - from)) : 0.0;
-    };
-
-    // how fast it speaks: when the 10 ms level first reaches half of the loudest 10 ms
-    const size_t frame = (size_t) (0.010 * kRate), hop = frame / 2;
-    double loudest = 0.0;
-    for (size_t k = 0; k + frame <= held; k += hop) loudest = juce::jmax (loudest, rmsOf (k, k + frame));
-    double speak = hold;
-    for (size_t k = 0; k + frame <= held; k += hop)
-        if (rmsOf (k, k + frame) >= 0.5 * loudest) { speak = (double) k / kRate; break; }
-
-    // how long it rings after the key is let go (down to -60 dB of its loudest moment)
-    double tail = 0.0;
-    const size_t chunk = (size_t) (0.05 * kRate);
-    for (int step = 0; step < 300; ++step)                                    // at most 15 s
-    {
-        const size_t before = l.size();
-        host.run ((int) (0.05 * kRate / kBlock) + 1, &l, &r);
-        if (rmsOf (before, l.size()) > 0.001 * loudest)
-            tail = (double) (l.size() - held) / kRate;
-        else if ((double) (l.size() - held) / kRate > tail + 1.0)
-            break;
-    }
-    juce::ignoreUnused (chunk);
-
-    // balance and offset over the held part
-    double sl = 0.0, sr2 = 0.0, mean = 0.0;
-    for (size_t k = 0; k < held; ++k) { sl += (double) l[k] * l[k]; sr2 += (double) r[k] * r[k]; mean += 0.5 * (l[k] + r[k]); }
-    const double rms = std::sqrt (0.5 * (sl + sr2) / (double) held);
-    const double balance = 10.0 * std::log10 ((sl + 1.0e-20) / (sr2 + 1.0e-20));
-    const double dc = std::abs (mean / (double) held) / juce::jmax (rms, 1.0e-9);
-
-    // where the energy sits
-    const int N = 8192;
-    std::vector<std::complex<double>> bins ((size_t) N);
-    double weighted = 0.0, total = 0.0;
-    for (size_t start = 0; start + (size_t) N <= held; start += (size_t) N / 2)
-    {
-        for (int k = 0; k < N; ++k)
-            bins[(size_t) k] = 0.5 * (l[start + (size_t) k] + r[start + (size_t) k]) * (0.5 - 0.5 * std::cos (2.0 * cno::kPi * k / N));
-        cno::fft (bins.data(), N, false);
-        for (int k = 1; k < N / 2; ++k)
-        {
-            const double power = std::norm (bins[(size_t) k]);
-            weighted += power * k * kRate / N;
-            total += power;
-        }
-    }
-    const double centre = total > 0.0 ? weighted / total : 0.0;
-
-    // pitch: the strongest repeat in the autocorrelation of a slice from the middle of the note
-    const int M = 16384;
-    double offset = 0.0, clarity = 0.0;
-    const size_t from = juce::jmin ((size_t) (0.3 * hold * kRate), held > (size_t) M ? held - (size_t) M : (size_t) 0);
-    if (from + (size_t) M <= held)
-    {
-        std::vector<std::complex<double>> acf ((size_t) M * 2);
-        for (int k = 0; k < M; ++k) acf[(size_t) k] = 0.5 * (l[from + (size_t) k] + r[from + (size_t) k]);
-        cno::fft (acf.data(), M * 2, false);
-        for (auto& v : acf) v = std::norm (v);
-        cno::fft (acf.data(), M * 2, true);
-
-        const int minLag = (int) (kRate / 4000.0), maxLag = (int) (kRate / 25.0);
-        int lag = minLag;
-        while (lag < maxLag && acf[(size_t) lag].real() > 0.0) ++lag;        // past the first lobe
-        double best = 0.0;
-        for (int k = lag; k < maxLag; ++k) best = juce::jmax (best, acf[(size_t) k].real() / (1.0 - (double) k / M));
-        int found = 0;
-        for (int k = lag + 1; k < maxLag - 1 && found == 0; ++k)
-        {
-            const double v = acf[(size_t) k].real() / (1.0 - (double) k / M);
-            if (v >= 0.92 * best && v >= acf[(size_t) k - 1].real() / (1.0 - (double) (k - 1) / M)
-                                 && v >= acf[(size_t) k + 1].real() / (1.0 - (double) (k + 1) / M))
-                found = k;
-        }
-        if (found > 0 && acf[0].real() > 0.0)
-        {
-            const double y0 = acf[(size_t) found - 1].real(), y1 = acf[(size_t) found].real(), y2 = acf[(size_t) found + 1].real();
-            const double shift = (y0 - 2.0 * y1 + y2) != 0.0 ? 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) : 0.0;
-            const double freq = kRate / ((double) found + shift);
-            offset = 12.0 * std::log2 (freq / (440.0 * std::exp2 ((root - 69) / 12.0)));
-            clarity = best / acf[0].real();
-        }
-    }
-
-    Measured m;
-    m.root = root; m.hold = hold; m.speak = speak; m.tail = tail; m.balance = balance; m.dc = dc;
-    m.centre = centre; m.offset = offset; m.clarity = clarity; m.rms = rms;
-    return m;
-}
-
 // Plays one note of every preset and prints what can be measured about it: how fast it speaks,
 // how long it rings, where its energy sits, how it sits between the speakers, whether it is in
 // tune. A stand-in for a listening pass; the columns are read by a person.
@@ -850,7 +804,7 @@ int survey (const juce::StringArray& args)
     const juce::String only = option (args, "--category");
     const int noteOption = option (args, "--note", "-1").getIntValue();
 
-    std::cout << "category  name                        speak ms  tail s   L-R dB    dc   centre Hz   pitch st  clear   rms dB" << std::endl;
+    std::cout << "category  name                        speak ms  tail s   L-R dB    dc   centre Hz   pitch st  clear   rms dB  held dB  start Hz    end Hz" << std::endl;
 
     for (int i = 0; i < list.size(); ++i)
     {
@@ -870,7 +824,10 @@ int survey (const juce::StringArray& args)
                   << juce::String (m.centre, 0).paddedLeft (' ', 11)
                   << juce::String (m.offset, 2).paddedLeft (' ', 10)
                   << juce::String (m.clarity, 2).paddedLeft (' ', 7)
-                  << juce::String (juce::Decibels::gainToDecibels ((float) m.rms), 1).paddedLeft (' ', 9) << std::endl;
+                  << juce::String (juce::Decibels::gainToDecibels ((float) m.rms), 1).paddedLeft (' ', 9)
+                  << juce::String (m.fade, 1).paddedLeft (' ', 9)
+                  << juce::String (m.centreStart, 0).paddedLeft (' ', 10)
+                  << juce::String (m.centreEnd, 0).paddedLeft (' ', 10) << std::endl;
     }
     return 0;
 }
@@ -2459,6 +2416,190 @@ int interfaceChecks (const juce::StringArray&)
     expect (proc.previewedTable (0) == nullptr, "closing the window ends the listening too");
     expect (proc.patch().osc[0].table == "user:Test Table", "and leaves the sound as it was");
 
+    // =========================================================================================
+    // The ASK page: text to sound, on prepared replies and a stand-in for the model's program
+    // =========================================================================================
+    {
+        using State = assist::ModelServer::State;
+        using Kind = assist::Session::Entry::Kind;
+
+        auto script = std::make_unique<assist::ScriptedClient>();
+        auto* replies = script.get();
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter };
+        proc.assistSession().useForTests (std::move (script), standInModel (juce::File (rootPath).getChildFile ("Model Stand-In")));
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        host.run (4);
+        pump (60);
+
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        auto* cnoidal = dynamic_cast<CnoidalEditor*> (editor.get());
+        if (cnoidal == nullptr)
+            return 1;
+        editor->setSize (kEditorWidth, kEditorHeight);
+        Stage stage (*editor, false);
+        auto* peer = stage.getPeer();
+        if (peer == nullptr)
+            return finish();
+
+        const juce::ModifierKeys none, left (juce::ModifierKeys::leftButtonModifier);
+        const auto settle = [&] (int ms = 70) { host.run (2); pump (ms); };
+        const auto send = [&] (juce::Point<float> p, juce::ModifierKeys mods)
+        {
+            peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, p, mods, 0.0f, 0.0f, juce::Time::currentTimeMillis());
+            pump (12);
+        };
+        const auto click = [&] (juce::Point<float> p) { send (p, none); send (p, left); send (p, none); settle(); };
+        const auto press = [&] (const juce::KeyPress& key) { peer->handleKeyPress (key); settle(); };
+        const auto type = [&] (const juce::String& text)
+        {
+            for (const auto c : text)
+            {
+                peer->handleKeyPress (juce::KeyPress ((int) c, juce::ModifierKeys(), c));
+                pump (5);
+            }
+            settle();
+        };
+        const auto at = [&] (juce::Component& c, float x01 = 0.5f, float y01 = 0.5f)
+        {
+            return stage.getLocalPoint (&c, juce::Point<float> ((float) c.getWidth() * x01, (float) c.getHeight() * y01));
+        };
+        const auto waitFor = [&] (const std::function<bool()>& done, int timeoutMs = 20000)
+        {
+            for (int waited = 0; waited < timeoutMs; waited += 20)
+            {
+                if (done())
+                    return true;
+                host.run (1);
+                pump (20);
+            }
+            return done();
+        };
+        const auto sound = [&] { return soundIn (proc); };
+        // The same sound: every setting (to a millionth of its range: a setting that is put back passes through the
+        // host's 0 to 1 scale and can come out different in its last digit), every route, shape, wavetable and name.
+        const auto same = [] (const assist::Sound& a, const assist::Sound& b)
+        {
+            return assist::differences (a, b).empty() && a.patch.name == b.patch.name && a.patch.notes == b.patch.notes && a.patch.category == b.patch.category;
+        };
+        const auto ask = [&] (juce::TextEditor& box, const juce::String& text)
+        {
+            click (at (box));
+            type (text);
+            const bool typed = box.getText() == text;
+            press (juce::KeyPress (juce::KeyPress::returnKey));
+            return typed;
+        };
+
+        // ---- the fourth tab
+        auto* tabs = dynamic_cast<Segmented*> (withId (stage, "pageTabs"));
+        expect (tabs != nullptr && withId (stage, "askPage") == nullptr, "the top bar has the page tabs, and ASK is not the page that is open");
+        if (tabs != nullptr)
+            click (at (*tabs, 0.85f));
+        auto* page = withId (stage, "askPage");
+        auto* box = dynamic_cast<juce::TextEditor*> (withId (stage, "askInput"));
+        auto* mode = dynamic_cast<Segmented*> (withId (stage, "askMode"));
+        expect (page != nullptr && box != nullptr && mode != nullptr && proc.uiTab.load() == 3 && tabs != nullptr && tabs->getSelected() == 3, "clicking ASK opens the fourth page");
+        if (page == nullptr || box == nullptr || mode == nullptr)
+            return finish();
+        const auto shows = [page] (const char* what) { return page->getProperties()[what]; };
+
+        // ---- the model: stopped, started, stopped again (a stand-in that never answers)
+        expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }),
+                "with the model's program in place and not running, the page says it is stopped and offers START");
+        if (auto* start = buttonSaying (stage, "START"))
+        {
+            click (at (*start));
+            expect (waitFor ([&] { return (int) shows ("model") == (int) State::loading && buttonSaying (stage, "STOP") != nullptr; }),
+                    "START runs it: the page says it is loading and offers STOP");
+            if (auto* stop = buttonSaying (stage, "STOP"))
+                click (at (*stop));
+            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }), "STOP ends it");
+        }
+
+        // ---- a new sound
+        const assist::Sound before = sound();
+        expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
+        expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
+        expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth");
+        settle (120);
+        const assist::Sound made = sound();
+        expect (proc.undoName() == "Ask: warm pad that opens slowly" && proc.isModified() && proc.currentPresetIndex() < 0,
+                "as one step for undo, named after the request (" + proc.undoName() + "), and not yet saved");
+        expect ((int) shows ("entries") == 2 && (int) shows ("changes") > 3 && (int) shows ("lastKind") == (int) Kind::reply && box->getText().isEmpty(),
+                "the conversation shows the request and the reply, and the list shows what changed (" + shows ("changes").toString() + ")");
+        expect (mode->getSelected() == 1, "and the switch has moved to CHANGE");
+
+        // ---- undo and redo
+        if (auto* undo = buttonSaying (stage, "UNDO"))
+        {
+            click (at (*undo));
+            expect (same (sound(), before) && proc.currentPatchName() == "Init", "UNDO on the page puts back the sound that was there before");
+        }
+        if (auto* redo = dynamic_cast<juce::Button*> (withId (stage, "redo")))
+        {
+            click (at (*redo));
+            expect (same (sound(), made), "and redo in the top bar brings the new sound back");
+        }
+
+        // ---- a change, after a fader was moved by hand
+        const int cutoff2 = cno::filterParam (1, cno::FltP::Cutoff), reverbMix = cno::pid::ReverbMix;
+        proc.endUndoGroup();
+        proc.setValue (reverbMix, 0.12f);
+        proc.endUndoGroup();
+        settle (120);
+        ask (*box, "brighter");
+        expect (waitFor ([&] { return near (proc.value (cutoff2), 3200.0f, 1.0f) && ! (bool) shows ("busy"); }), "a second request changes the sound that is loaded");
+        settle (120);
+        expect (near (proc.value (reverbMix), 0.12f, 1.0e-3f), "starting from it as it is now: what was moved by hand in between is kept");
+        expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
+                    && replies->seen.back().messages.back().text.contains ("\"reverb_mix\": 0.12"),
+                "and the model was shown that sound, and told what was asked for before");
+        expect (proc.undoName() == "Ask: brighter", "it is a step of its own");
+        if (auto* undo = dynamic_cast<juce::Button*> (withId (stage, "undo")))
+            click (at (*undo));
+        settle (120);
+        expect (near (proc.value (cutoff2), 1600.0f, 1.0f) && near (proc.value (reverbMix), 0.12f, 1.0e-3f) && proc.currentPatchName() == "Slow Harbour",
+                "one undo takes back that request alone");
+        const assist::Sound kept = sound();
+
+        // ---- a request that is called off
+        replies->replies.push_back (prepared::longerTail);
+        replies->delayMs = 1500;
+        ask (*box, "less reverb, longer tail");
+        expect (waitFor ([&] { return (bool) shows ("busy") && buttonSaying (stage, "CANCEL") != nullptr && buttonSaying (stage, "SEND") == nullptr; }),
+                "while a request is under way the page says so, and CANCEL takes the place of SEND");
+        if (auto* cancel = buttonSaying (stage, "CANCEL"))
+            click (at (*cancel));
+        expect (waitFor ([&] { return ! (bool) shows ("busy"); }) && (int) shows ("lastKind") == (int) Kind::note && same (sound(), kept) && buttonSaying (stage, "SEND") != nullptr,
+                "CANCEL gives up on it and leaves the sound in the synth as it was");
+
+        // ---- a request the model does not answer
+        replies->delayMs = 0;
+        replies->replies.clear();
+        replies->seen.clear();
+        ask (*box, "and again");
+        expect (waitFor ([&] { return ! (bool) shows ("busy") && (int) shows ("lastKind") == (int) Kind::error; }) && same (sound(), kept),
+                "a request that fails says why in the conversation and changes nothing");
+
+        // ---- the conversation belongs to the synth: it is still there in a new window
+        const int entries = (int) shows ("entries");
+        cnoidal->showTab (0);
+        settle();
+        expect (withId (stage, "askPage") == nullptr, "(another page)");
+        cnoidal->showTab (3);
+        settle();
+        expect (withId (stage, "askPage") != nullptr && (int) withId (stage, "askPage")->getProperties()["entries"] == entries && entries >= 6,
+                "coming back to the page finds the whole conversation (" + juce::String (entries) + " lines)");
+    }
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> again (proc.createEditor());
+        again->setSize (kEditorWidth, kEditorHeight);
+        Stage stage (*again, false);
+        pump (80);
+        auto* page = withId (stage, "askPage");
+        expect (page != nullptr && (int) page->getProperties()["entries"] >= 6, "and so does a window opened afresh, on the page it was closed on");
+    }
+
     return finish();
 }
 
@@ -2466,65 +2607,6 @@ int interfaceChecks (const juce::StringArray&)
 // Text to sound (development prototype). A model running on this computer turns a typed
 // description into changes to a sound: see Source/Assist. scripts/ai-server.sh starts the model.
 // =============================================================================================
-// How long a note of this sound has to be held before it has fully arrived, in seconds, when that
-// is longer than the bank's usual phrase holds one (4 s); otherwise 0. A riser with an eight second
-// attack is still at half level after four, so levelling it on the usual phrase would set it far
-// too loud. Counted: the amp envelope, and every other envelope that a route puts to use.
-double slowStart (const assist::Sound& sound)
-{
-    using namespace cno;
-    double longest = 0.0;
-    for (int e = 0; e < kNumEnvs; ++e)
-    {
-        bool used = e == 0;
-        for (int i = 0; i < sound.patch.matrix.count; ++i)
-            used = used || sound.patch.matrix.c[i].source == ModSrc::Env1 + e || sound.patch.matrix.c[i].via == ModSrc::Env1 + e;
-        if (used)
-            longest = juce::jmax (longest, (double) sound.values[envParam (e, EnvP::Delay)] + (double) sound.values[envParam (e, EnvP::Attack)]
-                                             + (double) sound.values[envParam (e, EnvP::Hold)]);
-    }
-    return longest > 3.5 ? juce::jmin (longest + 0.5, 30.0) : 0.0;
-}
-
-// Plays a sound the way the factory bank is levelled and surveyed: its master volume is set to
-// the bank's loudness target, then one held note is measured.
-assist::Heard hear (Host& host, assist::Sound& sound)
-{
-    assist::Heard h;
-    if (host.proc.applyState (sound.toVar(), true).isNotEmpty())
-        return h;
-    h.played = true;
-
-    host.proc.setValue (cno::pid::MasterVolume, 0.0f);
-    host.proc.setValue (cno::pid::LimiterOn, 0.0f);
-    const Audition a = audition (host, sound.patch.category, slowStart (sound));
-    h.finite = a.finite;
-    h.silent = ! a.finite || a.loud < 1.0e-4f;
-    if (h.silent)
-        return h;
-
-    const float targetLoud = juce::Decibels::decibelsToGain (kTargetLoudness);
-    const float targetPeak = juce::Decibels::decibelsToGain (kTargetPeak);
-    const float wanted = juce::Decibels::gainToDecibels (juce::jmin (targetLoud / a.loud, targetPeak / a.peak));
-    const float master = std::round (juce::jlimit (-24.0f, cno::paramInfo (cno::pid::MasterVolume).max, wanted) * 10.0f) / 10.0f;
-    sound.values[cno::pid::MasterVolume] = master;
-    h.loudDb = juce::Decibels::gainToDecibels (a.loud) + master;
-    h.peakDb = juce::Decibels::gainToDecibels (a.peak) + master;
-
-    if (host.proc.applyState (sound.toVar(), true).isNotEmpty())
-    {
-        h.played = false;
-        return h;
-    }
-    const Measured m = measureNote (host, sound.patch.category, -1);
-    h.speakMs = m.speak * 1000.0;
-    h.tailSeconds = m.tail;
-    h.centreHz = m.centre;
-    h.pitchOffset = m.offset;
-    h.clarity = m.clarity;
-    return h;
-}
-
 // The factory bank as sounds a conversation can start from.
 std::vector<assist::CatalogEntry> factoryCatalog (CnoidalProcessor& proc)
 {
@@ -2658,7 +2740,12 @@ void printTurn (const assist::Turn& turn, const assist::Sound& sound)
         std::cout << "Could not use:" << std::endl;
         for (const auto& d : turn.report.dropped) std::cout << "  " << d << std::endl;
     }
+    if (turn.aim.given)
+        std::cout << "Aim:      attack_ms " << juce::roundToInt (turn.aim.attackMs) << ", held_db " << juce::roundToInt (turn.aim.heldDb)
+                  << ", tail_s " << juce::String (turn.aim.tailSeconds, 2) << ", bright " << assist::brightnessSteps()[juce::jlimit (0, 4, turn.aim.brighter + 2)] << std::endl;
     std::cout << "Measured: " << turn.heard.asText() << std::endl;
+    for (const auto& m : turn.missed)
+        std::cout << "Misses its aim: it " << m << std::endl;
     if (turn.heard.played && ! turn.heard.silent)
         std::cout << "Level: " << juce::String (turn.heard.loudDb, 1) << " dB, peaks at " << juce::String (turn.heard.peakDb, 1) << " dB" << std::endl;
     if (! turn.problems.isEmpty())
@@ -2825,6 +2912,85 @@ juce::String htmlText (const juce::String& text)
 // CnoidalTool ask-batch <descriptions file> <out folder> [--server <url>]
 // One description per line. A line that starts with > changes the sound of the line before it.
 // Writes every preset and audio file, a table of timings and measurements, and a page to listen from.
+// What a request in a batch file should come out as, written after a "|" on its line. Each word is
+// one thing that can be measured without ears:
+//   attack<30  attack>250      ms until a held note reaches half its loudest level
+//   held<-18   held>-8         dB under the key as it is let go, against the loudest moment
+//   tail<0.5   tail>3          s of ringing after the key
+//   bright<400 bright>2000     Hz, the centre of the spectrum
+//   opens  closes              brighter (darker) as the key is let go than as the note starts
+//   brighter darker longer shorter slower faster     against the sound before this request
+//   tuned                      clearly pitched, on the key or whole octaves from it
+//   on:<id>  off:<id>          a switch of the finished sound, for example on:dist_on
+struct Expected { juce::String word, got; bool met = false; };
+
+std::vector<Expected> scoreExpectations (const juce::String& words, const assist::Heard& before, const assist::Heard& after, const assist::Sound& sound)
+{
+    std::vector<Expected> out;
+    const bool usable = after.played && after.finite && ! after.silent;
+    const bool compare = usable && before.played && ! before.silent;
+
+    for (const auto& word : juce::StringArray::fromTokens (words, " ", ""))
+    {
+        if (word.isEmpty()) continue;
+        Expected e;
+        e.word = word;
+
+        const int less = word.indexOfChar ('<'), more = word.indexOfChar ('>');
+        if (less > 0 || more > 0)
+        {
+            const juce::String what = word.substring (0, juce::jmax (less, more));
+            const double limit = word.substring (juce::jmax (less, more) + 1).getDoubleValue();
+            const double value = what == "attack" ? after.speakMs : (what == "held" ? after.heldDb : (what == "tail" ? after.tailSeconds : after.centreHz));
+            e.got = juce::String (value, what == "tail" ? 1 : 0);
+            e.met = usable && (less > 0 ? value < limit : value > limit);
+        }
+        else if (word.startsWith ("on:") || word.startsWith ("off:"))
+        {
+            const int param = cno::findParam (word.fromFirstOccurrenceOf (":", false, false).toStdString());
+            const bool on = param >= 0 && sound.values[param] > 0.5f;
+            e.got = param < 0 ? "no such setting" : (on ? "on" : "off");
+            e.met = param >= 0 && on == word.startsWith ("on:");
+        }
+        else if (word == "opens" || word == "closes")
+        {
+            e.got = juce::String (juce::roundToInt (after.startHz)) + " to " + juce::String (juce::roundToInt (after.endHz));
+            e.met = usable && (word == "opens" ? after.endHz > 1.15 * after.startHz : after.endHz < 0.87 * after.startHz);
+        }
+        else if (word == "tuned")
+        {
+            const double off = std::abs (after.pitchOffset - 12.0 * std::round (after.pitchOffset / 12.0));
+            e.got = after.clarity < 0.5 ? juce::String ("no clear pitch") : juce::String (after.pitchOffset, 2) + " st";
+            e.met = usable && after.clarity >= 0.5 && off < 0.3;
+        }
+        else
+        {
+            const bool up = word == "brighter" || word == "longer" || word == "slower";
+            const bool bright = word == "brighter" || word == "darker", tail = word == "longer" || word == "shorter";
+            const double was = bright ? before.centreHz : (tail ? before.tailSeconds : before.speakMs);
+            const double is = bright ? after.centreHz : (tail ? after.tailSeconds : after.speakMs);
+            const bool known = bright || tail || word == "slower" || word == "faster";
+            e.got = known ? juce::String (was, tail ? 1 : 0) + " to " + juce::String (is, tail ? 1 : 0) : juce::String ("not a word this understands");
+            const double floor = bright ? 1.0 : (tail ? 0.2 : 20.0);                // below this a change is not one
+            e.met = known && compare && (up ? is > 1.15 * was && is - was > floor : is < 0.87 * was && was - is > floor)
+                 && (! bright || before.root == after.root);
+        }
+        out.push_back (e);
+    }
+    return out;
+}
+
+juce::String expectationsText (const std::vector<Expected>& list, int& met)
+{
+    juce::StringArray parts;
+    for (const auto& e : list)
+    {
+        parts.add (e.word + (e.met ? " yes" : " NO") + " (" + e.got + ")");
+        met += e.met ? 1 : 0;
+    }
+    return parts.joinIntoString (", ");
+}
+
 int askBatch (const juce::StringArray& args)
 {
     if (args.size() < 3)
@@ -2847,15 +3013,17 @@ int askBatch (const juce::StringArray& args)
         return 1;
 
     juce::String table = "number,kind,request,started from,name,category,seconds,model seconds,calls,repairs,tokens read,tokens reused,tokens written,"
-                         "changes,could not use,problems left,loud dB,peak dB,speaks ms,tail s,centre Hz,centre Hz before,speaks ms before,tail s before,sent back for\n";
+                         "changes,could not use,problems left,loud dB,peak dB,speaks ms,tail s,centre Hz,centre Hz before,speaks ms before,tail s before,sent back for,"
+                         "held dB,aim,misses its aim,expected\n";
     juce::String page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Cnoidal text to sound</title><style>"
                         "body{font:15px/1.45 -apple-system,sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#111}"
                         "section{border-top:1px solid #ccc;padding:14px 0}h2{font-size:17px;margin:0 0 4px}"
                         ".follow{margin-left:36px}.small{color:#555;font-size:13px}.bad{color:#b00020}audio{width:100%;margin:8px 0}"
                         "</style></head><body><h1>Cnoidal text to sound</h1><p class=\"small\">Model: " + htmlText (studio.client.name()) + "</p>\n";
 
-    int number = 0, failed = 0, withProblems = 0, fresh = 0, followUps = 0;
+    int number = 0, failed = 0, withProblems = 0, fresh = 0, followUps = 0, expected = 0, met = 0;
     double freshSeconds = 0.0, followSeconds = 0.0;
+    juce::String replies;
 
     for (const auto& raw : juce::StringArray::fromLines (list.loadFileAsString()))
     {
@@ -2865,6 +3033,8 @@ int askBatch (const juce::StringArray& args)
         const bool follow = line.startsWith (">") && studio.designer.hasSound();
         if (line.startsWith (">")) line = line.substring (1).trim();
         if (! follow) studio.designer.startNew();
+        const juce::String expecting = line.fromFirstOccurrenceOf ("|", false, false).trim();
+        line = line.upToFirstOccurrenceOf ("|", false, false).trim();
 
         ++number;
         const assist::Heard before = studio.designer.heard();
@@ -2886,6 +3056,15 @@ int askBatch (const juce::StringArray& args)
         printTurn (turn, sound);
         juce::File audio;
         studio.write (sound, audio);
+        replies << "[" << number << "] " << line << "\n" << turn.replies.joinIntoString ("\n") << "\n\n";
+
+        int metHere = 0;
+        const auto scored = scoreExpectations (expecting, before, turn.heard, sound);
+        const juce::String scoreText = expectationsText (scored, metHere);
+        expected += (int) scored.size();
+        met += metHere;
+        if (! scored.empty())
+            std::cout << "Expected: " << scoreText << std::endl;
 
         if (follow) { ++followUps; followSeconds += turn.seconds; } else { ++fresh; freshSeconds += turn.seconds; }
         if (! turn.problems.isEmpty()) ++withProblems;
@@ -2896,7 +3075,11 @@ int askBatch (const juce::StringArray& args)
               << turn.problems.joinIntoString ("; ").quoted() << "," << juce::String (turn.heard.loudDb, 1) << "," << juce::String (turn.heard.peakDb, 1) << ","
               << juce::String (juce::roundToInt (turn.heard.speakMs)) << "," << juce::String (turn.heard.tailSeconds, 1) << "," << juce::String (juce::roundToInt (turn.heard.centreHz)) << ","
               << (follow ? juce::String (juce::roundToInt (before.centreHz)) : juce::String()) << "," << (follow ? juce::String (juce::roundToInt (before.speakMs)) : juce::String()) << ","
-              << (follow ? juce::String (before.tailSeconds, 1) : juce::String()) << "," << turn.repaired.joinIntoString ("; ").quoted() << "\n";
+              << (follow ? juce::String (before.tailSeconds, 1) : juce::String()) << "," << turn.repaired.joinIntoString ("; ").quoted() << ","
+              << juce::String (juce::roundToInt (turn.heard.heldDb)) << ","
+              << (turn.aim.given ? ("attack " + juce::String (juce::roundToInt (turn.aim.attackMs)) + " held " + juce::String (juce::roundToInt (turn.aim.heldDb))
+                                    + " tail " + juce::String (turn.aim.tailSeconds, 2) + " " + assist::brightnessSteps()[juce::jlimit (0, 4, turn.aim.brighter + 2)]).quoted() : juce::String())
+              << "," << turn.missed.joinIntoString ("; ").quoted() << "," << scoreText.quoted() << "\n";
 
         page << "<section" << (follow ? " class=\"follow\"" : "") << "><h2>" << number << ". " << htmlText (line) << "</h2>"
              << "<div><b>" << htmlText (sound.patch.name) << "</b> (" << htmlText (sound.patch.category) << ")"
@@ -2911,6 +3094,10 @@ int askBatch (const juce::StringArray& args)
                  << " ms, rings " << juce::String (before.tailSeconds, 1) << " s.</div>";
         if (! turn.repaired.isEmpty())
             page << "<div class=\"small\">Sent back for: " << htmlText (turn.repaired.joinIntoString ("; ")) << "</div>";
+        if (! turn.missed.isEmpty())
+            page << "<div class=\"bad\">Misses its own aim: it " << htmlText (turn.missed.joinIntoString ("; it ")) << "</div>";
+        if (! scored.empty())
+            page << "<div class=\"small\">Expected of this request: " << htmlText (scoreText) << "</div>";
         if (! turn.problems.isEmpty())
             page << "<div class=\"bad\">Still wrong: " << htmlText (turn.problems.joinIntoString ("; ")) << "</div>";
         if (! turn.report.dropped.isEmpty())
@@ -2922,16 +3109,252 @@ int askBatch (const juce::StringArray& args)
     studio.folder.createDirectory();
     studio.folder.getChildFile ("results.csv").replaceWithText (table);
     studio.folder.getChildFile ("index.html").replaceWithText (page);
+    studio.folder.getChildFile ("replies.txt").replaceWithText (replies);
 
     std::cout << std::endl << number << " requests: " << failed << " failed, " << withProblems << " finished with problems left." << std::endl;
+    if (expected > 0)
+        std::cout << "Expectations met: " << met << " of " << expected << "." << std::endl;
     if (fresh > 0)     std::cout << "New sounds: " << juce::String (freshSeconds / fresh, 1) << " s each on average (" << fresh << ")." << std::endl;
     if (followUps > 0) std::cout << "Follow-ups: " << juce::String (followSeconds / followUps, 1) << " s each on average (" << followUps << ")." << std::endl;
     std::cout << "Results in " << studio.folder.getFullPathName() << " (index.html to listen, results.csv for the numbers)." << std::endl;
     return failed == 0 ? 0 : 1;
 }
 
+// CnoidalTool ask-score <descriptions file> <folder of an earlier ask-batch>
+// Plays the sounds an earlier batch wrote and holds them to the expectations in the descriptions
+// file, with the measurements as they are now: for scoring a batch that was run before the
+// expectations, or the measurements, were what they are. Needs no model.
+int askScore (const juce::StringArray& args)
+{
+    if (args.size() < 3)
+    {
+        std::cout << "usage: CnoidalTool ask-score <descriptions file> <folder of an earlier ask-batch>" << std::endl;
+        return 2;
+    }
+    const juce::File list = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+    const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[2]);
+    if (! list.existsAsFile() || ! folder.isDirectory())
+    {
+        std::cout << "Needs a descriptions file and the folder a batch wrote." << std::endl;
+        return 2;
+    }
+
+    Host host;
+    assist::Heard last;
+    int number = 0, expected = 0, met = 0;
+    for (const auto& raw : juce::StringArray::fromLines (list.loadFileAsString()))
+    {
+        juce::String line = raw.trim();
+        if (line.isEmpty() || line.startsWith ("#"))
+            continue;
+        const bool follow = line.startsWith (">");
+        if (follow) line = line.substring (1).trim();
+        const juce::String expecting = line.fromFirstOccurrenceOf ("|", false, false).trim();
+        line = line.upToFirstOccurrenceOf ("|", false, false).trim();
+        ++number;
+
+        const auto files = folder.findChildFiles (juce::File::findFiles, false, juce::String (number).paddedLeft ('0', 2) + " *" + PresetManager::fileExtension());
+        assist::Sound sound;
+        juce::String error;
+        if (files.isEmpty() || ! assist::Sound::fromVar (juce::JSON::parse (files[0]), sound, error))
+        {
+            std::cout << "[" << number << "] " << line << ": no sound was written for it" << std::endl;
+            last = {};
+            continue;
+        }
+
+        const assist::Heard before = follow ? last : assist::Heard();
+        const assist::Heard heard = hear (host, sound);
+        last = heard;
+
+        int metHere = 0;
+        const auto scored = scoreExpectations (expecting, before, heard, sound);
+        const juce::String text = expectationsText (scored, metHere);
+        expected += (int) scored.size();
+        met += metHere;
+        std::cout << "[" << number << "] " << (follow ? "  then: " : "") << line << "  ->  " << sound.patch.name << std::endl
+                  << "     " << heard.asText() << std::endl;
+        if (! scored.empty())
+            std::cout << "     expected: " << text << std::endl;
+    }
+    std::cout << std::endl << "Expectations met: " << met << " of " << expected << "." << std::endl;
+    return 0;
+}
+
 // CnoidalTool assist-show reference|grammar|system|describe "<preset>"
 // Prints what the model is given, for reading and for checking the grammar with other tools.
+// The ASK page's own path against the real model, with no window: START, a new sound, a change to
+// it, the model going to sleep and waking for one more change, STOP. The model holds its memory
+// for as long as this runs. Refuses to begin if a model is already running, so that it never
+// stops one it did not start.
+//   CnoidalTool assist-live ["request"] ["change"] ["change after the sleep"]
+int assistLive (const juce::StringArray& args)
+{
+    using State = assist::ModelServer::State;
+    using Mode = assist::Session::Mode;
+
+    Host host;
+    auto& session = host.proc.assistSession();
+    session.watchModel (true);
+
+    const double began = juce::Time::getMillisecondCounterHiRes();
+    const auto clock = [began] { return juce::String ((juce::Time::getMillisecondCounterHiRes() - began) / 1000.0, 1).paddedLeft (' ', 7) + " s  "; };
+    const auto stateName = [] (State state) -> juce::String
+    {
+        switch (state)
+        {
+            case State::notInstalled:   return "not installed";
+            case State::noModel:        return "no model file";
+            case State::stopped:        return "stopped";
+            case State::loading:        return "loading";
+            case State::ready:          return "ready";
+            case State::asleep:         return "asleep";
+            case State::failed:         return "failed";
+        }
+        return {};
+    };
+    // what the model's program has in memory (the model itself is a file kept in memory, which
+    // Activity Monitor does not count as the program's), and how much of the computer's is free
+    const auto memoryOf = [] (int pid) -> juce::String
+    {
+        const auto output = [] (const juce::StringArray& command)
+        {
+            juce::ChildProcess process;
+            return process.start (command) ? process.readAllProcessOutput().trim() : juce::String();
+        };
+        const double resident = output ({ "/bin/ps", "-o", "rss=", "-p", juce::String (pid) }).getDoubleValue() / (1024.0 * 1024.0);
+        const juce::String free = output ({ "/usr/bin/memory_pressure" }).fromLastOccurrenceOf ("free percentage:", false, false).trim();
+        return juce::String (resident, 1) + " GB resident, " + (free.isNotEmpty() ? free : juce::String ("?")) + " of the computer's memory free";
+    };
+
+    // waits, printing every change of the model's state and of the request's stage
+    juce::String lastLine;
+    const auto waitFor = [&] (const std::function<bool (const assist::Session::View&)>& done, int timeoutSeconds)
+    {
+        for (int waited = 0; waited < timeoutSeconds * 1000; waited += 50)
+        {
+            pump (50);
+            const auto view = session.view();
+            juce::String line = "model " + (view.modelKnown ? stateName (view.model.state) : juce::String ("not looked at yet"));
+            if (view.modelBusy)     line << ", being started or stopped";
+            if (view.modelReading)  line << ", reading the reference";
+            if (view.busy)          line << "   request: " << view.stage;
+            if (line != lastLine)
+            {
+                std::cout << clock() << line << std::endl;
+                lastLine = line;
+            }
+            if (done (view))
+                return true;
+        }
+        std::cout << clock() << "gave up waiting after " << timeoutSeconds << " s" << std::endl;
+        return false;
+    };
+
+    int problems = 0;
+    const auto expect = [&problems, &clock] (bool ok, const juce::String& what)
+    {
+        std::cout << clock() << (ok ? "ok       " : "PROBLEM  ") << what << std::endl;
+        if (! ok)
+            ++problems;
+    };
+
+    waitFor ([] (const auto& view) { return view.modelKnown; }, 15);
+    auto view = session.view();
+    if (view.model.state != State::stopped)
+    {
+        std::cout << "The model is " << stateName (view.model.state) << " (" << view.model.detail << "). This run starts and stops its own, so it begins from stopped." << std::endl;
+        return 3;
+    }
+    std::cout << clock() << view.modelName << ", " << juce::String (view.modelGigabytes, 1) << " GB on disk" << std::endl;
+
+    // ---- START ----
+    const double startAt = juce::Time::getMillisecondCounterHiRes();
+    session.startModel();
+    waitFor ([] (const auto& v) { return ! v.modelBusy && v.model.state != State::loading; }, 600);
+    view = session.view();
+    const int pid = view.model.pid;
+    expect (view.model.state == State::ready, "START: ready after " + juce::String ((juce::Time::getMillisecondCounterHiRes() - startAt) / 1000.0, 1)
+                                                + " s (loading and reading the reference), process " + juce::String (pid)
+                                                + ", lets go after " + juce::String (view.model.idleSeconds) + " s idle, memory " + memoryOf (pid));
+    for (const auto& e : view.log)
+        std::cout << "         log: " << e.text << std::endl;
+
+    const auto request = [&] (const juce::String& text, Mode mode, const juce::String& label)
+    {
+        const size_t before = session.view().log.size();
+        const double t = juce::Time::getMillisecondCounterHiRes();
+        const bool taken = session.ask (text, mode, soundIn (host.proc));
+        waitFor ([&session] (const auto&) { return session.isIdle(); }, 900);
+        const auto v = session.view();
+        const double seconds = (juce::Time::getMillisecondCounterHiRes() - t) / 1000.0;
+
+        bool replied = false;
+        for (size_t i = before; i < v.log.size(); ++i)
+        {
+            const auto& e = v.log[i];
+            if (e.kind == assist::Session::Entry::Kind::request)
+                std::cout << "         > " << e.text << std::endl;
+            else if (e.kind == assist::Session::Entry::Kind::reply)
+            {
+                replied = true;
+                std::cout << "         " << (e.startedFrom.isNotEmpty() ? "Began from " + e.startedFrom + ". " : juce::String()) << e.text << std::endl
+                          << "         " << e.soundName << ", " << e.changes << " changes, " << e.repairs << " repair(s), " << juce::String (e.seconds, 1) << " s" << std::endl;
+                for (const auto& problem : e.problems)
+                    std::cout << "         still wrong: " << problem << std::endl;
+            }
+            else
+                std::cout << "         (" << e.text << ")" << std::endl;
+        }
+        if (replied)
+        {
+            for (const auto& change : v.changes)
+                std::cout << "           " << change.asText() << std::endl;
+            std::cout << "         heard: " << v.heard.asText().replace ("\n", "\n                ") << std::endl;
+        }
+        const assist::Sound now = soundIn (host.proc);
+        expect (taken && replied && now.patch.name == v.heardName && host.proc.undoName().startsWith ("Ask: "),
+                label + ": answered in " + juce::String (seconds, 1) + " s; the synth holds \"" + now.patch.name + "\" (" + now.patch.category
+                    + "), undo step \"" + host.proc.undoName() + "\"");
+        return replied;
+    };
+
+    if (view.model.state == State::ready)
+    {
+        request (args.size() > 1 ? args[1] : juce::String ("warm pad that opens slowly"), Mode::newSound, "new sound");
+        request (args.size() > 2 ? args[2] : juce::String ("brighter, and a longer tail"), Mode::changeSound, "change");
+
+        // ---- sleep and wake ----
+        const int idle = session.view().model.idleSeconds;
+        if (idle > 0 && idle <= 120)
+        {
+            const bool slept = waitFor ([] (const auto& v) { return v.model.state == State::asleep; }, idle + 45);
+            pump (3000);
+            expect (slept, "the model went to sleep by itself after about " + juce::String (idle) + " s idle; memory now " + memoryOf (pid));
+            request (args.size() > 3 ? args[3] : juce::String ("a little more movement"), Mode::changeSound, "change after the sleep");
+            expect (session.view().model.state == State::ready, "the model shows as ready again after the request; memory " + memoryOf (pid));
+        }
+        else
+            std::cout << clock() << "(sleep not tried: the idle time is " << idle << " s; set CNOIDAL_AI_IDLE_SECONDS to 120 or less)" << std::endl;
+    }
+
+    // ---- STOP ----
+    session.stopModel();
+    waitFor ([] (const auto& v) { return ! v.modelBusy; }, 60);
+    pump (3000);
+    view = session.view();
+   #if JUCE_WINDOWS
+    const bool gone = true;
+   #else
+    const bool gone = pid <= 0 || ::kill (pid, 0) != 0;
+   #endif
+    expect (view.model.state == State::stopped && gone, "STOP: the model is " + stateName (view.model.state) + " and process " + juce::String (pid) + (gone ? " is gone" : " is STILL THERE"));
+
+    session.watchModel (false);
+    std::cout << problems << " problem(s)" << std::endl;
+    return problems == 0 ? 0 : 1;
+}
+
 int assistShow (const juce::StringArray& args)
 {
     const juce::String what = args[1];
@@ -3183,6 +3606,28 @@ int assistCheck (const juce::StringArray& args)
                 "with the wavetables, samples, note lengths and filter types by name");
     }
 
+    // ---- a route the model repeats with its depth rounded is not listed as a change; one it really changes is
+    {
+        const assist::Sound* warm = nullptr;
+        for (const auto& entry : catalog)
+            if (entry.name == "Warm Analog")
+                warm = &entry.sound;
+        expect (warm != nullptr, "Warm Analog is among the starting points");
+        if (warm != nullptr)
+        {
+            // Warm Analog has lfo1 -> flt1_cutoff at 0.0401372 and env2 -> flt1_cutoff at 0.180617
+            assist::Sound changed = *warm;
+            assist::ApplyReport report;
+            juce::String error;
+            const bool applied = assist::applyReply ("{\"mod\": [{\"src\": \"lfo1\", \"dst\": \"flt1_cutoff\", \"amt\": 0.04014, \"bi\": true}, "
+                                                     "{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": 0.25}]}", changed, report, error);
+            const auto list = assist::differences (*warm, changed);
+            expect (applied && list.size() == 1 && list[0].kind == assist::Change::Kind::Route && list[0].source == cno::ModSrc::Env2
+                        && list[0].before == "0.18062" && list[0].after == "0.25",
+                    "a repeated route with a rounded depth is not a change, a deeper one is (" + juce::String ((int) list.size()) + " listed" + (error.isNotEmpty() ? ", " + error : juce::String()) + ")");
+        }
+    }
+
     // ---- a reply can express every factory sound: its difference from a blank sound, applied to a blank sound, is that sound again
     {
         int different = 0, unusable = 0, drawnShapes = 0;
@@ -3336,6 +3781,155 @@ int assistCheck (const juce::StringArray& args)
         expect (! none.ok && none.error.isNotEmpty(), "a model that does not answer fails the request with a reason");
     }
 
+    // ---- the aim: what a reply says the sound should measure as, and what is done when it does not
+    {
+        const juce::String grammar = assist::replyGrammar();
+        expect (grammar.contains ("aim ::=") && grammar.indexOf ("\\\"aim\\\":") < grammar.indexOf ("\\\"plan\\\":"),
+                "a reply has to give its aim, and before anything else");
+        expect (grammarRule (grammar, "root").contains ("titles ") && ! grammarRule (grammar, "root").contains ("titles?")
+                    && grammarRule (assist::replyGrammar (false), "root").contains ("titles?"),
+                "a new sound has to be given a name and notes; a change to one may leave them out");
+
+        assist::Sound blank;
+        assist::ApplyReport report;
+        juce::String error;
+        expect (assist::applyReply ("{\"aim\": {\"attack_ms\": 5, \"held_db\": -30, \"tail_s\": 0.25, \"bright\": \"much brighter\"}, \"plan\": \"p\", \"name\": \"n\", \"category\": \"Pluck\", \"notes\": \"x\", \"set\": {}}",
+                                    blank, report, error)
+                    && report.aim.given && near ((float) report.aim.attackMs, 5.0f, 0.01f) && near ((float) report.aim.heldDb, -30.0f, 0.01f)
+                    && near ((float) report.aim.tailSeconds, 0.25f, 0.001f) && report.aim.brighter == 2,
+                "the aim of a reply is read");
+
+        // every setting the reference's advice names is a real one
+        const juce::String reference = assist::referenceText();
+        const juce::String advice = reference.fromFirstOccurrenceOf ("HOW SOUNDS ARE BUILT", false, false).upToFirstOccurrenceOf ("HOW TO REPLY", false, false);
+        juce::StringArray unknown;
+        for (auto word : juce::StringArray::fromTokens (advice, " \n.,;:()\"", ""))
+        {
+            if (! word.containsChar ('_')) continue;
+            word = word.replace ("osc?", "oscA").replace ("flt?", "flt1").replace ("env?", "env1").replace ("lfo?", "lfo1");
+            if (cno::findParam (word.toStdString()) < 0) unknown.addIfNotAlreadyThere (word);
+        }
+        expect (advice.length() > 1000 && unknown.isEmpty(), "the reference's advice on building sounds names only settings that exist"
+                                                                 + (unknown.isEmpty() ? juce::String() : " (not " + unknown.joinIntoString (", ") + ")"));
+
+        // what counts as a miss
+        assist::Aim aim;
+        aim.given = true; aim.attackMs = 5.0; aim.heldDb = 0.0; aim.tailSeconds = 0.3; aim.brighter = 0;
+        assist::Heard was, is;
+        was.played = is.played = true;
+        was.centreHz = is.centreHz = 1000.0;
+        is.speakMs = 30.0; is.heldDb = -3.0; is.tailSeconds = 0.5;
+        const auto missing = [&] { juce::StringArray all; for (const auto& m : assist::aimMisses (aim, was, is, blank)) all.add (m.what); return all.joinIntoString ("; "); };
+        expect (missing().isEmpty(), "a sound near its aim is not a miss" + (missing().isEmpty() ? juce::String() : " (" + missing() + ")"));
+        is.speakMs = 300.0; is.heldDb = -30.0; is.tailSeconds = 2.8;
+        expect (missing().contains ("starts more slowly") && missing().contains ("dies away under the key") && missing().contains ("rings longer"),
+                "one that starts late, dies away and rings on where it was to start at once, hold and stop is three");
+        is.speakMs = 5.0; is.heldDb = 0.0; is.tailSeconds = 0.3;
+        aim.heldDb = -30.0;
+        expect (missing().contains ("holds under the key"), "one that holds where it was to die away is a miss");
+        aim.heldDb = 0.0; aim.brighter = 1;
+        expect (missing().contains ("no brighter than before"), "one that was to get brighter and did not move is a miss");
+        was.root = 36;
+        expect (missing().isEmpty(), "brightness is not compared between notes on different keys");
+        was.root = is.root; was.startHz = 1000.0; is.startHz = 1400.0;
+        expect (missing().isEmpty(), "a note that starts brighter counts as brighter, whatever its average does");
+        aim.brighter = 0; is.centreHz = 2500.0;
+        expect (missing().isEmpty(), "a sound that got brighter without that being the aim is left alone");
+        is.centreHz = 1000.0; aim.given = false; is.tailSeconds = 9.0;
+        expect (missing().isEmpty(), "a reply with no aim is held to none");
+
+        // a reply that misses its aim is sent back once, with the figures, and held to the aim it gave first
+        const auto init = std::find_if (catalog.begin(), catalog.end(), [] (const assist::CatalogEntry& e) { return e.name == "Init"; });
+        expect (init != catalog.end(), "the factory bank has the Init these checks start from");
+        if (init != catalog.end())
+        {
+            assist::Sound roomy = init->sound;
+            roomy.values[cno::pid::ReverbOn] = 1.0f;
+            roomy.values[cno::pid::ReverbDecay] = 4.0f;
+            roomy.values[cno::pid::ReverbMix] = 0.4f;
+            roomy.values[cno::envParam (0, cno::EnvP::Release)] = 1.5f;
+
+            const auto reply = [] (const char* settings, double tail = 0.2)
+            {
+                return "{\"aim\": {\"attack_ms\": 5, \"held_db\": 0, \"tail_s\": " + juce::String (tail, 2) + ", \"bright\": \"as it is\"}, "
+                       "\"plan\": \"Shorter.\", \"name\": \"Init\", \"category\": \"Keys\", \"notes\": \"A test.\", \"set\": {" + settings + "}}";
+            };
+
+            assist::ScriptedClient script;
+            assist::SoundDesigner designer (script, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+            designer.startFrom (roomy);
+            script.replies = { reply ("\"env1_release\": 0.1"),                       // the reverb rings on
+                               reply ("\"reverb_on\": false", 9.0) };                  // and the repair moves its aim, which is ignored
+            const assist::Turn shorter = designer.ask ("much shorter release");
+            expect (designer.heard().tailSeconds > 1.5 || shorter.repairs == 1, "the sound these checks start from rings on after the key");
+            expect (shorter.ok && shorter.calls == 2 && shorter.repairs == 1 && shorter.missed.isEmpty() && shorter.problems.isEmpty()
+                        && near ((float) shorter.aim.tailSeconds, 0.2f, 0.001f) && shorter.heard.tailSeconds < 0.6
+                        && designer.sound().values[cno::pid::ReverbOn] < 0.5f,
+                    "a reply that leaves the reverb ringing past its aim is sent back, and the repair is held to the first aim ("
+                        + juce::String (shorter.heard.tailSeconds, 1) + " s, " + juce::String (shorter.calls) + " calls, missed: " + shorter.missed.joinIntoString ("; ") + ")");
+            expect (shorter.repaired.joinIntoString ("\n").contains ("rings longer after the key"), "what it was sent back for is kept for the report");
+            if (script.seen.size() >= 2)
+                expect (script.seen[0].grammar == assist::replyGrammar (false) && script.seen[1].grammar == assist::replyGrammar (false),
+                        "a change to a sound, and its repair, are asked for with the grammar that lets the name be left out");
+            if (script.seen.size() >= 2)
+                expect (script.seen[1].messages.back().text.contains ("tail_s measures") && script.seen[1].messages.back().text.contains ("the reverb is on")
+                            && script.seen[1].messages.back().text.contains ("Repeat the aim you gave"),
+                        "the repair request gives the measured figure, the aim, and where the settings behind it stand");
+
+            // still off after the one repair: reported, not sent back again
+            // (the script hands out its replies by the number of requests it has seen, so each scene starts a new one)
+            {
+                assist::ScriptedClient again;
+                assist::SoundDesigner stubborn (again, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                stubborn.startFrom (roomy);
+                again.replies = { reply ("\"env1_release\": 0.1"), reply ("\"env1_release\": 0.05"), reply ("\"reverb_on\": false") };
+                const assist::Turn stuck = stubborn.ask ("much shorter release");
+                expect (stuck.ok && stuck.calls == 2 && again.seen.size() == 2 && stuck.missed.joinIntoString ("; ").contains ("rings longer after the key"),
+                        "a sound that still misses after one repair is kept, and the miss is reported");
+            }
+
+            // a route the change leaves with nothing to move goes without a repair; one the reply wrote itself is asked about
+            assist::Sound layered = init->sound;
+            layered.values[cno::oscParam (1, cno::OscP::On)] = 1.0f;
+            layered.patch.matrix.add (cno::ModSrc::Lfo1, cno::oscParam (1, cno::OscP::Level), 0.3f, true);
+            layered.values[cno::pid::DelayOn] = 1.0f;
+            layered.patch.matrix.add (cno::ModSrc::Macro2, cno::pid::DelayMix, 0.4f, false);
+            layered.patch.matrix.add (cno::ModSrc::Macro1, cno::oscParam (0, cno::OscP::Pos), 0.5f, false);
+            layered.patch.macroName[0] = "SHAPE";
+            layered.patch.macroName[1] = "ECHO";
+            layered.patch.notes = "A test. M1 shape, M2 echo.";
+            {
+                assist::ScriptedClient once;
+                assist::SoundDesigner tidy (once, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                tidy.startFrom (layered);
+                once.replies = { "{\"plan\": \"One oscillator, dry.\", \"set\": {\"oscB_on\": false, \"delay_on\": false}}" };
+                const assist::Turn single = tidy.ask ("only one oscillator, and dry");
+                const auto& patch = tidy.sound().patch;
+                expect (single.ok && single.calls == 1 && single.repairs == 0 && single.problems.isEmpty() && patch.matrix.count == 1
+                            && single.report.changes.joinIntoString ("\n").contains ("lfo1 -> oscB_level: removed"),
+                        "routes into an oscillator and an effect the reply switched off are taken out without asking the model again"
+                            + (single.problems.isEmpty() ? juce::String() : " (" + single.problems.joinIntoString ("; ") + ")"));
+                expect (patch.macroName[0] == "SHAPE" && patch.macroName[1] == "MACRO 2" && patch.notes == "A test. M1 shape.",
+                        "the macro that only moved the echo is unnamed again and gone from the notes (\"" + patch.notes + "\")");
+            }
+            {
+                assist::ScriptedClient twice;
+                assist::SoundDesigner wobbler (twice, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                wobbler.startFrom (init->sound);
+                twice.replies = { "{\"plan\": \"Wobble.\", \"set\": {}, \"mod\": [{\"src\": \"lfo1\", \"dst\": \"flt1_cutoff\", \"amt\": 0.2, \"bi\": true}]}",
+                                  "{\"plan\": \"Filter on.\", \"set\": {\"flt1_on\": true}}" };
+                const assist::Turn wobble = wobbler.ask ("a wobble");
+                expect (wobble.ok && wobble.calls == 2 && wobble.repairs == 1 && wobbler.sound().patch.matrix.count == 1
+                            && wobbler.sound().values[cno::filterParam (0, cno::FltP::On)] > 0.5f,
+                        "a route the reply itself wrote into a filter that is off is sent back, so that the filter can be switched on");
+            }
+        }
+
+        const assist::Heard told = catalog.empty() ? assist::Heard() : [&] { assist::Sound s = catalog.front().sound; return hear (host, s); }();
+        expect (told.asText().contains ("attack_ms ") && told.asText().contains ("held_db ") && told.asText().contains ("tail_s ") && told.asText().contains ("bright_hz "),
+                "a measurement is told in the words an aim is written in");
+    }
+
     // ---- a sound that takes longer to arrive than the bank's phrase holds a note is levelled on a longer one
     {
         const auto riser = std::find_if (catalog.begin(), catalog.end(), [] (const assist::CatalogEntry& e) { return e.name == "Riser"; });
@@ -3378,6 +3972,209 @@ int assistCheck (const juce::StringArray& args)
         }
     }
 
+    // ---- the engine alone (what the plug-in listens with, in the background) plays what the whole plug-in plays
+    {
+        assist::EnginePlayer alone;
+        int compared = 0;
+        float master = 0.0f, level = 0.0f, peak = 0.0f, difference = 0.0f;
+        double centre = 0.0, speak = 0.0;
+        for (size_t i = 0; i < catalog.size(); i += 9)
+        {
+            assist::Sound viaPlugin = catalog[i].sound, viaEngine = catalog[i].sound;
+            const assist::Heard a = hear (host, viaPlugin), b = hear (alone, viaEngine);
+            if (! a.played || ! b.played || a.silent != b.silent)
+            {
+                expect (false, catalog[i].name + " plays on both");
+                continue;
+            }
+            ++compared;
+            master = juce::jmax (master, std::abs (viaPlugin.values[cno::pid::MasterVolume] - viaEngine.values[cno::pid::MasterVolume]));
+            level = juce::jmax (level, std::abs (a.loudDb - b.loudDb));
+            peak = juce::jmax (peak, std::abs (a.peakDb - b.peakDb));
+            centre = juce::jmax (centre, std::abs (a.centreHz - b.centreHz) / juce::jmax (1.0, a.centreHz));
+            speak = juce::jmax (speak, std::abs (a.speakMs - b.speakMs));
+
+            // the same note, sample by sample
+            std::vector<float> l1, r1, l2, r2;
+            for (assist::Player* player : { static_cast<assist::Player*> (&host), static_cast<assist::Player*> (&alone) })
+            {
+                auto& l = player == &host ? l1 : l2;
+                auto& r = player == &host ? r1 : r2;
+                player->load (player == &host ? viaPlugin : viaEngine);
+                player->reset();
+                player->run (8);
+                player->noteOn (55, 0.8f);
+                player->run (120, &l, &r);
+                player->noteOff (55);
+                player->run (40, &l, &r);
+            }
+            for (size_t k = 0; k < l1.size() && k < l2.size(); ++k)
+                difference = juce::jmax (difference, std::abs (l1[k] - l2[k]), std::abs (r1[k] - r2[k]));
+        }
+        expect (compared >= 15 && master <= 0.1001f && level < 0.1f && peak < 0.1f && centre < 0.01 && speak < 1.0,
+                juce::String (compared) + " factory sounds are levelled and measured the same by both: master volume within " + juce::String (master, 2)
+                    + " dB, level within " + juce::String (level, 3) + " dB, peaks within " + juce::String (peak, 3) + " dB");
+        expect (difference < 1.0e-3f, "and a note comes out the same from both (largest difference " + juce::String (juce::Decibels::gainToDecibels (difference, -200.0f), 0) + " dB)");
+    }
+
+    // ---- the model's program: how it is started, and which state it is said to be in
+    {
+        using State = assist::ModelServer::State;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-check-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+
+        // the options are the script's own, so the two start the same server
+        {
+            assist::ModelServer::Config config;
+            config.program = juce::File ("/somewhere/llama-server");
+            config.model = juce::File ("/somewhere/model.gguf");
+            config.idleSeconds = 0;
+            const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
+            const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
+                                            .replace ("\\\n", " ").replace ("\"$MODEL\"", "/somewhere/model.gguf")
+                                            .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context));
+            juce::StringArray words;
+            words.addTokens (line, " \t\n", {});
+            words.removeEmptyStrings();
+            words.insert (0, "/somewhere/llama-server");
+            expect (script.isNotEmpty() && words.size() > 10 && words == config.command(), "START runs the model's program with the options scripts/ai-server.sh uses");
+            expect (script.contains ("CNOIDAL_AI_PORT:-" + juce::String (config.port) + "}") && script.contains ("CNOIDAL_AI_CONTEXT:-" + juce::String (config.context) + "}"),
+                    "on the same port and with the same room for text");
+            config.idleSeconds = 900;
+            const juce::StringArray withIdle = config.command();
+            expect (withIdle.size() == words.size() + 2 && withIdle[withIdle.size() - 2] == "--sleep-idle-seconds" && withIdle[withIdle.size() - 1] == "900",
+                    "and adds only that the model is let go of after a quarter of an hour without a request");
+        }
+
+        if (assist::ModelServer::canStart())
+        {
+            auto config = standInModel (folder);
+            {
+                auto nothing = config;
+                nothing.program = folder.getChildFile ("no-such-program");
+                assist::ModelServer missing (nothing);
+                expect (missing.check().state == State::notInstalled, "with no program to run the model, it is said to be not installed");
+                nothing = config;
+                nothing.model = folder.getChildFile ("no-such-model.gguf");
+                assist::ModelServer noModel (nothing);
+                expect (noModel.check().state == State::noModel && noModel.check().detail == nothing.model.getFullPathName(), "with no model file, it says which file it looked for");
+            }
+            {
+                // a stand-in that takes the options and never answers, like a model that is still loading
+                assist::ModelServer server (config);
+                expect (server.check().state == State::stopped, "with both in place and nothing running, it is stopped");
+                const juce::String error = server.start();
+                const auto started = server.check();
+                expect (error.isEmpty() && started.state == State::loading && started.pid > 0 && started.canStop && config.pidFile.existsAsFile()
+                            && started.idleSeconds == config.idleSeconds,
+                        "START runs it, and it counts as loading until it answers" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+                expect (server.start().isEmpty() && server.check().pid == started.pid, "START again leaves the one that is running alone");
+                const juce::String stopError = server.stop();
+                expect (stopError.isEmpty() && server.check().state == State::stopped && ! config.pidFile.existsAsFile(), "STOP ends it" + (stopError.isEmpty() ? juce::String() : " (" + stopError + ")"));
+            }
+            {
+                // one that gives up by itself
+                assist::ModelServer server (standInModel (folder, "echo 'error: failed to load the model'\nexit 3"));
+                server.start();
+                assist::ModelServer::Status status;
+                for (int waited = 0; waited < 5000; waited += 50)
+                {
+                    status = server.check();
+                    if (status.state != State::loading) break;
+                    juce::Thread::sleep (50);
+                }
+                expect (status.state == State::failed && status.detail.contains ("failed to load the model"), "a program that ends by itself is reported as failed, with the last thing it said");
+                server.stop();
+                expect (server.check().state == State::stopped, "and STOP clears that");
+            }
+        }
+        folder.deleteRecursively();
+    }
+
+    // ---- a session: the conversation on a thread of its own, as the ASK page uses it
+    {
+        using Kind = assist::Session::Entry::Kind;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-session-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        assist::Session session (host.proc.presets);
+        auto script = std::make_unique<assist::ScriptedClient>();
+        auto* replies = script.get();
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter, prepared::longerTail };
+        session.useForTests (std::move (script), standInModel (folder));
+
+        std::optional<assist::Sound> got;
+        juce::StringArray steps;
+        session.onSound = [&] (const assist::Sound& sound, const juce::String& step) { got = sound; steps.add (step); };
+
+        const assist::Sound init = catalog.front().sound;
+        expect (session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init), "a session takes a request");
+        expect (! session.ask ("and another", assist::Session::Mode::newSound, init), "and only one at a time");
+        expect (waitUntilIdle (session), "it finishes");
+
+        auto view = session.view();
+        expect (steps.size() == 1 && steps[0] == "Ask: warm pad that opens slowly" && got.has_value() && got->patch.name == "Slow Harbour",
+                "the finished sound is handed over once, on the message thread, with a name for the undo step");
+        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Solina"
+                    && view.log[1].text.startsWith ("Slowed the attack") && view.log[1].repairs == 0 && view.log[1].problems.isEmpty() && ! view.busy,
+                "the conversation holds the request and the reply: where it began and what the model says it did");
+        bool levelListed = false, attackListed = false, routeListed = false;
+        for (const auto& c : view.changes)
+        {
+            levelListed = levelListed || (c.kind == assist::Change::Kind::Setting && c.param == cno::pid::MasterVolume);
+            attackListed = attackListed || (c.kind == assist::Change::Kind::Setting && c.param == cno::envParam (0, cno::EnvP::Attack) && c.before != c.after);
+            routeListed = routeListed || (c.kind == assist::Change::Kind::Route && c.source == cno::ModSrc::Env2);
+        }
+        expect ((int) view.changes.size() == view.log[1].changes && attackListed && routeListed && ! levelListed,
+                "what changed is listed against the sound it began from (" + juce::String ((int) view.changes.size()) + " changes), without the level, which is set by measurement");
+        expect (view.heard.played && ! view.heard.silent && view.heardName == "Slow Harbour" && view.heard.speakMs > 300.0,
+                "and the sound's measurements are there to show (speaks after " + juce::String (juce::roundToInt (view.heard.speakMs)) + " ms)");
+
+        if (got.has_value())
+        {
+            // a change to that very sound
+            expect (session.ask ("brighter", assist::Session::Mode::changeSound, *got) && waitUntilIdle (session) && steps.size() == 2, "a follow-up is a second step");
+            expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
+                        && replies->seen.back().messages.back().text.contains ("\"brighter\""),
+                    "and the model is told what was asked for before");
+
+            // the same sound after it was changed by hand: still that conversation, and the hand's change is kept
+            assist::Sound byHand = *got;
+            byHand.values[cno::pid::ReverbMix] = 0.11f;
+            replies->delayMs = 300;
+            expect (session.ask ("less reverb, longer tail", assist::Session::Mode::changeSound, byHand), "a request about a sound that was changed by hand since");
+            bool listening = false, writing = false;
+            for (int waited = 0; waited < 20000 && ! writing; waited += 5)
+            {
+                pump (5);
+                view = session.view();
+                if (! view.busy) break;
+                listening = listening || view.stage == "listen";
+                writing = view.stage == "write";
+            }
+            expect (listening && writing, "while it works the session says what it is doing: playing the sound it was given, then writing");
+            expect (waitUntilIdle (session) && steps.size() == 3 && got->patch.name == "Slow Harbour" && near (got->values[cno::pid::ReverbMix], 0.11f, 1.0e-3f)
+                        && replies->seen.back().messages.back().text.contains ("- brighter"),
+                    "starts from the sound as it is now, and still knows the earlier requests");
+
+            // called off: nothing is handed over
+            replies->replies.push_back (prepared::longerTail);
+            replies->delayMs = 800;
+            session.ask ("something else", assist::Session::Mode::changeSound, *got);
+            pump (120);
+            session.cancel();
+            expect (waitUntilIdle (session) && steps.size() == 3 && session.view().log.back().kind == Kind::note && session.view().log.back().text.startsWith ("Cancelled"),
+                    "a request that is cancelled hands nothing over and says so");
+
+            // a model that has nothing to say
+            replies->delayMs = 0;
+            replies->replies.clear();
+            replies->seen.clear();
+            session.ask ("and again", assist::Session::Mode::changeSound, *got);
+            expect (waitUntilIdle (session) && steps.size() == 3 && session.view().log.back().kind == Kind::error, "a request that fails hands nothing over and says why");
+        }
+        folder.deleteRecursively();
+    }
+
     std::cout << checks << " checks, " << problems << " problem(s)" << std::endl;
     return problems == 0 ? 0 : 1;
 }
@@ -3408,9 +4205,11 @@ int main (int argc, char* argv[])
     if (command == "ask")          return ask (args);
     if (command == "chat")         return chat (args);
     if (command == "ask-batch")    return askBatch (args);
+    if (command == "ask-score")    return askScore (args);
     if (command == "assist-check") return assistCheck (args);
     if (command == "assist-show")  return assistShow (args);
+    if (command == "assist-live")  return assistLive (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon|ask|chat|ask-batch|assist-check|assist-show ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
     return 2;
 }

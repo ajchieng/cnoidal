@@ -20,6 +20,7 @@ an Audio Unit, VST3 and CLAP plug-in and as an application of its own.
 - [Effects](#effects)
 - [Voices and global settings](#voices-and-global-settings)
 - [Presets](#presets)
+- [Asking for a sound](#asking-for-a-sound)
 - [Automation and MIDI](#automation-and-midi)
 - [The standalone application](#the-standalone-application)
 - [Keeping the processor load down](#keeping-the-processor-load-down)
@@ -75,8 +76,8 @@ Cnoidal is drawn like a tide chart: ink on paper, one orange for whatever moves 
 page is divided into numbered sections (01 SOURCES, 02 SHAPE ...), and every modulation source
 has a short code (E1, L1, M1, Vel ...) that marks the controls it moves.
 
-**The bar along the top** holds, from left to right: the three page tabs (VOICE, EFFECTS,
-ROUTING), the preset box (arrows on either side of the preset's number, name and category),
+**The bar along the top** holds, from left to right: the four page tabs (VOICE, EFFECTS,
+ROUTING, ASK), the preset box (arrows on either side of the preset's number, name and category),
 SAVE, the undo and redo arrows, the `•••` menu, the number of voices sounding, the processor
 load, and the MASTER volume.
 
@@ -95,6 +96,9 @@ through them.
 **ROUTING** draws every modulation route as a map and lists them in a table, and holds the
 settings that apply to the whole sound: quality, limiter, tuning, MPE, and the preset's log
 (its author and notes).
+
+**ASK** turns a description you type into a sound, with a language model that runs on this
+computer: see [Asking for a sound](#asking-for-a-sound).
 
 **The Play row along the bottom** has the voice settings and a keyboard you can click. It stays
 in view when the preset browser or the wavetable editor is open, so you can play while you
@@ -143,7 +147,8 @@ bottom of the window says what was undone, since the change may be on another pa
 two commands are in the `•••` menu. Cnoidal remembers the last 100 steps.
 
 A step is one action: one drag of a fader, one drag of a modulation depth or of a point in an
-LFO shape, one choice from a list, one sample or wavetable loaded. Undo covers every part of a
+LFO shape, one choice from a list, one sample or wavetable loaded, one answer on the ASK page.
+Undo covers every part of a
 sound: controls, modulation routes, LFO shapes, the order of the effects, macro names,
 wavetables and samples. It also covers loading a preset. If you step to another preset by
 accident, undo brings back the sound you were working on, unsaved changes included; and
@@ -594,6 +599,114 @@ not contain samples of your own: send those along with it.
 **In a host.** The host saves the complete state of every Cnoidal in the project, including
 sounds you never saved as presets. Nothing is lost if a preset is later renamed or deleted.
 
+## Asking for a sound
+
+On the ASK page you type what you want to hear ("warm pad that opens slowly") and a language
+model writes the sound into the synth, so you can play it on the keys below at once and then
+ask for changes ("brighter", "less reverb, longer tail"). The model runs on this computer.
+Nothing you type is sent anywhere, and it needs no account and no network connection.
+
+The model never makes audio. It chooses and changes Cnoidal's own settings, so what you get is
+an ordinary sound: every control shows what it did, and you can carry on by hand.
+
+Cnoidal can be built without this page. If your copy has no ASK tab, it was.
+
+**What it needs.** Two things that Cnoidal does not install or download:
+
+- The program that runs the model, llama.cpp. In Terminal: `brew install llama.cpp`
+  (that needs [Homebrew](https://brew.sh)).
+- A model file. Cnoidal looks for Qwen3.6-27B at 4 bits, a file of about 17 GB, at
+  `~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`.
+
+While the model is loaded it takes about as much memory as the file is large, so a Mac with
+32 GB of memory or more is a sensible minimum. START and STOP work on macOS.
+
+**04 MODEL**, at the bottom right of the page, shows where the model is:
+
+| It says | Which means |
+| --- | --- |
+| Stopped | The model is not running and takes no memory. START loads it, which takes under a minute |
+| Loading | The file is being read into memory. A few seconds if the Mac has read it lately, longer the first time |
+| Reading | The model is reading Cnoidal's reference: every setting, wavetable and factory sound, and how sounds are built from them. About 40 seconds, each time the model is loaded |
+| Ready | You can ask |
+| Asleep | After 15 minutes without a request the model lets go of its memory by itself. The next request loads it again first, which adds about 40 seconds |
+| Not installed | llama.cpp was not found |
+| No model file | Nothing was found at the place shown |
+| Could not start | The model's program ended at once; the line under it is what the program said |
+
+STOP ends the model and frees its memory at once. The model belongs to the computer and not
+to one window: every Cnoidal in a project shares it, and it keeps running when you close the
+window, the project or the host. Left alone it lets go of its memory after 15 minutes and
+takes under 1 GB from then on, but it is only gone after STOP. Activity Monitor lists it as
+`llama-server`, with far less memory than it really takes, because the model counts as a file
+kept in memory and not as the program's own.
+
+**Asking.** Type in the box and press Return or SEND. The switch under the box decides what the
+request is about:
+
+- **NEW** makes a new sound. The model picks the factory sound closest to what you described
+  and changes it. The result replaces the sound that is loaded.
+- **CHANGE** changes the sound that is loaded, whichever it is: a factory preset, one of your
+  own, or the last answer with everything you have moved by hand since. After the first
+  answer the switch moves to CHANGE by itself.
+
+On a Mac with an M5 Pro processor a new sound takes about 15 to 30 seconds and a change to
+one about 10, and longer when the sound has to be sent back. The line under your request says what is happening
+(choosing a starting point, writing the sound, playing and measuring it, repairing it) and for
+how long. You can go on playing and use the other pages meanwhile; the request carries on with
+the window closed. CANCEL gives up and leaves the sound as it is. One request runs at a time.
+A request works on the sound as it was when you sent it, and its answer replaces whatever is
+loaded when it arrives, so changes you make while waiting are covered by the answer (undo
+brings them back).
+
+**What comes back.** **01 CONVERSATION** shows the model's own account of what it did, the
+name it gave the sound, how many things it changed and how long it took. **02 CHANGES** lists
+each of those: the setting, its old value and its new one. Modulation routes are in orange,
+with the source's code. **03 SOUND** shows the sound that is loaded: its name, the wave of
+oscillator A, its notes, and what the answer measured as:
+
+| Line | What it is |
+| --- | --- |
+| SPEAKS | How long a held note takes to reach half its loudest level |
+| HOLDS | Its level as the key is let go, against its loudest moment: 0 dB holds, -30 dB has died away under the finger. The key is held for one second, or four for pads and other sustained kinds |
+| RINGS | How long the sound lasts after the key is let go, echoes and reverb included |
+| BRIGHT | The centre of the sound's spectrum. Higher is brighter |
+| PITCH | Whether the note sounds at the pitch of the key |
+| LEVEL | Loudness and peaks, after the level was set |
+
+Before an answer reaches the synth, Cnoidal holds it to the rules the factory sounds follow,
+plays it silently and measures it, and sets its level to match the factory sounds. A sound
+that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
+once"). Anything that is still wrong after that is listed in the conversation under "Still
+wrong".
+
+The model cannot hear, so each answer begins with what the sound should measure as: how fast
+it starts, whether it holds or dies away under the key, how long it rings, and whether it
+should be brighter or darker than the sound it began from. Cnoidal measures the result against
+that. A clear miss (a "short" sound that still rings for three seconds because the reverb
+stayed on, a "brighter" that did not get brighter) goes back to the model once, with the
+figures. If the second answer still misses, it is kept and the miss is listed under "Off its
+aim", so you can see what to ask for next. This catches what can be measured. It does not
+judge character: whether a sound is warm, hollow or aggressive enough is still yours to hear.
+
+A new sound keeps whatever the request says nothing about from the factory sound it began as,
+so a request that names one quality changes a few settings and one that names several changes
+more. Modulation that an answer leaves pointing at something it switched off is removed, and a
+macro that only moved that goes back to being unnamed.
+
+**Keeping and taking back.** Every answer is one undo step, named after the request ("Ask: warm
+pad that opens slowly"). UNDO on the page is the undo of the top bar, so it also takes back
+changes made by hand. An answer is not saved by itself: the orange dot after its name says so.
+SAVE AS... opens the save dialog with the category AI filled in. In a host, the project keeps
+the sound like any other unsaved sound. The conversation itself is kept for as long as the
+plug-in stays open in the project and is not saved with it.
+
+**What to expect.** The model can set anything a preset holds: every control, the built-in
+wavetables and samples, modulation routes, LFO shapes and macro names. It cannot draw a
+wavetable, use a sample of yours, or listen to a recording. It reads numbers, not sound, so it
+can be wrong about how something sounds: say what is off ("too harsh", "the attack is still
+too fast") and it will try again from where the sound is now.
+
 ## Automation and MIDI
 
 Almost every control can be automated by the host; the parameters carry the names you see in
@@ -714,6 +827,18 @@ there. Presets that use only built-in sounds and imported wavetables are self-co
 restricted environment and may keep their files in its own container instead of your Music
 folder. Export the preset from the `•••` menu and import it in the other host.
 
+**ASK says the model is not installed, though it is.** Cnoidal looks for the program
+`llama-server` in `/opt/homebrew/bin` and `/usr/local/bin`, which is where Homebrew puts it.
+
+**ASK answers "The model did not answer".** The model's program ran into trouble or was
+stopped from somewhere else while it worked. Press STOP, then START, and ask again. What the
+program wrote while it ran is in the file `cnoidal-ai-server.log` in the temporary folder
+(`echo $TMPDIR` in Terminal shows where that is).
+
+**START does nothing useful in GarageBand.** GarageBand runs plug-ins in a restricted
+environment, and the ASK page has not been tried there. Start the model from the standalone
+application; ASK in any other Cnoidal then finds it running.
+
 ## Files and folders
 
 | What | Where |
@@ -722,6 +847,7 @@ folder. Export the preset from the `•••` menu and import it in the other h
 | Your wavetables | `~/Music/Cnoidal/Wavetables` |
 | Your samples | `~/Music/Cnoidal/Samples` |
 | Window size, author name and MIDI controller assignments | `~/Library/Application Support/Cnoidal/Settings.json` |
+| The language model the ASK page uses (you put it there) | `~/Library/Application Support/Cnoidal/Models` |
 
 The folders are made the first time they are needed. Anything you put into them by hand shows
 up in the lists: preset files in the browser (a file placed directly in `Presets` appears under

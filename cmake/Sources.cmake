@@ -28,12 +28,16 @@ set(CNOIDAL_UI_SOURCES
     Source/UI/Pages.cpp
     Source/UI/Header.cpp
     Source/UI/WavetableEditor.cpp
+    Source/UI/AskPage.cpp
     Source/UI/PluginEditor.cpp)
 
-# Text to sound (development prototype): turns a model's reply into a sound and checks it. Built
-# into CnoidalTool only; the plug-in does not contain it.
+# Text to sound: turns a model's reply into a sound, plays and checks it, and keeps the
+# conversation behind the ASK page. Always in CnoidalTool; in the plug-in when CNOIDAL_ASSIST is on.
 set(CNOIDAL_ASSIST_SOURCES
     Source/Assist/SoundSpec.cpp
     Source/Assist/SoundCheck.cpp
     Source/Assist/ModelClient.cpp
-    Source/Assist/SoundDesigner.cpp)
+    Source/Assist/SoundDesigner.cpp
+    Source/Assist/Audition.cpp
+    Source/Assist/ModelServer.cpp
+    Source/Assist/Session.cpp)

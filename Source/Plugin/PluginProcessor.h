@@ -9,8 +9,17 @@
 #include "Patch.h"
 #include "PresetManager.h"
 
+// Text to sound (the ASK page) is built in unless the build says otherwise.
+#ifndef CNOIDAL_ASSIST
+ #define CNOIDAL_ASSIST 0
+#endif
+
 namespace cnoidal
 {
+
+#if CNOIDAL_ASSIST
+namespace assist { class Session; }
+#endif
 
 inline juce::String toJuce (const std::string& s)   { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
 
@@ -93,6 +102,19 @@ public:
     juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author);
     juce::String loadPresetFile (const juce::File& file);
 
+    // Puts a whole new sound in place as one step of its own for undo, called `stepName`. The
+    // sound counts as not saved yet. Returns an error message, or empty. Message thread.
+    juce::String loadSound (const juce::var& data, const juce::String& stepName);
+
+   #if CNOIDAL_ASSIST
+    // ---- text to sound ----
+    // The conversation behind the ASK page. It is made the first time it is asked for, so an
+    // instance that never opens the page pays nothing. Message thread.
+    assist::Session& assistSession();
+   #endif
+
+    static constexpr int kNumPages = CNOIDAL_ASSIST ? 4 : 3;       // VOICE, EFFECTS, ROUTING and, with text to sound, ASK
+
     // Fires (asynchronously, on the message thread) whenever the patch changes.
     juce::ChangeBroadcaster patchChanged;
 
@@ -137,7 +159,6 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::String* missingOut) const;
     std::shared_ptr<const cno::Resources> withPreview (std::shared_ptr<const cno::Resources> res) const;
     void sendPatchToEngine();
     void markModified();
@@ -172,6 +193,11 @@ private:
 
     int previewOsc = 0;                             // the wavetable being drawn in the editor, if any (stateLock)
     cno::WavetablePtr previewing;
+    int soundsLoaded = 0;                           // by loadSound (stateLock)
+
+   #if CNOIDAL_ASSIST
+    std::unique_ptr<assist::Session> assist;
+   #endif
 
     struct ParamWatcher;
     std::unique_ptr<ParamWatcher> watcher;

@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+A fourth page, ASK: type what you want to hear and a language model running on this computer
+writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
+change the sound that is loaded. Nothing is sent anywhere.
+
+- It needs llama.cpp (`brew install llama.cpp`) and a model file of about 17 GB. Cnoidal
+  installs and downloads neither; the manual says where the file goes.
+- START on the page loads the model, which takes under a minute and about 17 GB of memory.
+  After 15 minutes without a request the model unloads itself; STOP ends it at once. It keeps
+  running when the window or the host is closed, until STOP.
+- NEW begins from the factory sound closest to the description. CHANGE works on whatever is
+  loaded, including a preset of your own and anything moved by hand.
+- Every answer is one undo step, lists what it changed with old and new values, and shows what
+  the sound measured as. SAVE AS... files it in your presets.
+- The model cannot hear, so each answer first states what the sound should measure as (how
+  fast it starts, whether it holds under the key, how long it rings, brighter or darker than
+  before). The result is measured against that; a clear miss goes back to the model once, and
+  anything still off is listed under the answer as "Off its aim".
+- A new sound takes about 15 to 30 seconds on an M5 Pro and a change to one about 10.
+- Checked with prepared replies and, without a window, against the real model, including
+  thirteen requests scored against what a listener would expect of each (34 and 35 of 35
+  expectations met in two runs). START and three answers were tried once in the standalone
+  application. Not tried in a host yet, and nobody has judged the current sounds by ear: the
+  scoring covers how a note starts, holds and ends and whether it got brighter, not character.
+
 A new interface, the Tide chart: the window is drawn like a nautical chart, in ink on paper with
 one orange for whatever moves or is on. Only the interface changes: presets, saved projects,
 automation and MIDI assignments work as before.
@@ -30,10 +54,9 @@ The synth is now called Cnoidal. It was called Soliton before.
 - A host sees Cnoidal as a new plug-in, so a project that used Soliton does not pick it up by
   itself.
 
-For developers: a text-to-sound prototype. `scripts/ai-chat.sh` opens a conversation in the
-terminal in which a language model running on this computer turns a description into a preset,
-and follow-ups such as "brighter" change it. It needs llama.cpp and a model file (see the
-README). The plug-in itself is unchanged and does not contain any of it.
+For developers: `scripts/ai-chat.sh` opens the same conversation in the terminal and writes
+each reply as a preset and an audio file. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in
+without the ASK page (see the README).
 
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.

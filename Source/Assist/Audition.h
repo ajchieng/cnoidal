@@ -1,0 +1,112 @@
+// Cnoidal - playing a sound offline and measuring what comes out.
+//
+// The factory bank is levelled and surveyed by playing every preset the way its category usually
+// is and measuring the result. Text to sound holds a generated sound to the same measurements.
+// The measuring is written against a small player, so the development tool can run it on a whole
+// plug-in processor and the plug-in can run it on an engine of its own, in the background.
+#pragma once
+
+#include "SoundDesigner.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <functional>
+#include <vector>
+
+namespace cnoidal::assist
+{
+
+// A synth that is played without a host: notes in, audio out, at kRate in blocks of kBlock.
+class Player
+{
+public:
+    static constexpr double kRate = 48000.0;
+    static constexpr int kBlock = 256;
+
+    virtual ~Player() = default;
+
+    virtual bool load (const Sound& sound) = 0;                 // false if the sound could not be put in place
+    virtual void setParam (int paramId, float realValue) = 0;
+    virtual void reset() = 0;                                   // every note and tail gone, as after a fresh start
+    virtual void noteOn (int note, float velocity = 0.8f) = 0;
+    virtual void noteOff (int note) = 0;
+
+    // Runs `blocks` blocks; appends to the vectors when given. Returns the processing time in seconds.
+    virtual double run (int blocks, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr) = 0;
+};
+
+// The engine alone: no host parameters, no timers, nothing that belongs to the message thread, so
+// it can be made and played on any one thread. It plays what the plug-in would play.
+class EnginePlayer final : public Player
+{
+public:
+    EnginePlayer();
+    ~EnginePlayer() override;
+
+    bool load (const Sound& sound) override;
+    void setParam (int paramId, float realValue) override;
+    void reset() override;
+    void noteOn (int note, float velocity = 0.8f) override;
+    void noteOff (int note) override;
+    double run (int blocks, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr) override;
+
+    // When this says so, run() stops playing and hands back silence at once: for giving up on a
+    // measurement that nobody is waiting for any more.
+    std::function<bool()> shouldStop;
+
+private:
+    std::unique_ptr<cno::Engine> engine;
+    cno::ParamValues values;
+    std::vector<cno::Event> pending;
+    std::vector<float> left, right;
+};
+
+// ---- measuring -------------------------------------------------------------------------------
+struct Level { float peak = 0.0f, rms = 0.0f; bool finite = true; };
+Level measure (const std::vector<float>& l, const std::vector<float>& r);
+
+// Level targets for the factory bank: the loudest 400 ms of a typical phrase sits at
+// kTargetLoudness (RMS, dBFS) unless that would put its peaks above kTargetPeak.
+constexpr float kTargetLoudness = -17.0f;
+constexpr float kTargetPeak = -3.0f;
+
+// How loud a sound is when it is played the way its category usually is.
+struct Audition { float peak = 0.0f, rms = 0.0f, loud = 0.0f; double load = 0.0; bool finite = true; };
+
+// The sound now loaded is played three times and the loudest take counts. Each take starts from a
+// reset (so the result is repeatable), at a different point of the free-running LFOs and a few
+// keys away from the last, which covers sounds whose level moves slowly or changes across the
+// keyboard. `held` (seconds) holds the notes longer than the category's usual phrase, for a sound
+// that is known to take that long to reach its level; 0 is the phrase the factory bank is
+// levelled with.
+Audition audition (Player& player, const juce::String& category, double held = 0.0);
+
+// What one held note of the sound now loaded measures as: how fast it speaks, whether it holds or
+// dies away under the key, how long it rings, its balance and offset, how bright it is and whether
+// it is in tune. The note and its length follow the category (a bass is played low, a pad is
+// held), unless a note is given.
+//
+// Brightness is the centre of the spectrum with every part weighted by its level, counting what
+// is within 60 dB of the strongest part at each moment. Weighted by power instead, the lowest
+// partial decides nearly everything and closing a filter over a bass note barely moves the figure.
+struct Measured
+{
+    int root = 60;
+    double hold = 1.0, speak = 0.0, tail = 0.0, balance = 0.0, dc = 0.0, centre = 0.0, offset = 0.0, clarity = 0.0, rms = 0.0;
+    double fade = 0.0;                              // dB: the last quarter second under the key against the loudest one
+    double centreStart = 0.0, centreEnd = 0.0;      // brightness as the note begins and as the key is let go
+};
+
+Measured measureNote (Player& player, const juce::String& category, int noteOption);
+
+// How long a note of this sound has to be held before it has fully arrived, in seconds, when that
+// is longer than the bank's usual phrase holds one (4 s); otherwise 0. A riser with an eight second
+// attack is still at half level after four, so levelling it on the usual phrase would set it far
+// too loud. Counted: the amp envelope, and every other envelope that a route puts to use.
+double slowStart (const Sound& sound);
+
+// Plays a sound the way the factory bank is levelled and surveyed: its master volume is set to
+// the bank's loudness target, then one held note is measured.
+Heard hear (Player& player, Sound& sound);
+
+} // namespace cnoidal::assist

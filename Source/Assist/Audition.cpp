@@ -1,0 +1,374 @@
+#include "Audition.h"
+
+#include "Engine/Fft.h"
+#include "Plugin/Library.h"
+
+#include <complex>
+
+namespace cnoidal::assist
+{
+
+namespace
+{
+    constexpr double kRate = Player::kRate;
+    constexpr int kBlock = Player::kBlock;
+}
+
+// =============================================================================================
+EnginePlayer::EnginePlayer()
+    : engine (std::make_unique<cno::Engine>()), left ((size_t) kBlock), right ((size_t) kBlock)
+{
+    engine->prepare (kRate);
+    pending.reserve (64);
+}
+
+EnginePlayer::~EnginePlayer() = default;
+
+bool EnginePlayer::load (const Sound& sound)
+{
+    Patch patch = sound.patch;
+    pruneUserTables (patch);
+    auto resources = resolveResources (patch, nullptr);
+
+    engine->requestPanic();                             // as when a preset arrives in the plug-in
+    engine->setModMatrix (patch.matrix);
+    engine->setLfoShapes (patch.lfos);
+    engine->setFxOrder (patch.fxOrder);
+    engine->setResources (std::move (resources));
+    engine->collectGarbage();
+    values = sound.values;
+    return true;
+}
+
+void EnginePlayer::setParam (int paramId, float realValue)
+{
+    if (juce::isPositiveAndBelow (paramId, cno::kNumParams))
+        values[paramId] = realValue;
+}
+
+void EnginePlayer::reset()
+{
+    engine->requestReset();
+}
+
+// Notes take the same road as in the plug-in, where they arrive as MIDI: the velocity is one of
+// 127 steps.
+void EnginePlayer::noteOn (int note, float velocity)
+{
+    cno::Event e;
+    e.type = cno::Event::NoteOn;
+    e.number = (uint8_t) juce::jlimit (0, 127, note);
+    e.value = juce::MidiMessage::noteOn (1, note, velocity).getFloatVelocity();
+    pending.push_back (e);
+}
+
+void EnginePlayer::noteOff (int note)
+{
+    cno::Event e;
+    e.type = cno::Event::NoteOff;
+    e.number = (uint8_t) juce::jlimit (0, 127, note);
+    e.value = 0.0f;
+    pending.push_back (e);
+}
+
+double EnginePlayer::run (int blocks, std::vector<float>* outL, std::vector<float>* outR)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const cno::Transport transport;
+    double seconds = 0.0;
+
+    for (int b = 0; b < blocks; ++b)
+    {
+        if (shouldStop && shouldStop())
+        {
+            std::fill (left.begin(), left.end(), 0.0f);
+            std::fill (right.begin(), right.end(), 0.0f);
+            pending.clear();
+        }
+        else
+        {
+            const auto start = juce::Time::getHighResolutionTicks();
+            engine->params() = values;
+            engine->process (left.data(), right.data(), kBlock, pending.data(), (int) pending.size(), transport);
+            seconds += juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - start);
+            pending.clear();
+        }
+        if (outL != nullptr) outL->insert (outL->end(), left.begin(), left.end());
+        if (outR != nullptr) outR->insert (outR->end(), right.begin(), right.end());
+    }
+    return seconds;
+}
+
+// =============================================================================================
+Level measure (const std::vector<float>& l, const std::vector<float>& r)
+{
+    Level v;
+    double sum = 0.0;
+    for (size_t i = 0; i < l.size(); ++i)
+    {
+        if (! std::isfinite (l[i]) || ! std::isfinite (r[i])) { v.finite = false; continue; }
+        v.peak = juce::jmax (v.peak, std::abs (l[i]), std::abs (r[i]));
+        sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+    }
+    v.rms = l.empty() ? 0.0f : (float) std::sqrt (sum / (double) l.size());
+    return v;
+}
+
+Audition audition (Player& player, const juce::String& category, double held)
+{
+    const bool low = category == "Bass" || category == "Drums";
+    const bool mono = low || category == "Lead" || category == "FX";
+    const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
+                        || category == "Arp" || category == "Sequence" || category == "FX" || held > 0.0;
+    const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
+    const int phrase = (int) ((sustained ? juce::jmax (6.0, held * 1.5) : 0.5) * kRate / kBlock);   // two thirds of it held
+    const int repeats = sustained ? 1 : 4;
+    const int transpose[3] = { 0, 5, -4 };
+    const size_t window = (size_t) (0.4 * kRate);
+
+    Audition a;
+    double time = 0.0, played = 0.0;
+
+    for (int take = 0; take < 3; ++take)
+    {
+        const int base = root + transpose[take];
+        const std::vector<int> notes = mono ? std::vector<int> { base } : std::vector<int> { base, base + 7, base + 12, base + 16 };
+
+        player.reset();
+        player.run (8 + take * (int) (5.3 * kRate / kBlock));
+
+        std::vector<float> l, r;
+        for (int rep = 0; rep < repeats; ++rep)
+        {
+            for (int n : notes) player.noteOn (n, 0.8f);
+            time += player.run (phrase * 2 / 3, &l, &r);
+            for (int n : notes) player.noteOff (n);
+            time += player.run (phrase / 3, &l, &r);
+        }
+        time += player.run ((int) (1.0 * kRate / kBlock), &l, &r);
+        played += (double) l.size() / kRate;
+
+        const Level level = measure (l, r);
+        a.peak = juce::jmax (a.peak, level.peak);
+        a.rms = juce::jmax (a.rms, level.rms);
+        a.finite = a.finite && level.finite;
+
+        // loudness: the level of the loudest 400 ms
+        double best = 0.0;
+        for (size_t start = 0; start + window <= l.size(); start += window / 4)
+        {
+            double sum = 0.0;
+            for (size_t i = start; i < start + window; ++i)
+                sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+            best = juce::jmax (best, sum / (double) window);
+        }
+        a.loud = juce::jmax (a.loud, (float) std::sqrt (best));
+    }
+
+    a.load = time / played;
+    return a;
+}
+
+Measured measureNote (Player& player, const juce::String& c, int noteOption)
+{
+    const bool low = c == "Bass" || c == "Drums";
+    const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX";
+    const int root = noteOption >= 0 ? noteOption : (low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48));
+    const double hold = sustained ? 4.0 : 1.0;
+
+    std::vector<float> l, r;
+    player.reset();
+    player.run (8);
+    player.noteOn (root, 0.8f);
+    player.run ((int) (hold * kRate / kBlock), &l, &r);
+    player.noteOff (root);
+    const size_t held = l.size();
+
+    auto rmsOf = [&l, &r] (size_t from, size_t to)
+    {
+        double sum = 0.0;
+        for (size_t k = from; k < to; ++k) sum += 0.5 * ((double) l[k] * l[k] + (double) r[k] * r[k]);
+        return to > from ? std::sqrt (sum / (double) (to - from)) : 0.0;
+    };
+
+    // how fast it speaks: when the 10 ms level first reaches half of the loudest 10 ms
+    const size_t frame = (size_t) (0.010 * kRate), hop = frame / 2;
+    double loudest = 0.0;
+    for (size_t k = 0; k + frame <= held; k += hop) loudest = juce::jmax (loudest, rmsOf (k, k + frame));
+    double speak = hold;
+    for (size_t k = 0; k + frame <= held; k += hop)
+        if (rmsOf (k, k + frame) >= 0.5 * loudest) { speak = (double) k / kRate; break; }
+
+    // how long it rings after the key is let go (down to -60 dB of its loudest moment)
+    double tail = 0.0;
+    for (int step = 0; step < 300; ++step)                                    // at most 15 s
+    {
+        const size_t before = l.size();
+        player.run ((int) (0.05 * kRate / kBlock) + 1, &l, &r);
+        if (rmsOf (before, l.size()) > 0.001 * loudest)
+            tail = (double) (l.size() - held) / kRate;
+        else if ((double) (l.size() - held) / kRate > tail + 1.0)
+            break;
+    }
+
+    // balance and offset over the held part
+    double sl = 0.0, sr2 = 0.0, mean = 0.0;
+    for (size_t k = 0; k < held; ++k) { sl += (double) l[k] * l[k]; sr2 += (double) r[k] * r[k]; mean += 0.5 * (l[k] + r[k]); }
+    const double rms = std::sqrt (0.5 * (sl + sr2) / (double) held);
+    const double balance = 10.0 * std::log10 ((sl + 1.0e-20) / (sr2 + 1.0e-20));
+    const double dc = std::abs (mean / (double) held) / juce::jmax (rms, 1.0e-9);
+
+    // whether it holds: the last quarter second under the key against the loudest quarter second
+    const size_t quarter = (size_t) (0.25 * kRate);
+    double fade = 0.0;
+    if (held >= 2 * quarter)
+    {
+        double most = 0.0;
+        for (size_t k = 0; k + quarter <= held; k += quarter / 4) most = juce::jmax (most, rmsOf (k, k + quarter));
+        if (most > 0.0)
+            fade = 20.0 * std::log10 (juce::jmax (rmsOf (held - quarter, held) / most, 1.0e-4));
+    }
+
+    // how bright it is: see Measured. Moments more than 30 dB under the loudest one are left out,
+    // so the figure for a note that has died away is not the figure of what little is left.
+    const int N = 8192;
+    std::vector<std::complex<double>> bins ((size_t) N);
+    std::vector<double> level ((size_t) N / 2);
+    struct Moment { double weighted = 0.0, total = 0.0, power = 0.0; };
+    std::vector<Moment> moments;
+    for (size_t start = 0; start + (size_t) N <= held; start += (size_t) N / 2)
+    {
+        for (int k = 0; k < N; ++k)
+            bins[(size_t) k] = 0.5 * (l[start + (size_t) k] + r[start + (size_t) k]) * (0.5 - 0.5 * std::cos (2.0 * cno::kPi * k / N));
+        cno::fft (bins.data(), N, false);
+
+        Moment m;
+        double top = 0.0;
+        for (int k = 1; k < N / 2; ++k)
+        {
+            level[(size_t) k] = std::abs (bins[(size_t) k]);
+            top = juce::jmax (top, level[(size_t) k]);
+            m.power += level[(size_t) k] * level[(size_t) k];
+        }
+        for (int k = 1; k < N / 2; ++k)
+            if (level[(size_t) k] >= 0.001 * top)
+            {
+                m.weighted += level[(size_t) k] * k * kRate / N;
+                m.total += level[(size_t) k];
+            }
+        moments.push_back (m);
+    }
+    double strongest = 0.0, weighted = 0.0, total = 0.0, centreStart = 0.0, centreEnd = 0.0;
+    for (const auto& m : moments) strongest = juce::jmax (strongest, m.power);
+    for (const auto& m : moments)
+    {
+        if (m.total <= 0.0 || m.power < 0.001 * strongest) continue;
+        weighted += m.weighted;
+        total += m.total;
+        if (juce::exactlyEqual (centreStart, 0.0)) centreStart = m.weighted / m.total;
+        centreEnd = m.weighted / m.total;
+    }
+    const double centre = total > 0.0 ? weighted / total : 0.0;
+
+    // pitch: the strongest repeat in the autocorrelation of a slice from the middle of the note
+    const int M = 16384;
+    double offset = 0.0, clarity = 0.0;
+    const size_t from = juce::jmin ((size_t) (0.3 * hold * kRate), held > (size_t) M ? held - (size_t) M : (size_t) 0);
+    if (from + (size_t) M <= held)
+    {
+        std::vector<std::complex<double>> acf ((size_t) M * 2);
+        for (int k = 0; k < M; ++k) acf[(size_t) k] = 0.5 * (l[from + (size_t) k] + r[from + (size_t) k]);
+        cno::fft (acf.data(), M * 2, false);
+        for (auto& v : acf) v = std::norm (v);
+        cno::fft (acf.data(), M * 2, true);
+
+        const int minLag = (int) (kRate / 4000.0), maxLag = (int) (kRate / 25.0);
+        int lag = minLag;
+        while (lag < maxLag && acf[(size_t) lag].real() > 0.0) ++lag;        // past the first lobe
+        double best = 0.0;
+        for (int k = lag; k < maxLag; ++k) best = juce::jmax (best, acf[(size_t) k].real() / (1.0 - (double) k / M));
+        int found = 0;
+        for (int k = lag + 1; k < maxLag - 1 && found == 0; ++k)
+        {
+            const double v = acf[(size_t) k].real() / (1.0 - (double) k / M);
+            if (v >= 0.92 * best && v >= acf[(size_t) k - 1].real() / (1.0 - (double) (k - 1) / M)
+                                 && v >= acf[(size_t) k + 1].real() / (1.0 - (double) (k + 1) / M))
+                found = k;
+        }
+        if (found > 0 && acf[0].real() > 0.0)
+        {
+            const double y0 = acf[(size_t) found - 1].real(), y1 = acf[(size_t) found].real(), y2 = acf[(size_t) found + 1].real();
+            const double shift = (y0 - 2.0 * y1 + y2) != 0.0 ? 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) : 0.0;
+            const double freq = kRate / ((double) found + shift);
+            offset = 12.0 * std::log2 (freq / (440.0 * std::exp2 ((root - 69) / 12.0)));
+            clarity = best / acf[0].real();
+        }
+    }
+
+    Measured m;
+    m.root = root; m.hold = hold; m.speak = speak; m.tail = tail; m.balance = balance; m.dc = dc;
+    m.centre = centre; m.offset = offset; m.clarity = clarity; m.rms = rms;
+    m.fade = fade; m.centreStart = centreStart; m.centreEnd = centreEnd;
+    return m;
+}
+
+// =============================================================================================
+double slowStart (const Sound& sound)
+{
+    using namespace cno;
+    double longest = 0.0;
+    for (int e = 0; e < kNumEnvs; ++e)
+    {
+        bool used = e == 0;
+        for (int i = 0; i < sound.patch.matrix.count; ++i)
+            used = used || sound.patch.matrix.c[i].source == ModSrc::Env1 + e || sound.patch.matrix.c[i].via == ModSrc::Env1 + e;
+        if (used)
+            longest = juce::jmax (longest, (double) sound.values[envParam (e, EnvP::Delay)] + (double) sound.values[envParam (e, EnvP::Attack)]
+                                             + (double) sound.values[envParam (e, EnvP::Hold)]);
+    }
+    return longest > 3.5 ? juce::jmin (longest + 0.5, 30.0) : 0.0;
+}
+
+Heard hear (Player& player, Sound& sound)
+{
+    Heard h;
+    if (! player.load (sound))
+        return h;
+    h.played = true;
+
+    player.setParam (cno::pid::MasterVolume, 0.0f);
+    player.setParam (cno::pid::LimiterOn, 0.0f);
+    const Audition a = audition (player, sound.patch.category, slowStart (sound));
+    h.finite = a.finite;
+    h.silent = ! a.finite || a.loud < 1.0e-4f;
+    if (h.silent)
+        return h;
+
+    const float targetLoud = juce::Decibels::decibelsToGain (kTargetLoudness);
+    const float targetPeak = juce::Decibels::decibelsToGain (kTargetPeak);
+    const float wanted = juce::Decibels::gainToDecibels (juce::jmin (targetLoud / a.loud, targetPeak / a.peak));
+    const float master = std::round (juce::jlimit (-24.0f, cno::paramInfo (cno::pid::MasterVolume).max, wanted) * 10.0f) / 10.0f;
+    sound.values[cno::pid::MasterVolume] = master;
+    h.loudDb = juce::Decibels::gainToDecibels (a.loud) + master;
+    h.peakDb = juce::Decibels::gainToDecibels (a.peak) + master;
+
+    if (! player.load (sound))
+    {
+        h.played = false;
+        return h;
+    }
+    const Measured m = measureNote (player, sound.patch.category, -1);
+    h.speakMs = m.speak * 1000.0;
+    h.tailSeconds = m.tail;
+    h.centreHz = m.centre;
+    h.startHz = m.centreStart;
+    h.endHz = m.centreEnd;
+    h.root = m.root;
+    h.heldSeconds = m.hold;
+    h.heldDb = m.fade;
+    h.pitchOffset = m.offset;
+    h.clarity = m.clarity;
+    return h;
+}
+
+} // namespace cnoidal::assist

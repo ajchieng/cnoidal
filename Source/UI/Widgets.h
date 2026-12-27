@@ -55,6 +55,7 @@ public:
     int draggedSource = 0;                                      // a mod source chip is being dragged: targets light up
     std::function<void (const juce::String&)> showMessage;      // brief note at the bottom of the window
     std::function<void (int osc, bool startBlank)> openWavetableEditor;
+    std::function<void (const juce::String& category)> openSaveDialog;   // with a category filled in, or empty for the sound's own
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;

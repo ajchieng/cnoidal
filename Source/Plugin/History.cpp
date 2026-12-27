@@ -40,7 +40,7 @@ void EditHistory::add (Edit&& edit)
         const juce::uint32 age = now - top.time;
 
         if (edit.isLoad)
-            join = top.isLoad;                          // browsing presets is one step: undo goes back to where you started
+            join = top.isLoad && top.key == edit.key;   // browsing presets is one step: undo goes back to where you started
         else if (! boundary && ! top.isLoad)
         {
             if (edit.key.isNotEmpty() && edit.key == top.key)

@@ -13,7 +13,11 @@ public:
     static constexpr int kHeaderHeight = 64, kPlayTop = 684;    // the header, the page, the Play row
 
     Content (CnoidalProcessor& p, CnoidalEditor& e)
-        : ctx (p), editor (e), header (ctx), synth (ctx), fx (ctx), matrix (ctx), keys (ctx), browser (ctx), saveDialog (ctx)
+        : ctx (p), editor (e), header (ctx), synth (ctx), fx (ctx), matrix (ctx),
+         #if CNOIDAL_ASSIST
+          ask (ctx),
+         #endif
+          keys (ctx), browser (ctx), saveDialog (ctx)
     {
         setComponentID ("cnoidalRoot");
         setOpaque (true);
@@ -22,6 +26,9 @@ public:
         addAndMakeVisible (synth);
         addChildComponent (fx);
         addChildComponent (matrix);
+       #if CNOIDAL_ASSIST
+        addChildComponent (ask);
+       #endif
         addAndMakeVisible (keys);
         addChildComponent (browser);
         addChildComponent (saveDialog);
@@ -30,6 +37,7 @@ public:
 
         ctx.showMessage = [this] (const juce::String& message) { toast.show (message); };
         ctx.openWavetableEditor = [this] (int osc, bool startBlank) { showWavetableEditor (osc, startBlank); };
+        ctx.openSaveDialog = [this] (const juce::String& category) { showSaveDialog (true, category); };
 
         // one press of the mouse, anywhere in the window, is one step for undo
         addMouseListener (this, true);
@@ -55,7 +63,7 @@ public:
         about.onClose = [this] { about.setVisible (false); };
 
         setSize (kEditorWidth, kEditorHeight);
-        showTab (juce::jlimit (0, 2, p.uiTab.load()));
+        showTab (juce::jlimit (0, CnoidalProcessor::kNumPages - 1, p.uiTab.load()));
     }
 
     ~Content() override
@@ -127,6 +135,9 @@ public:
         synth.setBounds (page);
         fx.setBounds (page);
         matrix.setBounds (page);
+       #if CNOIDAL_ASSIST
+        ask.setBounds (page);
+       #endif
         keys.setBounds (0, kPlayTop, w, h - kPlayTop);
         browser.setBounds (0, kHeaderHeight, w, kPlayTop - kHeaderHeight);     // the Play row stays free, to try sounds out
         saveDialog.setBounds (getLocalBounds());
@@ -137,10 +148,13 @@ public:
 
     void showTab (int index)
     {
-        index = juce::jlimit (0, 2, index);
+        index = juce::jlimit (0, CnoidalProcessor::kNumPages - 1, index);
         synth.setVisible (index == 0);
         fx.setVisible (index == 1);
         matrix.setVisible (index == 2);
+       #if CNOIDAL_ASSIST
+        ask.setVisible (index == 3);
+       #endif
         header.setTab (index);
         ctx.proc.uiTab.store (index);
         if (browser.isVisible())
@@ -160,13 +174,15 @@ public:
     // the Play row is the section after the page's own
     void numberPlayRow()
     {
-        const int tab = synth.isVisible() ? 0 : (fx.isVisible() ? 1 : 2);
+        const int tab = synth.isVisible() ? 0 : (fx.isVisible() ? 1 : (matrix.isVisible() ? 2 : 3));
         const bool overlay = browser.isVisible() || (tableEditor != nullptr && tableEditor->isVisible());
-        keys.setNumber (overlay ? 4 : (tab == 0 ? 5 : (tab == 1 ? 2 : 6)));
+        keys.setNumber (overlay ? 4 : (tab == 0 ? 5 : (tab == 1 ? 2 : (tab == 2 ? 6 : 5))));
     }
 
-    void showSaveDialog (bool open)
+    void showSaveDialog (bool open, const juce::String& category = {})
     {
+        if (open)
+            saveDialog.suggestCategory (category);
         saveDialog.setVisible (open);
         if (open)
             saveDialog.toFront (false);
@@ -230,6 +246,9 @@ private:
     SynthPage synth;
     FxPage fx;
     MatrixPage matrix;
+   #if CNOIDAL_ASSIST
+    AskPage ask;
+   #endif
     KeyboardStrip keys;
     PresetBrowser browser;
     SaveDialog saveDialog;
@@ -326,7 +345,7 @@ void CnoidalEditor::rebuild()
 
 void CnoidalEditor::showTab (int index)         { content->showTab (index); }
 void CnoidalEditor::showBrowser (bool open)     { content->showBrowser (open); }
-void CnoidalEditor::showSaveDialog (bool open)  { content->showSaveDialog (open); }
+void CnoidalEditor::showSaveDialog (bool open, const juce::String& category)   { content->showSaveDialog (open, category); }
 void CnoidalEditor::showWavetableEditor (int osc, bool startBlank)   { content->showWavetableEditor (osc, startBlank); }
 
 juce::AudioProcessorEditor* createCnoidalEditor (CnoidalProcessor& p)

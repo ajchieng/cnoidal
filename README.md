@@ -40,6 +40,9 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
 - **152 factory presets** in 15 categories, with a searchable browser.
 - **Undo and redo** for everything done to a sound, including loading a preset by accident.
 - **MIDI learn**: right-click any control and move a knob on your controller.
+- **ASK**: type a description ("warm pad that opens slowly") and a language model running on
+  this computer writes the sound into the synth; follow-ups such as "brighter" change it. It
+  needs llama.cpp and a model file, which are not included: see [Text to sound](#text-to-sound).
 - **The Tide chart interface**: ink on paper with one orange for what moves, hairline faders,
   short codes for the modulation sources (E1, L1, M1, Vel ...), IBM Plex type, and a Night
   chart for dark rooms. Resizable, 75 % to 200 %; the size you choose is remembered.
@@ -99,8 +102,10 @@ runs, in order:
    user's side of things (saving, listing, stepping through, importing and restoring presets,
    loading your own samples and wavetables, the settings file), undo and redo, MIDI learn and
    the wavetable editor (first what is behind them, then the editor window itself, worked with
-   a scripted mouse and keyboard without anything appearing on screen), the text-to-sound
-   prototype on prepared replies, and a CLAP host that loads the built plug-in.
+   a scripted mouse and keyboard without anything appearing on screen), text to sound on
+   prepared replies (the reply format and the rules a sound is held to, starting and stopping
+   the model's program with a stand-in for it, the conversation behind the ASK page, and the
+   page itself in the editor window), and a CLAP host that loads the built plug-in.
 2. [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on the VST3 and the
    Audio Unit, if it is installed (`brew install --cask pluginval`).
 3. Apple's `auval` on the installed Audio Unit, which is the test Logic runs before it accepts
@@ -110,32 +115,81 @@ pluginval starts up as an application and opens the plug-in's window for some of
 If you are working at the machine and would rather not have that, `scripts/validate.sh
 --no-windows` leaves it out; everything else shows nothing on screen.
 
-## Text to sound (prototype)
+## Text to sound
 
-A development experiment, not part of the plug-in: type a description and a language model
-running on this computer writes a Cnoidal preset. Nothing is sent anywhere, and there is no
-account or key.
+Type a description and a language model running on this computer writes a Cnoidal sound.
+Nothing is sent anywhere, and there is no account or key.
 
 It needs [llama.cpp](https://github.com/ggml-org/llama.cpp) (`brew install llama.cpp`) and a
-model file. The scripts expect Qwen3.6-27B at 4-bit (about 17 GB, Apache 2.0 licence) in
-`~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`; set `CNOIDAL_AI_MODEL`
-to use another. A Mac with 32 GB of memory or more is a sensible minimum for that model.
+model file, neither of which is part of Cnoidal or downloaded by it. Cnoidal expects
+Qwen3.6-27B at 4-bit (about 17 GB, Apache 2.0 licence) in
+`~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`. A Mac with 32 GB of
+memory or more is a sensible minimum for that model.
+
+**In the plug-in: the ASK page.** The fourth page of the window holds the conversation, the
+list of what the last answer changed, the sound that is loaded with its measurements, and the
+model's state with START and STOP. An answer is loaded into the synth as one undo step, so it
+can be played at once. The manual describes the page under
+[Asking for a sound](docs/MANUAL.md#asking-for-a-sound).
+
+START runs `llama-server` as a process of its own, listening on this computer only
+(127.0.0.1, port 8090), with `--sleep-idle-seconds 900`: after 15 minutes without a request
+the model unloads itself and the next request loads it again. The process outlives the window
+and the host; STOP, or `scripts/ai-server.sh stop`, ends it. A request runs on a thread of its
+own with an engine of its own for listening, and touches the synth being played once, when the
+finished sound is handed over. These environment variables change where things are (the
+scripts read the model, port and context ones as well):
+
+| Variable | What it sets | Default |
+| --- | --- | --- |
+| `CNOIDAL_AI_SERVER` | the `llama-server` program | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
+| `CNOIDAL_AI_MODEL` | the model file | the path above |
+| `CNOIDAL_AI_PORT` | the port | 8090 |
+| `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
+| `CNOIDAL_AI_IDLE_SECONDS` | idle time before a model started with START unloads | 900 |
+
+The page is compiled in by default. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in without it:
+no ASK tab, none of the code in `Source/Assist`, and no entry in the bundles' `Info.plist`
+(with the page, the bundles declare `NSAllowsLocalNetworking`, since the model is reached over
+plain HTTP on this computer). The built-in manual is the same either way and still describes
+the page.
+
+**In Terminal.**
 
 ```bash
 scripts/ai-chat.sh
 ```
 
-starts the model if it is not running and opens a conversation in the terminal: describe a
-sound, then change it with follow-ups such as "brighter" or "less reverb". Each reply is
-written as a preset and a short audio file. `/play` plays the last one, `/save` files it in
-your own presets under AI, `/undo` takes back the last change, `/new` starts another sound.
-The model keeps 17 to 20 GB of memory until `scripts/ai-server.sh stop`.
+starts the model if it is not running and opens the same conversation in the terminal. Each
+reply is written as a preset and a short audio file. `/play` plays the last one, `/save` files
+it in your own presets under AI, `/undo` takes back the last change, `/new` starts another
+sound. A model started this way keeps its memory until `scripts/ai-server.sh stop`.
 
-The model never produces audio. It picks a factory sound to start from and replies with the
-settings to change, in a form generated from the parameter table, so it can only name settings,
-choices, wavetables and samples that exist. The result is held to the factory bank's rules,
-played offline, measured and set to the bank's level; a sound that is silent or breaks a rule
-goes back to the model with the reason.
+**How it works.** The model never produces audio. It picks a factory sound to start from and
+replies with the settings to change, in a form generated from the parameter table, so it can
+only name settings, choices, wavetables and samples that exist. The result is held to the
+factory bank's rules, played offline, measured and set to the bank's level; a sound that is
+silent or breaks a rule goes back to the model with the reason.
+
+A reply begins with its aim: what the finished sound should measure as (how fast it starts,
+whether it holds under the key, how long it rings, brighter or darker than the sound it began
+from). The measured result is compared with that, and a clear miss goes back to the model
+once, with the figures and the settings behind them (`aimMisses` in
+`Source/Assist/SoundDesigner.cpp`). The reference the model reads also says how the usual
+words (plucky, dry, warm, a bell, an organ) come out in Cnoidal's settings. Routes that a
+change leaves pointing at a module it switched off are removed in code, not by asking again.
+
+```bash
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-batch Tests/ai-expectations.txt <folder>
+```
+
+runs thirteen requests that each carry what a listener would expect of them (a plucky bass
+starts within 30 ms and has died away after a second; "brighter" comes out brighter) and
+prints how many of those expectations the sounds meet. `ask-score` holds the sounds of an
+earlier run to the same list without the model. The expectations cover what can be measured;
+they cannot say whether a sound has the right character. Two runs on an M5 Pro met 35 and 34
+of the 35 expectations, with a new sound taking 21 to 26 seconds on average and a change 11
+to 12; `docs/ai-panel-plan.md` has the comparison with the version before the aim.
 
 ```bash
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-batch Tests/ai-descriptions.txt <folder>
@@ -143,11 +197,23 @@ goes back to the model with the reason.
 
 runs thirty descriptions and writes the presets, the audio, a table of timings and
 measurements, and an `index.html` to listen from. `CnoidalTool assist-show reference` prints
-what the model is told about the synth. On an M5 Pro with 64 GB a new sound took about 50
-seconds and a follow-up 20 to 35; `docs/ai-prototype-plan.md` has the results.
+what the model is told about the synth. `docs/ai-prototype-plan.md` has the results of that
+run.
 
-The code is in `Source/Assist` and is built into `CnoidalTool` only. Its test
-(`CnoidalTool assist-check`, part of `ctest`) runs on prepared replies and needs no model.
+```bash
+CNOIDAL_USER_DIR=<empty folder> CNOIDAL_AI_IDLE_SECONDS=40 ./build/CnoidalTool_artefacts/Release/CnoidalTool assist-live
+```
+
+drives the ASK page's own path against the real model with no window: START, a new sound, a
+change, the model going to sleep and waking for one more change, STOP. It loads the model, so
+it is not part of `ctest`. Two runs on an M5 Pro with 64 GB, with the model file already in
+the system's file cache: START to ready 35 and 36 seconds (2 to 3 loading, the rest reading
+the reference), a new sound 27 and 33 seconds, a change 14 and 30, and a change that first had
+to wake the model 53 and 65 (waking took 33). Loaded, the model's process had 18 GB resident
+and the Mac's free memory went from 94 % to 67 %; asleep, 0.7 GB and back to 94 %.
+
+The code is in `Source/Assist`. Its tests (`CnoidalTool assist-check` and the ASK page's part
+of `CnoidalTool ui`, both in `ctest`) run on prepared replies and need no model.
 
 ## Making a release
 
@@ -170,8 +236,8 @@ Before the first public release, read [Licensing](#licensing).
 ```
 Source/Engine    the synthesizer: plain C++20, no dependencies, no JUCE
 Source/Plugin    the plug-in: parameters, state, presets, settings, sample and wavetable library
-Source/UI        the interface
-Source/Assist    text to sound, a development prototype (in CnoidalTool only, not in the plug-in)
+Source/UI        the interface (AskPage is the text-to-sound page)
+Source/Assist    text to sound: the reply format, the rules, listening, the model's program, the conversation
 Assets           fonts, icon and the factory presets (embedded into the binary)
 Tools            CnoidalTool, the development helper, and the source of the factory bank
 Tests            engine tests and the CLAP host test

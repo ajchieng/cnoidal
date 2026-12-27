@@ -45,6 +45,7 @@ Header::Header (UiContext& c)
     tabs.packed = true;
     tabs.gap = 20.0f;
     tabs.onSelect = [this] (int i) { if (onTab) onTab (i); };
+    tabs.setComponentID ("pageTabs");
     addAndMakeVisible (tabs);
 
     for (auto* b : { &previous, &next, &name, &menu, &undo, &redo })
@@ -114,7 +115,7 @@ Header::~Header()
 
 void Header::resized()
 {
-    tabs.setBounds (208, 18, 200, 25);
+    tabs.setBounds (208, 18, 250, 25);
 
     presetBox = { 476, 14, 340, 36 };
     previous.setBounds (presetBox.getX() + 1, presetBox.getY() + 1, 32, 34);
@@ -444,39 +445,41 @@ namespace
         static std::map<juce::String, std::vector<float>> cache;
         return cache;
     }
+}
 
-    // One cycle of osc A, at the position the sound sets, scaled to a peak of 1.
-    std::vector<float> oscShape (const Patch& patch, const float* values, int points)
+std::vector<float> oscShape (const Patch& patch, const float* values, int points)
+{
+    using namespace cno;
+    if (juce::roundToInt (values[oscParam (0, OscP::Type)]) != OscType::Wavetable)
+        return {};
+
+    const juce::String reference = patch.osc[0].table, name = reference.fromFirstOccurrenceOf (":", false, false);
+    WavetablePtr table;
+    if (reference.startsWith ("factory:"))
+        table = Library::instance().factoryTable (name);
+    else if (auto it = patch.userTables.find (name); it != patch.userTables.end())
+        table = it->second;
+    if (table == nullptr || table->numFrames() < 1)
+        return {};
+
+    const auto& info = paramInfo (oscParam (0, OscP::Pos));
+    const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
+    const float* frame = table->sourceFrame (juce::roundToInt (pos * (float) (table->numFrames() - 1)));
+
+    std::vector<float> shape ((size_t) points);
+    float peak = 1.0e-6f;
+    for (int i = 0; i < points; ++i)
     {
-        using namespace cno;
-        if (juce::roundToInt (values[oscParam (0, OscP::Type)]) != OscType::Wavetable)
-            return {};
-
-        const juce::String reference = patch.osc[0].table, name = reference.fromFirstOccurrenceOf (":", false, false);
-        WavetablePtr table;
-        if (reference.startsWith ("factory:"))
-            table = Library::instance().factoryTable (name);
-        else if (auto it = patch.userTables.find (name); it != patch.userTables.end())
-            table = it->second;
-        if (table == nullptr || table->numFrames() < 1)
-            return {};
-
-        const auto& info = paramInfo (oscParam (0, OscP::Pos));
-        const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
-        const float* frame = table->sourceFrame (juce::roundToInt (pos * (float) (table->numFrames() - 1)));
-
-        std::vector<float> shape ((size_t) points);
-        float peak = 1.0e-6f;
-        for (int i = 0; i < points; ++i)
-        {
-            shape[(size_t) i] = frame[(size_t) (i * Wavetable::kFrameSize / points)];
-            peak = juce::jmax (peak, std::abs (shape[(size_t) i]));
-        }
-        for (auto& v : shape)
-            v /= peak;
-        return shape;
+        shape[(size_t) i] = frame[(size_t) (i * Wavetable::kFrameSize / points)];
+        peak = juce::jmax (peak, std::abs (shape[(size_t) i]));
     }
+    for (auto& v : shape)
+        v /= peak;
+    return shape;
+}
 
+namespace
+{
     // "LFO 1 on position and cutoff": the source that drives the most
     juce::String routeSummary (UiContext& ctx)
     {
@@ -1059,7 +1062,8 @@ void SaveDialog::visibilityChanged()
         return;
     const auto& patch = ctx.patch();
     nameBox.setText (patch.name == "Init" ? juce::String() : patch.name, false);
-    categoryBox.setText (patch.category == "Templates" ? juce::String ("User") : patch.category, false);
+    categoryBox.setText (suggested.isNotEmpty() ? suggested : (patch.category == "Templates" ? juce::String ("User") : patch.category), false);
+    suggested.clear();
     // a sound that has no author yet gets the name typed here last time
     prefilledAuthor = patch.author.isNotEmpty() ? patch.author : settings::author();
     authorBox.setText (prefilledAuthor, false);

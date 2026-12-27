@@ -11,12 +11,28 @@ namespace
     // A generous limit: reading a long prompt for the first time takes a while before any text comes back.
     constexpr int kTimeoutMs = 10 * 60 * 1000;
 
-    std::unique_ptr<juce::InputStream> open (const juce::URL& url, bool post, int* status, int timeoutMs)
+    // Not connected yet: the caller connects, so that it can first make the stream known to cancel().
+    std::unique_ptr<juce::WebInputStream> prepare (const juce::URL& url, bool post, int timeoutMs)
     {
-        const auto options = juce::URL::InputStreamOptions (post ? juce::URL::ParameterHandling::inPostData : juce::URL::ParameterHandling::inAddress)
-                                 .withConnectionTimeoutMs (timeoutMs)
-                                 .withStatusCode (status);
-        return url.createInputStream (post ? options.withExtraHeaders ("Content-Type: application/json").withHttpRequestCmd ("POST") : options);
+        auto stream = std::make_unique<juce::WebInputStream> (url, post);
+        stream->withConnectionTimeout (timeoutMs);
+        if (post)
+        {
+            stream->withExtraHeaders ("Content-Type: application/json");
+            stream->withCustomRequestCommand ("POST");
+        }
+        return stream;
+    }
+
+    std::unique_ptr<juce::WebInputStream> open (const juce::URL& url, bool post, int* status, int timeoutMs)
+    {
+        auto stream = prepare (url, post, timeoutMs);
+        const bool connected = stream->connect (nullptr);
+        if (status != nullptr)
+            *status = stream->getStatusCode();
+        if (! connected || stream->isError())
+            return nullptr;
+        return stream;
     }
 
     juce::String errorIn (const juce::var& data)
@@ -93,9 +109,30 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         set (body, "grammar", request.grammar);
 
     const double started = juce::Time::getMillisecondCounterHiRes();
-    int status = 0;
-    auto stream = open (juce::URL (base + "/v1/chat/completions").withPOSTData (juce::JSON::toString (body, true)), true, &status, kTimeoutMs);
-    if (stream == nullptr)
+    const auto gaveUp = [&reply]
+    {
+        reply.cancelled = true;
+        reply.error = "Cancelled.";
+        return reply;
+    };
+
+    // The stream is made known before it connects, so that cancel() can end the wait at any point.
+    auto stream = prepare (juce::URL (base + "/v1/chat/completions").withPOSTData (juce::JSON::toString (body, true)), true, kTimeoutMs);
+    struct Reading
+    {
+        Reading (LocalServerClient& c, juce::WebInputStream* s) : client (c)   { const juce::ScopedLock sl (client.streamLock); client.reading = s; }
+        ~Reading()                                                             { const juce::ScopedLock sl (client.streamLock); client.reading = nullptr; }
+        LocalServerClient& client;
+    };
+    const Reading known (*this, stream.get());
+    if (stopped.load())
+        return gaveUp();
+
+    const bool connected = stream->connect (nullptr);
+    const int status = stream->getStatusCode();
+    if (stopped.load())
+        return gaveUp();
+    if (! connected || stream->isError())
     {
         reply.error = "No model server answers at " + base + ". Start it with scripts/ai-server.sh start";
         return reply;
@@ -112,6 +149,8 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
     // The reply arrives as a stream of lines, each "data: {...}", ending with "data: [DONE]".
     while (! stream->isExhausted())
     {
+        if (stopped.load())
+            return gaveUp();
         const juce::String line = stream->readNextLine();
         if (! line.startsWith ("data:")) continue;
         const juce::String payload = line.substring (5).trim();
@@ -155,11 +194,22 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         }
     }
 
+    if (stopped.load())
+        return gaveUp();
+
     reply.seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
     reply.ok = reply.text.isNotEmpty();
     if (! reply.ok)
         reply.error = "The model server sent back an empty reply.";
     return reply;
+}
+
+void LocalServerClient::cancel()
+{
+    stopped.store (true);
+    const juce::ScopedLock sl (streamLock);
+    if (reading != nullptr)
+        reading->cancel();
 }
 
 // =============================================================================================
@@ -168,6 +218,14 @@ ModelReply ScriptedClient::complete (const ModelRequest& request, const OnText& 
     ModelReply reply;
     const size_t index = seen.size();
     seen.push_back (request);
+    for (int waited = 0; waited < delayMs && ! stopped.load(); waited += 10)
+        juce::Thread::sleep (10);
+    if (stopped.load())
+    {
+        reply.cancelled = true;
+        reply.error = "Cancelled.";
+        return reply;
+    }
     if (index >= replies.size())
     {
         reply.error = "The script has no reply left.";

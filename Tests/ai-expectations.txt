@@ -1,0 +1,22 @@
+# Requests with what a listener would expect of each, for scoring text to sound without ears:
+#   CnoidalTool ask-batch Tests/ai-expectations.txt <out folder>     runs them against the model and scores them
+#   CnoidalTool ask-score Tests/ai-expectations.txt <out folder>     scores the sounds an earlier run wrote
+# One request per line. A line that starts with > changes the sound of the line before it.
+# After the | come the expectations, one word each (scoreExpectations in Tools/CnoidalTool.cpp
+# lists them): attack in ms, held in dB as the key is let go, tail in s, and so on. They cover
+# what can be measured (how a note starts, holds and ends, brighter or darker, a switch that has
+# to be on). Whether a sound has the right character is not something they can say.
+
+warm pad that opens slowly | attack>250 held>-8 tail>0.8 opens
+> brighter | brighter
+> much shorter release | shorter tail<1.5
+plucky bass, short and dry | attack<30 held<-18 tail<0.5
+> darker | darker
+a church organ | attack<80 held>-6 tuned
+an 808 kick drum | attack<20 held<-18 tail<1.5
+glassy bell with a long shimmering tail | attack<40 held<-4 tail>3
+aggressive distorted lead that screams | attack<40 held>-8 on:dist_on
+soft flute-like lead with breath noise | attack>15 attack<250 held>-8 on:noise_on tuned
+a laser zap sound effect | attack<30 held<-12 tail<2
+dark evolving drone | held>-8 tail>1.5
+> fade in over two seconds | attack>600 slower

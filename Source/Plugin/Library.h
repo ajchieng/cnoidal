@@ -49,4 +49,15 @@ private:
 // the same naming the interface uses.
 int rootNoteFromFileName (const juce::String& fileName);
 
+struct Patch;
+
+// The wavetables and samples a patch names, looked up in the library (that can take a moment: a
+// sample may have to be read from disk). An oscillator always gets a wavetable; a sample file that
+// has gone missing leaves it without one, and `missingOut` (one string per oscillator, when
+// given) says which file that was. Safe on any thread.
+std::shared_ptr<const cno::Resources> resolveResources (const Patch& patch, juce::String* missingOut);
+
+// Imported wavetables that no oscillator uses any more are dropped (each one is megabytes).
+void pruneUserTables (Patch& patch);
+
 } // namespace cnoidal

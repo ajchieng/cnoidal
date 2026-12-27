@@ -3,8 +3,6 @@
 // "Warm pad that opens slowly", then "brighter", then "less reverb": each request is one turn.
 // A turn asks the model for changes, applies them, holds the result to the factory bank's rules,
 // plays it offline and measures it, and sends anything broken back to the model to repair.
-//
-// Development only: built into CnoidalTool, not into the plug-in.
 #pragma once
 
 #include "ModelClient.h"
@@ -31,7 +29,11 @@ struct Heard
     float loudDb = -100.0f, peakDb = -100.0f;      // after its level was set
     double speakMs = 0.0;           // time until a held note reaches half its loudest level
     double tailSeconds = 0.0;       // how long it rings after the key is let go
-    double centreHz = 0.0;          // where its energy sits: higher is brighter
+    int root = 60;                  // the key that was played for the figures below
+    double heldSeconds = 1.0;       // how long it was held
+    double heldDb = 0.0;            // its level as the key is let go, against its loudest: 0 holds, -30 has died away
+    double centreHz = 0.0;          // brightness: the centre of its spectrum while held (see Measured)
+    double startHz = 0.0, endHz = 0.0;      // the same as the note begins, and as the key is let go
     double pitchOffset = 0.0;       // semitones away from the key played
     double clarity = 0.0;           // 0..1, how clearly pitched it is
 
@@ -41,15 +43,34 @@ struct Heard
 // Plays the sound, sets its master volume to the factory bank's level, and reports.
 using Listener = std::function<Heard (Sound&)>;
 
+// One way in which a finished sound clearly misses what its author aimed for.
+struct Miss
+{
+    juce::String what;              // for a person: "rings longer after the key than aimed for (2.8 s, aim 0.4 s)"
+    juce::String how;               // for the model: the figures again, and where the settings that decide them stand
+};
+
+// Where `after` falls clearly short of the aim: by a factor of about three in how it starts and
+// how long it rings, by holding where it was to die away or the reverse, or in brightness by not
+// moving the way the aim said from `before` (the sound the request began with). Small
+// differences are not misses: a repair costs a whole further answer. Brightness is compared
+// only between notes played on the same key.
+std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& after, const Sound& sound);
+
 struct Turn
 {
     bool ok = false;
+    bool cancelled = false;         // given up on with the model's cancel(); nothing was kept
     juce::String error;
     juce::String request;
     juce::String startedFrom;       // for a new sound: the factory sound it began as
     ApplyReport report;             // the plan, what changed, what could not be used
-    juce::StringArray problems;     // what is still wrong after the repairs
+    std::vector<Change> changes;    // how the finished sound differs from the one the request began with
+    Aim aim;                        // what the model said the sound should measure as
+    juce::StringArray missed;       // where the finished sound still misses that, after any repair
+    juce::StringArray problems;     // which rules it still breaks after the repairs
     juce::StringArray repaired;     // what each repair was asked to put right
+    juce::StringArray replies;      // each answer as the model wrote it, for looking into what it did
     Heard heard;
     int repairs = 0, calls = 0;
     int promptTokens = 0, cachedTokens = 0, replyTokens = 0;
@@ -74,6 +95,11 @@ public:
 
     void startNew();                                                     // the next request begins a new sound
     void startFrom (const Sound& sound);                                 // the next request changes this one
+
+    // The same, for a sound that is already part of a conversation: `earlier` is what was asked
+    // for on the way to it, oldest first, and the model is told. A sound that is the one held
+    // already is not played and measured again.
+    void startFrom (const Sound& sound, const juce::StringArray& earlier);
     bool undo();                                                         // back to the sound before the last request
 
     bool hasSound() const noexcept                                       { return current.has_value(); }
@@ -82,6 +108,7 @@ public:
     const juce::String& systemText() const noexcept                      { return system; }
 
     static constexpr int kMaxRepairs = 2;
+    static constexpr int kMaxAimRepairs = 1;        // of which for missing the aim (see aimMisses)
 
 private:
     struct Step { Sound sound; Heard heard; juce::StringArray requests; };
@@ -92,7 +119,7 @@ private:
     ModelClient& model;
     std::vector<CatalogEntry> factory;
     Listener listen;
-    juce::String system, grammar;
+    juce::String system, grammar, changeGrammar;        // the reply to a new sound, and to a change to one
 
     std::optional<Sound> current;
     Heard lastHeard;
