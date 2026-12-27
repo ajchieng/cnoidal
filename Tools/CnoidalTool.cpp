@@ -6,19 +6,23 @@
 //                                 --ask puts a prepared conversation or model state on the ASK page; no model is asked
 //                                 nothing is shown on screen while it works; --window uses a real window instead
 //   CnoidalTool render   <preset name | file.cnopreset> <out.wav> [--seconds 4] [--note 60] [--chord]
-//   CnoidalTool presets  <output folder>          write the factory bank
+//   CnoidalTool presets  <output folder>          write the factory bank (built beside the folder, swapped in when all of it succeeded)
 //   CnoidalTool check [--verbose]                 play every factory preset; check its level against the bank's targets
 //   CnoidalTool state                             save / restore round trip of every preset
 //   CnoidalTool user [--trash]                    saving, listing, stepping, importing and deleting the user's own presets;
-//                                                 needs CNOIDAL_USER_DIR set to an empty scratch folder
+//                                                 a folder named by CNOIDAL_USER_DIR has to be empty
 //   CnoidalTool edits                             undo and redo, MIDI learn and the wavetable editor's model;
-//                                                 needs CNOIDAL_USER_DIR set to an empty scratch folder as well
+//                                                 a folder named by CNOIDAL_USER_DIR has to be empty here as well
 //   CnoidalTool ui                                the editor itself, worked with a scripted mouse and keyboard and with no
-//                                                 window on screen; needs CNOIDAL_USER_DIR set to an empty scratch folder
+//                                                 window on screen; a folder named by CNOIDAL_USER_DIR has to be empty
 //   CnoidalTool repeat [--preset "Name"]          a render after a reset is the same every time, whatever came before
 //   CnoidalTool survey [--category X] [--note N]  measured attack, tail, balance, offset, brightness and pitch per preset
 //   CnoidalTool sample <audio file>               what a file loads as: length, rate, root note
 //   CnoidalTool icon <out.png>                    draw the application icon
+//
+// Every command works in a scratch user folder of its own and leaves the real ~/Music/Cnoidal and
+// its settings alone. Add --real-user-folder to use the real one (to render a sound of your own,
+// say), or set CNOIDAL_USER_DIR to name another folder.
 //
 // Text to sound (a development prototype; needs the model server from scripts/ai-server.sh):
 //   CnoidalTool ask "<description>" [--from "<preset>"] [--out <folder>]
@@ -630,10 +634,17 @@ int writePresets (const juce::StringArray& args)
 {
     if (args.size() < 2)
         return 2;
-    const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
-    folder.createDirectory();
-    for (const auto& old : folder.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
-        old.deleteFile();
+    const juce::File target = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+
+    // The bank is built beside the folder and swapped in only when every sound has succeeded: a
+    // failure half-way leaves the folder as it was, and nothing in it is deleted before then.
+    const juce::File folder = target.getSiblingFile (target.getFileName() + ".building-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    if (! folder.createDirectory())
+    {
+        std::cerr << "could not create " << folder.getFullPathName() << std::endl;
+        return 1;
+    }
+    struct Cleanup { juce::File f; ~Cleanup() { f.deleteRecursively(); } } cleanup { folder };
 
     Host host;
     const auto bank = buildFactoryPresets();
@@ -687,7 +698,17 @@ int writePresets (const juce::StringArray& args)
                   << "  cpu " << juce::String (a.load * 100.0, 1).paddedLeft (' ', 5) << "%" << std::endl;
     }
 
-    std::cout << written << " presets written to " << folder.getFullPathName() << std::endl;
+    target.createDirectory();
+    for (const auto& old : target.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
+        old.deleteFile();
+    for (const auto& made : folder.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
+        if (! made.moveFileTo (target.getChildFile (made.getFileName())))
+        {
+            std::cerr << "could not move " << made.getFileName() << " into " << target.getFullPathName() << std::endl;
+            return 1;
+        }
+
+    std::cout << written << " presets written to " << target.getFullPathName() << std::endl;
     return 0;
 }
 
@@ -4181,13 +4202,30 @@ int assistCheck (const juce::StringArray& args)
 
 } // namespace
 
-int main (int argc, char* argv[])
+// Every command works in a scratch user folder of its own, so that no test and no picture reads or
+// writes the real ~/Music/Cnoidal and its settings. CNOIDAL_USER_DIR names another folder (the
+// tests that write set it); --real-user-folder asks for the real one.
+static juce::File scratchUserFolder (juce::StringArray& args)
 {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::StringArray args;
-    for (int i = 1; i < argc; ++i)
-        args.add (juce::String::fromUTF8 (argv[i]));
+    const bool real = args.contains ("--real-user-folder");
+    args.removeString ("--real-user-folder");
+    if (real || juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {}).isNotEmpty())
+        return {};
 
+    const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                  .getChildFile ("CnoidalTool-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
+    if (! folder.createDirectory())
+        return {};
+   #if JUCE_WINDOWS
+    _putenv_s ("CNOIDAL_USER_DIR", folder.getFullPathName().toRawUTF8());
+   #else
+    ::setenv ("CNOIDAL_USER_DIR", folder.getFullPathName().toRawUTF8(), 1);
+   #endif
+    return folder;
+}
+
+static int run (const juce::StringArray& args)
+{
     const juce::String command = args[0];
     if (command == "snapshot") return snapshot (args);
     if (command == "menu")     return menuSample (args);
@@ -4212,4 +4250,21 @@ int main (int argc, char* argv[])
 
     std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
     return 2;
+}
+
+int main (int argc, char* argv[])
+{
+    juce::StringArray args;
+    for (int i = 1; i < argc; ++i)
+        args.add (juce::String::fromUTF8 (argv[i]));
+
+    const juce::File scratch = scratchUserFolder (args);          // before anything looks for the user folder
+    int result = 2;
+    {
+        const juce::ScopedJuceInitialiser_GUI gui;
+        result = run (args);
+    }
+    if (scratch != juce::File())
+        scratch.deleteRecursively();
+    return result;
 }
