@@ -91,6 +91,7 @@ void Engine::reset() noexcept
     sustainDown = false;
     monoCount = 0; monoVoice = -1;
     numHeld = 0; numActive = 0; newest = nullptr;
+    std::memset (keyIsDown, 0, sizeof (keyIsDown));
     lastPitch = -1.0f;
     tickLeft = 0;
     masterFresh = true;
@@ -329,7 +330,11 @@ void Engine::noteOn (int ch, int note, float velocity) noexcept
     const float glide = baseValue[pid::GlideTime];
     const bool glideLegatoOnly = isOn (baseValue[pid::GlideLegato]);
     const bool overlapping = numHeld > 0;
-    ++numHeld;
+    {
+        // a key pressed twice without letting go is still one key (a second note-on with no note-off between)
+        bool& down = keyIsDown[ch & 15][clampi (note, 0, 127)];
+        if (! down) { down = true; ++numHeld; }
+    }
     note = clampi (note, 0, 127);
 
     if (mode != VoiceMode::Poly)
@@ -401,7 +406,10 @@ void Engine::noteOn (int ch, int note, float velocity) noexcept
 // the keys, and the notes it plays keep their length.
 void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
 {
-    numHeld = std::max (0, numHeld - 1);
+    {
+        bool& down = keyIsDown[ch & 15][clampi (note, 0, 127)];
+        if (down) { down = false; numHeld = std::max (0, numHeld - 1); }       // (a note-off for a key not down changes nothing)
+    }
     const int mode = toInt (baseValue[pid::VoiceMode]);
     const bool sustain = sustainDown && pedalHolds;
 
@@ -449,6 +457,7 @@ void Engine::releaseAll (bool immediately) noexcept
     }
     monoCount = 0;
     numHeld = 0;
+    std::memset (keyIsDown, 0, sizeof (keyIsDown));
 }
 
 void Engine::keyDown (int ch, int note, float velocity) noexcept

@@ -223,7 +223,8 @@ private:
     static constexpr uint32_t kEngineSeed = 0x2545f491u, kFreeLfoSeed = 0x1234u;
     Rng   rng { kEngineSeed };
     float lastPitch = -1.0f;
-    int   numHeld = 0;
+    int   numHeld = 0;                              // keys held down: counted from `keyIsDown`, not from messages
+    bool  keyIsDown[16][128] {};
     int   numActive = 0;
     Voice* newest = nullptr;
 

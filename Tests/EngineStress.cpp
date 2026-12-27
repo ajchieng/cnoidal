@@ -715,6 +715,30 @@ void freeLfoRoutes()
                 + num (moved) + " with it at 1)");
 }
 
+// GLIDE only between overlapping notes: a key pressed twice and let go once is not still held, so
+// the next note starts at its own pitch; and a note-off for a key that is not down is not a key
+// let go of.
+void heldKeys()
+{
+    const auto startPitch = [] (const std::vector<Event>& before)
+    {
+        auto e = makeEngine();
+        ParamValues p;
+        p[pid::GlideTime] = 0.5f;
+        p[pid::GlideLegato] = 1.0f;
+        e->params() = p;
+        play (*e, 2, before.data(), (int) before.size());
+        play (*e, 2);
+        const Event next = event (Event::NoteOn, 72);
+        play (*e, 1, &next, 1);
+        return e->display().pitch.load();
+    };
+    const float twice = startPitch ({ event (Event::NoteOn, 48), event (Event::NoteOn, 48, 0.8f, 1), event (Event::NoteOff, 48, 0.0f, 2) });
+    expect (std::abs (twice - 72.0f) < 0.5f, "a key pressed twice and let go once does not make the next note glide (it starts at " + num (twice) + ")");
+    const float stray = startPitch ({ event (Event::NoteOn, 48), event (Event::NoteOff, 50, 0.0f, 1) });
+    expect (stray < 60.0f, "with a key held, a note-off for another key that is not down does not stop the next note gliding (it starts at " + num (stray) + ")");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -736,6 +760,7 @@ const Case cases[] = {
     { "overloud-sample",       overloudSample,      nullptr },
     { "slow-tempo",            slowTempo,           nullptr },
     { "free-lfo-routes",       freeLfoRoutes,       nullptr },
+    { "held-keys",             heldKeys,            nullptr },
 };
 } // namespace
 
