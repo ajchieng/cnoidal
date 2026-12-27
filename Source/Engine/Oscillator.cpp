@@ -906,10 +906,14 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
 
     if (fresh)
     {
+        // The unison voices start a few milliseconds apart: started on the same frame they would
+        // add up in phase until the detune pulls them apart, and the attack would come out up to
+        // 12 dB louder than one voice's (their levels are set for voices that do not line up).
         const double startFrame = (double) clamp01 (s.start) * last;
         for (int u = 0; u < kMaxUnison; ++u)
         {
-            pos[u] = s.reverse ? last - startFrame : startFrame;
+            const double apart = u == 0 ? 0.0 : (double) rng.uni() * 0.005 * smp.sampleRate;
+            pos[u] = s.reverse ? std::max (0.0, last - startFrame - apart) : std::min (last, startFrame + apart);
             dir[u] = s.reverse ? -1.0f : 1.0f;
             done[u] = false;
         }
@@ -1065,8 +1069,20 @@ void GranularOsc::render (float* outL, float* outR, float* raw, int n, const Set
                 g.mip = smp.mipForRate (rate);
                 g.scale = 1.0 / (double) (1 << g.mip);
                 g.rate = rev ? -rate : rate;
-                g.pos = (double) p01 * last;
-                if (rev) g.pos = std::min (last, g.pos + rate * (double) g.length);
+
+                // The whole grain fits in the sample, so its window is never cut short at the end
+                // (half of all grains start near the end at the default position, since spray wraps
+                // round): a grain that would run past it starts earlier, and one longer than the
+                // whole sample is shortened. Backwards, it starts inside the sample and ends at or after its start.
+                double travel = rate * (double) g.length;
+                if (travel > last - 2.0)
+                {
+                    g.length = std::max (8, (int) ((last - 2.0) / rate));
+                    travel = rate * (double) g.length;
+                }
+                const double from = (double) p01 * last;
+                g.pos = rev ? std::min (last - 1.0, std::max (from + travel, travel + 1.0))
+                            : std::max (0.0, std::min (from, last - 1.0 - travel));
                 g.age = 0;
                 g.peak = 0.05f + 0.9f * clamp01 (s.shape);
 

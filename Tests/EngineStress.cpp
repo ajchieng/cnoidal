@@ -848,6 +848,74 @@ void smoothMorphs()
     expect (ring < -60.0, "AM depth moving, a tick at a time, against a sample at a time: " + num (ring) + " dB apart");
 }
 
+// Granular grains near the end of the sample are not cut off, backward grains are not dropped, and
+// sample unison does not come out louder than one voice because its voices start in step.
+void grainsAndUnisonStarts()
+{
+    // a smooth sample, one second of a sine: any grain cut short shows as a jump
+    std::vector<float> sine (48000);
+    for (size_t i = 0; i < sine.size(); ++i) sine[i] = 0.5f * std::sin (2.0f * (float) kPi * 220.0f * (float) i / 48000.0f);
+    const auto smooth = SampleData::create ("Sine", "test", 48000.0, sine.data(), nullptr, (int) sine.size());
+
+    // grains at the default position (half of them spray round to the end of the sample) against
+    // grains in the middle, where none reaches the end: as loud, forwards and backwards
+    const auto energyAt = [&] (float position, float reverse)
+    {
+        GranularOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (7u);
+        GranularOsc::Settings g;
+        g.sample = smooth.get();
+        g.position = position;
+        g.spray = 0.3f;
+        g.size = 0.12f;
+        g.density = 25.0f;
+        g.reverse = reverse;
+        std::vector<float> l (16), r (16), raw (16);
+        double energy = 0.0;
+        for (int b = 0; b < 48000 * 8 / 16; ++b)
+        {
+            osc.render (l.data(), r.data(), raw.data(), 16, g);
+            for (float x : raw) energy += (double) x * x;
+        }
+        return energy;
+    };
+    const double middle = energyAt (0.5f, 0.0f);
+    for (float reverse : { 0.0f, 1.0f })
+    {
+        const double atEnd = 10.0 * std::log10 (energyAt (0.0f, reverse) / middle);
+        expect (std::abs (atEnd) < 1.0, std::string (reverse > 0.5f ? "Backward" : "Forward") + " grains at the default position, half of them near the end of the sample, are as loud as grains in its middle ("
+                    + num (atEnd) + " dB): none is cut short or dropped");
+    }
+
+    // a one-shot sample with UNISON 16 against one voice: the attack is not much louder
+    auto strings = basicResources ("Analog Strings");
+    const auto attack = [&] (int voices)
+    {
+        SampleOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (3u);
+        SampleOsc::Settings st;
+        st.sample = strings->sample[0].get();
+        st.loopMode = LoopMode::OneShot;
+        st.voices = voices;
+        st.detune = 0.1f;
+        st.start = 0.3f;
+        std::vector<float> l (16), r (16), raw (16);
+        double first = 0.0, later = 0.0;
+        for (int b = 0; b < 48000 / 16; ++b)
+        {
+            osc.render (l.data(), r.data(), raw.data(), 16, st);
+            for (int i = 0; i < 16; ++i)
+                (b * 16 + i < 480 ? first : later) = std::max (b * 16 + i < 480 ? first : later, (double) std::abs (l[(size_t) i]));
+        }
+        return std::make_pair (first, later);
+    };
+    const auto one = attack (1), many = attack (16);
+    const double hotter = 20.0 * std::log10 (many.first / std::max (1.0e-9, one.first));
+    expect (hotter < 4.0, "a sample with UNISON 16 is not much louder than with one voice as it starts (" + num (hotter) + " dB): its voices do not start in step");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -872,6 +940,7 @@ const Case cases[] = {
     { "held-keys",             heldKeys,            nullptr },
     { "sub-triangle-aliases",  subTriangleAliases,  nullptr },
     { "smooth-morphs",         smoothMorphs,        nullptr },
+    { "grains-and-unison",     grainsAndUnisonStarts, nullptr },
 };
 } // namespace
 
