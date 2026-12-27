@@ -1,5 +1,6 @@
 #include "PresetManager.h"
 #include "Library.h"
+#include "SafeFile.h"
 #include "SafeJson.h"
 
 #include "CnoidalAssets.h"
@@ -183,7 +184,7 @@ juce::File PresetManager::save (const juce::String& name, const juce::String& ca
     }
 
     const juce::File file = dir.getChildFile (cleanName + fileExtension());
-    if (! file.replaceWithText (juce::JSON::toString (data, false)))
+    if (! replaceFileSafely (file, juce::JSON::toString (data, false)))
     {
         error = "Could not write " + file.getFullPathName();
         return {};

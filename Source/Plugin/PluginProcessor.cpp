@@ -1375,20 +1375,27 @@ juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const j
     if (cleanName.isEmpty())
         return "Please give the preset a name.";
 
+    // The file is written from a copy carrying the new name; the sound takes the name only once
+    // the file is there, so a save that fails changes nothing.
     const juce::ScopedLock state (stateLock);
+    const juce::String finalCategory = cleanCategory.isEmpty() ? juce::String ("User") : cleanCategory;
+    juce::var data = stateToVar (false);
+    if (auto* o = data.getDynamicObject())
     {
-        const juce::ScopedLock sl (patchLock);
-        current.name = cleanName;
-        current.category = cleanCategory.isEmpty() ? juce::String ("User") : cleanCategory;
-        current.author = author.trim();
+        o->setProperty ("name", cleanName);
+        o->setProperty ("category", finalCategory);
+        o->setProperty ("author", author.trim());
     }
 
     juce::String error;
-    presets.save (cleanName, cleanCategory, stateToVar (false), error);
+    presets.save (cleanName, cleanCategory, data, error);
     if (error.isEmpty())
     {
         {
             const juce::ScopedLock sl (patchLock);
+            current.name = cleanName;
+            current.category = finalCategory;
+            current.author = author.trim();
             userPreset = true;
         }
         modified.store (false);

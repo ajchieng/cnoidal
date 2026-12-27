@@ -1,4 +1,5 @@
 #include "TableDraft.h"
+#include "SafeFile.h"
 
 #include <cmath>
 #include <cstring>
@@ -186,7 +187,7 @@ juce::String TableDraft::writeWav (const juce::File& file) const
 
     if (! file.getParentDirectory().createDirectory().wasOk())
         return "Could not create the folder " + file.getParentDirectory().getFullPathName();
-    if (! file.replaceWithData (out.getData(), out.getDataSize()))
+    if (! replaceFileSafely (file, out.getData(), out.getDataSize()))
         return "Could not write " + file.getFileName();
     return {};
 }

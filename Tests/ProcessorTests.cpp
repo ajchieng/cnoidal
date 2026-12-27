@@ -16,6 +16,7 @@
 #include "Plugin/Library.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SafeJson.h"
+#include "Plugin/Settings.h"
 #include "UI/Theme.h"
 
 #include <functional>
@@ -24,6 +25,7 @@
 
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
  #include <signal.h>
+ #include <sys/resource.h>
  #include <spawn.h>
  #include <sys/stat.h>
  #include <sys/wait.h>
@@ -1328,6 +1330,47 @@ void destroyedOffTheMessageThread()
     expect (ok == 12, "a plug-in let go of on another thread, while its timer runs, goes cleanly (" + juce::String (ok) + " of 12)");
 }
 
+// A disk that fills up while a preset or the settings are written: the file that was there stays
+// whole, and a preset save that fails changes nothing. (The process's file size limit stands in
+// for the full disk: writing past it fails, as writing to a full disk does.)
+void fullDisk()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File folder = Library::presetDir().getChildFile ("Disk");
+    expect (rig.proc.saveUserPreset ("Disk Test", "Disk", "me").isEmpty(), "(a preset is saved)");
+    const juce::File preset = folder.getChildFile ("Disk Test" + PresetManager::fileExtension());
+    const juce::String good = preset.loadFileAsString();
+    settings::setWindowScale (1.25f);
+    const juce::String goodSettings = settings::file().loadFileAsString();
+
+    struct rlimit before {};
+    ::getrlimit (RLIMIT_FSIZE, &before);
+    const auto oldSignal = ::signal (SIGXFSZ, SIG_IGN);
+    struct rlimit small = before;
+    small.rlim_cur = 16;                                                // bytes: less than a preset or the settings file
+    ::setrlimit (RLIMIT_FSIZE, &small);
+
+    rig.proc.setValue (cno::pid::AmpLevel, 0.3f);
+    const juce::String sameName = rig.proc.saveUserPreset ("Disk Test", "Disk", "me");
+    const juce::String newName = rig.proc.saveUserPreset ("Disk Test Renamed", "Disk", "someone else");
+    settings::setWindowScale (1.5f);
+
+    ::setrlimit (RLIMIT_FSIZE, &before);
+    ::signal (SIGXFSZ, oldSignal);
+
+    expect (sameName.isNotEmpty() && preset.loadFileAsString() == good, "a preset written over a full disk fails, and the preset that was there is left whole ("
+                + juce::String ((int) preset.getSize()) + " of " + juce::String (good.length()) + " bytes)");
+    expect (newName.isNotEmpty() && rig.proc.currentPatchName() == "Disk Test" && rig.proc.patch().author == "me"
+                && ! folder.getChildFile ("Disk Test Renamed" + PresetManager::fileExtension()).existsAsFile(),
+            "a save under a new name that fails leaves the sound with its old name (" + rig.proc.currentPatchName() + ")");
+    expect (settings::file().loadFileAsString() == goodSettings && std::abs (settings::windowScale() - 1.25f) < 0.001f,
+            "the settings file written over a full disk is left as it was, every setting in it");
+    folder.deleteRecursively();
+   #endif
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1376,6 +1419,7 @@ const Case cases[] = {
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
+    { "full-disk",             fullDisk,               nullptr },
 };
 } // namespace
 

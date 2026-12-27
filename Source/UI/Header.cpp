@@ -2,6 +2,7 @@
 
 #include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
+#include "Plugin/SafeFile.h"
 #include "Plugin/Settings.h"
 
 namespace cnoidal
@@ -334,7 +335,7 @@ void Header::exportPreset()
                               if (self == nullptr || file == juce::File())
                                   return;
                               file = file.withFileExtension (PresetManager::fileExtension());
-                              const bool ok = file.replaceWithText (juce::JSON::toString (self->ctx.proc.stateToVar (false), false));
+                              const bool ok = replaceFileSafely (file, juce::JSON::toString (self->ctx.proc.stateToVar (false), false));
                               if (self->ctx.showMessage)
                                   self->ctx.showMessage (ok ? "Exported " + file.getFileName() : "Could not write " + file.getFullPathName());
                           });

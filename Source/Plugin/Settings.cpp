@@ -1,5 +1,6 @@
 #include "Settings.h"
 #include "Library.h"
+#include "SafeFile.h"
 #include "SafeJson.h"
 
 #include "CnoidalAssets.h"
@@ -36,7 +37,7 @@ namespace
 
         const juce::File f = file();
         if (f.getParentDirectory().createDirectory().wasOk())
-            f.replaceWithText (juce::JSON::toString (all, false));       // a host that may not write here simply keeps no settings
+            replaceFileSafely (f, juce::JSON::toString (all, false));    // a host that may not write here simply keeps no settings
     }
 }
 
