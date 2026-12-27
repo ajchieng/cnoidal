@@ -4272,22 +4272,22 @@ int assistCheck (const juce::StringArray& args)
             assist::ModelServer::Config config;
             config.program = juce::File ("/somewhere/llama-server");
             config.model = juce::File ("/somewhere/model.gguf");
-            config.idleSeconds = 0;
             const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
             const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
                                             .replace ("\\\n", " ").replace ("\"$MODEL\"", "/somewhere/model.gguf")
-                                            .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context));
+                                            .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context))
+                                            .replace ("\"$SLEEP_AFTER\"", juce::String (config.idleSeconds));
             juce::StringArray words;
             words.addTokens (line, " \t\n", {});
             words.removeEmptyStrings();
             words.insert (0, "/somewhere/llama-server");
             expect (script.isNotEmpty() && words.size() > 10 && words == config.command(), "START runs the model's program with the options scripts/ai-server.sh uses");
-            expect (script.contains ("CNOIDAL_AI_PORT:-" + juce::String (config.port) + "}") && script.contains ("CNOIDAL_AI_CONTEXT:-" + juce::String (config.context) + "}"),
-                    "on the same port and with the same room for text");
-            config.idleSeconds = 900;
-            const juce::StringArray withIdle = config.command();
-            expect (withIdle.size() == words.size() + 2 && withIdle[withIdle.size() - 2] == "--sleep-idle-seconds" && withIdle[withIdle.size() - 1] == "900",
-                    "and adds only that the model is let go of after a quarter of an hour without a request");
+            expect (script.contains ("CNOIDAL_AI_PORT:-" + juce::String (config.port) + "}") && script.contains ("CNOIDAL_AI_CONTEXT:-" + juce::String (config.context) + "}")
+                        && script.contains ("CNOIDAL_AI_IDLE_SECONDS:-" + juce::String (config.idleSeconds) + "}"),
+                    "on the same port, with the same room for text, letting go of the model after the same time without a request");
+            config.idleSeconds = 0;
+            const juce::StringArray never = config.command();
+            expect (never.size() == words.size() - 2 && ! never.contains ("--sleep-idle-seconds"), "told never to let go of the model, START leaves that option out");
         }
 
         if (assist::ModelServer::canStart())

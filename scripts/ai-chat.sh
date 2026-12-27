@@ -4,8 +4,8 @@
 #
 #   scripts/ai-chat.sh [--out <folder>]
 #
-# The model stays loaded afterwards so the next chat starts at once. It holds 17 to 20 GB of
-# memory until you run: scripts/ai-server.sh stop
+# The model stays loaded afterwards so the next chat starts at once. It lets go of its memory
+# after 15 minutes without a request, or at once with: scripts/ai-server.sh stop
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,4 +19,4 @@ fi
 scripts/ai-server.sh start
 "$TOOL" chat "$@"
 echo
-echo "The model is still loaded. Free its memory with: scripts/ai-server.sh stop"
+echo "The model is still loaded, and unloads after 15 minutes without a request. To free its memory now: scripts/ai-server.sh stop"

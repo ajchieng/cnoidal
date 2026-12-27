@@ -159,10 +159,14 @@ can be played at once. The manual describes the page under
 START runs `llama-server` as a process of its own, listening on this computer only
 (127.0.0.1, port 8090), with `--sleep-idle-seconds 900`: after 15 minutes without a request
 the model unloads itself and the next request loads it again. The process outlives the window
-and the host; STOP, or `scripts/ai-server.sh stop`, ends it. A request runs on a thread of its
+and the host; STOP, or `scripts/ai-server.sh stop`, ends it. Which process that is, is written
+to a small file in `~/Library/Application Support/Cnoidal/Run`, a folder only you can read: the
+process number and the moment the process began. STOP and the script signal a process only if
+it has both, so a number left on file after a crash, which the system may since have given to
+another program, is never acted on. The server's log is in the same folder. A request runs on a thread of its
 own with an engine of its own for listening, and touches the synth being played once, when the
 finished sound is handed over. These environment variables change where things are (the
-scripts read the model, port and context ones as well):
+scripts read all but the first as well):
 
 | Variable | What it sets | Default |
 | --- | --- | --- |
@@ -170,7 +174,8 @@ scripts read the model, port and context ones as well):
 | `CNOIDAL_AI_MODEL` | the model file | the path above |
 | `CNOIDAL_AI_PORT` | the port | 8090 |
 | `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
-| `CNOIDAL_AI_IDLE_SECONDS` | idle time before a model started with START unloads | 900 |
+| `CNOIDAL_AI_IDLE_SECONDS` | idle time before the model unloads (0: never) | 900 |
+| `CNOIDAL_AI_RUN_DIR` | the folder for the process file and the log | `~/Library/Application Support/Cnoidal/Run` |
 
 The page is compiled in by default. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in without it:
 no ASK tab, none of the code in `Source/Assist`, and no entry in the bundles' `Info.plist`
@@ -187,7 +192,8 @@ scripts/ai-chat.sh
 starts the model if it is not running and opens the same conversation in the terminal. Each
 reply is written as a preset and a short audio file. `/play` plays the last one, `/save` files
 it in your own presets under AI, `/undo` takes back the last change, `/new` starts another
-sound. A model started this way keeps its memory until `scripts/ai-server.sh stop`.
+sound. A model started this way lets go of its memory after 15 minutes without a request, as
+one started with START does, and `scripts/ai-server.sh stop` ends it at once.
 
 **How it works.** The model never produces audio. It picks a factory sound to start from and
 replies with the settings to change, in a form generated from the parameter table, so it can

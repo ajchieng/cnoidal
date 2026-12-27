@@ -832,8 +832,8 @@ folder. Export the preset from the `•••` menu and import it in the other h
 
 **ASK answers "The model did not answer".** The model's program ran into trouble or was
 stopped from somewhere else while it worked. Press STOP, then START, and ask again. What the
-program wrote while it ran is in the file `cnoidal-ai-server.log` in the temporary folder
-(`echo $TMPDIR` in Terminal shows where that is).
+program wrote while it ran is in the file `cnoidal-ai-server.log`, in the folder
+`~/Library/Application Support/Cnoidal/Run`.
 
 **START does nothing useful in GarageBand.** GarageBand runs plug-ins in a restricted
 environment, and the ASK page has not been tried there. Start the model from the standalone

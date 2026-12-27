@@ -23,6 +23,7 @@
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
  #include <signal.h>
  #include <spawn.h>
+ #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
  extern char** environ;
@@ -830,48 +831,259 @@ void untrustedJson()
 }
 
 // ---------------------------------------------------------------------------------------------
+// The model's server is a separate program, known by a small file that names its process. These
+// cases are about telling that process from any other.
+#if JUCE_MAC || JUCE_LINUX
+struct Bystander                                        // some other program of the user's: /bin/sleep
+{
+    explicit Bystander (const char* secondsText = "300")
+    {
+        char program[] = "/bin/sleep";
+        juce::String text (secondsText);
+        char* arguments[] = { program, const_cast<char*> (text.toRawUTF8()), nullptr };
+        if (posix_spawn (&pid, program, nullptr, nullptr, arguments, environ) != 0)
+            pid = 0;
+    }
+    ~Bystander()
+    {
+        if (pid > 1 && alive()) { ::kill (pid, SIGKILL); int result = 0; ::waitpid (pid, &result, 0); }
+    }
+    bool alive()                                        // (collects it, if it has ended)
+    {
+        int result = 0;
+        if (pid > 1 && ! ended && ::waitpid (pid, &result, WNOHANG) != 0) ended = true;
+        return pid > 1 && ! ended;
+    }
+    pid_t pid = 0;
+    bool ended = false;
+};
+
+assist::ModelServer::Config serverIn (const juce::File& folder, const juce::String& program = "exec sleep 300")
+{
+    folder.createDirectory();
+    assist::ModelServer::Config config;
+    config.program = folder.getChildFile ("llama-server");          // found under this name by the script too
+    config.program.replaceWithText ("#!/bin/sh\n" + program + "\n", false, false, "\n");
+    config.program.setExecutePermission (true);
+    config.model = folder.getChildFile ("model.gguf");
+    config.model.replaceWithText ("not a model");
+    config.pidFile = folder.getChildFile ("Run").getChildFile ("cnoidal-ai-server.pid");
+    config.logFile = folder.getChildFile ("Run").getChildFile ("cnoidal-ai-server.log");
+    config.port = 47641;                                            // nothing listens here
+    return config;
+}
+
+int permissions (const juce::File& f)
+{
+    struct stat info;
+    return ::lstat (f.getFullPathName().toRawUTF8(), &info) == 0 ? (int) (info.st_mode & 0777) : -1;
+}
+#endif
+
 // A process file left behind whose number now belongs to some other program: STOP must leave that
 // program alone, and the model must not be shown as "loading".
 void stalePidFile()
 {
-   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
     const juce::File folder = Library::userRoot().getChildFile ("Stale process file");
-    folder.createDirectory();
+    const auto config = serverIn (folder);
+    config.pidFile.getParentDirectory().createDirectory();
 
-    pid_t bystander = 0;
-    char program[] = "/bin/sleep", seconds[] = "300";
-    char* arguments[] = { program, seconds, nullptr };
-    if (posix_spawn (&bystander, program, nullptr, nullptr, arguments, environ) != 0 || bystander <= 1)
+    Bystander bystander;
+    if (bystander.pid <= 1)
     {
         expect (false, "a bystander process could be started for the test");
         return;
     }
+    const juce::String number ((int) bystander.pid);
+    const juce::String truth = assist::ModelServer::recordFor ((int) bystander.pid, 900);
+    const juce::int64 began = truth.fromFirstOccurrenceOf ("started ", false, false).upToFirstOccurrenceOf ("\n", false, false).getLargeIntValue();
+    expect (truth.startsWith (number + "\n") && began > 1700000000, "the record of a running process holds its number and when it began");
 
-    assist::ModelServer::Config config;
-    config.program = folder.getChildFile ("llama-server");
-    config.program.replaceWithText ("not a program");
-    config.model = folder.getChildFile ("model.gguf");
-    config.model.replaceWithText ("not a model");
-    config.pidFile = folder.getChildFile ("server.pid");
-    config.logFile = folder.getChildFile ("server.log");
-    config.port = 47641;                                                        // nothing listens here
-    config.pidFile.replaceWithText (juce::String ((int) bystander) + "\n");
-
-    assist::ModelServer server (config);
-    const auto status = server.check();
-    expect (status.state != assist::ModelServer::State::loading && ! status.canStop,
-            "a process file naming another program is not taken for the model (state " + juce::String ((int) status.state) + ")");
-    server.stop();
-
-    juce::Thread::sleep (300);
-    int result = 0;
-    const bool alive = ::waitpid (bystander, &result, WNOHANG) == 0;
-    expect (alive, "STOP leaves a program alone that is not the model");
-    if (alive)
+    struct Left { const char* what; juce::String text; };
+    const Left files[] = {
+        { "the number alone (as older versions wrote it)", number + "\n" },
+        { "the number and another start time", number + "\nstarted " + juce::String (began - 3600) + "\nidle 900\n" },
+        { "the number and a start time that is not a number", number + "\nstarted yesterday\n" },
+        { "the number twice over and nothing else", number + " " + number + "\n" },
+        { "a number that is not one", "-" + number + "\nstarted " + juce::String (began) + "\n" },
+    };
+    for (const auto& f : files)
     {
-        ::kill (bystander, SIGKILL);
-        ::waitpid (bystander, &result, 0);
+        config.pidFile.replaceWithText (f.text, false, false, "\n");
+        assist::ModelServer server (config);
+        const auto status = server.check();
+        expect (status.state == State::stopped && ! status.canStop && status.pid == 0,
+                juce::String ("a process file with ") + f.what + ", naming another program, is not taken for the model (state " + juce::String ((int) status.state) + ")");
+        expect (! config.pidFile.existsAsFile(), "... and the file is cleared away");
+
+        config.pidFile.replaceWithText (f.text, false, false, "\n");
+        const juce::String error = server.stop();
+        juce::Thread::sleep (150);
+        expect (bystander.alive(), "... and STOP leaves that program alone" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
     }
+
+    // the one record that does describe it is believed: this is what tells the cases above apart
+    {
+        config.pidFile.replaceWithText (truth, false, false, "\n");
+        assist::ModelServer server (config);
+        const auto status = server.check();
+        expect (status.state == State::loading && status.canStop && status.pid == (int) bystander.pid && status.idleSeconds == 900,
+                "a process file with the number and the right start time is believed");
+        config.pidFile.deleteFile();
+    }
+
+    // A server that has ended but has not been collected by the program that started it still
+    // has its number and its start time. It is not running, and must not count as loading.
+    {
+        const juce::File note = folder.getChildFile ("child.txt");
+        note.deleteFile();
+        pid_t parent = 0;
+        const juce::String line = "sleep 1 & echo $! > '" + note.getFullPathName() + "'; exec sleep 300";
+        char shell[] = "/bin/sh", flag[] = "-c";
+        char* arguments[] = { shell, flag, const_cast<char*> (line.toRawUTF8()), nullptr };
+        if (posix_spawn (&parent, shell, nullptr, nullptr, arguments, environ) == 0 && parent > 1)
+        {
+            for (int waited = 0; waited < 2000 && note.getSize() < 2; waited += 20) juce::Thread::sleep (20);
+            const int child = note.loadFileAsString().trim().getIntValue();
+            const juce::String record = assist::ModelServer::recordFor (child, 900);
+            expect (child > 1 && record.isNotEmpty(), "a short-lived process could be started under another program");
+            config.pidFile.replaceWithText (record, false, false, "\n");
+
+            assist::ModelServer server (config);
+            expect (server.check().state == State::loading, "while it runs it is taken for the model");
+            juce::Thread::sleep (1500);                                 // it has ended; its parent never collects it
+            config.pidFile.replaceWithText (record, false, false, "\n");
+            const auto status = server.check();
+            expect (status.state != State::loading && ! status.canStop, "once it has ended, waiting to be collected, it no longer is (state " + juce::String ((int) status.state) + ")");
+            expect (assist::ModelServer::recordFor (child, 900).isEmpty(), "... and no record can be made of it");
+
+            int result = 0;
+            ::kill (parent, SIGKILL);
+            ::waitpid (parent, &result, 0);
+        }
+        else
+            expect (false, "a program could be started for the test");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
+// START keeps the process file and the log where only this user can reach them, writes down which
+// process the server is, and agrees with scripts/ai-server.sh about all of it.
+void serverFiles()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    if (! assist::ModelServer::canStart())
+        return;
+    const juce::File folder = Library::userRoot().getChildFile ("Server files");
+    folder.deleteRecursively();
+    const auto config = serverIn (folder);
+    const juce::File run = config.pidFile.getParentDirectory();
+
+    // what the script says and does, given the same folder, port and stand-in program
+    const auto script = [&] (const char* verb, juce::ChildProcess* keep = nullptr)
+    {
+        juce::StringArray line { "/usr/bin/env", "CNOIDAL_AI_RUN_DIR=" + run.getFullPathName(), "CNOIDAL_AI_PORT=" + juce::String (config.port),
+                                 "CNOIDAL_AI_MODEL=" + config.model.getFullPathName(), "PATH=" + folder.getFullPathName() + ":/usr/bin:/bin",
+                                 "/bin/bash", juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").getFullPathName(), verb };
+        juce::ChildProcess own;
+        juce::ChildProcess& process = keep != nullptr ? *keep : own;
+        if (! process.start (line))
+            return juce::String ("(the script could not be run)");
+        return keep != nullptr ? juce::String() : process.readAllProcessOutput().trim();
+    };
+
+    // ---- START from the plug-in
+    {
+        run.createDirectory();
+        ::chmod (run.getFullPathName().toRawUTF8(), 0755);              // as a folder made by anything else would be
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        const auto status = server.check();
+        expect (error.isEmpty() && status.state == State::loading && status.canStop && status.pid > 1 && status.idleSeconds == config.idleSeconds,
+                "START runs the stand-in" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+        expect (permissions (run) == 0700, "the folder with the process file is closed to everybody else (mode " + juce::String::toHexString (permissions (run)) + " hex)");
+        expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600, "... and so are the process file and the log");
+        expect (config.pidFile.loadFileAsString() == assist::ModelServer::recordFor (status.pid, config.idleSeconds), "the process file says which process it is and when it began");
+
+        const juce::String said = script ("status");
+        expect (said.contains ("Running (process " + juce::String (status.pid) + ")"), "the script takes the server START began for the server (it says: " + said + ")");
+        const juce::String stopped = script ("stop");
+        expect (stopped.contains ("Stopped (process " + juce::String (status.pid) + ")") && ! config.pidFile.existsAsFile(), "... and stops it (it says: " + stopped + ")");
+        expect (server.check().state == State::stopped, "... after which the plug-in sees it as stopped");
+    }
+
+    // ---- started by the script, stopped from the plug-in
+    {
+        juce::ChildProcess starting;
+        script ("start", &starting);
+        for (int waited = 0; waited < 5000 && ! config.pidFile.existsAsFile(); waited += 50) juce::Thread::sleep (50);
+        assist::ModelServer server (config);
+        const auto status = server.check();
+        expect (status.state == State::loading && status.canStop && status.pid > 1 && status.idleSeconds == 900,
+                "the plug-in takes a server the script began for the server (state " + juce::String ((int) status.state) + ")");
+        expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600, "the script keeps its files closed to everybody else too");
+        const juce::String error = server.stop();
+        expect (error.isEmpty() && server.check().state == State::stopped && ! config.pidFile.existsAsFile(), "... and STOP ends it" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+        starting.waitForProcessToFinish (5000);
+        const juce::String said = starting.readAllProcessOutput();
+        expect (! starting.isRunning() && said.contains ("failed") && ! said.contains ("ready"), "... which the script, still waiting for it, reports as a failure and not as ready");
+        starting.kill();
+    }
+
+    // ---- a process file naming another program: the script leaves it alone as well
+    {
+        Bystander bystander;
+        config.pidFile.replaceWithText (juce::String ((int) bystander.pid) + "\n", false, false, "\n");
+        juce::String said = script ("status");
+        expect (said.contains ("Not running"), "the script does not take another program for the server (it says: " + said + ")");
+        said = script ("stop");
+        juce::Thread::sleep (150);
+        expect (bystander.alive() && said.contains ("Not running"), "... and its stop leaves that program alone (it says: " + said + ")");
+
+        const juce::String truth = assist::ModelServer::recordFor ((int) bystander.pid, 900);
+        const juce::int64 began = truth.fromFirstOccurrenceOf ("started ", false, false).upToFirstOccurrenceOf ("\n", false, false).getLargeIntValue();
+        config.pidFile.replaceWithText (juce::String ((int) bystander.pid) + "\nstarted " + juce::String (began + 86400) + "\n", false, false, "\n");
+        said = script ("stop");
+        juce::Thread::sleep (150);
+        expect (bystander.alive() && said.contains ("Not running"), "... also when the file gives a start time that is not its own (it says: " + said + ")");
+    }
+
+    // ---- the log is not written through a link somebody put in its place
+    {
+        const juce::File precious = folder.getChildFile ("precious.txt");
+        precious.replaceWithText ("do not overwrite");
+        config.logFile.deleteFile();
+        const bool linked = ::symlink (precious.getFullPathName().toRawUTF8(), config.logFile.getFullPathName().toRawUTF8()) == 0;
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        juce::Thread::sleep (200);
+        expect (linked && precious.loadFileAsString() == "do not overwrite", "START does not write the log through a link to another file");
+       #if JUCE_MAC
+        expect (error.isNotEmpty() && server.check().state != State::loading, "... it refuses to start (" + error + ")");
+       #endif
+        server.stop();
+        ::unlink (config.logFile.getFullPathName().toRawUTF8());
+    }
+
+    // ---- nor is anything started when the folder is not one that can be made private
+    {
+        auto elsewhere = config;
+        const juce::File target = folder.getChildFile ("Real folder");
+        target.createDirectory();
+        const juce::File link = folder.getChildFile ("Linked folder");
+        const bool linked = ::symlink (target.getFullPathName().toRawUTF8(), link.getFullPathName().toRawUTF8()) == 0;
+        elsewhere.pidFile = link.getChildFile ("cnoidal-ai-server.pid");
+        elsewhere.logFile = link.getChildFile ("cnoidal-ai-server.log");
+        assist::ModelServer server (elsewhere);
+        const juce::String error = server.start();
+        expect (linked && error.isNotEmpty() && target.getNumberOfChildFiles (juce::File::findFiles) == 0, "START refuses a folder that is a link to somewhere else (" + error + ")");
+        server.stop();
+    }
+    folder.deleteRecursively();
    #endif
 }
 
@@ -937,7 +1149,8 @@ const Case cases[] = {
     { "typed-not-a-number",    typedNotANumber,        nullptr },
     { "untrusted-json",        untrustedJson,          nullptr },
     { "non-finite-transport",  nonFiniteTransport,     nullptr },
-    { "stale-pid-file",        stalePidFile,           "step 1.5 of the audit fix plan" },
+    { "stale-pid-file",        stalePidFile,           nullptr },
+    { "server-files",          serverFiles,            nullptr },
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
     { "lying-wav-headers",     lyingWavHeaders,        nullptr },
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },

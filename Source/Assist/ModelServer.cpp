@@ -1,9 +1,12 @@
 #include "ModelServer.h"
 #include "Plugin/SafeJson.h"
 
-#if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+// Starting the server needs a way to tell afterwards which process it is (see describeProcess).
+#if JUCE_MAC || JUCE_LINUX
  #include <signal.h>
+ #include <sys/stat.h>
  #include <sys/wait.h>
+ #include <unistd.h>
  #define CNOIDAL_CAN_START_PROGRAMS 1
 #else
  #define CNOIDAL_CAN_START_PROGRAMS 0
@@ -12,6 +15,7 @@
 #if JUCE_MAC
  #include <crt_externs.h>
  #include <fcntl.h>
+ #include <libproc.h>
  #include <spawn.h>
 #endif
 
@@ -40,6 +44,87 @@ namespace
         }
         return status;
     }
+
+   #if CNOIDAL_CAN_START_PROGRAMS
+    // What the system says about a process: when it began (seconds since 1970), and whether it
+    // has ended and is only waiting for its parent to collect it. False if there is no such
+    // process. The start time stays the same for as long as the process lives, whatever program
+    // it goes on to run, and no later process with the same number can have it.
+    bool describeProcess (int pid, juce::int64& started, bool& ended)
+    {
+        started = 0;
+        ended = false;
+        if (pid <= 1)
+            return false;
+
+       #if JUCE_MAC
+        struct proc_bsdinfo info;
+        if (::proc_pidinfo (pid, PROC_PIDTBSDINFO, 0, &info, (int) sizeof (info)) != (int) sizeof (info))
+            return false;
+        constexpr uint32_t waitingToBeCollected = 5;                 // SZOMB in <sys/proc.h>
+        started = (juce::int64) info.pbi_start_tvsec;
+        ended = info.pbi_status == waitingToBeCollected;
+        return true;
+       #else
+        // /proc/<pid>/stat: "pid (name) state ...", the 22nd field being the start in clock ticks
+        // since the system came up. The name can hold spaces and brackets, so count from the last ")".
+        const juce::File stat ("/proc/" + juce::String (pid) + "/stat");
+        juce::FileInputStream in (stat);
+        if (! in.openedOk())
+            return false;
+        const juce::String line = in.readString();
+        juce::StringArray fields;
+        fields.addTokens (line.fromLastOccurrenceOf (")", false, false).trim(), " ", {});
+        if (fields.size() < 20)
+            return false;
+        ended = fields[0] == "Z" || fields[0] == "X";
+
+        juce::int64 upSince = 0;
+        juce::FileInputStream system (juce::File ("/proc/stat"));
+        while (system.openedOk() && ! system.isExhausted())
+            if (const juce::String l = system.readNextLine(); l.startsWith ("btime "))
+            {
+                upSince = l.substring (6).trim().getLargeIntValue();
+                break;
+            }
+        const long ticks = ::sysconf (_SC_CLK_TCK);
+        if (upSince <= 0 || ticks <= 0)
+            return false;
+        started = upSince + fields[19].getLargeIntValue() / (juce::int64) ticks;
+        return true;
+       #endif
+    }
+
+    // A folder nobody else on this computer can look into or write to, made if it is not there.
+    // The process file says which process STOP signals, and the log is written without looking:
+    // neither may sit where another user could put a file of their own in its place.
+    bool makePrivate (const juce::File& folder)
+    {
+        folder.getParentDirectory().createDirectory();
+        const auto path = folder.getFullPathName();
+        ::mkdir (path.toRawUTF8(), 0700);
+
+        struct stat info;
+        if (::lstat (path.toRawUTF8(), &info) != 0 || ! S_ISDIR (info.st_mode) || info.st_uid != ::getuid())
+            return false;                                           // a link, a file, or somebody else's
+        return (info.st_mode & 077) == 0 || ::chmod (path.toRawUTF8(), 0700) == 0;
+    }
+
+    // Ends a process this one has just started, and collects it.
+    void endChild (pid_t pid)
+    {
+        int result = 0;
+        ::kill (pid, SIGTERM);
+        for (int waited = 0; waited < 2000; waited += 20)
+        {
+            if (::waitpid (pid, &result, WNOHANG) != 0)
+                return;
+            juce::Thread::sleep (20);
+        }
+        ::kill (pid, SIGKILL);
+        ::waitpid (pid, &result, 0);
+    }
+   #endif
 }
 
 // =============================================================================================
@@ -73,9 +158,16 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
     if (const juce::String idle = environment ("CNOIDAL_AI_IDLE_SECONDS"); idle.isNotEmpty())
         c.idleSeconds = juce::jmax (0, idle.getIntValue());
 
-    // where scripts/ai-server.sh keeps them: ${TMPDIR:-/tmp}
-    const juce::String temp = environment ("TMPDIR");
-    const juce::File folder = temp.isNotEmpty() && juce::File::isAbsolutePath (temp) ? juce::File (temp) : juce::File ("/tmp");
+    // Where scripts/ai-server.sh keeps them too: a folder of this user's own, not the shared
+    // temporary folder, where any other user could put a file with the same name.
+    const juce::String run = environment ("CNOIDAL_AI_RUN_DIR");
+    const juce::File folder = run.isNotEmpty() && juce::File::isAbsolutePath (run)
+                                  ? juce::File (run)
+                                  : juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                       #if JUCE_MAC
+                                        .getChildFile ("Application Support")
+                                       #endif
+                                        .getChildFile ("Cnoidal").getChildFile ("Run");
     c.pidFile = folder.getChildFile ("cnoidal-ai-server.pid");
     c.logFile = folder.getChildFile ("cnoidal-ai-server.log");
     return c;
@@ -83,8 +175,8 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
 
 // One request at a time, thinking switched off (the reply's own "plan" is where the model
 // reasons), and the sampling the model's makers suggest for answers without thinking: the same
-// as scripts/ai-server.sh. Unlike the script, the model is let go of when nobody has asked for a
-// while, because nobody may remember to press STOP.
+// as scripts/ai-server.sh. The model is let go of when nobody has asked for a while, because
+// nobody may remember to press STOP.
 juce::StringArray ModelServer::Config::command() const
 {
     juce::StringArray c { program.getFullPathName(), "-m", model.getFullPathName(), "--host", "127.0.0.1", "--port", juce::String (port),
@@ -107,29 +199,85 @@ bool ModelServer::canStart() noexcept
     return CNOIDAL_CAN_START_PROGRAMS != 0;
 }
 
-int ModelServer::livePid() const
+juce::String ModelServer::recordFor (int pid, int idleSeconds)
 {
    #if CNOIDAL_CAN_START_PROGRAMS
-    if (! settings.pidFile.existsAsFile())
-        return 0;
-    const int pid = settings.pidFile.loadFileAsString().trim().getIntValue();
-    if (pid <= 1)
-        return 0;
-
-    // A server started from this process stays in the process table after it has ended until it
-    // is collected; collecting it here is what makes it count as gone.
-    int result = 0;
-    if (::waitpid ((pid_t) pid, &result, WNOHANG) == (pid_t) pid)
-        return 0;
-    return ::kill ((pid_t) pid, 0) == 0 ? pid : 0;
+    juce::int64 started = 0;
+    bool ended = false;
+    if (! describeProcess (pid, started, ended) || ended || started <= 0)
+        return {};
+    juce::String text;
+    text << pid << "\n" << "started " << started << "\n";            // the first line is the number alone, for anyone who reads it by eye
+    if (idleSeconds >= 0)
+        text << "idle " << idleSeconds << "\n";
+    return text;
    #else
-    return 0;
+    juce::ignoreUnused (pid, idleSeconds);
+    return {};
    #endif
 }
 
-juce::File ModelServer::idleFile() const
+ModelServer::Record ModelServer::readRecord() const
 {
-    return settings.pidFile.withFileExtension ("idle");
+    Record r;
+   #if CNOIDAL_CAN_START_PROGRAMS
+    // an ordinary small file and nothing else: not a link to one, not something that never ends
+    struct stat info;
+    if (::lstat (settings.pidFile.getFullPathName().toRawUTF8(), &info) != 0 || ! S_ISREG (info.st_mode) || info.st_size <= 0 || info.st_size > 4096)
+        return r;
+
+    r.text = settings.pidFile.loadFileAsString();
+    const juce::StringArray lines = juce::StringArray::fromLines (r.text);
+    if (lines[0].trim().containsOnly ("0123456789"))
+        r.pid = lines[0].trim().getIntValue();
+    for (const auto& line : lines)
+    {
+        const juce::String value = line.fromFirstOccurrenceOf (" ", false, false).trim();
+        if (line.startsWith ("started ") && value.containsOnly ("0123456789")) r.started = value.getLargeIntValue();
+        if (line.startsWith ("idle ") && value.containsOnly ("0123456789"))    r.idleSeconds = value.getIntValue();
+    }
+   #endif
+    return r;
+}
+
+bool ModelServer::isStill (const Record& r) const
+{
+   #if CNOIDAL_CAN_START_PROGRAMS
+    if (r.pid <= 1 || r.started <= 0)
+        return false;                                               // nothing on file, or a number with nothing to tell it by
+
+    juce::int64 started = 0;
+    bool ended = false;
+    if (! describeProcess (r.pid, started, ended))
+        return false;                                               // gone
+    if (std::abs (started - r.started) > 2)
+        return false;                                               // some other program has the number now: not ours to touch
+
+    if (ended)
+    {
+        // The server, ended and waiting to be collected. If this process started it, collecting
+        // it here is what clears it away; either way it is no longer running.
+        int result = 0;
+        ::waitpid ((pid_t) r.pid, &result, WNOHANG);
+        return false;
+    }
+    return true;
+   #else
+    juce::ignoreUnused (r);
+    return false;
+   #endif
+}
+
+int ModelServer::livePid (Record& record) const
+{
+    record = readRecord();
+    return isStill (record) ? record.pid : 0;
+}
+
+void ModelServer::removeRecord (const Record& r) const
+{
+    if (r.text.isNotEmpty() && readRecord().text == r.text)
+        settings.pidFile.deleteFile();
 }
 
 juce::String ModelServer::logTail() const
@@ -145,15 +293,11 @@ juce::String ModelServer::logTail() const
 ModelServer::Status ModelServer::check()
 {
     Status s;
-    s.pid = livePid();
+    Record record;
+    s.pid = livePid (record);
     s.canStop = s.pid > 0;
     if (s.pid > 0)
-    {
-        // what START wrote down about the server it began, if this is still that server
-        const auto noted = juce::StringArray::fromTokens (idleFile().loadFileAsString(), " \n", {});
-        if (noted.size() >= 2 && noted[0].getIntValue() == s.pid)
-            s.idleSeconds = juce::jmax (0, noted[1].getIntValue());
-    }
+        s.idleSeconds = record.idleSeconds;                     // what was written down when it was started
 
     if (get (settings.url() + "/health") == 200)
     {
@@ -174,8 +318,10 @@ ModelServer::Status ModelServer::check()
         return s;
     }
 
-    // Nothing is running. A pid file left behind belongs to a server that has ended.
-    if (settings.pidFile.existsAsFile())
+    // Nothing of ours is running. A process file left behind names a server that has ended (its
+    // number may be some other program's by now). Only the file that was read above is removed:
+    // another window may have started a server since, and written its own.
+    if (record.text.isNotEmpty())
     {
         if (startedHere)
         {
@@ -183,7 +329,7 @@ ModelServer::Status ModelServer::check()
             if (failure.isEmpty())
                 failure = "It ended without saying why.";
         }
-        settings.pidFile.deleteFile();
+        removeRecord (record);
     }
     startedHere = false;
 
@@ -209,7 +355,8 @@ juce::String ModelServer::start()
 {
    #if CNOIDAL_CAN_START_PROGRAMS
     failure.clear();
-    if (get (settings.url() + "/health") != 0 || livePid() > 0)
+    Record old;
+    if (get (settings.url() + "/health") != 0 || livePid (old) > 0)
         return {};                                              // already there, or on its way
     if (! settings.program.existsAsFile())
         return "llama-server was not found at " + settings.program.getFullPathName();
@@ -218,7 +365,17 @@ juce::String ModelServer::start()
 
     const juce::String refused = "This program is not allowed to start the model here. Start it in Terminal instead: scripts/ai-server.sh start";
     const juce::StringArray command = settings.command();
+    if (! makePrivate (settings.pidFile.getParentDirectory()) || ! makePrivate (settings.logFile.getParentDirectory()))
+        return "The folder for the model's process file could not be made private: " + settings.pidFile.getParentDirectory().getFullPathName();
     settings.pidFile.deleteFile();
+    const auto written = [this] (int pid)                        // which process it is, where only this user can read it
+    {
+        const juce::String record = recordFor (pid, settings.idleSeconds);
+        if (record.isEmpty() || ! settings.pidFile.replaceWithText (record, false, false, "\n"))
+            return false;
+        ::chmod (settings.pidFile.getFullPathName().toRawUTF8(), 0600);
+        return true;
+    };
 
    #if JUCE_MAC
     // The server has to outlive this window and this host, and must not take any of the host's
@@ -235,7 +392,7 @@ juce::String ModelServer::start()
     posix_spawn_file_actions_init (&files);
     posix_spawnattr_setflags (&attributes, (short) (POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID));
     posix_spawn_file_actions_addopen (&files, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen (&files, 1, settings.logFile.getFullPathName().toRawUTF8(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_addopen (&files, 1, settings.logFile.getFullPathName().toRawUTF8(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     posix_spawn_file_actions_adddup2 (&files, 1, 2);
 
     pid_t pid = 0;
@@ -244,21 +401,29 @@ juce::String ModelServer::start()
     posix_spawnattr_destroy (&attributes);
     if (error != 0 || pid <= 1)
         return refused + " (" + juce::String (std::strerror (error)) + ")";
-    if (! settings.pidFile.replaceWithText (juce::String ((int) pid) + "\n", false, false, "\n"))       // as the script writes it
+    if (! written ((int) pid))
     {
-        ::kill (pid, SIGTERM);
+        endChild (pid);                                         // nothing would know it as the server: it is not left running
         return "The model's process number could not be written to " + settings.pidFile.getFullPathName();
     }
-    idleFile().replaceWithText (juce::String ((int) pid) + " " + juce::String (settings.idleSeconds) + "\n", false, false, "\n");
    #else
     // A shell puts it in the background and writes down its process number, as the script does.
     juce::StringArray launch { "/bin/sh", "-c",
-                               "log=\"$1\"; pid=\"$2\"; shift 2; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
+                               "umask 077; log=\"$1\"; pid=\"$2\"; shift 2; rm -f \"$log\"; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
                                "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() };
     launch.addArray (command);
     juce::ChildProcess shell;
     if (! shell.start (launch, 0) || ! shell.waitForProcessToFinish (10000) || ! settings.pidFile.existsAsFile())
         return refused;
+
+    // ... and then, here, when that process began, so that it can be told from any other later on
+    const int pid = settings.pidFile.loadFileAsString().trim().getIntValue();
+    if (! written (pid))
+    {
+        if (pid > 1) ::kill ((pid_t) pid, SIGTERM);             // started a moment ago by the line above
+        settings.pidFile.deleteFile();
+        return "The model's process number could not be written to " + settings.pidFile.getFullPathName();
+    }
    #endif
 
     startedHere = true;
@@ -273,22 +438,23 @@ juce::String ModelServer::stop()
    #if CNOIDAL_CAN_START_PROGRAMS
     failure.clear();
     startedHere = false;
-    const int pid = livePid();
+    Record record;
+    const int pid = livePid (record);
     if (pid <= 0)
     {
-        settings.pidFile.deleteFile();
+        // Nothing that is known to be the server. Whatever the file names is left alone.
+        removeRecord (record);
         if (get (settings.url() + "/health") != 0)
             return "The model was not started by Cnoidal or its script, so it has to be stopped where it was started.";
         return {};
     }
 
     ::kill ((pid_t) pid, SIGTERM);
-    for (int waited = 0; waited < 15000 && livePid() > 0; waited += 100)
+    for (int waited = 0; waited < 15000 && isStill (record); waited += 100)
         juce::Thread::sleep (100);
-    if (livePid() > 0)
+    if (isStill (record))
         return "The model did not stop when asked (process " + juce::String (pid) + ").";
-    settings.pidFile.deleteFile();
-    idleFile().deleteFile();
+    removeRecord (record);
     return {};
    #else
     return "Stopping the model from here is not supported on this system yet.";

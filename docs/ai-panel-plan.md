@@ -169,10 +169,10 @@ Built on 2026-12-26 as planned, with these differences:
 - Section 01 is called **Conversation**, not Log: the ROUTING page already has a Log (the
   preset's author and notes). The model has a section of its own, **04 Model**, under 03 Sound,
   and the Play row is 05 on this page.
-- START writes a second small file beside the pid file (`cnoidal-ai-server.idle`) with the idle
-  time it started the model with, so the page only promises "lets go after 15 minutes" for a
-  model that was started that way. A model started by `scripts/ai-server.sh` shows "until it is
-  stopped".
+- START writes the idle time it started the model with into the process file, so the page only
+  promises "lets go after 15 minutes" for a model whose record says so. (At first this was a
+  second file, `cnoidal-ai-server.idle`, and the script started the model without the option;
+  now the script passes it and writes the same record.)
 - With the page compiled in, the bundles' `Info.plist` declares `NSAllowsLocalNetworking`,
   because the model is reached over plain HTTP on this computer.
 - A load made by the ASK page joins the undo history as a step of its own. Loads from the
