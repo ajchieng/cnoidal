@@ -392,6 +392,17 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         turn.repairs = attempt + 1;
     }
 
+    // A sound that could not be played, or plays as silence, is not a result. Nothing is kept:
+    // the conversation stays where it was, and so does the synth of whoever asked.
+    if (listen && (! heardNow.played || ! heardNow.finite || heardNow.silent))
+    {
+        turn.problems = rulesBroken;
+        turn.heard = heardNow;
+        return done (false, juce::String ("The model's sound was not loaded: ") + heardNow.asText() + ", and "
+                                + (turn.repairs == 1 ? juce::String ("one correction") : juce::String (turn.repairs) + " corrections")
+                                + " did not put that right. The sound in the synth was left as it is.");
+    }
+
     // ---- keep it -------------------------------------------------------------------------
     if (current.has_value())
         undoSteps.push_back ({ *current, lastHeard, requests });

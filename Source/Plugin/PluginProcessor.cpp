@@ -1363,6 +1363,13 @@ assist::Session& CnoidalProcessor::assistSession()
         {
             loadSound (sound.toVar(), stepName);
         };
+        // different after any edit by hand, undo or redo, and after any whole sound put in place
+        // (a preset, a project's state): what tells a finished request that the sound it was
+        // sent from is not the one in the synth any more
+        assist->soundRevision = [this]
+        {
+            return ((juce::int64) stateEpoch.load() << 32) | (juce::int64) (juce::uint32) historyChanges.load();
+        };
     }
     return *assist;
 }

@@ -95,6 +95,7 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
     job.kind = Job::Kind::ask;
     job.request = request;
     job.mode = mode;
+    job.revision = soundRevision ? soundRevision() : 0;
     for (const auto& info : presets.presets())
         if (info.factory)
             job.factory.add (info);
@@ -123,6 +124,10 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
             if (match != nullptr)
                 job.earlier = match->requests;
         }
+
+        held.reset();                       // asking for something else leaves a sound that was held behind
+        shown.held = false;
+        shown.heldName.clear();
 
         shown.busy = true;
         shown.stage = "prepare";
@@ -213,13 +218,66 @@ void Session::handleAsyncUpdate()
 {
     std::optional<Sound> sound;
     juce::String name;
+    juce::int64 revision = 0;
     {
         const juce::ScopedLock sl (lock);
         sound.swap (finished);
         name = finishedName;
+        revision = finishedRevision;
+    }
+
+    if (sound.has_value())
+    {
+        // The answer was a long time coming. If the sound in the synth is no longer the one the
+        // request was sent from, loading the answer would throw away whatever was done to it in
+        // the meantime (and undo cannot always bring that back): the player decides.
+        if (soundRevision && soundRevision() != revision)
+        {
+            const juce::ScopedLock sl (lock);
+            shown.held = true;
+            shown.heldName = sound->patch.name;
+            shown.log.push_back (entry (Entry::Kind::note, "The sound in the synth changed while this one was being made, so it has not been loaded. "
+                                                           "LOAD IT puts it in the synth, KEEP MINE leaves the synth as it is."));
+            while ((int) shown.log.size() > kMaxLogEntries)
+                shown.log.erase (shown.log.begin());
+            held = std::move (sound);
+            heldStep = name;
+        }
+        else if (onSound)
+            onSound (*sound, name);
+    }
+    touched();
+}
+
+void Session::loadHeld()
+{
+    std::optional<Sound> sound;
+    juce::String name;
+    {
+        const juce::ScopedLock sl (lock);
+        sound.swap (held);
+        name = heldStep;
+        shown.held = false;
+        shown.heldName.clear();
     }
     if (sound.has_value() && onSound)
         onSound (*sound, name);
+    touched();
+}
+
+void Session::keepMine()
+{
+    {
+        const juce::ScopedLock sl (lock);
+        if (! held.has_value())
+            return;
+        held.reset();
+        shown.held = false;
+        shown.heldName.clear();
+        shown.log.push_back (entry (Entry::Kind::note, "Kept the sound in the synth. The new one was not loaded."));
+        while ((int) shown.log.size() > kMaxLogEntries)
+            shown.log.erase (shown.log.begin());
+    }
     touched();
 }
 
@@ -570,6 +628,7 @@ void Session::performAsk (Job& job)
 
             finished = sound;
             finishedName = stepNameFor (job.request);
+            finishedRevision = job.revision;
         }
         touched();
         triggerAsyncUpdate();

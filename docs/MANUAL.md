@@ -655,9 +655,11 @@ one about 10, and longer when the sound has to be sent back. The line under your
 (choosing a starting point, writing the sound, playing and measuring it, repairing it) and for
 how long. You can go on playing and use the other pages meanwhile; the request carries on with
 the window closed. CANCEL gives up and leaves the sound as it is. One request runs at a time.
-A request works on the sound as it was when you sent it, and its answer replaces whatever is
-loaded when it arrives, so changes you make while waiting are covered by the answer (undo
-brings them back).
+A request works on the sound as it was when you sent it. If you change the sound in the synth
+while you wait (move a control, choose another preset, undo), the answer is not loaded when it
+arrives. It waits, and the page offers two buttons: LOAD IT puts the answer in the synth in
+place of what is there now, as one step for undo; KEEP MINE drops it and leaves the synth as
+it is. Sending another request drops it too.
 
 **What comes back.** **01 CONVERSATION** shows the model's own account of what it did, the
 name it gave the sound, how many things it changed and how long it took. **02 CHANGES** lists
@@ -678,7 +680,8 @@ Before an answer reaches the synth, Cnoidal holds it to the rules the factory so
 plays it silently and measures it, and sets its level to match the factory sounds. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still
-wrong".
+wrong". A sound that is still silent after that, or cannot be played at all, is not loaded:
+the conversation says so and the synth stays as it was.
 
 The model cannot hear, so each answer begins with what the sound should measure as: how fast
 it starts, whether it holds or dies away under the key, how long it rings, and whether it

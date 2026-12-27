@@ -58,6 +58,7 @@ private:
     Segmented mode { { "New", "Change" } };
     FlatButton sendButton { "SEND" }, cancelButton { "CANCEL" }, undoButton { "UNDO" }, saveButton { "SAVE AS..." };
     FlatButton startButton { "START" }, stopButton { "STOP" };
+    FlatButton loadHeldButton { "LOAD IT" }, keepMineButton { "KEEP MINE" };       // for a sound that arrived after the synth's own had changed
 
     std::vector<float> wave;
     juce::String waveFor;

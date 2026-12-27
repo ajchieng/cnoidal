@@ -54,6 +54,9 @@ public:
         Heard heard;                    // what the last reply's sound measured as
         juce::String heardName;         // and that sound's name
 
+        bool held = false;              // the last reply's sound has not been loaded: the synth's own sound changed while it
+        juce::String heldName;          // was being made, and the player has yet to say which of the two stays
+
         bool busy = false;              // a request is waiting or being worked on
         juce::String stage;             // "prepare", "wait", "reference", "wake", "listen", "start", "write" or "repair"
         double busySince = 0.0;         // juce::Time::getMillisecondCounterHiRes() when the request was taken
@@ -75,6 +78,12 @@ public:
     bool ask (const juce::String& request, Mode mode, const Sound& inTheSynth);
     void cancel();
 
+    // A finished sound replaces the one in the synth only if that one is still as it was when the
+    // request was sent. If it has changed since (edited by hand, another preset, a project's state
+    // coming back), the new sound is held, view().held says so, and one of these decides:
+    void loadHeld();                        // it goes into the synth after all (onSound)
+    void keepMine();                        // it is dropped; the synth stays as it is
+
     void startModel();
     void stopModel();
     void watchModel (bool watching);        // keep the model's state current (while a window shows it)
@@ -84,6 +93,10 @@ public:
 
     // Called on the message thread with each finished sound. `stepName` names the step for undo.
     std::function<void (const Sound& sound, const juce::String& stepName)> onSound;
+
+    // Called on the message thread: a number that is different whenever the sound in the synth
+    // has been changed by anything. Without it every finished sound is loaded at once.
+    std::function<juce::int64()> soundRevision;
 
     // ---- for the tests ----
     // Replies come from `client` and no server is looked for; `config` says where a server would be.
@@ -102,6 +115,7 @@ private:
         Sound sound;
         juce::StringArray earlier;
         juce::Array<PresetInfo> factory;
+        juce::int64 revision = 0;           // of the sound in the synth when the request was sent
     };
 
     // A sound this session handed over, and the requests that led to it.
@@ -140,6 +154,9 @@ private:
     std::deque<Delivered> delivered;
     std::optional<Sound> finished;          // waiting to be handed over on the message thread
     juce::String finishedName;
+    juce::int64 finishedRevision = 0;
+    std::optional<Sound> held;              // handed over, and not loaded: see loadHeld()
+    juce::String heldStep;
     bool working = false;                   // a job is being performed
 
     std::atomic<int> changes { 0 };

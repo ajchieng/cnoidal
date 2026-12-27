@@ -389,6 +389,19 @@ void prepareAskScene (Host& host, const juce::String& scene)
         }
         pin (State::ready);
     }
+    else if (scene == "held")
+    {
+        // a reply that arrives after another preset was chosen: held, with LOAD IT and KEEP MINE
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter };
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        replies->delayMs = 400;
+        session.ask ("brighter", assist::Session::Mode::changeSound, soundIn (host.proc));
+        pump (100);
+        host.load ("Init");
+        waitUntilIdle (session);
+        pin (State::ready);
+    }
     else if (scene == "loading")        pin (State::loading);
     else if (scene == "reading")        pin (State::ready, {}, true);
     else if (scene == "asleep")         pin (State::asleep);
@@ -2825,6 +2838,42 @@ int interfaceChecks (const juce::StringArray&)
         expect (waitFor ([&] { return ! (bool) shows ("busy") && (int) shows ("lastKind") == (int) Kind::error; }) && same (sound(), kept),
                 "a request that fails says why in the conversation and changes nothing");
 
+        // ---- a fader moved while a request is on its way: the answer waits for the player's word
+        {
+            const int release = cno::envParam (0, cno::EnvP::Release);
+            const auto askAndTouch = [&] (const char* request, float mix)
+            {
+                replies->replies = { prepared::longerTail };
+                replies->seen.clear();
+                replies->delayMs = 700;
+                ask (*box, request);
+                const bool under = waitFor ([&] { return (bool) shows ("busy"); });
+                proc.endUndoGroup();
+                proc.setValue (reverbMix, mix);                          // by hand, after the request was sent
+                proc.endUndoGroup();
+                return under;
+            };
+
+            expect (askAndTouch ("longer tail", 0.2f), "(a request under way, and a fader moved)");
+            const assist::Sound mine = sound();
+            expect (waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); }) && same (sound(), mine)
+                        && buttonSaying (stage, "LOAD IT") != nullptr && buttonSaying (stage, "KEEP MINE") != nullptr && (int) shows ("lastKind") == (int) Kind::note,
+                    "a sound that arrives after the synth's own was changed by hand is not loaded: the page says so and offers LOAD IT and KEEP MINE");
+            if (auto* keep = buttonSaying (stage, "KEEP MINE"))
+                click (at (*keep));
+            expect (! (bool) shows ("held") && same (sound(), mine) && buttonSaying (stage, "LOAD IT") == nullptr && buttonSaying (stage, "KEEP MINE") == nullptr,
+                    "KEEP MINE leaves the synth as it is, and the two buttons go");
+
+            expect (askAndTouch ("longer tail after all", 0.25f), "(and once more)");
+            expect (waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); }) && ! near (proc.value (release), 3.5f, 0.01f), "(held again)");
+            if (auto* load = buttonSaying (stage, "LOAD IT"))
+                click (at (*load));
+            settle (120);
+            expect (! (bool) shows ("held") && near (proc.value (release), 3.5f, 0.01f) && proc.undoName() == "Ask: longer tail after all" && buttonSaying (stage, "LOAD IT") == nullptr,
+                    "LOAD IT puts the new sound in the synth, as a step for undo");
+            replies->delayMs = 0;
+        }
+
         // ---- the conversation belongs to the synth: it is still there in a new window
         const int entries = (int) shows ("entries");
         cnoidal->showTab (0);
@@ -4415,6 +4464,79 @@ int assistCheck (const juce::StringArray& args)
             replies->seen.clear();
             session.ask ("and again", assist::Session::Mode::changeSound, *got);
             expect (waitUntilIdle (session) && steps.size() == 3 && session.view().log.back().kind == Kind::error, "a request that fails hands nothing over and says why");
+
+            // a model whose sound cannot be heard, however often it is asked to put that right
+            {
+                const char* const silence = "{\"plan\": \"Switched every source off.\", "
+                                            "\"set\": {\"oscA_on\": false, \"oscB_on\": false, \"oscC_on\": false, \"sub_on\": false, \"noise_on\": false}}";
+                replies->replies = { silence, silence, silence, silence, silence };
+                replies->seen.clear();
+                session.ask ("take everything out", assist::Session::Mode::changeSound, *got);
+                const bool idle = waitUntilIdle (session);
+                const auto last = session.view().log.back();
+                expect (idle && steps.size() == 3 && last.kind == Kind::error && last.text.contains ("was not loaded") && last.text.contains ("silent"),
+                        "a sound that plays as silence is not handed over, and the conversation says why (" + last.text + ")");
+                expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("silent"),
+                        "... after the model was asked twice to put it right (" + juce::String ((int) replies->seen.size()) + " replies were used)");
+
+                replies->replies = { prepared::longerTail };
+                replies->seen.clear();
+                session.ask ("longer tail", assist::Session::Mode::changeSound, *got);
+                expect (waitUntilIdle (session) && steps.size() == 4 && got->patch.name == "Slow Harbour" && ! replies->seen.back().messages.back().text.contains ("take everything out"),
+                        "... and the next request goes on from the sound in the synth, not from the silent one");
+            }
+
+            // the sound in the synth is changed while a request is on its way
+            {
+                using Mode = assist::Session::Mode;
+                juce::int64 revision = 7;
+                session.soundRevision = [&revision] { return revision; };
+                const int before = steps.size();
+                const auto askSlowly = [&] (const char* request)
+                {
+                    replies->replies = { prepared::longerTail };
+                    replies->seen.clear();
+                    replies->delayMs = 300;
+                    const bool taken = session.ask (request, Mode::changeSound, *got);
+                    pump (100);
+                    return taken;
+                };
+
+                askSlowly ("more hall");
+                expect (waitUntilIdle (session) && steps.size() == before + 1 && ! session.view().held, "with the synth's sound as it was, the finished sound is loaded at once");
+
+                askSlowly ("more hall still");
+                ++revision;                                             // a knob is turned, a preset chosen, a project's state comes back
+                bool idle = waitUntilIdle (session);
+                auto now = session.view();
+                expect (idle && steps.size() == before + 1 && now.held && now.heldName == "Slow Harbour" && now.log.back().kind == Kind::note
+                            && now.log.back().text.contains ("LOAD IT") && now.log[now.log.size() - 2].kind == Kind::reply,
+                        "with the synth's sound changed meanwhile, the finished sound is held: not loaded, and the conversation says so");
+                session.loadHeld();
+                expect (steps.size() == before + 2 && steps[steps.size() - 1] == "Ask: more hall still" && ! session.view().held, "LOAD IT puts it in the synth, as one step to undo");
+                session.loadHeld();
+                expect (steps.size() == before + 2, "... once");
+
+                askSlowly ("and more");
+                ++revision;
+                idle = waitUntilIdle (session);
+                expect (idle && session.view().held, "(held again)");
+                session.keepMine();
+                now = session.view();
+                expect (steps.size() == before + 2 && ! now.held && now.log.back().kind == Kind::note && now.log.back().text.startsWith ("Kept"),
+                        "KEEP MINE drops it and leaves the synth alone");
+                session.loadHeld();
+                expect (steps.size() == before + 2, "... for good");
+
+                askSlowly ("and more");
+                ++revision;
+                idle = waitUntilIdle (session);
+                expect (idle && session.view().held, "(held a third time)");
+                const bool taken = askSlowly ("something else");
+                expect (taken && ! session.view().held, "asking for something else leaves a held sound behind");
+                expect (waitUntilIdle (session) && steps.size() == before + 3 && ! session.view().held, "... and that request's own sound is loaded as usual");
+                replies->delayMs = 0;
+            }
         }
         folder.deleteRecursively();
     }

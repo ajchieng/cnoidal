@@ -319,8 +319,15 @@ AskPage::AskPage (UiContext& c)
     startButton.onClick = [this] { session.startModel(); };
     stopButton.setTooltip ("Stop the model and free its memory");
     stopButton.onClick = [this] { session.stopModel(); };
+    loadHeldButton.primary = true;
+    loadHeldButton.setComponentID ("askLoadHeld");
+    loadHeldButton.setTooltip ("Put the new sound in the synth, in place of the one there now");
+    loadHeldButton.onClick = [this] { session.loadHeld(); refresh(); };
+    keepMineButton.setComponentID ("askKeepMine");
+    keepMineButton.setTooltip ("Leave the synth as it is and drop the new sound");
+    keepMineButton.onClick = [this] { session.keepMine(); refresh(); };
 
-    for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton })
+    for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton, &loadHeldButton, &keepMineButton })
     {
         b->textHeight = 10.0f;
         b->weight = Weight::SemiBold;
@@ -364,6 +371,8 @@ void AskPage::resized()
     mode.setBounds (kTalkX, by, 132, 26);
     sendButton.setBounds (kTalkX + kTalkW - 84, by, 84, 26);
     cancelButton.setBounds (sendButton.getBounds());
+    keepMineButton.setBounds (sendButton.getX() - 8 - 92, by, 92, 26);
+    loadHeldButton.setBounds (keepMineButton.getX() - 8 - 76, by, 76, 26);
 
     changesView.setBounds (kChangesX, 36, kChangesW, by - 36 - 14);
     undoButton.setBounds (kChangesX, by, 64, 26);
@@ -434,6 +443,7 @@ void AskPage::refresh()
     p.set ("entries", (int) view.log.size());
     p.set ("changes", (int) view.changes.size());
     p.set ("busy", view.busy);
+    p.set ("held", view.held);
     p.set ("stage", view.stage);
     p.set ("model", (int) view.model.state);
     p.set ("lastKind", view.log.empty() ? -1 : (int) view.log.back().kind);
@@ -448,6 +458,8 @@ void AskPage::updateButtons()
     historySeen = ctx.proc.historyVersion();
     sendButton.setVisible (! view.busy);
     cancelButton.setVisible (view.busy);
+    loadHeldButton.setVisible (view.held && ! view.busy);
+    keepMineButton.setVisible (view.held && ! view.busy);
     sendButton.setEnabled (input.getText().trim().isNotEmpty());
     input.setTextToShowWhenEmpty (mode.getSelected() == 0 ? "Describe a new sound" : "What should change in " + ctx.patch().name + "?", col::slate);
 
