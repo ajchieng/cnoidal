@@ -58,6 +58,47 @@ For developers: `scripts/ai-chat.sh` opens the same conversation in the terminal
 each reply as a preset and an audio file. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in
 without the ASK page (see the README).
 
+Fixes for crashes, hangs and stuck notes, found by reading the whole code and by tests that
+feed the synth damaged and hostile input. No factory preset sounds different (each one is now
+compared with a recorded fingerprint on every test run).
+
+- A value that is not a number, from a damaged preset or project, a typed "nan", a host's
+  clock or a reply from the model, no longer silences the synth until it is reloaded. On Intel
+  Macs the same values could hang or crash the audio thread.
+- A preset file or project state made of thousands of nested brackets no longer crashes the
+  host, and one that unpacks to gigabytes is refused. Presets over 32 MB and states over 64 MB
+  are not loaded.
+- A sound file whose header claims more audio than the file holds, or an impossible sample
+  rate, no longer makes the synth reserve gigabytes of memory. Sample rates from 1 kHz to
+  768 kHz are accepted, and a floating-point file with enormous sample values is brought
+  within 18 dB over full scale.
+- Changing VOICE MODE with a key held no longer leaves the note sounding after the key comes
+  up.
+- In MONO and LEGATO, a key pressed in the last instant of the previous note's release is no
+  longer silent.
+- With the arpeggiator on and the pedal down, the arpeggiator's notes keep their length. They
+  used to pile up until the pedal came up.
+- A LOOP END moved behind the play position (by an LFO, automation or a shorter sample) no
+  longer makes a loud click.
+- Bypassing the plug-in clears delay and reverb tails. An old tail used to play when the
+  bypass ended.
+- The window opens at the size it was saved at. It used to open small and overwrite the saved
+  size.
+- The preset list no longer reads memory that is not set up yet while the browser is built.
+- ASK: STOP could end an unrelated program if the model's server had crashed and its process
+  number had been given to something else; the page then also showed "loading" for good. The
+  server is now known by its process number and the moment it began, and anything else is
+  left alone. The file that records this, and the server's log, moved from the shared
+  temporary folder to `~/Library/Application Support/Cnoidal/Run`, which only you can read.
+  A server started by an earlier version shows as running but has to be stopped where it was
+  started.
+- ASK: an answer that still plays as silence after two corrections is not loaded.
+- ASK: an answer that arrives after you changed the sound in the synth is not loaded over
+  your changes. The page offers LOAD IT and KEEP MINE.
+- `scripts/ai-server.sh` unloads the model after 15 minutes without a request, as START does,
+  says "ready" only for the server it started, and keeps its record of a server that did not
+  stop.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 
