@@ -146,3 +146,11 @@ if(TARGET Cnoidal_CLAP)
     add_dependencies(CnoidalClapSmoke Cnoidal_CLAP)
     add_test(NAME clap-smoke COMMAND CnoidalClapSmoke $<TARGET_FILE:Cnoidal_CLAP>)
 endif()
+
+# Under a sanitizer everything runs several times slower (the thread sanitizer about ten times),
+# and a slow test must not be taken for one that hangs: the time limits above are for the plain
+# build.
+if(CNOIDAL_SANITIZE)
+    set_tests_properties(engine engine-stress presets-level presets-state presets-repeat presets-reference
+                         presets-user edits ui processor assist PROPERTIES TIMEOUT 3600)
+endif()

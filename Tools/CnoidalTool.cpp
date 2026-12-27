@@ -2720,7 +2720,8 @@ int interfaceChecks (const juce::StringArray&)
         {
             return stage.getLocalPoint (&c, juce::Point<float> ((float) c.getWidth() * x01, (float) c.getHeight() * y01));
         };
-        const auto waitFor = [&] (const std::function<bool()>& done, int timeoutMs = 20000)
+        // (A request takes a second or two here, and well over twenty under the thread sanitizer.)
+        const auto waitFor = [&] (const std::function<bool()>& done, int timeoutMs = 90000)
         {
             for (int waited = 0; waited < timeoutMs; waited += 20)
             {
@@ -2759,6 +2760,11 @@ int interfaceChecks (const juce::StringArray&)
         if (page == nullptr || box == nullptr || mode == nullptr)
             return finish();
         const auto shows = [page] (const char* what) { return page->getProperties()[what]; };
+        const auto state = [&shows]                                     // what the page shows, for a check that fails
+        {
+            return juce::String (" (busy ") + ((bool) shows ("busy") ? "yes" : "no") + ", held " + ((bool) shows ("held") ? "yes" : "no")
+                     + ", last line of kind " + shows ("lastKind").toString() + ": \"" + shows ("lastText").toString().substring (0, 120) + "\")";
+        };
 
         // ---- the model: stopped, started, stopped again (a stand-in that never answers)
         expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }),
@@ -2777,7 +2783,7 @@ int interfaceChecks (const juce::StringArray&)
         const assist::Sound before = sound();
         expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
         expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
-        expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth");
+        expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth" + state());
         settle (120);
         const assist::Sound made = sound();
         expect (proc.undoName() == "Ask: warm pad that opens slowly" && proc.isModified() && proc.currentPresetIndex() < 0,
@@ -2805,7 +2811,7 @@ int interfaceChecks (const juce::StringArray&)
         proc.endUndoGroup();
         settle (120);
         ask (*box, "brighter");
-        expect (waitFor ([&] { return near (proc.value (cutoff2), 3200.0f, 1.0f) && ! (bool) shows ("busy"); }), "a second request changes the sound that is loaded");
+        expect (waitFor ([&] { return near (proc.value (cutoff2), 3200.0f, 1.0f) && ! (bool) shows ("busy"); }), "a second request changes the sound that is loaded" + state());
         settle (120);
         expect (near (proc.value (reverbMix), 0.12f, 1.0e-3f), "starting from it as it is now: what was moved by hand in between is kept");
         expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
@@ -2856,21 +2862,22 @@ int interfaceChecks (const juce::StringArray&)
 
             expect (askAndTouch ("longer tail", 0.2f), "(a request under way, and a fader moved)");
             const assist::Sound mine = sound();
-            expect (waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); }) && same (sound(), mine)
-                        && buttonSaying (stage, "LOAD IT") != nullptr && buttonSaying (stage, "KEEP MINE") != nullptr && (int) shows ("lastKind") == (int) Kind::note,
-                    "a sound that arrives after the synth's own was changed by hand is not loaded: the page says so and offers LOAD IT and KEEP MINE");
+            const bool settled = waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); });
+            expect (settled && same (sound(), mine) && buttonSaying (stage, "LOAD IT") != nullptr && buttonSaying (stage, "KEEP MINE") != nullptr
+                        && (int) shows ("lastKind") == (int) Kind::note,
+                    "a sound that arrives after the synth's own was changed by hand is not loaded: the page says so and offers LOAD IT and KEEP MINE" + state());
             if (auto* keep = buttonSaying (stage, "KEEP MINE"))
                 click (at (*keep));
             expect (! (bool) shows ("held") && same (sound(), mine) && buttonSaying (stage, "LOAD IT") == nullptr && buttonSaying (stage, "KEEP MINE") == nullptr,
                     "KEEP MINE leaves the synth as it is, and the two buttons go");
 
             expect (askAndTouch ("longer tail after all", 0.25f), "(and once more)");
-            expect (waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); }) && ! near (proc.value (release), 3.5f, 0.01f), "(held again)");
+            expect (waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); }) && ! near (proc.value (release), 3.5f, 0.01f), "(held again)" + state());
             if (auto* load = buttonSaying (stage, "LOAD IT"))
                 click (at (*load));
             settle (120);
             expect (! (bool) shows ("held") && near (proc.value (release), 3.5f, 0.01f) && proc.undoName() == "Ask: longer tail after all" && buttonSaying (stage, "LOAD IT") == nullptr,
-                    "LOAD IT puts the new sound in the synth, as a step for undo");
+                    "LOAD IT puts the new sound in the synth, as a step for undo" + state() + ", undo step \"" + proc.undoName() + "\"");
             replies->delayMs = 0;
         }
 
