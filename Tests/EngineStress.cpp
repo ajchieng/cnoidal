@@ -680,6 +680,41 @@ void slowTempo()
     }
 }
 
+// A route to a free-running LFO's rate: the LFO's speed follows it.
+void freeLfoRoutes()
+{
+    const auto cyclesWith = [] (float macro)
+    {
+        auto e = makeEngine();
+        ParamValues p;
+        p[lfoParam (0, LfoP::Mode)] = (float) LfoMode::Free;
+        p[lfoParam (0, LfoP::Sync)] = 0.0f;
+        p[lfoParam (0, LfoP::Rate)] = 1.0f;
+        p[pid::Macro1] = macro;
+        e->params() = p;
+        ModMatrix m;
+        m.add (ModSrc::Macro1, lfoParam (0, LfoP::Rate), 0.5f, false);
+        m.add (ModSrc::Lfo1, oscParam (0, OscP::Fine), 0.1f, true);    // (so that LFO 1 is in use)
+        e->setModMatrix (m);
+        const Event on = event (Event::NoteOn, 60);
+        std::vector<float> l (512), r (512);
+        Transport tr;
+        int wraps = 0;
+        float last = 0.0f;
+        for (int b = 0; b < (int) (4.0 * 48000.0 / 512.0); ++b)
+        {
+            e->process (l.data(), r.data(), 512, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, tr);
+            const float ph = e->display().lfoPhase[0].load();
+            if (ph < last - 0.5f) ++wraps;
+            last = ph;
+        }
+        return wraps;
+    };
+    const int still = cyclesWith (0.0f), moved = cyclesWith (1.0f);
+    expect (still >= 3 && still <= 5 && moved > 3 * still, "a macro routed to a free LFO's rate speeds it up (" + num (still) + " cycles in 4 s with the macro at 0, "
+                + num (moved) + " with it at 1)");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -700,6 +735,7 @@ const Case cases[] = {
     { "loop-end-step",         loopEndStep,         nullptr },
     { "overloud-sample",       overloudSample,      nullptr },
     { "slow-tempo",            slowTempo,           nullptr },
+    { "free-lfo-routes",       freeLfoRoutes,       nullptr },
 };
 } // namespace
 

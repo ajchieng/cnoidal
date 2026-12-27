@@ -187,6 +187,7 @@ private:
     // parameters
     ParamValues target;
     float lastTarget[kNumParams], targetNorm[kNumParams], baseNorm[kNumParams], baseValue[kNumParams], globalVal[kNumParams];
+    float freeLfoValues[kNumParams];                // the free LFOs' parameters with their routes applied
     bool  moving[kNumParams];
     int   movingList[kNumParams];
     int   numMoving = 0;

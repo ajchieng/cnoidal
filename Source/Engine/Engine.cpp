@@ -228,11 +228,16 @@ void Engine::beginTick() noexcept
     ctx.mpe = isOn (baseValue[pid::MpeOn]);
     ctx.mpeBendSemis = baseValue[pid::MpeBend];
 
-    // free-running LFOs; tempo-synced ones follow the song position while the transport runs
+    // free-running LFOs; tempo-synced ones follow the song position while the transport runs.
+    // A free LFO is one for all voices, so routes to its rate and smoothing are taken from the
+    // sources all of them share: the newest voice's, as for the effects (as of the last tick).
     const float dt = ctx.tickSeconds;
+    std::memcpy (freeLfoValues, baseValue, sizeof (freeLfoValues));
+    if (voicePlan.numEntries > 0)
+        voicePlan.apply (globalSrc, baseNorm, info, freeLfoValues);
     for (int l = 0; l < kNumLfos; ++l)
     {
-        const float* p = baseValue + lfoParam (l, 0);
+        const float* p = freeLfoValues + lfoParam (l, 0);
         const int type = toInt (p[LfoP::Type]);
         if (isOn (p[LfoP::Sync]))
         {
