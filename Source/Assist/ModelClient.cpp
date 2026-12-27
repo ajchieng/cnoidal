@@ -1,4 +1,5 @@
 #include "ModelClient.h"
+#include "Plugin/SafeJson.h"
 
 namespace cnoidal::assist
 {
@@ -70,7 +71,7 @@ bool LocalServerClient::isReady (juce::String& detail)
     if (auto models = open (juce::URL (base + "/v1/models"), false, &status, 5000))
     {
         juce::var list;
-        if (juce::JSON::parse (models->readEntireStreamAsString(), list).wasOk())
+        if (parseJson (models->readEntireStreamAsString(), list, kMaxReplyBytes).wasOk())
             if (auto* data = list["data"].getArray())
                 if (! data->isEmpty())
                     model = juce::File::createFileWithoutCheckingPath (data->getReference (0).getProperty ("id", "").toString()).getFileNameWithoutExtension();
@@ -141,7 +142,7 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
     {
         const juce::String text = stream->readEntireStreamAsString();
         juce::var parsed;
-        const juce::String message = juce::JSON::parse (text, parsed).wasOk() ? errorIn (parsed) : juce::String();
+        const juce::String message = parseJson (text, parsed, kMaxReplyBytes).wasOk() ? errorIn (parsed) : juce::String();
         reply.error = "The model server refused the request (" + juce::String (status) + "): " + (message.isNotEmpty() ? message : text.substring (0, 300));
         return reply;
     }
@@ -157,7 +158,7 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         if (payload == "[DONE]") break;
 
         juce::var chunk;
-        if (juce::JSON::parse (payload, chunk).failed()) continue;
+        if (parseJson (payload, chunk, kMaxReplyBytes).failed()) continue;
         if (const juce::String problem = errorIn (chunk); problem.isNotEmpty())
         {
             reply.error = problem;

@@ -10,8 +10,11 @@
 // Nothing here opens a window. Worth running under the sanitizers too (-DCNOIDAL_SANITIZE=address).
 
 #include "Assist/ModelServer.h"
+#include "Assist/SoundSpec.h"
+#include "Engine/WavetableFactory.h"
 #include "Plugin/Library.h"
 #include "Plugin/PluginProcessor.h"
+#include "Plugin/SafeJson.h"
 #include "UI/Theme.h"
 
 #include <functional>
@@ -37,7 +40,7 @@ constexpr int kBlock = 512;
 // Faults that are known and not fixed yet. The commit that fixes one sets its line to false, and
 // the checks it guards run from then on.
 constexpr bool kPendingNonFinite = false;       // (fixed in step 1.2 of the audit fix plan: numbers that are not numbers)
-constexpr bool kPendingDeepJson  = true;        // step 1.8: deeply nested or huge JSON
+constexpr bool kPendingDeepJson  = false;       // (fixed in step 1.8: deeply nested or huge JSON)
 
 int failures = 0, checks = 0;
 
@@ -691,6 +694,142 @@ void lyingWavHeaders()
 }
 
 // ---------------------------------------------------------------------------------------------
+// Text nested without end, or far longer than any sound could be, at every place the plug-in reads
+// text it did not write: a project's state, a preset file, a reply from the model. JUCE's JSON
+// reader has no limit of its own on either, so each is turned away before it gets that far.
+void untrustedJson()
+{
+    const auto repeated = [] (const char* text, int times) { return juce::String::repeatedString (text, times); };
+    const auto timed = [] (const juce::String& what, const std::function<void()>& work)
+    {
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        work();
+        const double ms = juce::Time::getMillisecondCounterHiRes() - start;
+        expect (ms < 5000.0, what + " is dealt with quickly (" + juce::String (ms, 0) + " ms)");
+    };
+
+    // ---- the reader itself
+    juce::var v;
+    expect (parseJson (repeated ("[", kMaxJsonDepth) + repeated ("]", kMaxJsonDepth), v, kMaxPresetBytes).wasOk(), juce::String (kMaxJsonDepth) + " levels of nesting are read");
+    expect (parseJson (repeated ("[", kMaxJsonDepth + 1) + repeated ("]", kMaxJsonDepth + 1), v, kMaxPresetBytes).failed(), "one level more is refused");
+    expect (parseJson ("{\"name\":\"" + repeated ("[{", 500) + "\"}", v, kMaxPresetBytes).wasOk() && v["name"].toString().length() == 1000,
+            "brackets inside a name are not nesting");
+    expect (parseJson ("[\"a\\\"" + repeated ("[", 500) + "\"]", v, kMaxPresetBytes).wasOk() && v[0].toString().length() == 502,
+            "a quote after a backslash does not end a name");
+    expect (parseJson ("['\"'," + repeated ("[", 100000), v, kMaxPresetBytes).failed(), "nesting after a text in single quotes that holds a double quote is still counted");
+    expect (parseJson ("[\"\\\\\"," + repeated ("[", 100000), v, kMaxPresetBytes).failed(), "nesting after a name that ends in a backslash is still counted");
+    expect (parseJson ("[1, 2, 3]" + repeated (" ", 2000), v, 1000).failed() && parseJson ("[1, 2, 3]" + repeated (" ", 900), v, 1000).wasOk(),
+            "a text longer than its limit is refused, a shorter one is read");
+
+    // ---- a project's state
+    Rig rig;
+    const int knob = cno::pid::MasterVolume;
+    const float low = cno::paramInfo (knob).toValue (0.2f), high = cno::paramInfo (knob).toValue (0.8f);
+    rig.proc.setValue (knob, low);
+    const juce::String lowState = juce::JSON::toString (rig.proc.stateToVar (true), true);
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+
+    const auto packed = [&saved] (const juce::String& text)             // as the plug-in packs its own state
+    {
+        juce::MemoryOutputStream out;
+        out.write (saved.getData(), 8);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (text.toRawUTF8(), text.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const auto feed = [&rig] (const juce::MemoryBlock& state) { rig.proc.setStateInformation (state.getData(), (int) state.getSize()); };
+    const auto isAt = [&rig] (float value) { return std::abs (rig.proc.value (knob) - value) < 1.0e-4f; };
+
+    rig.proc.setValue (knob, high);
+    feed (packed (lowState));
+    expect (isAt (low), "a packed state made here is read (so the next checks can tell a state that was refused)");
+
+    for (const char* opening : { "[", "{\"a\":" })
+    {
+        const juce::String deep = repeated (opening, 100000);
+        timed (juce::String ("a packed state of 100,000 nested ") + (opening[0] == '[' ? "lists" : "objects"), [&] { feed (packed (deep)); });
+        const juce::String problem = rig.play();
+        expect (problem.isEmpty(), "the synth plays on after it: " + problem);
+    }
+
+    // far more text than any state has: 70 MB that packs into 70 KB
+    {
+        const juce::String padded = repeated (" ", 70 * 1024 * 1024) + lowState;
+        const juce::MemoryBlock small = packed (padded);
+        expect (small.getSize() < 1024 * 1024, "70 MB of state packs into " + juce::String ((int) small.getSize() / 1024) + " KB");
+
+        rig.proc.setValue (knob, high);
+        timed ("a packed state that unpacks to 70 MB", [&] { feed (small); });
+        expect (isAt (high), "... and it is refused: nothing in the synth changes");
+
+        timed ("a plain-text state of 70 MB", [&] { rig.proc.setStateInformation (padded.toRawUTF8(), (int) padded.getNumBytesAsUTF8()); });
+        expect (isAt (high), "... and it is refused too");
+    }
+
+    // ---- preset files
+    const juce::File folder = Library::userRoot().getChildFile ("Untrusted text");
+    folder.createDirectory();
+    const juce::File deepFile = folder.getChildFile ("Deep" + PresetManager::fileExtension()), longFile = folder.getChildFile ("Long" + PresetManager::fileExtension());
+    deepFile.replaceWithText (repeated ("[", 100000));
+    longFile.replaceWithText (repeated (" ", 33 * 1024 * 1024) + lowState);
+
+    rig.proc.setValue (knob, high);
+    juce::String error;
+    timed ("a preset file of 100,000 nested lists", [&] { error = rig.proc.loadPresetFile (deepFile); });
+    expect (error.isNotEmpty() && isAt (high), "... and it is refused with a message (" + error + ")");
+    timed ("a preset file of 33 MB", [&] { error = rig.proc.loadPresetFile (longFile); });
+    expect (error.containsIgnoreCase ("too large") && isAt (high), "... and it is refused with a message (" + error + ")");
+
+    for (const juce::File& f : { deepFile, longFile })                  // ... and the same two found in the preset folder
+    {
+        PresetInfo info;
+        info.name = f.getFileNameWithoutExtension();
+        info.factory = false;
+        info.file = f;
+        error.clear();
+        const juce::var loaded = rig.proc.presets.load (info, error);
+        expect (loaded.isVoid() && error.isNotEmpty(), "the preset list refuses " + f.getFileName() + " (" + error + ")");
+    }
+    longFile.deleteFile();
+
+    // ---- a reply from the model
+    {
+        const juce::String deep = "{\"plan\":" + repeated ("[", 100000);
+        assist::Sound sound;
+        assist::ApplyReport report;
+        bool applied = true;
+        timed ("a reply of 100,000 nested lists", [&] { applied = assist::applyReply (deep, sound, report, error); });
+        expect (! applied, "... and it is not taken for a sound");
+        expect (assist::parseChoice (deep).isEmpty(), "... nor for the choice of a starting point");
+    }
+
+    // ---- wavetables nobody plays: a file can carry hundreds, and none is unpacked
+    {
+        Patch patch;
+        cno::ParamValues values;
+        patch.userTables["Played"] = cno::buildFactoryTable (0);
+        patch.osc[0].table = "user:Played";
+        juce::var state = patch.toVar (values.v);
+        const juce::var one = state["tables"]["Played"];
+        expect (one.isObject(), "a patch saves the wavetable it plays");
+        if (auto* tables = state["tables"].getDynamicObject())
+            for (int i = 0; i < 300; ++i)
+                tables->setProperty ("Spare " + juce::String (i), one);
+
+        Patch read;
+        cno::ParamValues readValues;
+        bool ok = false;
+        timed ("a patch with 300 wavetables nothing plays", [&] { ok = Patch::fromVar (state, read, readValues.v, error); });
+        expect (ok && read.userTables.size() == 1 && read.userTables.count ("Played") == 1,
+                "... and only the one an oscillator plays is unpacked (" + juce::String ((int) read.userTables.size()) + " were)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // A process file left behind whose number now belongs to some other program: STOP must leave that
 // program alone, and the model must not be shown as "loading".
 void stalePidFile()
@@ -796,6 +935,7 @@ const Case cases[] = {
     { "damaged-states",        damagedStates,          nullptr },
     { "non-finite-routes",     nonFiniteRoutes,        nullptr },
     { "typed-not-a-number",    typedNotANumber,        nullptr },
+    { "untrusted-json",        untrustedJson,          nullptr },
     { "non-finite-transport",  nonFiniteTransport,     nullptr },
     { "stale-pid-file",        stalePidFile,           "step 1.5 of the audit fix plan" },
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },

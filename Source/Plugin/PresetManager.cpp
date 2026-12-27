@@ -1,5 +1,6 @@
 #include "PresetManager.h"
 #include "Library.h"
+#include "SafeJson.h"
 
 #include "CnoidalAssets.h"
 
@@ -51,8 +52,8 @@ static const juce::Array<PresetInfo>& factoryPresets()
             if (data == nullptr || size <= 0)
                 continue;
 
-            const juce::var parsed = juce::JSON::parse (juce::String::fromUTF8 (data, size));
-            if (! parsed.isObject())
+            juce::var parsed;
+            if (parseJson (juce::String::fromUTF8 (data, size), parsed, kMaxPresetBytes).failed() || ! parsed.isObject())
                 continue;
 
             PresetInfo info;
@@ -130,7 +131,14 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
         if (data != nullptr && size > 0) text = juce::String::fromUTF8 (data, size);
     }
     else if (info.file.existsAsFile())
+    {
+        if (info.file.getSize() > (juce::int64) kMaxPresetBytes)
+        {
+            error = "The preset \"" + info.name + "\" is too large to load.";
+            return {};
+        }
         text = info.file.loadFileAsString();
+    }
 
     if (text.isEmpty())
     {
@@ -139,7 +147,7 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
     }
 
     juce::var parsed;
-    const juce::Result r = juce::JSON::parse (text, parsed);
+    const juce::Result r = parseJson (text, parsed, kMaxPresetBytes);
     if (r.failed() || ! parsed.isObject())
     {
         error = "The preset \"" + info.name + "\" is damaged.";

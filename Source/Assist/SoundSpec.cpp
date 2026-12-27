@@ -709,7 +709,7 @@ juce::String choiceGrammar (const juce::StringArray& names)
 juce::String parseChoice (const juce::String& reply)
 {
     juce::var r;
-    if (juce::JSON::parse (reply, r).failed() || ! r.isObject()) return {};
+    if (parseJson (reply, r, kMaxReplyBytes).failed() || ! r.isObject()) return {};
     return r.getProperty ("start", "").toString();
 }
 
@@ -933,7 +933,7 @@ std::vector<Change> differences (const Sound& before, const Sound& after)
 bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, juce::String& error)
 {
     juce::var r;
-    if (juce::JSON::parse (reply, r).failed() || ! r.isObject())
+    if (parseJson (reply, r, kMaxReplyBytes).failed() || ! r.isObject())
     {
         error = "The reply is not a JSON object.";
         return false;

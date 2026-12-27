@@ -1,5 +1,6 @@
 #include "Settings.h"
 #include "Library.h"
+#include "SafeJson.h"
 
 #include "CnoidalAssets.h"
 
@@ -20,7 +21,7 @@ namespace
     {
         const juce::File f = file();
         juce::var parsed;
-        if (f.existsAsFile() && juce::JSON::parse (f.loadFileAsString(), parsed).wasOk() && parsed.isObject())
+        if (f.existsAsFile() && parseJsonFile (f, parsed, kMaxSettingsBytes).wasOk() && parsed.isObject())
             return parsed;
         return juce::var (new juce::DynamicObject());
     }

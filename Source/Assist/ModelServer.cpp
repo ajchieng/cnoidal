@@ -1,4 +1,5 @@
 #include "ModelServer.h"
+#include "Plugin/SafeJson.h"
 
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
  #include <signal.h>
@@ -159,7 +160,7 @@ ModelServer::Status ModelServer::check()
         // The model is unloaded after a while without requests. Asking for /props does not wake it.
         juce::String props;
         juce::var parsed;
-        const bool asleep = get (settings.url() + "/props", &props) == 200 && juce::JSON::parse (props, parsed).wasOk()
+        const bool asleep = get (settings.url() + "/props", &props) == 200 && parseJson (props, parsed, kMaxReplyBytes).wasOk()
                          && (bool) parsed.getProperty ("is_sleeping", false);
         s.state = asleep ? State::asleep : State::ready;
         startedHere = false;

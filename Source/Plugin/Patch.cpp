@@ -292,11 +292,17 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             if (macros->getReference (m).toString().isNotEmpty())
                 patch.macroName[m] = macros->getReference (m).toString().substring (0, 24);
 
+    // Only the tables an oscillator plays are unpacked. Any other would be dropped again straight
+    // away, and a file can carry hundreds of them, each a megabyte to unpack and to build.
     if (auto* tables = data["tables"].getDynamicObject())
     {
         for (const auto& prop : tables->getProperties())
         {
             const juce::String tableName = prop.name.toString();
+            bool used = false;
+            for (const auto& o : patch.osc) used = used || o.table == "user:" + tableName;
+            if (! used) continue;
+
             auto t = decodeTable (tableName, intFrom (prop.value.getProperty ("frames", 1), 1, 0, cno::Wavetable::kMaxFrames),
                                   prop.value.getProperty ("data", "").toString());
             if (t != nullptr) patch.userTables[tableName] = t;

@@ -830,18 +830,24 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
     juce::String json;
     const auto* bytes = static_cast<const char*> (data);
 
+    // A state can come from anywhere (a project somebody sent, a damaged file). A few packed
+    // kilobytes can unpack to gigabytes, so the unpacking stops at a limit, and the text is read
+    // only if it is not nested beyond reason. A state that fails either test changes nothing.
     if (sizeInBytes > 8 && (std::memcmp (bytes, kStateMagic, sizeof (kStateMagic)) == 0
                              || std::memcmp (bytes, kOldStateMagic, sizeof (kOldStateMagic)) == 0))
     {
         juce::MemoryInputStream in (bytes + 8, (size_t) sizeInBytes - 8, false);
         juce::GZIPDecompressorInputStream unzip (in);
-        json = unzip.readEntireStreamAsString();
+        if (! readTextUpTo (unzip, json, kMaxStateBytes))
+            return;
     }
-    else
+    else if ((size_t) sizeInBytes <= kMaxStateBytes)
         json = juce::String::fromUTF8 (bytes, sizeInBytes);          // a preset file, as plain text
+    else
+        return;
 
     juce::var parsed;
-    if (juce::JSON::parse (json, parsed).wasOk())
+    if (parseJson (json, parsed, kMaxStateBytes).wasOk())
         applyState (parsed, false);
 }
 
@@ -1306,7 +1312,9 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
         return "File not found: " + file.getFileName();
 
     juce::var parsed;
-    if (juce::JSON::parse (file.loadFileAsString(), parsed).failed())
+    if (file.getSize() > (juce::int64) kMaxPresetBytes)
+        return file.getFileName() + " is too large to be a Cnoidal preset.";
+    if (parseJsonFile (file, parsed, kMaxPresetBytes).failed())
         return file.getFileName() + " is not a Cnoidal preset.";
 
     const juce::ScopedLock state (stateLock);
