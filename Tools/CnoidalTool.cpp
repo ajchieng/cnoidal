@@ -18,6 +18,8 @@
 //   CnoidalTool processor [--long] [--only <case>]  damaged saved states, lying audio files, a broken host clock: what the
 //                                                 plug-in does with input it did not write (Tests/ProcessorTests.cpp)
 //   CnoidalTool repeat [--preset "Name"]          a render after a reset is the same every time, whatever came before
+//   CnoidalTool fingerprint [--write]             every factory preset's level, attack, tail and spectrum against the ones recorded
+//                                                 in Tests/reference/presets.json; --write records them afresh
 //   CnoidalTool survey [--category X] [--note N]  measured attack, tail, balance, offset, brightness and pitch per preset
 //   CnoidalTool sample <audio file>               what a file loads as: length, rate, root note
 //   CnoidalTool icon <out.png>                    draw the application icon
@@ -763,6 +765,20 @@ int check (const juce::StringArray& args)
 
 // Renders every preset, plays a different one, then renders the first again: after a reset the
 // two renders have to be the same sample for sample, whatever was played in between.
+// A chord held for 1.2 s and 0.6 s of what follows, from a reset: the phrase `repeat` and
+// `fingerprint` both play.
+constexpr double kPhraseHeld = 1.2, kPhraseAfter = 0.6;
+
+void playPhrase (Host& host, std::vector<float>& l, std::vector<float>& r)
+{
+    host.proc.reset();
+    host.run (8);
+    for (int n : { 48, 55, 60, 64 }) host.noteOn (n, 0.8f);
+    host.run ((int) (kPhraseHeld * kRate / kBlock), &l, &r);
+    for (int n : { 48, 55, 60, 64 }) host.noteOff (n);
+    host.run ((int) (kPhraseAfter * kRate / kBlock), &l, &r);
+}
+
 int repeatable (const juce::StringArray& args)
 {
     Host host;
@@ -770,15 +786,7 @@ int repeatable (const juce::StringArray& args)
     const juce::String only = option (args, "--preset");
     int problems = 0, tested = 0;
 
-    auto render = [&host] (std::vector<float>& l, std::vector<float>& r)
-    {
-        host.proc.reset();
-        host.run (8);
-        for (int n : { 48, 55, 60, 64 }) host.noteOn (n, 0.8f);
-        host.run ((int) (1.2 * kRate / kBlock), &l, &r);
-        for (int n : { 48, 55, 60, 64 }) host.noteOff (n);
-        host.run ((int) (0.6 * kRate / kBlock), &l, &r);
-    };
+    auto render = [&host] (std::vector<float>& l, std::vector<float>& r) { playPhrase (host, l, r); };
 
     for (int i = 0; i < list.size(); ++i)
     {
@@ -817,6 +825,217 @@ int repeatable (const juce::StringArray& args)
 
     std::cout << tested << " presets rendered twice, " << problems << " not repeatable." << std::endl;
     return problems == 0 && tested > 0 ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A fingerprint of how every factory preset sounds: its level and peak, how fast it speaks, how
+// much is left 0.6 s after the keys come up, and where its energy sits in eight bands.
+// `fingerprint` compares the bank as it plays now with the file kept in Tests/reference, so that
+// a change to the engine which alters existing sounds cannot pass unnoticed. `fingerprint --write`
+// records the bank afresh: for a change that is meant to be heard, or after the presets
+// themselves have changed. Say which sounds moved, and why, in the changelog.
+struct Fingerprint
+{
+    static constexpr int kBands = 8;
+    double level = -120.0, peak = -120.0;       // dB: rms while the keys are down, highest sample of the whole phrase
+    double speak = 0.0;                          // ms until it first reaches half of its peak
+    double tail = -120.0;                        // dB: the last 0.1 s against the level
+    double band[kBands] {};                      // dB against the whole: below 100 Hz, then octaves, then above 6.4 kHz
+};
+
+Fingerprint fingerprintOf (const std::vector<float>& l, const std::vector<float>& r)
+{
+    const auto db = [] (double power) { return 10.0 * std::log10 (juce::jmax (power, 1.0e-12)); };
+    Fingerprint f;
+    const size_t total = l.size();
+    const size_t held = juce::jmin (total, (size_t) ((int) (kPhraseHeld * kRate / kBlock) * kBlock));
+    if (held == 0)
+        return f;
+
+    double sum = 0.0, peak = 0.0, heldPeak = 0.0;
+    for (size_t i = 0; i < total; ++i)
+    {
+        const double a = juce::jmax (std::abs ((double) l[i]), std::abs ((double) r[i]));
+        peak = juce::jmax (peak, a);
+        if (i < held)
+        {
+            heldPeak = juce::jmax (heldPeak, a);
+            sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+        }
+    }
+    const double level = sum / (double) held;
+    f.level = db (level);
+    f.peak = db (peak * peak);
+
+    for (size_t i = 0; i < held; ++i)
+        if (juce::jmax (std::abs ((double) l[i]), std::abs ((double) r[i])) >= 0.5 * heldPeak)
+        {
+            f.speak = 1000.0 * (double) i / kRate;
+            break;
+        }
+
+    const size_t last = juce::jmin (total, (size_t) (0.1 * kRate));
+    double tail = 0.0;
+    for (size_t i = total - last; i < total; ++i)
+        tail += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+    f.tail = juce::jmax (-80.0, db (tail / (double) juce::jmax ((size_t) 1, last)) - f.level);
+
+    // where the energy sits: 32768 samples from 0.2 s in, both channels
+    constexpr int order = 15, size = 1 << order;
+    const size_t from = (size_t) (0.2 * kRate);
+    double bands[Fingerprint::kBands] {}, all = 0.0;
+    if (from + (size_t) size <= held)
+    {
+        std::vector<std::complex<float>> buffer ((size_t) size);
+        for (const auto* channel : { &l, &r })
+        {
+            for (int i = 0; i < size; ++i)
+            {
+                const float window = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
+                buffer[(size_t) i] = { (*channel)[from + (size_t) i] * window, 0.0f };
+            }
+            cno::fft (buffer.data(), size, false);
+            for (int k = 1; k < size / 2; ++k)
+            {
+                const double hz = (double) k * kRate / (double) size;
+                const int band = hz < 100.0 ? 0 : juce::jmin (Fingerprint::kBands - 1, 1 + (int) std::floor (std::log2 (hz / 100.0)));
+                const double power = std::norm (buffer[(size_t) k]);
+                bands[band] += power;
+                all += power;
+            }
+        }
+    }
+    for (int b = 0; b < Fingerprint::kBands; ++b)
+        f.band[b] = all > 0.0 ? juce::jmax (-80.0, db (bands[b] / all)) : -80.0;
+    return f;
+}
+
+juce::var fingerprintToVar (const Fingerprint& f)
+{
+    const auto rounded = [] (double v) { return std::round (v * 100.0) / 100.0; };
+    juce::var v (new juce::DynamicObject());
+    auto* o = v.getDynamicObject();
+    o->setProperty ("level", rounded (f.level));
+    o->setProperty ("peak", rounded (f.peak));
+    o->setProperty ("speak", rounded (f.speak));
+    o->setProperty ("tail", rounded (f.tail));
+    juce::Array<juce::var> bands;
+    for (double b : f.band) bands.add (rounded (b));
+    o->setProperty ("bands", bands);
+    return v;
+}
+
+// What differs between a sound as recorded and as it plays now, or nothing.
+juce::String fingerprintDifference (const juce::var& then, const Fingerprint& now)
+{
+    juce::StringArray differs;
+    const auto compare = [&] (const juce::String& what, double was, double is, double allowed, const juce::String& unit)
+    {
+        if (std::abs (was - is) > allowed)
+            differs.add (what + " " + juce::String (was, 1) + " -> " + juce::String (is, 1) + " " + unit);
+    };
+
+    const double level = then.getProperty ("level", -120.0), speak = then.getProperty ("speak", 0.0), tail = then.getProperty ("tail", -80.0);
+    compare ("level", level, now.level, 0.5, "dB");
+    compare ("peak", then.getProperty ("peak", -120.0), now.peak, 1.0, "dB");
+    compare ("speaks after", speak, now.speak, juce::jmax (5.0, 0.15 * speak), "ms");
+    if (tail > -60.0 || now.tail > -60.0)
+        compare ("tail", tail, now.tail, 3.0, "dB");
+
+    static const char* const names[Fingerprint::kBands] = { "below 100 Hz", "100-200 Hz", "200-400 Hz", "400-800 Hz", "0.8-1.6 kHz", "1.6-3.2 kHz", "3.2-6.4 kHz", "above 6.4 kHz" };
+    const auto* bands = then.getProperty ("bands", juce::var()).getArray();
+    for (int b = 0; b < Fingerprint::kBands; ++b)
+    {
+        const double was = bands != nullptr && b < bands->size() ? (double) bands->getReference (b) : -80.0;
+        const double loudest = juce::jmax (was, now.band[b]);
+        if (loudest > -60.0)                                             // a band with next to nothing in it says nothing
+            compare (names[b], was, now.band[b], loudest > -40.0 ? 1.0 : 3.0, "dB");
+    }
+    return differs.joinIntoString ("; ");
+}
+
+int fingerprint (const juce::StringArray& args)
+{
+    const juce::File file = args.contains ("--file") ? juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--file"))
+                                                     : juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Tests/reference/presets.json");
+    const bool write = args.contains ("--write");
+
+    juce::var recorded;
+    if (! write && (! file.existsAsFile() || juce::JSON::parse (file.loadFileAsString(), recorded).failed() || ! recorded["presets"].isObject()))
+    {
+        std::cout << "No fingerprints to compare with at " << file.getFullPathName() << ". Record them with: CnoidalTool fingerprint --write" << std::endl;
+        return 1;
+    }
+
+    Host host;
+    const auto& list = host.proc.presets.presets();
+    juce::var presets (new juce::DynamicObject());
+    juce::StringArray seen;
+    int compared = 0, different = 0;
+
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto& info = list.getReference (i);
+        if (! info.factory)
+            continue;
+        if (host.proc.loadPreset (i).isNotEmpty())
+        {
+            std::cout << "FAIL " << info.category << " / " << info.name << ": could not be loaded" << std::endl;
+            ++different;
+            continue;
+        }
+
+        std::vector<float> l, r;
+        playPhrase (host, l, r);
+        const Fingerprint now = fingerprintOf (l, r);
+        const juce::String key = info.category + " / " + info.name;
+        seen.add (key);
+        ++compared;
+
+        if (write)
+        {
+            presets.getDynamicObject()->setProperty (key, fingerprintToVar (now));
+            continue;
+        }
+
+        const juce::var then = recorded["presets"].getProperty (key, juce::var());
+        const juce::String difference = then.isObject() ? fingerprintDifference (then, now) : juce::String ("it is not in the file");
+        if (difference.isNotEmpty())
+        {
+            ++different;
+            std::cout << "FAIL " << key << ": " << difference << std::endl;
+        }
+    }
+
+    if (write)
+    {
+        juce::var root (new juce::DynamicObject());
+        root.getDynamicObject()->setProperty ("about", "How every factory preset sounds, as CnoidalTool fingerprint measures it. Written by CnoidalTool fingerprint --write; "
+                                                       "compared by the presets-reference test. Levels in dB, speak in ms.");
+        root.getDynamicObject()->setProperty ("presets", presets);
+        file.getParentDirectory().createDirectory();
+        const auto format = juce::JSON::FormatOptions().withSpacing (juce::JSON::Spacing::multiLine).withMaxDecimalPlaces (2);
+        if (! file.replaceWithText (juce::JSON::toString (root, format) + "\n", false, false, "\n"))
+        {
+            std::cout << "Could not write " << file.getFullPathName() << std::endl;
+            return 1;
+        }
+        std::cout << compared << " fingerprints written to " << file.getFullPathName() << std::endl;
+        return compared > 0 ? 0 : 1;
+    }
+
+    if (auto* was = recorded["presets"].getDynamicObject())
+        for (const auto& p : was->getProperties())
+            if (! seen.contains (p.name.toString()))
+            {
+                ++different;
+                std::cout << "FAIL " << p.name.toString() << ": it is in the file and no longer in the bank" << std::endl;
+            }
+
+    std::cout << compared << " presets compared with " << file.getFileName() << ", " << different << " differ." << std::endl;
+    if (different > 0)
+        std::cout << "If the change is meant to be heard, record the bank afresh with: CnoidalTool fingerprint --write" << std::endl;
+    return different == 0 && compared > 0 ? 0 : 1;
 }
 
 // Plays one note of every preset and prints what can be measured about it: how fast it speaks,
@@ -4244,6 +4463,7 @@ static int run (const juce::StringArray& args)
     if (command == "sample")   return sampleInfo (args);
     if (command == "repeat")   return repeatable (args);
     if (command == "survey")   return survey (args);
+    if (command == "fingerprint") return fingerprint (args);
     if (command == "icon")     return appIcon (args);
     if (command == "ask")          return ask (args);
     if (command == "chat")         return chat (args);
@@ -4253,7 +4473,7 @@ static int run (const juce::StringArray& args)
     if (command == "assist-show")  return assistShow (args);
     if (command == "assist-live")  return assistLive (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|processor|repeat|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|processor|repeat|fingerprint|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
     return 2;
 }
 

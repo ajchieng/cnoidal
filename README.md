@@ -123,6 +123,12 @@ audio files whose headers lie and a host clock that is not a number. Both take `
 much bigger run. On an Apple-silicon Mac the engine programs also run as Intel code through
 Rosetta (`engine-intel`, `engine-stress-intel`), because some faults only show there.
 
+`presets-reference` plays every factory preset and compares its level, peak, attack, tail and
+spectrum in eight bands with the figures kept in `Tests/reference/presets.json`, so a change to
+the engine cannot alter existing sounds unnoticed. After a change that is meant to be heard,
+or after the presets themselves change, record the bank afresh with
+`CnoidalTool fingerprint --write` and say in the changelog which sounds moved and why.
+
 ```bash
 scripts/sanitize.sh address    # memory errors and undefined behaviour, in ./build-asan
 scripts/sanitize.sh thread     # data races, in ./build-tsan

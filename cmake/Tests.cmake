@@ -84,7 +84,9 @@ endif()
 add_test(NAME presets-level   COMMAND CnoidalTool check)
 add_test(NAME presets-state   COMMAND CnoidalTool state)
 add_test(NAME presets-repeat  COMMAND CnoidalTool repeat)
-set_tests_properties(engine presets-level presets-state presets-repeat PROPERTIES TIMEOUT 900)
+# Every factory preset still sounds as it did when Tests/reference/presets.json was recorded.
+add_test(NAME presets-reference COMMAND CnoidalTool fingerprint)
+set_tests_properties(engine presets-level presets-state presets-repeat presets-reference PROPERTIES TIMEOUT 900)
 
 # The user's own presets (save, list, step, import, session). Runs in a scratch folder inside the
 # build tree instead of the real ~/Music/Cnoidal.
