@@ -400,9 +400,10 @@ void ChorusFx::process (float* l, float* r, int n, const float* v) noexcept
         {
             const float in = ch[c][i];
             const float base = ph + 0.25f * (float) c;
-            const float t0 = line[c].readCubic (d + dep * sin01 (wrap01 (base)));
-            const float t1 = line[c].readCubic (d + dep * sin01 (wrap01 (base + 0.3333333f)));
-            const float t2 = line[c].readCubic (d + dep * sin01 (wrap01 (base + 0.6666667f)));
+            // (at least two samples back: nearer than that the cubic read reaches round to the oldest sample)
+            const float t0 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base))));
+            const float t1 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.3333333f))));
+            const float t2 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.6666667f))));
             line[c].write (in + fb * t0);
             ch[c][i] = in * dryG + (t0 + t1 + t2) * wetG;
         }
@@ -620,7 +621,7 @@ void ReverbFx::prepare (float sampleRate)
         for (int k = 0; k < 4; ++k)
             diff[c][k].resize ((int) (sr * kRevDiffMs[c][k] * 0.001f) + 4);
     for (int k = 0; k < kLines; ++k)
-        line[k].resize ((int) (sr * kRevLineMs[k] * 0.001f * kRevMaxScale) + 64);
+        line[k].resize ((int) (sr * kRevLineMs[k] * 0.001f * kRevMaxScale) + (int) (0.0007f * sr) + 8);   // room for the modulation's swing too
     reset();
 }
 
