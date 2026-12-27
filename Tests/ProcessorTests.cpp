@@ -1233,6 +1233,25 @@ void controllerHoldLetsGo()
     ControllerMap::shared().forget (id);
 }
 
+// A block of no samples (a host's flush) that carries a note-off: the note stops.
+void emptyBlockMidi()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    const float playing = juce::jmax (rig.block (midi), rig.run (10));
+
+    juce::AudioBuffer<float> nothing (2, 0);
+    juce::MidiBuffer off;
+    off.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+    rig.proc.processBlock (nothing, off);
+
+    rig.run (200);                                                      // two seconds
+    const float after = rig.run (5);
+    expect (playing > 1.0e-3f && after < 1.0e-4f, "a note-off in a block of no samples stops the note (level " + juce::String (after) + " two seconds later)");
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1278,6 +1297,7 @@ const Case cases[] = {
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
     { "controllers-and-automation", controllersAndAutomation, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
+    { "empty-block-midi",      emptyBlockMidi,         nullptr },
 };
 } // namespace
 

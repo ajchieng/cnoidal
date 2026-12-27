@@ -393,6 +393,9 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         ev = evEnd;
     }
 
+    if (n == 0 && numEvents > 0)                                  // a block of no samples can still carry a note-off
+        synth->process (scratch.data(), scratch.data() + scratchSize, 0, events.data(), numEvents, transport);
+
     if (pos < n)
         buffer.clear (pos, n - pos);
     for (int c = 2; c < numChannels; ++c)

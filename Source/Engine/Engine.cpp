@@ -712,6 +712,11 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
     for (; ev < numEvents; ++ev)
         handleEvent (events[ev]);
 
+    // Events the block did not reach: a block of no samples at all (a host's flush) can still
+    // carry a note-off, which must not be lost or the note would sound on for good.
+    while (ev < numEvents)
+        handleEvent (events[ev++]);
+
     updateDisplay (numSamples);
 }
 
