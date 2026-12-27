@@ -903,7 +903,9 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
 
             if (useXfade && p >= xfStart)
             {
-                const float w = (float) (p - xfStart) * xfInv;
+                // LOOP END can be moved back past the play position (a stepped LFO, automation, a
+                // shorter sample): beyond the loop end the far side plays alone, it is not extrapolated.
+                const float w = clamp01 ((float) (p - xfStart) * xfInv);
                 const double q = (p - loopLen) * scale;
                 const int iq = (int) q;
                 const float tq = (float) (q - (double) iq);
@@ -923,8 +925,10 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             }
             else if (s.loopMode == LoopMode::Forward)
             {
-                if (d > 0.0f) { if (p >= le) p -= loopLen; }
-                else          { if (p < ls)  p += loopLen; }
+                // One loop length back is the ordinary case. More than one out (the loop was moved
+                // or is shorter than a step) folds the whole way in, or the position runs off to the end.
+                if (d > 0.0f) { if (p >= le && (p -= loopLen) >= le) p = ls + std::fmod (p - ls, loopLen); }
+                else          { if (p < ls  && (p += loopLen) < ls)  p = le - std::fmod (le - p, loopLen); }
             }
             else
             {

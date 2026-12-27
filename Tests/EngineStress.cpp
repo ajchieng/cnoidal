@@ -614,7 +614,7 @@ const Case cases[] = {
     { "voice-mode-switch",     voiceModeSwitch,     nullptr },
     { "mono-retrigger",        monoRetrigger,       nullptr },
     { "arp-with-pedal",        arpWithPedal,        nullptr },
-    { "loop-end-step",         loopEndStep,         "step 1.11 of the audit fix plan" },
+    { "loop-end-step",         loopEndStep,         nullptr },
 };
 } // namespace
 
