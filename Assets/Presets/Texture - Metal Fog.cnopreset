@@ -5,7 +5,7 @@
   "category": "Texture",
   "notes": "Slow, half-reversed grains of bowed metal in a huge space. M1 pitch drift, M2 edge, M3 flanger, M4 space.",
   "params": {
-    "master_volume": 7.2,
+    "master_volume": 7.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

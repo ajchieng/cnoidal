@@ -5,7 +5,7 @@
   "category": "FX",
   "notes": "Filtered noise sweeping up and down over two bars; the mod wheel pushes it higher. M1 resonance, M2 phaser, M3 space.",
   "params": {
-    "master_volume": 5.8,
+    "master_volume": 1.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

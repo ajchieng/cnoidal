@@ -113,6 +113,7 @@ struct Sound
     Sound& tune (int osc, int octave, int semi = 0, float cents = 0.0f)  { return o (osc, OscP::Octave, (float) octave).o (osc, OscP::Semi, (float) semi).o (osc, OscP::Fine, cents); }
     Sound& pan (int osc, float where)                                   { return o (osc, OscP::Pan, where); }
     Sound& toFilter2 (int osc, float balance = 1.0f)                    { return o (osc, OscP::FilterBal, balance); }
+    Sound& direct (int osc)                                             { return o (osc, OscP::Direct, 1.0f); }
     Sound& fixedPitch (int osc)                                         { return o (osc, OscP::KeyTrack, 0.0f); }
     Sound& warp (int osc, int mode, float amount)                       { return o (osc, OscP::WarpMode, (float) mode).o (osc, OscP::Warp, amount); }
     Sound& loop (int osc, int mode, float start = 0.0f, float end = 1.0f, float xfade = 0.1f)

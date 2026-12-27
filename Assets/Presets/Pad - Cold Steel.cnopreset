@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "Bowed metal with a ring-modulated edge: tense and cinematic. M1 edge, M2 flanger, M3 space.",
   "params": {
-    "master_volume": 4.2,
+    "master_volume": 5.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

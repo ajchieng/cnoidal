@@ -5,7 +5,7 @@
   "category": "Bass",
   "notes": "A chip-style pulse bass. M1 narrows the pulse, M2 crushes it.",
   "params": {
-    "master_volume": 7.3,
+    "master_volume": 8.199999999999999,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

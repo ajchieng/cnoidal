@@ -114,6 +114,71 @@ Level measure (const std::vector<float>& l, const std::vector<float>& r)
     return v;
 }
 
+namespace
+{
+    struct Biquad
+    {
+        double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
+        double run (double x) noexcept
+        {
+            const double y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+    };
+
+    // The two K-weighting stages of ITU-R BS.1770 at any sample rate (the design libebur128 uses;
+    // at 48 kHz it gives the coefficients printed in the standard).
+    void kWeighting (double rate, Biquad& shelf, Biquad& highPass)
+    {
+        {
+            const double f0 = 1681.974450955533, gainDb = 3.999843853973347, q = 0.7071752369554196;
+            const double k = std::tan (cno::kPi * f0 / rate), vh = std::pow (10.0, gainDb / 20.0), vb = std::pow (vh, 0.4996667741545416);
+            const double a0 = 1.0 + k / q + k * k;
+            shelf.b0 = (vh + vb * k / q + k * k) / a0;
+            shelf.b1 = 2.0 * (k * k - vh) / a0;
+            shelf.b2 = (vh - vb * k / q + k * k) / a0;
+            shelf.a1 = 2.0 * (k * k - 1.0) / a0;
+            shelf.a2 = (1.0 - k / q + k * k) / a0;
+        }
+        {
+            const double f0 = 38.13547087602444, q = 0.5003270373238773;
+            const double k = std::tan (cno::kPi * f0 / rate), a0 = 1.0 + k / q + k * k;
+            highPass.b0 = 1.0; highPass.b1 = -2.0; highPass.b2 = 1.0;
+            highPass.a1 = 2.0 * (k * k - 1.0) / a0;
+            highPass.a2 = (1.0 - k / q + k * k) / a0;
+        }
+    }
+}
+
+float loudness (const std::vector<float>& l, const std::vector<float>& r)
+{
+    Biquad shelf[2], highPass[2];
+    for (int c = 0; c < 2; ++c)
+        kWeighting (kRate, shelf[c], highPass[c]);
+
+    const size_t n = juce::jmin (l.size(), r.size());
+    std::vector<double> power (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double a = highPass[0].run (shelf[0].run (std::isfinite (l[i]) ? l[i] : 0.0f));
+        const double b = highPass[1].run (shelf[1].run (std::isfinite (r[i]) ? r[i] : 0.0f));
+        power[i] = 0.5 * (a * a + b * b);
+    }
+
+    const size_t window = (size_t) (0.4 * kRate);
+    double best = 0.0;
+    for (size_t start = 0; start + window <= n; start += window / 4)
+    {
+        double sum = 0.0;
+        for (size_t i = start; i < start + window; ++i)
+            sum += power[i];
+        best = juce::jmax (best, sum / (double) window);
+    }
+    return (float) std::sqrt (best);
+}
+
 Audition audition (Player& player, const juce::String& category, double held)
 {
     const bool low = category == "Bass" || category == "Drums";
@@ -124,7 +189,6 @@ Audition audition (Player& player, const juce::String& category, double held)
     const int phrase = (int) ((sustained ? juce::jmax (6.0, held * 1.5) : 0.5) * kRate / kBlock);   // two thirds of it held
     const int repeats = sustained ? 1 : 4;
     const int transpose[3] = { 0, 5, -4 };
-    const size_t window = (size_t) (0.4 * kRate);
 
     Audition a;
     double time = 0.0, played = 0.0;
@@ -153,16 +217,7 @@ Audition audition (Player& player, const juce::String& category, double held)
         a.rms = juce::jmax (a.rms, level.rms);
         a.finite = a.finite && level.finite;
 
-        // loudness: the level of the loudest 400 ms
-        double best = 0.0;
-        for (size_t start = 0; start + window <= l.size(); start += window / 4)
-        {
-            double sum = 0.0;
-            for (size_t i = start; i < start + window; ++i)
-                sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
-            best = juce::jmax (best, sum / (double) window);
-        }
-        a.loud = juce::jmax (a.loud, (float) std::sqrt (best));
+        a.loud = juce::jmax (a.loud, loudness (l, r));
     }
 
     a.load = time / played;

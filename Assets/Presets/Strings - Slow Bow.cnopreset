@@ -5,7 +5,7 @@
   "category": "Strings",
   "notes": "A string section that eases into each chord, with vibrato arriving late. M1 slower bow, M2 tone, M3 hall.",
   "params": {
-    "master_volume": -4.2,
+    "master_volume": -3.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -181,7 +181,7 @@
     "oscB_uni_voices": 2,
     "oscB_uni_detune": 0.15,
     "oscB_uni_blend": 0.7,
-    "oscB_uni_width": 0.9,
+    "oscB_uni_width": 0.3,
     "oscB_phase": 0.0,
     "oscB_phase_rand": 1.0,
     "oscB_filter_bal": 0.0,

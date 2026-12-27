@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "A voice-like wavetable that cycles through A-E-I-O-U every two bars. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.",
   "params": {
-    "master_volume": -2.7,
+    "master_volume": -1.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

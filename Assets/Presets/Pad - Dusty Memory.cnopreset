@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "A lo-fi pad on worn tape, with crackle. M1 wobble, M2 crackle, M3 tone, M4 space.",
   "params": {
-    "master_volume": -7.4,
+    "master_volume": -6.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Bass",
   "notes": "An aggressive, folded saw bass. M1 opens the filter, M2 folds harder, M3 squashes it.",
   "params": {
-    "master_volume": -3.0,
+    "master_volume": -2.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -145,7 +145,7 @@
     "oscA_uni_voices": 5,
     "oscA_uni_detune": 0.3,
     "oscA_uni_blend": 0.8,
-    "oscA_uni_width": 0.7,
+    "oscA_uni_width": 0.25,
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,

@@ -5,7 +5,7 @@
   "category": "Bells",
   "notes": "Glass chimes scattered across the stereo field, in triplet echoes. M1 scatter, M2 echo, M3 space.",
   "params": {
-    "master_volume": 6.3,
+    "master_volume": 5.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Brass",
   "notes": "Warm, distant horns with a slow breath of an attack. M1 bright, M2 hall.",
   "params": {
-    "master_volume": -0.4,
+    "master_volume": -0.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

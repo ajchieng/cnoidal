@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "A pure, singing tone that slides between every note. Bend range is an octave. M1 tone, M2 space.",
   "params": {
-    "master_volume": 5.3,
+    "master_volume": 4.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

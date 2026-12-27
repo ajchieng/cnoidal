@@ -5,7 +5,7 @@
   "category": "Texture",
   "notes": "One moment of a piano note, held still and smeared into a pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.",
   "params": {
-    "master_volume": 7.6,
+    "master_volume": 9.300000000000001,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

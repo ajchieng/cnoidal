@@ -5,7 +5,7 @@
   "category": "Arp",
   "notes": "Hold a chord: a dotted-sixteenth pattern that shifts against the beat. M1 edge, M2 echo, M3 space.",
   "params": {
-    "master_volume": 5.8,
+    "master_volume": 5.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

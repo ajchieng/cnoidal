@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "A vocoder-like voice stepping through eight syllables per half bar. M1 talk speed, M2 slur, M3 crush.",
   "params": {
-    "master_volume": 5.2,
+    "master_volume": 5.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

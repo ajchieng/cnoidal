@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "Phasing and comb-filtered wavetables that swirl like water. M1 swirl, M2 flanger, M3 dark, M4 space.",
   "params": {
-    "master_volume": -2.4,
+    "master_volume": -2.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

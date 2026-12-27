@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "A dark, slowly turning drone pad for the low end of a film score. M1 opens it, M2 phaser, M3 space.",
   "params": {
-    "master_volume": 1.4,
+    "master_volume": 2.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

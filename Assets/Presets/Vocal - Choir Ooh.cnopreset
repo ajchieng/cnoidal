@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "A soft, closed-vowel choir for quiet moments. M1 opens the vowel, M2 tone, M3 space.",
   "params": {
-    "master_volume": 5.7,
+    "master_volume": 5.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

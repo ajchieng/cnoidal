@@ -5,7 +5,7 @@
   "category": "Bass",
   "notes": "A hard-sync bass that snarls at the start of each note. M1 raises the sync, M2 lengthens the snarl.",
   "params": {
-    "master_volume": -1.9,
+    "master_volume": -1.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

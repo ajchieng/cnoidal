@@ -5,7 +5,7 @@
   "category": "Brass",
   "notes": "Bright trumpets whose tone opens with each note. Play harder for more brilliance. M1 brilliance, M2 hall.",
   "params": {
-    "master_volume": -0.7,
+    "master_volume": -1.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

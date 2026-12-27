@@ -5,7 +5,7 @@
   "category": "Pluck",
   "notes": "A wavetable pluck whose overtones die away like a real string. M1 damps it, M2 chorus, M3 space.",
   "params": {
-    "master_volume": 3.9,
+    "master_volume": 3.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 12,

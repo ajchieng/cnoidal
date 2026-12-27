@@ -5,7 +5,7 @@
   "category": "Sequence",
   "notes": "Hold one low key: a stepping bass riff with a filter pluck on every sixteenth. M1 cutoff, M2 resonance, M3 drive.",
   "params": {
-    "master_volume": 5.0,
+    "master_volume": 5.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

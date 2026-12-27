@@ -5,7 +5,7 @@
   "category": "Keys",
   "notes": "A felt piano with a warm pad that swells in underneath held notes. M1 pad level, M2 echo, M3 space.",
   "params": {
-    "master_volume": 2.4,
+    "master_volume": 4.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

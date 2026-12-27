@@ -5,7 +5,7 @@
   "category": "Sequence",
   "notes": "Hold a note: the oscillator jumps to a different waveform on every sixteenth. M1 depth, M2 glide between steps, M3 echo.",
   "params": {
-    "master_volume": -1.2,
+    "master_volume": -0.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

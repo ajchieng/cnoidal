@@ -221,6 +221,7 @@ OscPanel::OscPanel (UiContext& c, int oscIndex)
     add<Fader>     (ws,   1,  2, 5, 1, id (OscP::UniWidth));
     add<NumBox>    (all,  1,  1, 6, 0, id (OscP::UniVoices));
     add<Fader>     (all, -1, -1, 6, 1, id (OscP::UniDetune));
+    add<Toggle>    (all, -1, -1, 6, 2, id (OscP::Direct), "DIRECT");
     add<Fader>     (all, -1, -1, 7, 0, id (OscP::Xmod));
     add<ChoiceBox> (all, -1, -1, 7, 1, id (OscP::XmodMode), "MODE");
     add<ChoiceBox> (all, -1, -1, 7, 2, id (OscP::XmodSrc));

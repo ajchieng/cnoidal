@@ -5,7 +5,7 @@
   "category": "Keys",
   "notes": "A small wind-up music box with a gentle echo. M1 echo, M2 space.",
   "params": {
-    "master_volume": 0.6,
+    "master_volume": 2.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

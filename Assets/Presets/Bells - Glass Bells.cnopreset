@@ -5,7 +5,7 @@
   "category": "Bells",
   "notes": "Glass struck with a soft mallet, with a high sine singing on top. M1 glass, M2 echo, M3 space.",
   "params": {
-    "master_volume": -1.4,
+    "master_volume": -0.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

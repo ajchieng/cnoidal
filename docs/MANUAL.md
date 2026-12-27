@@ -196,6 +196,7 @@ close the row. Cnoidal remembers which row was open.
 | PITCH | A continuous pitch offset of ±48 semitones. This is the one to modulate for pitch sweeps and vibrato |
 | LEVEL, PAN | Volume and stereo position |
 | F1 / F2 | Which filter the oscillator feeds: fully left is filter 1, fully right is filter 2, between is both |
+| DIRECT | Sends the oscillator past both filters straight to the amp (an open row has it, after DETUNE) |
 | KEY | Key tracking. Switch it off and the oscillator plays the same pitch (C3) on every key, for drums, drones and effects |
 | UNISON | Number of stacked copies, 1 to 16 |
 | DETUNE | How far the unison copies are spread in pitch |
@@ -343,7 +344,7 @@ runs from a mild sharpening to noise.
 triangle, saw, square or pulse. **NOISE** has six kinds (white, pink, brown, blue, crackle, digital), a COLOR
 control that tilts it darker or brighter, and a stereo WIDTH.
 
-Both have F1 / F2 like the oscillators, and **DIRECT**, which sends them past both filters
+Both have F1 / F2 and **DIRECT** like the oscillators. DIRECT sends them past both filters
 straight to the amp. A sub bass that stays solid while the filter sweeps the rest is the usual
 reason.
 
@@ -381,7 +382,8 @@ and down).
 **Routing.** Each source chooses its filter with F1 / F2. The **PAR / SER** fader in 03 OUT
 decides what happens after filter 1: at 100 % (series) filter 1's output goes into
 filter 2; at 0 % (parallel) it goes straight to the amp and the two filters work side by side.
-A filter that is switched off passes sound through unchanged.
+A filter that is switched off passes sound through unchanged. **DIRECT**, on any oscillator, the
+sub or the noise, sends that source past both filters, whatever F1 / F2 says.
 
 ## Amp
 

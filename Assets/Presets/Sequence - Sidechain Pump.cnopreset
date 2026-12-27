@@ -5,7 +5,7 @@
   "category": "Sequence",
   "notes": "Hold a chord: the pad ducks on every beat as if a kick drum were pushing it down. M1 pump depth, M2 cutoff, M3 space.",
   "params": {
-    "master_volume": -4.1,
+    "master_volume": -3.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 8,

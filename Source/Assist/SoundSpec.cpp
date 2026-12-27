@@ -206,6 +206,7 @@ namespace
             { "osc?_uni_width",   "stereo spread of the copies" },
             { "osc?_phase_rand",  "0 gives every note the same attack, 1 a free-running feel" },
             { "osc?_filter_bal",  "0 feeds filter 1, 1 feeds filter 2, between feeds both" },
+            { "osc?_direct",      "true sends this oscillator past both filters" },
             { "osc?_keytrack",    "false plays the same pitch on every key, for drums, drones and effects" },
             { "osc?_smp_loop",    "Sample type only" },
             { "osc?_grn_size",    "Granular type: length of each grain" },

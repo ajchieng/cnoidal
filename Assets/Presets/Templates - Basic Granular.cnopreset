@@ -5,7 +5,7 @@
   "category": "Templates",
   "notes": "A granular cloud made from a choir. M1 moves through the sample, M2 scatters the grains.",
   "params": {
-    "master_volume": 8.199999999999999,
+    "master_volume": 6.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

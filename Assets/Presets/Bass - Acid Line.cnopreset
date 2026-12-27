@@ -5,7 +5,7 @@
   "category": "Bass",
   "notes": "Squelchy ladder-filter bass. Overlap notes to slide, hit hard for accents. M1 cutoff, M2 resonance, M3 decay, M4 saw to square.",
   "params": {
-    "master_volume": 6.7,
+    "master_volume": 7.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

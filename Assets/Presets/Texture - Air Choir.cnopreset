@@ -5,7 +5,7 @@
   "category": "Texture",
   "notes": "Breath and a distant granular choir. M1 breath, M2 choir position, M3 space.",
   "params": {
-    "master_volume": 7.5,
+    "master_volume": 6.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Templates",
   "notes": "One saw wave through the low-pass filter. M1 opens the filter.",
   "params": {
-    "master_volume": -0.8,
+    "master_volume": -1.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

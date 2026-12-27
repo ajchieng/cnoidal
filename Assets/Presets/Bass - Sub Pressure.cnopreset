@@ -5,7 +5,7 @@
   "category": "Bass",
   "notes": "A pure sub with a little saturation. M1 adds harmonics so it reads on small speakers, M2 adds drive.",
   "params": {
-    "master_volume": 4.1,
+    "master_volume": 5.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

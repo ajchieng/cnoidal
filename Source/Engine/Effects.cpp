@@ -600,16 +600,68 @@ void DelayFx::process (float* l, float* r, int n, const float* v, double bpm) no
 }
 
 // ---------------------------------------------------------------------------------------------
-// Reverb - pre-delay, all-pass input diffusion and an eight-line feedback delay network with a
-// Hadamard mixing matrix, per-line damping and slow delay modulation.
+// Reverb - pre-delay, then for each side a quarter-cycle all-pass chain, a cross-feed from the
+// other side, six all-pass diffusers and a sixteen-line feedback delay network (Hadamard mixing
+// matrix, per-line damping, slow delay modulation), read by one tap across all its lines.
+//
+// The two networks are the same, with the same modulation, and everything in front of them is
+// all-pass, so a centred sound reaches both sides at the same level at every frequency and the
+// diffusers alone decorrelate them. (One network read by different lines on each side gave every
+// note its own lean: a centred sine leaned up to 12 dB one way or the other depending on its pitch,
+// because each side heard a different set of resonances.)
+//
+// Each network also takes in the other side at half level, so a hard-panned sound's tail leans 6 dB
+// its way rather than staying on its own side. The cross-feed is the same seen from either side, so
+// sides that differ only in phase (chorus, stereo unison) still reach both networks at the same
+// level; and it comes after two all-pass chains that hold the sides a quarter cycle apart (Olli
+// Niemitalo's polyphase IIR Hilbert pair, within a degree of 90 from 20 Hz up at 44.1 and 48 kHz),
+// so a centred sound's two halves add in power, not in phase: each note gets the same amount of
+// reverb, and a wide sound as much as a centred one. (Added in phase, before any filter, the other
+// side cancelled what differs between the sides and a wide pad lost up to 4 dB of reverb; added
+// after the diffusers, a centred note's reverb rose or fell by up to 7 dB with its pitch, and the
+// two sides of the tail came out nearly the same.)
+//
+// Below about 150 Hz the tail is made mono, through a Linkwitz-Riley crossover: the diffusers set
+// the sides up to half a cycle apart in the bass, so on some notes the bass of the tail cancelled
+// in mono. The crossover's two halves are in phase with each other, so this keeps a centred sound
+// at the same level on both sides.
 // ---------------------------------------------------------------------------------------------
 namespace
 {
-    constexpr float kRevLineMs[8]    = { 29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 61.7f, 71.3f, 79.9f };
-    constexpr float kRevDiffMs[2][4] = { { 4.77f, 3.59f, 12.73f, 9.31f }, { 4.91f, 3.47f, 13.19f, 8.93f } };
-    constexpr float kRevDiffG[4]     = { 0.7f, 0.7f, 0.6f, 0.6f };
+    // Sixteen lines over the same 30 to 80 ms as the eight there once were, for twice the resonances
+    // per Hz: with eight, a held pure tone's level and balance changed by several dB from one note
+    // to the next, depending on whether it fell on a resonance.
+    constexpr float kRevLineMs[16]   = { 29.7f, 31.9f, 34.3f, 37.1f, 39.1f, 41.1f, 43.7f, 47.9f,
+                                         51.1f, 53.3f, 57.7f, 61.7f, 66.1f, 71.3f, 74.9f, 79.9f };
+    // The tap that reads each network: +-1 per line (the same for both sides).
+    constexpr float kRevTap[16]      = { 1, 1, -1, 1, 1, 1, -1, 1, -1, -1, 1, -1, -1, -1, 1, -1 };
+    // Lengths unlike each other so the sides decorrelate (the best of about 120 random sets, by the
+    // correlation between the sides), adding up to the same 30.4 ms so the tail starts at the same
+    // moment on both.
+    constexpr float kRevDiffMs[2][6] = { { 4.34f, 3.52f, 2.94f, 6.01f, 5.75f, 7.84f },
+                                         { 5.25f, 4.74f, 4.84f, 6.38f, 6.43f, 2.76f } };
+    constexpr float kRevDiffG[6]     = { 0.7f, 0.7f, 0.65f, 0.65f, 0.6f, 0.6f };
+    constexpr float kRevCross        = 0.5f;
+    // The quarter-cycle pair: four sections a side, each (k - z^-2) / (1 - k z^-2) with these k, and
+    // one sample's delay after the left side's.
+    constexpr float kRevQuad[2][4]   = { { 0.479400866f, 0.876218494f, 0.976597590f, 0.997499256f },
+                                         { 0.161758498f, 0.733028932f, 0.945349700f, 0.990599157f } };
     constexpr float kRevMaxScale     = 1.5f;
-    constexpr float kRevWet          = 0.6f;
+    constexpr float kRevWet          = 0.63f;
+    constexpr float kRevMonoBelowHz  = 150.0f;
+}
+
+// A Butterworth half of the Linkwitz-Riley crossover (Q of 1 / sqrt 2); two in a row make each side.
+void ReverbFx::Section::set (double freq, double rate, bool high) noexcept
+{
+    const double w = kTwoPi * freq / rate;
+    const double cs = std::cos (w), alpha = std::sin (w) * 0.7071067811865476;
+    const double a0 = 1.0 / (1.0 + alpha);
+    b0 = (high ? 1.0 + cs : 1.0 - cs) * 0.5 * a0;
+    b1 = (high ? -2.0 : 2.0) * b0;
+    b2 = b0;
+    a1 = -2.0 * cs * a0;
+    a2 = (1.0 - alpha) * a0;
 }
 
 void ReverbFx::prepare (float sampleRate)
@@ -617,10 +669,15 @@ void ReverbFx::prepare (float sampleRate)
     sr = sampleRate;
     for (auto& p : pre) p.resize ((int) (sr * 0.26f));
     for (int c = 0; c < 2; ++c)
-        for (int k = 0; k < 4; ++k)
+    {
+        for (int k = 0; k < kDiffusers; ++k)
             diff[c][k].resize ((int) (sr * kRevDiffMs[c][k] * 0.001f) + 4);
-    for (int k = 0; k < kLines; ++k)
-        line[k].resize ((int) (sr * kRevLineMs[k] * 0.001f * kRevMaxScale) + 64);
+        for (int k = 0; k < kLines; ++k)
+            line[c][k].resize ((int) (sr * kRevLineMs[k] * 0.001f * kRevMaxScale) + 64);
+        bassLp[c].set (kRevMonoBelowHz, sr, false);
+        bassHp[c][0].set (kRevMonoBelowHz, sr, true);
+        bassHp[c][1].set (kRevMonoBelowHz, sr, true);
+    }
     reset();
 }
 
@@ -630,14 +687,19 @@ void ReverbFx::reset() noexcept
     for (int c = 0; c < 2; ++c)
     {
         for (auto& d : diff[c]) d.clear();
+        for (int k = 0; k < kLines; ++k)
+        {
+            line[c][k].clear();
+            damp[c][k] = 0.0f;
+        }
         lowState[c] = highState[c] = 0.0f;
+        for (auto& s : quad[c]) std::fill (std::begin (s), std::end (s), 0.0f);
+        bassLp[c].reset();
+        bassHp[c][0].reset(); bassHp[c][1].reset();
     }
     for (int k = 0; k < kLines; ++k)
-    {
-        line[k].clear();
-        damp[k] = 0.0f;
         lfoPhase[k] = (float) k / (float) kLines;
-    }
+    quadDelay = 0.0f;
     fresh = true;
 }
 
@@ -649,7 +711,9 @@ void ReverbFx::process (float* l, float* r, int n, const float* v) noexcept
     const float dampCoef = onePoleCoef (20000.0f * std::pow (0.06f, clamp01 (v[pid::ReverbDamp])), sr);
     const float lowCoef = onePoleCoef (v[pid::ReverbLowCut], sr);
     const float highCoef = onePoleCoef (v[pid::ReverbHighCut], sr);
-    const float modDepth = clamp01 (v[pid::ReverbMod]) * 0.0007f * sr;
+    // Twice the depth it once had: the network's resonances are sparse (about 0.4 per Hz), and moving
+    // them evens out a held note's level and balance from one note to the next.
+    const float modDepth = clamp01 (v[pid::ReverbMod]) * 0.0014f * sr;
     float dryG, wetG;
     equalPowerMix (v[pid::ReverbMix], dryG, wetG);
     wetG *= kRevWet;
@@ -662,63 +726,106 @@ void ReverbFx::process (float* l, float* r, int n, const float* v) noexcept
     {
         baseLen[k] = kRevLineMs[k] * 0.001f * sr;
         gain[k] = std::pow (10.0f, -3.0f * kRevLineMs[k] * 0.001f * targetScale / decay);
-        lfoInc[k] = (0.27f + 0.19f * (float) k) / sr;
+        lfoInc[k] = (0.27f + 0.09f * (float) k) / sr;
     }
-    int diffLen[2][4];
+    static_assert (std::size (kRevDiffG) == kDiffusers);
+    int diffLen[2][kDiffusers];
     for (int c = 0; c < 2; ++c)
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < kDiffusers; ++k)
             diffLen[c][k] = std::max (1, (int) (kRevDiffMs[c][k] * 0.001f * sr));
+    const float crossNorm = 1.0f / std::sqrt (1.0f + kRevCross * kRevCross);
 
     for (int i = 0; i < n; ++i)
     {
         sizeSmooth += (targetScale - sizeSmooth) * smooth;
         preSmooth += (preTarget - preSmooth) * smooth;
 
+        const auto diffuse = [&] (int c, int k, float s)
+        {
+            const float d = diff[c][k].readInt (diffLen[c][k] - 1);
+            const float y = s - kRevDiffG[k] * d;
+            diff[c][k].write (y);
+            return kRevDiffG[k] * y + d;
+        };
+
+        const auto quadrature = [&] (int c, float s)
+        {
+            for (int k = 0; k < 4; ++k)
+            {
+                float* q = quad[c][k];
+                const float y = kRevQuad[c][k] * (s + q[3]) - q[1];
+                q[1] = q[0]; q[0] = s; q[3] = q[2]; q[2] = y;
+                s = y;
+            }
+            return s;
+        };
+
         const float in[2] = { l[i], r[i] };
         float x[2];
         for (int c = 0; c < 2; ++c)
         {
             pre[c].write (in[c]);
-            float s = pre[c].readLinear (preSmooth);
-            for (int k = 0; k < 4; ++k)
-            {
-                const float d = diff[c][k].readInt (diffLen[c][k] - 1);
-                const float w = s - kRevDiffG[k] * d;
-                diff[c][k].write (w);
-                s = kRevDiffG[k] * w + d;
-            }
-            x[c] = s;
+            x[c] = quadrature (c, pre[c].readLinear (preSmooth));
+        }
+        std::swap (x[0], quadDelay);
+
+        float feed[2];
+        for (int c = 0; c < 2; ++c)
+        {
+            feed[c] = (x[c] + kRevCross * x[1 - c]) * crossNorm;
+            for (int k = 0; k < kDiffusers; ++k)
+                feed[c] = diffuse (c, k, feed[c]);
         }
 
-        float h[kLines];
+        float len[kLines];
         for (int k = 0; k < kLines; ++k)
         {
             lfoPhase[k] += lfoInc[k];
             if (lfoPhase[k] >= 1.0f) lfoPhase[k] -= 1.0f;
-            const float d = std::max (2.0f, baseLen[k] * sizeSmooth + modDepth * sin01 (lfoPhase[k]));
-            const float t = line[k].readCubic (d);
-            damp[k] += dampCoef * (t - damp[k]);
-            h[k] = damp[k] * gain[k];
+            len[k] = std::max (2.0f, baseLen[k] * sizeSmooth + modDepth * sin01 (lfoPhase[k]));
         }
 
-        float wl = h[0] - h[2] + h[4] - h[6];
-        float wr = h[1] - h[3] + h[5] - h[7];
+        float w[2];
+        for (int c = 0; c < 2; ++c)
+        {
+            const float s = feed[c];
 
-        for (int step = 1; step < kLines; step <<= 1)
-            for (int a = 0; a < kLines; a += step << 1)
-                for (int b = a; b < a + step; ++b)
-                {
-                    const float p = h[b], q = h[b + step];
-                    h[b] = p + q; h[b + step] = p - q;
-                }
+            float h[kLines];
+            for (int k = 0; k < kLines; ++k)
+            {
+                const float t = line[c][k].readCubic (len[k]);
+                damp[c][k] += dampCoef * (t - damp[c][k]);
+                h[k] = damp[c][k] * gain[k];
+            }
 
-        for (int k = 0; k < kLines; ++k)
-            line[k].write (h[k] * 0.35355339f + ((k & 1) ? x[1] : x[0]) * ((k & 2) ? -0.5f : 0.5f));
+            float tap = 0.0f;
+            for (int k = 0; k < kLines; ++k)
+                tap += kRevTap[k] * h[k];
+            w[c] = tap * 0.70710678f;
 
+            for (int step = 1; step < kLines; step <<= 1)
+                for (int a = 0; a < kLines; a += step << 1)
+                    for (int b = a; b < a + step; ++b)
+                    {
+                        const float u = h[b], q = h[b + step];
+                        h[b] = u + q; h[b + step] = u - q;
+                    }
+
+            // 1/4 keeps the Hadamard mix lossless; the input is spread so the lines take in as much
+            // in all as eight did.
+            for (int k = 0; k < kLines; ++k)
+                line[c][k].write (h[k] * 0.25f + s * ((k & 2) ? -0.35355339f : 0.35355339f));
+        }
+
+        float wl = w[0], wr = w[1];
         lowState[0] += lowCoef * (wl - lowState[0]);   wl -= lowState[0];
         lowState[1] += lowCoef * (wr - lowState[1]);   wr -= lowState[1];
         highState[0] += highCoef * (wl - highState[0]); wl = highState[0];
         highState[1] += highCoef * (wr - highState[1]); wr = highState[1];
+
+        const double bass = bassLp[1].tick (bassLp[0].tick (0.5 * ((double) wl + (double) wr)));
+        wl = (float) (bassHp[0][1].tick (bassHp[0][0].tick (wl)) + bass);
+        wr = (float) (bassHp[1][1].tick (bassHp[1][0].tick (wr)) + bass);
 
         l[i] = in[0] * dryG + wl * wetG;
         r[i] = in[1] * dryG + wr * wetG;

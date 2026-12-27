@@ -5,7 +5,7 @@
   "category": "Bells",
   "notes": "A large church bell, rich at the strike and long in the ring. M1 strike, M2 space.",
   "params": {
-    "master_volume": 3.3,
+    "master_volume": 3.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

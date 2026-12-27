@@ -5,7 +5,7 @@
   "category": "Drums",
   "notes": "A short, hard kick with a click on the front. M1 decay, M2 click, M3 drive.",
   "params": {
-    "master_volume": 4.4,
+    "master_volume": 4.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

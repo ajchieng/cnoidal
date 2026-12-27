@@ -65,8 +65,15 @@ private:
 struct Level { float peak = 0.0f, rms = 0.0f; bool finite = true; };
 Level measure (const std::vector<float>& l, const std::vector<float>& r);
 
-// Level targets for the factory bank: the loudest 400 ms of a typical phrase sits at
-// kTargetLoudness (RMS, dBFS) unless that would put its peaks above kTargetPeak.
+// How loud a stereo signal sounds: its loudest 400 ms, weighted the way a listener weighs bass and
+// treble (the K-weighting of ITU-R BS.1770: a high-pass that counts deep bass less and a shelf
+// that counts the upper range a little more). Returned as an RMS gain of the two channels'
+// average; in dB it is 2.3 dB under the same moment in LUFS. Unweighted RMS let a bright sound play
+// up to 6 dB louder than its reading, and a deep one about 3 dB quieter.
+float loudness (const std::vector<float>& l, const std::vector<float>& r);
+
+// Level targets for the factory bank: the loudness() of a typical phrase sits at kTargetLoudness
+// (dB; about -14.7 LUFS momentary) unless that would put its peaks above kTargetPeak (dBFS).
 constexpr float kTargetLoudness = -17.0f;
 constexpr float kTargetPeak = -3.0f;
 

@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "Two pulse waves with slowly moving widths: the classic string-machine pad. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.",
   "params": {
-    "master_volume": -5.0,
+    "master_volume": -4.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

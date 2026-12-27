@@ -5,7 +5,7 @@
   "category": "Templates",
   "notes": "A plain sine wave with everything else switched off. The starting point for a new sound.",
   "params": {
-    "master_volume": -0.2,
+    "master_volume": -0.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

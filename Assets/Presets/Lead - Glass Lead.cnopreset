@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "A bright, bell-like digital lead with a long tail. M1 brightens it, M2 echo, M3 space.",
   "params": {
-    "master_volume": 5.8,
+    "master_volume": 5.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 6,

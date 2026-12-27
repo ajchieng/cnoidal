@@ -5,7 +5,7 @@
   "category": "Pluck",
   "notes": "A marimba with a soft triangle underneath. M1 tone, M2 tremolo, M3 room.",
   "params": {
-    "master_volume": 4.0,
+    "master_volume": 3.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

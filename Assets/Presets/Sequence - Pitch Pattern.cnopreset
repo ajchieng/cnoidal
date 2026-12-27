@@ -5,7 +5,7 @@
   "category": "Sequence",
   "notes": "Hold one key: LFO 1 plays an eight-note riff from it and LFO 2 plucks the filter on every step. M1 cutoff, M2 pluck depth, M3 echo.",
   "params": {
-    "master_volume": -2.1,
+    "master_volume": -2.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

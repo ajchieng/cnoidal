@@ -5,7 +5,7 @@
   "category": "Drums",
   "notes": "A tuned tom: play different keys for a whole set. M1 decay, M2 pitch drop, M3 room.",
   "params": {
-    "master_volume": 7.9,
+    "master_volume": 8.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 4,

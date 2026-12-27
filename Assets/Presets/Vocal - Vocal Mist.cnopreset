@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "Wordless voices and breath, dissolving into echo. M1 breath, M2 echo, M3 space.",
   "params": {
-    "master_volume": 7.0,
+    "master_volume": 5.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

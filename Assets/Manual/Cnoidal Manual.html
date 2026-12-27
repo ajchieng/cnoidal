@@ -95,6 +95,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>PITCH</td><td>A continuous pitch offset of ±48 semitones. This is the one to modulate for pitch sweeps and vibrato</td></tr>
 <tr><td>LEVEL, PAN</td><td>Volume and stereo position</td></tr>
 <tr><td>F1 / F2</td><td>Which filter the oscillator feeds: fully left is filter 1, fully right is filter 2, between is both</td></tr>
+<tr><td>DIRECT</td><td>Sends the oscillator past both filters straight to the amp (an open row has it, after DETUNE)</td></tr>
 <tr><td>KEY</td><td>Key tracking. Switch it off and the oscillator plays the same pitch (C3) on every key, for drums, drones and effects</td></tr>
 <tr><td>UNISON</td><td>Number of stacked copies, 1 to 16</td></tr>
 <tr><td>DETUNE</td><td>How far the unison copies are spread in pitch</td></tr>
@@ -165,7 +166,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <p>The source has to be switched on, but it does not need to be audible: set its LEVEL to 0 and it still modulates. Choosing the oscillator itself as the source of FM gives feedback, which runs from a mild sharpening to noise.</p>
 <h2 id="sub-and-noise">Sub and noise</h2>
 <p><strong>SUB</strong> is a simple oscillator from four octaves below the key to two above it: sine, triangle, saw, square or pulse. <strong>NOISE</strong> has six kinds (white, pink, brown, blue, crackle, digital), a COLOR control that tilts it darker or brighter, and a stereo WIDTH.</p>
-<p>Both have F1 / F2 like the oscillators, and <strong>DIRECT</strong>, which sends them past both filters straight to the amp. A sub bass that stays solid while the filter sweeps the rest is the usual reason.</p>
+<p>Both have F1 / F2 and <strong>DIRECT</strong> like the oscillators. DIRECT sends them past both filters straight to the amp. A sub bass that stays solid while the filter sweeps the rest is the usual reason.</p>
 <h2 id="filters">Filters</h2>
 <p>Two filters, each switched on and off by the dot before its name, with its type next to it. The picture shows the response; drag in it to change cutoff (left and right) and resonance (up and down).</p>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
@@ -191,7 +192,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>Formant</td><td>Vowel sounds. MORPH moves through the vowels</td></tr>
 <tr><td>Phaser</td><td>A set of moving notches. MORPH sets their spread</td></tr>
 </tbody></table>
-<p><strong>Routing.</strong> Each source chooses its filter with F1 / F2. The <strong>PAR / SER</strong> fader in 03 OUT decides what happens after filter 1: at 100 % (series) filter 1's output goes into filter 2; at 0 % (parallel) it goes straight to the amp and the two filters work side by side. A filter that is switched off passes sound through unchanged.</p>
+<p><strong>Routing.</strong> Each source chooses its filter with F1 / F2. The <strong>PAR / SER</strong> fader in 03 OUT decides what happens after filter 1: at 100 % (series) filter 1's output goes into filter 2; at 0 % (parallel) it goes straight to the amp and the two filters work side by side. A filter that is switched off passes sound through unchanged. <strong>DIRECT</strong>, on any oscillator, the sub or the noise, sends that source past both filters, whatever F1 / F2 says.</p>
 <h2 id="amp">Amp</h2>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>LEVEL</td><td>Volume of each voice. Envelope 1 always controls it</td></tr>

@@ -457,6 +457,7 @@ std::vector<ParamInfo> buildTable()
         b.F (id (OscP::Phase),     pre + "phase",     g + " Phase",     "PHASE",  g, 0.0f, 1.0f, 0.0f, L, PUnit::Degrees, A);
         b.F (id (OscP::PhaseRand), pre + "phase_rand", g + " Random Phase", "RANDOM", g, 0.0f, 1.0f, 1.0f, L, PUnit::Percent, A);
         b.F (id (OscP::FilterBal), pre + "filter_bal", g + " Filter Balance", "F1 / F2", g, 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AV);
+        b.B (id (OscP::Direct),    pre + "direct",    g + " Direct Out", "DIRECT", g, false, A);
         b.B (id (OscP::KeyTrack),  pre + "keytrack",  g + " Key Track", "KEY TRACK", g, true, A);
 
         b.C (id (OscP::SmpLoop),      pre + "smp_loop",       g + " Sample Loop",       "LOOP",   g, { "One Shot", "Loop", "Ping Pong" }, 1, A);

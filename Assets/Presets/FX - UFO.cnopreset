@@ -5,7 +5,7 @@
   "category": "FX",
   "notes": "A hovering saucer: a ring-modulated tone whose wobble speeds up and slows down. M1 wobble speed, M2 phaser, M3 echo.",
   "params": {
-    "master_volume": 7.2,
+    "master_volume": 6.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Strings",
   "notes": "Saws through a thick triple chorus: the seventies string ensemble. M1 tone, M2 ensemble, M3 phaser, M4 hall.",
   "params": {
-    "master_volume": -2.5,
+    "master_volume": -3.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

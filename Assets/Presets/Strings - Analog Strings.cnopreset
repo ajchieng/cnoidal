@@ -5,7 +5,7 @@
   "category": "Strings",
   "notes": "A sampled string machine with its ensemble chorus. M1 slower attack, M2 tone, M3 ensemble, M4 hall.",
   "params": {
-    "master_volume": 7.1,
+    "master_volume": 7.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

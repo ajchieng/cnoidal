@@ -5,7 +5,7 @@
   "category": "Sequence",
   "notes": "Hold a chord: three LFOs at different lengths move the filter, the wavetable and the panning against each other. M1 filter depth, M2 resonance, M3 echo, M4 space.",
   "params": {
-    "master_volume": -6.2,
+    "master_volume": -4.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

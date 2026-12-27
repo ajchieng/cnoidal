@@ -5,7 +5,7 @@
   "category": "Bells",
   "notes": "Tiny bells in a frozen cave; each note lands on its own overtone. M1 overtone, M2 echo, M3 space.",
   "params": {
-    "master_volume": 3.5,
+    "master_volume": -0.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "A high-gain lead in the spirit of a distorted guitar. M1 gain, M2 tone, M3 echo. Mod wheel adds wide vibrato.",
   "params": {
-    "master_volume": -4.6,
+    "master_volume": -4.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "A sampled warm pad with a quiet layer of saws for definition. M1 saws, M2 tone, M3 space.",
   "params": {
-    "master_volume": 4.8,
+    "master_volume": 6.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

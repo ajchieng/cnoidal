@@ -5,7 +5,7 @@
   "category": "Texture",
   "notes": "An organ playing on a worn record, heard through a small speaker. M1 warble, M2 crackle, M3 fidelity.",
   "params": {
-    "master_volume": 2.2,
+    "master_volume": 0.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

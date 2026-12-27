@@ -214,11 +214,29 @@ public:
     void reset() noexcept;
     void process (float* l, float* r, int n, const float* v) noexcept;
 private:
-    static constexpr int kLines = 8;
+    static constexpr int kLines = 16, kDiffusers = 6;
     float sr = 48000.0f;
-    DelayLine pre[2], diff[2][4], line[kLines];
-    float damp[kLines] {}, lfoPhase[kLines] {}, sizeSmooth = 1.0f, preSmooth = 0.0f;
+    DelayLine pre[2], diff[2][kDiffusers], line[2][kLines];
+    float damp[2][kLines] {}, lfoPhase[kLines] {}, sizeSmooth = 1.0f, preSmooth = 0.0f;
+    float quad[2][4][4] {}, quadDelay = 0.0f;   // [side][section][x1, x2, y1, y2]
     float lowState[2] {}, highState[2] {};
+    // The bass crossover sits far below the sample rate, where a float biquad's rounding is
+    // amplified a few thousand times (enough for the last bit of the input to change the output at
+    // -100 dB), so it runs in double.
+    struct Section
+    {
+        double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
+        void set (double freq, double rate, bool high) noexcept;
+        void reset() noexcept { z1 = z2 = 0.0; }
+        double tick (double x) noexcept
+        {
+            const double y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+    };
+    Section bassLp[2], bassHp[2][2];         // [stage], [side][stage]
     bool fresh = true;
 };
 

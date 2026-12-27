@@ -5,7 +5,7 @@
   "category": "Sequence",
   "notes": "Hold a chord: the resonant filter lands on a new random pitch every sixteenth, as on early computer music. M1 depth, M2 resonance, M3 echo, M4 space.",
   "params": {
-    "master_volume": -7.2,
+    "master_volume": -7.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

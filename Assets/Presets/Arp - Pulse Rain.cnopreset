@@ -5,7 +5,7 @@
   "category": "Arp",
   "notes": "Hold a chord: short pulses fall down three octaves into a long ping-pong echo. M1 pulse width, M2 length, M3 echo, M4 space.",
   "params": {
-    "master_volume": 9.1,
+    "master_volume": 8.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

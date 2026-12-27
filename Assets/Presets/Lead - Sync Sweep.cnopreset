@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "A hard-sync lead that sweeps down as each note sounds. The mod wheel holds the sweep open. M1 sync, M2 sweep time, M3 drive, M4 echo.",
   "params": {
-    "master_volume": 2.5,
+    "master_volume": 0.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

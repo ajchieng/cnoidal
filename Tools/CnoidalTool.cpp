@@ -3953,16 +3953,7 @@ int assistCheck (const juce::StringArray& args)
                 host.noteOff (48);
                 host.run ((int) (1.0 * kRate / kBlock), &l, &r);
 
-                const size_t window = (size_t) (0.4 * kRate);
-                double best = 0.0;
-                for (size_t start = 0; start + window <= l.size(); start += window / 4)
-                {
-                    double sum = 0.0;
-                    for (size_t i = start; i < start + window; ++i)
-                        sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
-                    best = juce::jmax (best, sum / (double) window);
-                }
-                loudest = juce::Decibels::gainToDecibels ((float) std::sqrt (best));
+                loudest = juce::Decibels::gainToDecibels (assist::loudness (l, r));
                 peak = juce::Decibels::gainToDecibels (measure (l, r).peak);
             }
             expect (slowStart (slow) > 8.0 && slowStart (catalog.front().sound) == 0.0 && heard.played && ! heard.silent

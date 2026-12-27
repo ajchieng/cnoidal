@@ -237,6 +237,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         oscXmod[o] = clamp01 (p[OscP::Xmod]);
         xmodOn[o] = oscOn[o] && oscXmodMode[o] != XmodMode::Off && oscXmod[o] > 0.0f;
         bal[o] = clamp01 (p[OscP::FilterBal]);
+        oscDirect[o] = isOn (p[OscP::Direct]);
         if (! oscOn[o])
             continue;
 
@@ -522,7 +523,7 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
                 }
             }
         }
-        route (o, false);
+        route (o, oscDirect[o]);
     }
 
     // ---- filters ----

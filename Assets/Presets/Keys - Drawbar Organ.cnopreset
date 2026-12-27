@@ -5,7 +5,7 @@
   "category": "Keys",
   "notes": "A tonewheel organ with a percussive third harmonic. M1 switches the rotary speaker to fast, M2 pulls out more drawbars, M3 percussion, M4 drive.",
   "params": {
-    "master_volume": -3.9,
+    "master_volume": -3.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

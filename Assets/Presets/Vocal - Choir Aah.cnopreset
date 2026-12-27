@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "A mixed choir singing an open vowel. Vibrato fades in. M1 brightness, M2 chorus, M3 space.",
   "params": {
-    "master_volume": 6.1,
+    "master_volume": 5.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

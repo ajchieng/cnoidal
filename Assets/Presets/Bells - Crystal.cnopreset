@@ -5,7 +5,7 @@
   "category": "Bells",
   "notes": "Thin, ring-modulated chimes with a long echo. M1 metal, M2 echo, M3 space.",
   "params": {
-    "master_volume": 2.9,
+    "master_volume": 0.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

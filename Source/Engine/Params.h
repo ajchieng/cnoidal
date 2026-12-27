@@ -53,6 +53,7 @@ namespace OscP { enum : int {
     UniVoices, UniDetune, UniBlend, UniWidth, Phase, PhaseRand, FilterBal, KeyTrack,
     SmpLoop, SmpLoopStart, SmpLoopEnd, SmpXfade, SmpReverse, SmpRoot,
     GrnSize, GrnDensity, GrnSpray, GrnPitchRand, GrnSpeed, GrnShape, GrnWidth, GrnReverse,
+    Direct,
     Count }; }
 
 namespace FltP { enum : int { On, Type, Cutoff, Res, Drive, Morph, KeyTrack, Mix, Level, Pan, Count }; }

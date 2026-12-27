@@ -82,6 +82,48 @@ or FM on a wavetable come out cleaner than before, and FM on a bright wavetable 
   all on high notes and with FM on a bright wavetable. Other oscillators cost what they did.
 - The manual gave the number of built-in wavetables as 63. There are 66.
 
+The factory presets are levelled by how loud they sound rather than by a plain meter, and some
+were fixed. Your own presets and saved projects are not changed.
+
+- Each preset's master volume is now set with a K-weighted meter (ITU-R BS.1770), which counts
+  deep bass less and the upper range a little more, as a listener does. The plain RMS meter used
+  before let bright sounds play up to 6 dB louder than they measured and deep ones about 3 dB
+  quieter. Most presets moved by half a dB or less. The largest moves: Noise Sweep 4 dB,
+  Crash 3.6 dB and Ice Bells 3.3 dB quieter; Kick 808 3.8 dB and Fat Mini 2.1 dB louder. Crash
+  used to sound about 9 dB louder than Kick 808, and now about 2 dB. Sounds made on the ASK
+  page are levelled the same way.
+- Karplus String plays one string instead of two: its pluck is the same burst of noise on both
+  sides. It sounded hollow in mono, because the two strings partly cancelled.
+- Dirt Saw, Reese Engine and Wobble Bass keep their unison narrower, so their low end holds up
+  in mono. The octave-down layers of Hoover Drive, Big 80s Brass, Dark Matter, Evolving Tables,
+  Cinema Strings, Slow Bow, Wind Tunnel and Monks are narrower for the same reason, as is Dark
+  Matter's brown noise.
+- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, FM Tines
+  and Reed Keys start every note at the same point of the wave, so each note hits the same way.
+  Before, their oscillators started at random points and the attack changed from note to note.
+  The other basses already worked this way.
+
+The reverb is rebuilt. Presets and saved projects that use it will sound somewhat different.
+
+- A centred sound's reverb no longer leans to one side. Before, it leaned by up to 12 dB one
+  way or the other depending on the note, because the two sides of the tail rang at different
+  pitches. Now both sides ring at the same pitches and differ only in phase, and a centred sine's
+  reverb stays within half a dB of centre on every note. Played as held notes and chords, ten
+  factory presets leaned more than 2 dB on some note; two still do, because a sound and its
+  reverb add up differently at each pitch.
+- A sound panned hard to one side gives a tail that leans 6 dB its way. Before, it leaned
+  between 1 and 6 dB, depending on the settings.
+- Below 150 Hz the tail is mono, so its bass no longer partly cancels when the mix is heard in
+  mono.
+- The tail is denser (sixteen delay lines a side instead of eight for both), and MOD moves it
+  twice as far, so a held note's reverb changes less from one note to the next. At high MOD
+  settings the tail wavers in pitch more than it did.
+- Decay time and overall level are as before, within a fraction of a dB; the tail is nearly as
+  wide as before; and a wide sound gets as much reverb as a centred one.
+- The reverb needs about four times the processing it did, still under 1 % of one core.
+- The factory presets that use the reverb were levelled again. 97 moved, 83 of them by a dB or
+  less; the largest moves are Granular Cloud 2.2 dB louder and Whistler 1.9 dB quieter.
+
 ## 1.1.0
 
 - Wavetable editor: draw the frames of a wavetable, set their harmonics, add, remove and

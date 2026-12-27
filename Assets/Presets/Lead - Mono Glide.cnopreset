@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "The classic gliding mono lead. Overlap notes to slide; vibrato fades in on held notes. M1 cutoff, M2 resonance, M3 drive, M4 echo.",
   "params": {
-    "master_volume": 6.9,
+    "master_volume": 7.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

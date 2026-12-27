@@ -5,7 +5,7 @@
   "category": "Keys",
   "notes": "A soft, close felt piano that opens up when you play harder. M1 tone, M2 tape wobble, M3 space.",
   "params": {
-    "master_volume": 4.2,
+    "master_volume": 4.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

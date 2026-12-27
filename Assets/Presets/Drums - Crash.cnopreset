@@ -5,7 +5,7 @@
   "category": "Drums",
   "notes": "A washy cymbal made of noise and ringing metal. M1 decay, M2 tone, M3 room.",
   "params": {
-    "master_volume": 10.0,
+    "master_volume": 6.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 4,

@@ -5,7 +5,7 @@
   "category": "Bells",
   "notes": "Bronze gongs and metallophones: no two strikes are tuned quite alike. M1 clang, M2 bronze, M3 room.",
   "params": {
-    "master_volume": 2.5,
+    "master_volume": 1.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

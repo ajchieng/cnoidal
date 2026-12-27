@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "Saws sung through a vowel filter that drifts between vowels. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.",
   "params": {
-    "master_volume": -3.0,
+    "master_volume": -2.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

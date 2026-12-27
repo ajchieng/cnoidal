@@ -5,7 +5,7 @@
   "category": "Pluck",
   "notes": "A hard-sync pluck with a vocal, zippy attack. M1 sync depth, M2 decay, M3 echo.",
   "params": {
-    "master_volume": 2.1,
+    "master_volume": 2.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

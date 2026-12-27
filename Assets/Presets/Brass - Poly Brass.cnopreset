@@ -5,7 +5,7 @@
   "category": "Brass",
   "notes": "The classic analogue synth brass. Aftertouch and velocity brighten it. M1 bright, M2 slower attack, M3 chorus, M4 room.",
   "params": {
-    "master_volume": -5.0,
+    "master_volume": -4.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

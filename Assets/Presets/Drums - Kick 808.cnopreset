@@ -5,7 +5,7 @@
   "category": "Drums",
   "notes": "A long, round sub kick. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.",
   "params": {
-    "master_volume": 3.4,
+    "master_volume": 7.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

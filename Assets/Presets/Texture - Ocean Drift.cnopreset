@@ -5,7 +5,7 @@
   "category": "Texture",
   "notes": "Surf rolling under a slow harmonic drone. M1 waves, M2 drone, M3 space.",
   "params": {
-    "master_volume": -0.1,
+    "master_volume": -0.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "A vowel lead that talks by itself; the mod wheel takes over the mouth. M1 vowel, M2 talk speed, M3 drive.",
   "params": {
-    "master_volume": 2.2,
+    "master_volume": 0.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

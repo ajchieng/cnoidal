@@ -5,7 +5,7 @@
   "category": "Brass",
   "notes": "A sampled brass ensemble reinforced with a brass wavetable. Play harder for more blare. M1 bright, M2 room.",
   "params": {
-    "master_volume": 4.0,
+    "master_volume": 3.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

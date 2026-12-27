@@ -452,6 +452,33 @@ void blockSizes()
     engine->setModMatrix (ModMatrix());
 }
 
+// An oscillator with DIRECT on skips both filters: it sounds as if the filters were off.
+void oscDirect()
+{
+    auto engine = std::make_unique<Engine>();
+    engine->prepare (48000.0);
+    engine->setResources (resources());
+
+    ParamValues p;
+    p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+    const auto play = [&] (bool filterOn, bool direct)
+    {
+        p[filterParam (0, FltP::On)] = filterOn ? 1.0f : 0.0f;
+        p[filterParam (0, FltP::Cutoff)] = 200.0f;
+        p[filterParam (0, FltP::Res)] = 0.0f;
+        p[oscParam (0, OscP::Direct)] = direct ? 1.0f : 0.0f;
+        engine->params() = p;
+        engine->reset();
+        return render (*engine, { on (0, 72) }, 24000);
+    };
+
+    const Audio dry = play (false, false), filtered = play (true, false), direct = play (true, true);
+    expect (filtered.rms (4800) < 0.5 * dry.rms (4800), "a low filter darkens the oscillator",
+            "rms " + num (filtered.rms (4800)) + " against " + num (dry.rms (4800)));
+    expect (direct.l == dry.l && direct.r == dry.r, "DIRECT sends the oscillator past the filter",
+            "rms " + num (direct.rms (4800)) + " against " + num (dry.rms (4800)));
+}
+
 void voiceLimit()
 {
     auto engine = std::make_unique<Engine>();
@@ -724,6 +751,7 @@ int main (int argc, char** argv)
     tuning();
     silenceAndRelease();
     blockSizes();
+    oscDirect();
     voiceLimit();
     cleanWarpsAndFm();
     tableSwap();

@@ -130,6 +130,7 @@ private:
     SampleOsc::Settings    smpSet[kNumOscs];
     GranularOsc::Settings  grnSet[kNumOscs];
     bool subOn = false, subDirect = false, noiseOn = false, noiseDirect = false;
+    bool oscDirect[kNumOscs] {};
     int  subShape = 0, noiseType = 0;
     float subFreq = 100.0f, subLevel = 0.0f, subPan = 0.0f;
     float noiseLevel = 0.0f, noisePan = 0.0f, noiseColor = 0.0f, noiseWidth = 1.0f;

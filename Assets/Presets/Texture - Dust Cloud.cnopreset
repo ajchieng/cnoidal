@@ -5,7 +5,7 @@
   "category": "Texture",
   "notes": "Sparse plucked grains that sparkle and echo around the note you hold. M1 density, M2 scatter, M3 echo, M4 space.",
   "params": {
-    "master_volume": 4.0,
+    "master_volume": 4.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -5,7 +5,7 @@
   "category": "Lead",
   "notes": "The rave hoover: wide pulse-width stacks that scoop up into each note. M1 width, M2 chorus, M3 drive.",
   "params": {
-    "master_volume": -2.4,
+    "master_volume": -2.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -181,7 +181,7 @@
     "oscB_uni_voices": 3,
     "oscB_uni_detune": 0.45,
     "oscB_uni_blend": 0.7,
-    "oscB_uni_width": 0.9,
+    "oscB_uni_width": 0.3,
     "oscB_phase": 0.0,
     "oscB_phase_rand": 1.0,
     "oscB_filter_bal": 0.0,

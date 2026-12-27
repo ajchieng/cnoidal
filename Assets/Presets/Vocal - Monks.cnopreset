@@ -5,7 +5,7 @@
   "category": "Vocal",
   "notes": "Low male voices chanting in a stone hall. Vibrato arrives slowly. M1 vowel, M2 tone, M3 space.",
   "params": {
-    "master_volume": -5.3,
+    "master_volume": -3.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -145,7 +145,7 @@
     "oscA_uni_voices": 4,
     "oscA_uni_detune": 0.2,
     "oscA_uni_blend": 0.7,
-    "oscA_uni_width": 0.9,
+    "oscA_uni_width": 0.35,
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,

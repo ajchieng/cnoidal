@@ -5,7 +5,7 @@
   "category": "Pad",
   "notes": "A soft, slowly breathing analogue pad. M1 cutoff, M2 detune, M3 chorus, M4 space.",
   "params": {
-    "master_volume": -4.2,
+    "master_volume": -4.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

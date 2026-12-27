@@ -5,7 +5,7 @@
   "category": "Strings",
   "notes": "A single bowed string for melodies. Overlap notes to slide; vibrato fades in. M1 tone, M2 bow noise, M3 hall.",
   "params": {
-    "master_volume": 4.7,
+    "master_volume": 4.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
