@@ -122,6 +122,30 @@ ASK: how the plug-in talks to the model's server.
 - The manual and README say where to get the model file, its size and checksum, and which
   llama.cpp was tried. Help texts suit each system and no longer name developer scripts.
 
+The plug-in and its saved state.
+
+- Samples of your own are kept in your Samples folder: one loaded from anywhere else is copied
+  there, and a sound names it by its name in that folder. A preset can no longer make Cnoidal
+  open a file elsewhere on the computer; such a sample shows as missing, and **Find** in the
+  oscillator's list picks the file and copies it in.
+- A learned MIDI controller moved by recorded data while the song plays no longer fills the undo
+  history, marks the sound as edited, or opens gestures a host could record. Host automation no
+  longer marks the sound as edited.
+- Presets, the settings file and wavetables are written whole or not at all: a full disk no
+  longer cuts a preset short or empties the settings. A preset save that fails no longer renames
+  the sound.
+- Preset names and categories can no longer lead outside the preset folder (`~`, `..`).
+- MIDI assignments made in the standalone application and a host at the same time are kept.
+- A note-off sent in a block of no samples is no longer lost; a controller's value no longer
+  holds off automation in an offline render; the on-screen keyboard no longer makes the audio
+  thread wait.
+- A project saved by a newer Cnoidal keeps its sound here and is saved back unchanged until you
+  change something; the window says so. Loading a preset tells the host the sound changed.
+- A host that saves while a preset loads, or that lets go of the plug-in on another thread, no
+  longer catches it half-way.
+- Instances no longer read the whole preset folder when they are made, and presets loaded from
+  the browser read their samples without stopping the window.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 
