@@ -32,7 +32,10 @@ public:
 
     juce::String audioFileWildcard()  { return formats.getWildcardForAllFormats(); }
 
+    // What a sound file may be: its header is not believed beyond these.
     static constexpr double kMaxSampleSeconds = 90.0;
+    static constexpr double kMinSampleRate = 1000.0, kMaxSampleRate = 768000.0;
+    static constexpr juce::int64 kMaxSampleFrames = (juce::int64) (kMaxSampleSeconds * 192000.0);
 
 private:
     Library();

@@ -597,6 +597,57 @@ void loopEndStep()
     }
 }
 
+// A sound file in floating point can hold any number at all. One with samples near the largest a
+// float can be must not overflow the interpolation and reach the output as something that is not
+// a number.
+void overloudSample()
+{
+    const float huge = std::numeric_limits<float>::max();
+    std::vector<float> left (24000), right (24000);
+    for (size_t i = 0; i < left.size(); ++i)
+    {
+        left[i]  = (i % 7 < 3 ? huge : -huge) * (i % 5 == 0 ? 0.5f : 1.0f);
+        right[i] = i % 11 == 0 ? kInf : (i % 13 == 0 ? kNaN : -left[i]);
+    }
+    const auto sample = SampleData::create ("Too loud", "test", 48000.0, left.data(), right.data(), (int) left.size());
+
+    float most = 0.0f;
+    bool finite = true;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < sample->numFrames; ++i)
+        {
+            const float v = sample->data (c)[i];
+            if (! std::isfinite (v)) finite = false;
+            most = std::max (most, std::abs (v));
+        }
+    expect (finite && most <= SampleData::kMaxLevel, "a sample with values up to " + num (huge) + " is stored within +/-"
+                + num (SampleData::kMaxLevel) + " (largest stored " + num (most) + ")");
+
+    for (int quality = 0; quality < 3; ++quality)
+    {
+        auto e = makeEngine();
+        auto res = basicResources();
+        res->sample[0] = sample;
+        e->setResources (res);
+
+        ParamValues p;
+        p[oscParam (0, OscP::Type)] = (float) OscType::Sample;
+        p[oscParam (0, OscP::SmpLoop)] = (float) LoopMode::Forward;
+        p[oscParam (1, OscP::On)] = 1.0f;
+        p[oscParam (1, OscP::XmodMode)] = (float) XmodMode::FM;        // ... and it modulates the next oscillator too
+        p[oscParam (1, OscP::XmodSrc)] = (float) XmodSrc::OscA;
+        p[oscParam (1, OscP::Xmod)] = 1.0f;
+        p[pid::Oversample] = (float) quality;
+        p[pid::LimiterOn] = 0.0f;
+        e->params() = p;
+
+        const Event on = event (Event::NoteOn, 67);
+        const Heard h = play (*e, 60, &on, 1);
+        expect (h.finite && e->display().guardTrips.load() == 0, "playing it at " + num (1 << quality) + "x: the output is finite and the safety net is not needed (peak "
+                    + num (h.peak) + ", " + num (e->display().guardTrips.load()) + " trips)");
+    }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -615,6 +666,7 @@ const Case cases[] = {
     { "mono-retrigger",        monoRetrigger,       nullptr },
     { "arp-with-pedal",        arpWithPedal,        nullptr },
     { "loop-end-step",         loopEndStep,         nullptr },
+    { "overloud-sample",       overloudSample,      nullptr },
 };
 } // namespace
 

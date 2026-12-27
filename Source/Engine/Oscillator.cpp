@@ -20,7 +20,7 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
         s->ch[0][c].assign ((size_t) s->numFrames + 2 * kPad, 0.0f);
         if (src != nullptr)
             for (int i = 0; i < s->numFrames; ++i)
-                s->ch[0][c][(size_t) (i + kPad)] = std::isfinite (src[i]) ? src[i] : 0.0f;
+                s->ch[0][c][(size_t) (i + kPad)] = std::isfinite (src[i]) ? clamp (src[i], -kMaxLevel, kMaxLevel) : 0.0f;   // a float file can hold anything
     }
 
     // Octave-reduced copies: a linear-phase low-pass (Kaiser-windowed sinc, pass band to 0.19 fs,

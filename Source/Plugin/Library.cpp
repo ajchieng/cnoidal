@@ -109,13 +109,30 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels < 1)
     {
         error = "Could not read " + file.getFileName();
         return {};
     }
 
-    const int numFrames = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (kMaxSampleSeconds * reader->sampleRate));
+    // The length and the rate are whatever the file's header says, and a header can say anything:
+    // a few bytes can claim hours of audio at any rate. Memory is reserved for what can be there.
+    if (! (reader->sampleRate >= kMinSampleRate && reader->sampleRate <= kMaxSampleRate))
+    {
+        error = file.getFileName() + " has a sample rate that cannot be used";
+        return {};
+    }
+    juce::int64 frames = juce::jmin (reader->lengthInSamples, (juce::int64) (kMaxSampleSeconds * reader->sampleRate), kMaxSampleFrames);
+    const bool plainNumbers = reader->getFormatName() == "WAV file" || reader->getFormatName() == "AIFF file";
+    if (plainNumbers && reader->bitsPerSample >= 8)                  // not packed: so many bytes hold so many frames, and no more
+        frames = juce::jmin (frames, file.getSize() / ((juce::int64) reader->numChannels * (juce::int64) (reader->bitsPerSample / 8)));
+    if (frames <= 0)
+    {
+        error = "Could not read " + file.getFileName();
+        return {};
+    }
+
+    const int numFrames = (int) frames;
     const int numChannels = juce::jmin (2, (int) reader->numChannels);
     juce::AudioBuffer<float> buffer (numChannels, numFrames);
     if (! reader->read (&buffer, 0, numFrames, 0, true, numChannels > 1))

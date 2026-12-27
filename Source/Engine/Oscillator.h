@@ -13,6 +13,7 @@ namespace cno
 struct SampleData
 {
     static constexpr int kPad = 8;      // silent samples before and after, so interpolation never reads out of range
+    static constexpr float kMaxLevel = 8.0f;    // 18 dB over full scale: no sample is stored beyond this
     static constexpr int kMaxMips = 6;  // full rate plus five octave-reduced, band-limited copies
 
     std::string name;                   // display name

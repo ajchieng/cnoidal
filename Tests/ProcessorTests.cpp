@@ -799,7 +799,7 @@ const Case cases[] = {
     { "non-finite-transport",  nonFiniteTransport,     nullptr },
     { "stale-pid-file",        stalePidFile,           "step 1.5 of the audit fix plan" },
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
-    { "lying-wav-headers",     lyingWavHeaders,        "step 1.7 of the audit fix plan" },
+    { "lying-wav-headers",     lyingWavHeaders,        nullptr },
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
 };
 } // namespace
