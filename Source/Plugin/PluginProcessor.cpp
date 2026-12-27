@@ -247,12 +247,18 @@ CnoidalProcessor::CnoidalProcessor()
 
 CnoidalProcessor::~CnoidalProcessor()
 {
+    // A host may let go of the plug-in on a thread of its own. The controller timer, the
+    // conversation's hand-over, the change broadcaster and the parameter tree all call back on the
+    // message thread, and one of them could be in the middle of doing so as the members it uses
+    // go. With the message thread held until the last member has gone, none of them is.
+    if (! juce::MessageManager::existsAndIsCurrentThread() && juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+        teardownLock = std::make_unique<juce::MessageManagerLock>();
+
    #if CNOIDAL_ASSIST
     assist.reset();                                 // its thread reads the preset list and hands sounds to this object
    #endif
     controllerTimer.reset();
-    if (onMessageThread())
-        closeControllerGestures (true);
+    closeControllerGestures (true);                 // (on the message thread, or with it held)
     keyboardFeed.reset();
     watcher.reset();
 }

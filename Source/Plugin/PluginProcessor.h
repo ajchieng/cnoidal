@@ -25,6 +25,9 @@ inline juce::String toJuce (const std::string& s)   { return juce::String::fromU
 
 class CnoidalProcessor : public juce::AudioProcessor
 {
+    // Declared first, so it goes last: held while everything else is taken down (see the destructor).
+    std::unique_ptr<juce::MessageManagerLock> teardownLock;
+
 public:
     CnoidalProcessor();
     ~CnoidalProcessor() override;

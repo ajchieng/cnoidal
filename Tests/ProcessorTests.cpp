@@ -1297,6 +1297,37 @@ void onScreenKeyboard()
     expect (took < 100.0, "the audio thread does not wait while the keyboard is busy (a block took " + juce::String (juce::roundToInt (took)) + " ms)");
 }
 
+// A host that lets go of the plug-in on a thread of its own, while the message thread is busy
+// with the plug-in's timer and its controllers. (Run under the address sanitizer to see a member
+// used after it has gone.)
+void destroyedOffTheMessageThread()
+{
+    int ok = 0;
+    for (int round = 0; round < 12; ++round)
+    {
+        auto rig = std::make_unique<Rig>();
+        const int id = cno::filterParam (0, cno::FltP::Cutoff);
+        rig->proc.learnController (id);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 24, 10), 0);
+        rig->block (midi);
+        rig->proc.serviceControllers();
+        for (int b = 0; b < 4; ++b)                                     // controllers waiting for the timer
+        {
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 24, 20 + b * 20), 0);
+            rig->block (midi);
+        }
+        std::atomic<bool> gone { false };
+        std::thread host ([&] { juce::Thread::sleep (5 + round); rig.reset(); gone.store (true); });
+        for (int waited = 0; waited < 5000 && ! gone.load(); waited += 1)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);      // the timer goes on firing meanwhile
+        host.join();
+        ok += gone.load() ? 1 : 0;
+    }
+    ControllerMap::shared().forget (cno::filterParam (0, cno::FltP::Cutoff));
+    expect (ok == 12, "a plug-in let go of on another thread, while its timer runs, goes cleanly (" + juce::String (ok) + " of 12)");
+}
+
 // Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
 void bypassClearsTails()
 {
@@ -1344,6 +1375,7 @@ const Case cases[] = {
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
+    { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
 };
 } // namespace
 
