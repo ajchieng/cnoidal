@@ -111,6 +111,7 @@ void Voice::changeNote (const VoiceContext& ctx, int note, float vel, int channe
 
     if (retrigger)
     {
+        finished = false;                                     // its release had just run out: it is not retired after all
         velocity = clamp01 (vel);
         random = rng.uni();
         for (auto& e : env) e.noteOn();

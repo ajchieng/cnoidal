@@ -483,6 +483,48 @@ void voiceModeSwitch()
         }
 }
 
+// MONO and LEGATO play on one voice. A key pressed in the last moment of the note before, as its
+// release runs out, must still sound: the voice must not be retired with the new note on it.
+void monoRetrigger()
+{
+    static const char* const names[] = { "Poly", "Mono", "Legato" };
+    for (int mode : { (int) VoiceMode::Mono, (int) VoiceMode::Legato })
+    {
+        auto e = makeEngine();
+        ParamValues p;
+        p[pid::VoiceMode] = (float) mode;
+        p[envParam (0, EnvP::Release)] = 0.01f;
+        p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f;
+        e->params() = p;
+
+        const Event on = event (Event::NoteOn, 60), off = event (Event::NoteOff, 60), next = event (Event::NoteOn, 64);
+        const Heard held = play (*e, 20, &on, 1);
+        expect (held.last > 1.0e-3, std::string ("a held ") + names[mode] + " note sounds");
+
+        // how many samples after the key-up the voice is retired
+        play (*e, 1, &off, 1, nullptr, 1);
+        int retired = 1;
+        while (retired < 48000 && e->display().activeVoices.load() > 0) { play (*e, 1, nullptr, 0, nullptr, 1); ++retired; }
+        expect (retired > 64 && retired < 48000, std::string ("the ") + names[mode] + " voice is retired after its release (" + num (retired) + " samples)");
+
+        // ... and a new key at every sample around that moment
+        int silent = 0, firstSilent = 0;
+        for (int wait = std::max (1, retired - 80); wait <= retired + 32; ++wait)
+        {
+            e->requestReset();
+            play (*e, 20, &on, 1);
+            play (*e, 1, &off, 1, nullptr, wait);
+            const Heard h = play (*e, 20, &next, 1);
+            if (! h.finite || ! (h.last > 0.3 * held.last))
+            {
+                if (silent++ == 0) firstSilent = wait;
+            }
+        }
+        expect (silent == 0, std::string (names[mode]) + ": a key pressed as the note before dies away sounds (silent for " + num (silent)
+                    + " of 113 moments, the first " + num (firstSilent) + " samples after the key-up; the voice is retired after " + num (retired) + ")");
+    }
+}
+
 // With the arpeggiator on, the pedal latches the keys; it must not also sustain every note the
 // arpeggiator plays, or they pile up.
 void arpWithPedal()
@@ -570,6 +612,7 @@ const Case cases[] = {
     { "non-finite-modulation", nonFiniteModulation, nullptr },
     { "non-finite-clock",      nonFiniteClock,      nullptr },
     { "voice-mode-switch",     voiceModeSwitch,     nullptr },
+    { "mono-retrigger",        monoRetrigger,       nullptr },
     { "arp-with-pedal",        arpWithPedal,        "step 1.10 of the audit fix plan" },
     { "loop-end-step",         loopEndStep,         "step 1.11 of the audit fix plan" },
 };
