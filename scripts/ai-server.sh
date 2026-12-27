@@ -107,7 +107,9 @@ case "${1:-}" in
             tail -n 20 "$LOG" || true
             exit 1
         fi
-        printf '%s\nstarted %s\nidle %s\n' "$pid" "$began" "$IDLE" > "$PIDFILE"
+        # written whole and then put in place, so that nobody reading it meanwhile sees half of it
+        printf '%s\nstarted %s\nidle %s\n' "$pid" "$began" "$IDLE" > "$PIDFILE.new"
+        mv -f "$PIDFILE.new" "$PIDFILE"
 
         printf 'Loading %s ' "$(basename "$MODEL")"
         for _ in $(seq 1 180); do
