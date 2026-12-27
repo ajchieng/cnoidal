@@ -392,10 +392,13 @@ void Engine::noteOn (int ch, int note, float velocity) noexcept
         monoVoice = (int) (v - voices);
 }
 
-void Engine::noteOff (int ch, int note) noexcept
+// `pedalHolds` is false for the arpeggiator's own notes: with the arpeggiator on the pedal latches
+// the keys, and the notes it plays keep their length.
+void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
 {
     numHeld = std::max (0, numHeld - 1);
     const int mode = toInt (baseValue[pid::VoiceMode]);
+    const bool sustain = sustainDown && pedalHolds;
 
     if (mode != VoiceMode::Poly)
     {
@@ -417,8 +420,8 @@ void Engine::noteOff (int ch, int note) noexcept
             v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime]);
             lastPitch = tuning.pitch[k.note];
         }
-        else if (sustainDown) v->sustain();
-        else                  v->release();
+        else if (sustain) v->sustain();
+        else              v->release();
         return;
     }
 
@@ -426,8 +429,8 @@ void Engine::noteOff (int ch, int note) noexcept
     for (auto& v : voices)
         if (v.isActive() && v.isHeld() && v.note() == note && (! mpe || v.channel() == ch))
         {
-            if (sustainDown) v.sustain();
-            else             v.release();
+            if (sustain) v.sustain();
+            else         v.release();
         }
 }
 

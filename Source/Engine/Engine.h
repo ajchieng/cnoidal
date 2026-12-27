@@ -157,11 +157,11 @@ public:
     double tailSeconds() const noexcept              { return (double) tail.load (std::memory_order_relaxed); }
 
 private:
-    struct Sink
+    struct Sink                                      // where the arpeggiator's notes go
     {
         Engine& e;
         void noteOn (int ch, int note, float velocity) noexcept { e.noteOn (ch, note, velocity); }
-        void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note); }
+        void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note, false); }
     };
 
     void pullSharedState() noexcept;
@@ -173,7 +173,7 @@ private:
     void keyDown (int channel, int note, float velocity) noexcept;
     void keyUp (int channel, int note) noexcept;
     void noteOn (int channel, int note, float velocity) noexcept;
-    void noteOff (int channel, int note) noexcept;
+    void noteOff (int channel, int note, bool pedalHolds = true) noexcept;
     void releaseAll (bool immediately) noexcept;
     Voice* currentMonoVoice() noexcept;
     Voice* allocateVoice() noexcept;

@@ -613,7 +613,7 @@ const Case cases[] = {
     { "non-finite-clock",      nonFiniteClock,      nullptr },
     { "voice-mode-switch",     voiceModeSwitch,     nullptr },
     { "mono-retrigger",        monoRetrigger,       nullptr },
-    { "arp-with-pedal",        arpWithPedal,        "step 1.10 of the audit fix plan" },
+    { "arp-with-pedal",        arpWithPedal,        nullptr },
     { "loop-end-step",         loopEndStep,         "step 1.11 of the audit fix plan" },
 };
 } // namespace
