@@ -38,8 +38,12 @@ struct SampleData
         return k;
     }
 
+    // `seamless`: the audio is a loop whose end runs straight on into its start (the factory pads):
+    // the guard samples then hold the other end, the reduced copies are made round the seam, and a
+    // loop over the whole sample plays all of it, frame after frame.
     static std::shared_ptr<SampleData> create (std::string name, std::string source, double sampleRate,
-                                               const float* left, const float* right, int numFrames);
+                                               const float* left, const float* right, int numFrames, bool seamless = false);
+    bool seamless = false;
 };
 
 using SamplePtr = std::shared_ptr<const SampleData>;
@@ -139,6 +143,7 @@ private:
     double pos[kMaxUnison] {};
     float  dir[kMaxUnison] {};
     bool   done[kMaxUnison] {};
+    bool   looped[kMaxUnison] {};               // has gone round the loop once (see the crossfade borrowed from after the end)
     float gL[kMaxUnison] {}, gR[kMaxUnison] {};
     float shownPos = 0.0f;
     UnisonLayout layout;

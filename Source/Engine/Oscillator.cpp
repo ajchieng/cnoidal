@@ -5,7 +5,7 @@ namespace cno
 
 // =============================================================================================
 std::shared_ptr<SampleData> SampleData::create (std::string name, std::string source, double sampleRate,
-                                                const float* left, const float* right, int numFrames)
+                                                const float* left, const float* right, int numFrames, bool seamless)
 {
     auto s = std::make_shared<SampleData>();
     s->name = std::move (name);
@@ -22,6 +22,21 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
             for (int i = 0; i < s->numFrames; ++i)
                 s->ch[0][c][(size_t) (i + kPad)] = std::isfinite (src[i]) ? clamp (src[i], -kMaxLevel, kMaxLevel) : 0.0f;   // a float file can hold anything
     }
+
+    // The guards around a seamless loop hold the audio from its other end, so a read across the
+    // seam interpolates between real neighbours and not towards silence.
+    s->seamless = seamless && s->numFrames >= 2 * kPad;
+    const auto wrapGuards = [s] (std::vector<float>& v, int frames)
+    {
+        if (! s->seamless || frames < kPad) return;
+        for (int g = 0; g < kPad; ++g)
+        {
+            v[(size_t) g] = v[(size_t) (frames + g)];                   // before the start: the end
+            v[(size_t) (frames + kPad + g)] = v[(size_t) (kPad + g)];   // after the end: the start
+        }
+    };
+    for (int c = 0; c < s->numChannels; ++c)
+        wrapGuards (s->ch[0][c], s->numFrames);
 
     // Octave-reduced copies: a linear-phase low-pass (Kaiser-windowed sinc, pass band to 0.19 fs,
     // stop band from 0.25 fs) followed by dropping every other frame.
@@ -64,11 +79,24 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
             for (int i = 0; i < half; ++i)
             {
                 const int centre = 2 * i + kPad;
-                const int lo = std::max (0, centre - M), hi = std::min (inSize - 1, centre + M);
                 float acc = 0.0f;
-                for (int j = lo; j <= hi; ++j) acc += in[(size_t) j] * fir[(size_t) (j - centre + M)];
+                if (s->seamless)                                        // round the seam: the filter reaches into the other end
+                {
+                    for (int j = centre - M; j <= centre + M; ++j)
+                    {
+                        int at = (j - kPad) % length;
+                        if (at < 0) at += length;
+                        acc += in[(size_t) (at + kPad)] * fir[(size_t) (j - centre + M)];
+                    }
+                }
+                else
+                {
+                    const int lo = std::max (0, centre - M), hi = std::min (inSize - 1, centre + M);
+                    for (int j = lo; j <= hi; ++j) acc += in[(size_t) j] * fir[(size_t) (j - centre + M)];
+                }
                 out[(size_t) (i + kPad)] = acc;
             }
+            wrapGuards (out, half);
         }
         length = half;
         ++s->numMips;
@@ -916,19 +944,29 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             pos[u] = s.reverse ? std::max (0.0, last - startFrame - apart) : std::min (last, startFrame + apart);
             dir[u] = s.reverse ? -1.0f : 1.0f;
             done[u] = false;
+            looped[u] = false;
         }
     }
 
-    // Loop region, in frames
+    // Loop region, in frames. A loop over the whole of a seamless sample is all of it: the frame
+    // after the last is the first again (as one frame shorter, it would skip one on every pass).
+    const bool forward = s.loopMode == LoopMode::Forward && ! s.reverse;
+    const bool whole = smp.seamless && forward && clamp01 (s.loopStart) <= 0.0f && clamp01 (s.loopEnd) >= 1.0f;
     double ls = (double) clamp01 (s.loopStart) * last;
-    double le = (double) clamp01 (s.loopEnd) * last;
+    double le = whole ? (double) N : (double) clamp01 (s.loopEnd) * last;
     if (le < ls + 16.0) { le = std::min (last, ls + 16.0); ls = std::max (0.0, le - 16.0); }
+    const double top = whole ? le : last;           // the furthest the position goes
     const double loopLen = le - ls;
-    double xf = (double) clamp01 (s.xfade) * 0.5 * loopLen;
-    xf = std::min (xf, ls);                         // the fade borrows audio from before the loop start
-    const bool useXfade = s.loopMode == LoopMode::Forward && ! s.reverse && xf >= 2.0;
+    const double wanted = (double) clamp01 (s.xfade) * 0.5 * loopLen;
+    const double xf = whole ? 0.0 : std::min (wanted, ls);      // the fade borrows audio from before the loop start ...
+    const bool useXfade = forward && xf >= 2.0;
     const double xfStart = le - xf;
     const float xfInv = useXfade ? (float) (1.0 / xf) : 0.0f;
+    // ... or, with nothing there, from after the loop end: once round, the audio carries on from
+    // the end for a moment and fades into the loop's start
+    const double xfAfter = (! whole && ! useXfade && forward) ? std::min (wanted, last - 2.0 - le) : 0.0;
+    const bool useAfter = xfAfter >= 2.0;
+    const float afterInv = useAfter ? (float) (1.0 / xfAfter) : 0.0f;
 
     const double baseRate = (double) s.ratio * smp.sampleRate / (double) sr;
     const bool stereo = smp.numChannels > 1;
@@ -954,7 +992,7 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
         const float* dR = smp.data (1, mip);
         double p = pos[u];
         float d = dir[u];
-        if (p > last) p = last; else if (p < 0.0) p = 0.0;       // the sample may have been swapped for a shorter one
+        if (p > top) p = top; else if (p < 0.0) p = 0.0;         // the sample may have been swapped for a shorter one
 
         for (int i = 0; i < n; ++i)
         {
@@ -976,6 +1014,16 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
                 vl += (wl - vl) * w;
                 vr += ((stereo ? hermite (dR + iq, tq) : wl) - vr) * w;
             }
+            else if (useAfter && looped[u] && p < ls + xfAfter)
+            {
+                const float w = clamp01 ((float) (p - ls) * afterInv);  // 0 at the loop start: all of what follows the end
+                const double q = (p + loopLen) * scale;
+                const int iq = (int) q;
+                const float tq = (float) (q - (double) iq);
+                const float al = hermite (dL + iq, tq);
+                vl = al + (vl - al) * w;
+                vr = (stereo ? hermite (dR + iq, tq) : al) + (vr - (stereo ? hermite (dR + iq, tq) : al)) * w;
+            }
 
             gl += dgl; gr += dgr;
             outL[i] += vl * gl; outR[i] += vr * gr; raw[i] += 0.5f * (vl + vr) * gm;
@@ -990,7 +1038,7 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             {
                 // One loop length back is the ordinary case. More than one out (the loop was moved
                 // or is shorter than a step) folds the whole way in, or the position runs off to the end.
-                if (d > 0.0f) { if (p >= le && (p -= loopLen) >= le) p = ls + std::fmod (p - ls, loopLen); }
+                if (d > 0.0f) { if (p >= le) { looped[u] = true; if ((p -= loopLen) >= le) p = ls + std::fmod (p - ls, loopLen); } }
                 else          { if (p < ls  && (p += loopLen) < ls)  p = le - std::fmod (le - p, loopLen); }
             }
             else
@@ -999,7 +1047,7 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
                 else if (d < 0.0f && p < ls)  { p = 2.0 * ls - p; d = 1.0f; }
             }
 
-            if (p < 0.0) p = 0.0; else if (p > last) p = last;
+            if (p < 0.0) p = 0.0; else if (p > top) p = top;
         }
 
         pos[u] = p; dir[u] = d;

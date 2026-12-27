@@ -916,6 +916,68 @@ void grainsAndUnisonStarts()
     expect (hotter < 4.0, "a sample with UNISON 16 is not much louder than with one voice as it starts (" + num (hotter) + " dB): its voices do not start in step");
 }
 
+// Loops over a seamless sample play all of it, frame after frame, at its own pitch and above it;
+// and a loop that starts at the very beginning still fades into itself.
+void seamlessLoops()
+{
+    const auto sineOf = [] (int frames, double hz, bool seamless)
+    {
+        std::vector<float> v ((size_t) frames);
+        for (int i = 0; i < frames; ++i) v[(size_t) i] = 0.5f * (float) std::sin (2.0 * kPi * hz * i / 48000.0);
+        return SampleData::create ("Sine", "test", 48000.0, v.data(), nullptr, frames, seamless);
+    };
+    const auto play = [] (const SampleData& smp, float ratio, float loopEnd, float xfade, int seconds)
+    {
+        SampleOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (1u);
+        SampleOsc::Settings st;
+        st.sample = &smp;
+        st.ratio = ratio;
+        st.loopMode = LoopMode::Forward;
+        st.loopEnd = loopEnd;
+        st.xfade = xfade;
+        std::vector<float> l (16), r (16), raw (16), out;
+        for (int b = 0; b < 48000 * seconds / 16; ++b)
+        {
+            osc.render (l.data(), r.data(), raw.data(), 16, st);
+            out.insert (out.end(), raw.begin(), raw.end());
+        }
+        return out;
+    };
+    const auto largestStep = [] (const std::vector<float>& x, size_t from)
+    {
+        double step = 0.0;
+        for (size_t i = from + 1; i < x.size(); ++i) step = std::max (step, (double) std::abs (x[i] - x[i - 1]));
+        return step;
+    };
+
+    // 100 cycles of 1 kHz in 4800 frames: a seamless loop
+    const auto loop = sineOf (4800, 1000.0, true);
+    const double smoothStep = 2.0 * kPi * 1000.0 / 48000.0 * 0.5;
+    const double whole = largestStep (play (*loop, 1.0f, 1.0f, 0.0f, 1), 0);
+    expect (whole < 1.1 * smoothStep, "a loop over the whole of a seamless sample skips nothing at the seam (largest step " + num (whole)
+                + ", the sine's own " + num (smoothStep) + ")");
+
+    // two octaves up, where a reduced copy is read: no dip at the seam
+    const auto up = play (*loop, 4.0f, 1.0f, 0.0f, 1);
+    double lowest = 1.0e9, highest = 0.0;
+    for (size_t at = 4800; at + 12 < up.size(); at += 3)                 // a quarter of a millisecond at a time
+    {
+        double e = 0.0;
+        for (size_t i = at; i < at + 12; ++i) e += (double) up[i] * up[i];
+        lowest = std::min (lowest, e); highest = std::max (highest, e);
+    }
+    const double dip = 10.0 * std::log10 (lowest / highest);
+    expect (dip > -1.0, "the same loop two octaves up keeps its level at the seam (the quietest quarter millisecond is " + num (dip) + " dB under the loudest)");
+
+    // a loop from the very start of a sample that is not seamless, with X-FADE up: it fades into itself
+    const auto plain = sineOf (48000, 1000.5, false);                  // (the loop's end is a quarter cycle off its start)
+    const auto faded = play (*plain, 1.0f, 0.5f, 0.5f, 2);
+    const double seam = largestStep (faded, 24000 + 100);
+    expect (seam < 1.5 * 2.0 * kPi * 1000.5 / 48000.0 * 0.5, "a loop starting at the very beginning, with X-FADE, has no click where it goes round (largest step " + num (seam) + ")");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -941,6 +1003,7 @@ const Case cases[] = {
     { "sub-triangle-aliases",  subTriangleAliases,  nullptr },
     { "smooth-morphs",         smoothMorphs,        nullptr },
     { "grains-and-unison",     grainsAndUnisonStarts, nullptr },
+    { "seamless-loops",        seamlessLoops,       nullptr },
 };
 } // namespace
 
