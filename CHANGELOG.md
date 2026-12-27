@@ -99,6 +99,29 @@ compared with a recorded fingerprint on every test run).
   says "ready" only for the server it started, and keeps its record of a server that did not
   stop.
 
+ASK: how the plug-in talks to the model's server.
+
+- START runs the model on port 8090, or on a free port of its own when something else holds
+  8090, with a key made for each launch; requests carry it, and what answers is taken for the
+  model only if it accepts the key and holds the model that was started. Anything else on port
+  8090 is shown as "Not started here" and sent nothing until you press the new USE IT button.
+- Requests go to 127.0.0.1 and nowhere else, follow no redirect and no proxy, and are held to
+  limits: an answer of endless length, one that trickles out or one that never comes no longer
+  hangs or fills the page. A reply counts only when the server says it has finished; a broken
+  connection or a server that went quiet is reported as such, and a request has ten minutes in
+  all. A server that hangs up while a request is being sent no longer ends the host.
+- START runs `llama-server` only if it, and the folder it is in, belong to you or the system and
+  nobody else can change them, and gives it an environment of its own. It refuses a llama.cpp
+  older than the 1.2.0 it was tried with. The page shows which program START runs.
+- Every Cnoidal using the model holds a lease on it: STOP warns when another is using it (STOP
+  FOR ALL stops it anyway), the last one to close stops a model that START loaded, and a model
+  left asleep after a crash is stopped by the next ASK page that looks.
+- CANCEL takes back a request still waiting behind START at once, and stops one being played
+  and measured; STOP reaches the reading of the reference after START. A long conversation
+  about one sound no longer outgrows what the model can read.
+- The manual and README say where to get the model file, its size and checksum, and which
+  llama.cpp was tried. Help texts suit each system and no longer name developer scripts.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 
