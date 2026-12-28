@@ -43,8 +43,13 @@ namespace col
     inline juce::Colour rule (float strength)    { return paper.interpolatedWith (ink, strength); }
 }
 
-void applyPalette (bool night);         // the editor rebuilds itself afterwards
+void applyPalette (bool night);         // the open editors then repaint in it (CnoidalEditor::setNightChart)
 bool isNightPalette() noexcept;
+
+// A text box's own colours in the current palette, with what is already typed in it and the hint
+// it shows when empty: for when the box is made, and again from lookAndFeelChanged() when the
+// palette changes (a colour set on the box itself does not follow the palette by itself).
+void colourTextBox (juce::TextEditor& box, juce::Colour outline, juce::Colour focusedOutline);
 
 enum class Weight { Regular, Medium, SemiBold, Bold };
 

@@ -488,14 +488,11 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
 
     nameBox.setFont (uiFont (15.0f, Weight::Medium));
     nameBox.setIndents (0, 5);
-    nameBox.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-    nameBox.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-    nameBox.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    nameBox.setColour (juce::TextEditor::textColourId, col::ink);
     nameBox.setSelectAllWhenFocused (true);
     nameBox.setInputRestrictions (48);
     nameBox.setText (name.substring (0, 48), false);
     nameBox.setTextToShowWhenEmpty ("Name", col::slate);
+    lookAndFeelChanged();
     nameBox.onReturnKey = [this] { grabKeyboardFocus(); };
     nameBox.onEscapeKey = [this] { grabKeyboardFocus(); };
     nameBox.onTextChange = [this]
@@ -590,7 +587,6 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     cancelButton.onClick = [this] { cancel(); };
     applyButton.onClick = [this] { apply(); };
     applyButton.primary = true;
-    cancelButton.litColour = col::buoy;
 
     for (auto* b : { &duplicate, &remove, &morph, &saveButton, &cancelButton, &applyButton })
         styleButton (*b);

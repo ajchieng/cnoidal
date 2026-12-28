@@ -1237,9 +1237,6 @@ MatrixPage::MatrixPage (UiContext& c)
     {
         editor->setFont (uiFont (13.0f));
         editor->setIndents (0, 4);
-        editor->setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        editor->setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        editor->setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         editor->onFocusLost = [this] { commitInfo(); };
         editor->onTextChange = [this] { typed = true; startTimer (500); };     // saved after a pause, not only when the box is left
         addAndMakeVisible (*editor);
@@ -1262,15 +1259,14 @@ MatrixPage::MatrixPage (UiContext& c)
 // Text already in an editor keeps the colour it was typed in: repaint it in the current palette.
 void MatrixPage::lookAndFeelChanged()
 {
-    for (auto* editor : { &author, &notes })
-    {
-        editor->setColour (juce::TextEditor::textColourId, col::ink);
-        editor->setColour (juce::TextEditor::highlightColourId, col::buoy.withAlpha (0.25f));
-        editor->setColour (juce::CaretComponent::caretColourId, col::ink);
-        editor->applyColourToAllText (col::ink);
-    }
     author.setTextToShowWhenEmpty ("Who made this sound", col::slate);
     notes.setTextToShowWhenEmpty ("What it is for, how to play it", col::slate);
+    for (auto* editor : { &author, &notes })
+    {
+        colourTextBox (*editor, juce::Colours::transparentBlack, juce::Colours::transparentBlack);
+        editor->setColour (juce::TextEditor::highlightColourId, col::buoy.withAlpha (0.25f));
+        editor->setColour (juce::CaretComponent::caretColourId, col::ink);
+    }
 }
 
 MatrixPage::~MatrixPage()

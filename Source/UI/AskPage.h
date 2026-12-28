@@ -28,6 +28,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override;
 
     // the columns: 01 Conversation, 02 Changes, then 03 Sound over 04 Model
     static constexpr int kTalkX = 24, kTalkW = 572, kChangesX = 644, kChangesW = 292, kSoundX = 984, kSoundW = 272;

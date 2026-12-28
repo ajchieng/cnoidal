@@ -66,7 +66,7 @@ public:
         };
         header.onNightChart = [] (bool night)
         {
-            // the windows are rebuilt, this header with them: not from inside its own menu
+            // every window repaints: after the menu has gone
             juce::MessageManager::callAsync ([night] { CnoidalEditor::setNightChart (night); });
         };
 
@@ -306,9 +306,14 @@ CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
         scale = juce::jmax (0.7f, juce::jmin (scale, fits));
     }
 
-    // the palette is shared by every window in the process; a new one follows the saved choice
+    // The palette is shared by every window in the process; a new one follows the saved choice (it
+    // may have been changed in another program), and the windows already open follow it too.
     if (settings::nightChart() != isNightPalette())
+    {
         applyPalette (settings::nightChart());
+        for (auto* e : openEditors())
+            e->paletteChanged();
+    }
     look.paletteChanged();
     openEditors().add (this);
     setLookAndFeel (&look);
@@ -350,23 +355,22 @@ void CnoidalEditor::resized()
         proc.uiScale.store (scale);
 }
 
+// Every window is repainted where it is: an open wavetable drawing, a half-typed name, a search
+// or a MIDI learn under way stay as they were (they used to be lost with a rebuilt window).
 void CnoidalEditor::setNightChart (bool night)
 {
     settings::setNightChart (night);
+    if (night == isNightPalette())
+        return;
     applyPalette (night);
     for (auto* e : openEditors())
-        e->rebuild();
+        e->paletteChanged();
 }
 
-void CnoidalEditor::rebuild()
+void CnoidalEditor::paletteChanged()
 {
     look.paletteChanged();
-    tooltips.reset();
-    content.reset();
-    content = std::make_unique<Content> (proc, *this);
-    addAndMakeVisible (*content);
-    tooltips = std::make_unique<juce::TooltipWindow> (content.get(), 700);
-    resized();
+    sendLookAndFeelChange();        // each part that keeps colours of its own sets them again (lookAndFeelChanged)
     repaint();
 }
 

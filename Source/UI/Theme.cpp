@@ -135,6 +135,15 @@ bool isNightPalette() noexcept
     return night;
 }
 
+void colourTextBox (juce::TextEditor& box, juce::Colour outline, juce::Colour focusedOutline)
+{
+    box.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    box.setColour (juce::TextEditor::outlineColourId, outline);
+    box.setColour (juce::TextEditor::focusedOutlineColourId, focusedOutline);
+    box.applyColourToAllText (col::ink);                // (and sets the colour for what is typed next)
+    box.setTextToShowWhenEmpty (box.getTextToShowWhenEmpty(), col::slate);
+}
+
 // On the chart every modulation source is the one signal colour; codes, not colours, tell them apart.
 juce::Colour modColour (int s)
 {

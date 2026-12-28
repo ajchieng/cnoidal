@@ -398,6 +398,8 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
         setModel (this);
         setRowHeight (30);
         setOutlineThickness (0);
+        getViewport()->setScrollBarThickness (8);       // as it has always been drawn (it took JUCE's own width, being made before it is
+                                                        // in the window): fixed, so that a change of palette does not widen it
         setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     }
 
@@ -678,10 +680,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 
     styleBox (search);
     search.setIndents (34, 7);
-    search.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-    search.setColour (juce::TextEditor::outlineColourId, col::ink);
-    search.setColour (juce::TextEditor::focusedOutlineColourId, col::buoy);
-    search.setColour (juce::TextEditor::textColourId, col::ink);
+    colourTextBox (search, col::ink, col::buoy);
     search.onTextChange = [this] { applyFilter(); };
     search.onEscapeKey = [this] { if (search.isEmpty()) close(); else search.setText ({}, true); };
     search.onReturnKey = [this] { presetList->grabKeyboardFocus(); };
@@ -728,7 +727,6 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
             ctx.showMessage (ok ? "Moved \"" + doomed.name + "\" to the Trash" : "Could not delete \"" + doomed.name + "\"");
         refresh();
     };
-    deleteButton.litColour = col::buoy;
 
     for (auto* b : { &closeButton, &saveButton, &deleteButton, &revealButton })
     {
@@ -1030,13 +1028,7 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
     nameBox.setTextToShowWhenEmpty ("Name", col::slate);
     categoryBox.setTextToShowWhenEmpty ("User", col::slate);
     authorBox.setTextToShowWhenEmpty ("Your name", col::slate);
-    for (auto* box : { &nameBox, &categoryBox, &authorBox })
-    {
-        box->setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        box->setColour (juce::TextEditor::outlineColourId, col::rule (0.4f));
-        box->setColour (juce::TextEditor::focusedOutlineColourId, col::ink);
-        box->setColour (juce::TextEditor::textColourId, col::ink);
-    }
+    lookAndFeelChanged();
 
     categories.filled = false;
     categories.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (9.0f, 9.0f), 3, colour, 1.4f); };

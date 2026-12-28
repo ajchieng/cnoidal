@@ -2469,6 +2469,49 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         expect (proc.patch().notes == original + " Kept.", "author-notes: typing just before the window closes is kept (\"" + proc.patch().notes + "\")");
     }
 
+    // ---- 5.2: Night chart repaints the windows where they are, and a new window brings the others along
+    if (wanted ("night-chart"))
+    {
+        CnoidalEditor::setNightChart (false);
+        UiDriver a (host);
+        auto* rootBefore = a.find ("cnoidalRoot");
+        a.cnoidal().showWavetableEditor (0, true);
+        a.settle();
+        auto* tableEditor = a.find ("wavetableEditor");
+        auto* name = dynamic_cast<juce::TextEditor*> (a.find ("wavetableName"));
+        expect (tableEditor != nullptr && name != nullptr, "night-chart: the wavetable editor is open, with its name box");
+        if (name != nullptr)
+        {
+            a.click (a.at (*name));
+            name->setText ("Half drawn", true);
+            a.settle();
+        }
+
+        CnoidalEditor::setNightChart (true);
+        a.settle (120);
+        // (the name box is only looked at if it is still the same one: a rebuilt window deleted it)
+        const bool same = tableEditor != nullptr && name != nullptr && a.find ("cnoidalRoot") == rootBefore
+                       && a.find ("wavetableEditor") == tableEditor && a.find ("wavetableName") == name;
+        expect (isNightPalette() && same && name->getText() == "Half drawn",
+                "night-chart: switching to the night chart keeps the window as it was: the wavetable editor, its drawing and its half-typed name");
+        expect (a.editor->getLookAndFeel().findColour (juce::TextEditor::textColourId) == col::ink && same
+                    && name->findColour (juce::TextEditor::textColourId) == col::ink,
+                "night-chart: and it is drawn in the night palette, text that was typed included");
+
+        // The choice changed somewhere else (another program): a new window takes it up, and the
+        // one already open goes along with it.
+        CnoidalEditor::setNightChart (false);
+        a.settle();
+        settings::setNightChart (true);
+        {
+            UiDriver b (host);
+            expect (isNightPalette(), "night-chart: a window opened after the choice changed elsewhere is in the night palette");
+            expect (a.editor->getLookAndFeel().findColour (juce::TextEditor::textColourId) == col::ink,
+                    "night-chart: and the window that was already open is repainted in it, not left half in the day palette");
+        }
+        CnoidalEditor::setNightChart (false);
+    }
+
     return ran;
 }
 

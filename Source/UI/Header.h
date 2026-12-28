@@ -85,6 +85,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override      { colourTextBox (search, col::ink, col::buoy); }
 
     std::function<void()> onSave;
 
@@ -133,6 +134,11 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override
+    {
+        for (auto* box : { &nameBox, &categoryBox, &authorBox })
+            colourTextBox (*box, col::rule (0.4f), col::ink);
+    }
 
     // The category the dialog opens with next time, in place of the sound's own.
     void suggestCategory (const juce::String& category)    { suggested = category; }

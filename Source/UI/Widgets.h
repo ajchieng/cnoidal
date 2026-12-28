@@ -152,7 +152,6 @@ public:
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
-    juce::Colour colour = col::accent;      // kept for callers; the chart draws every fader alike
     bool showLabel = true;
 
     // the space a fader wants in each look
@@ -229,8 +228,6 @@ public:
     void mouseExit (const juce::MouseEvent&) override    { hover = false; repaint(); }
     bool isOn() const noexcept                           { return current > 0.5f; }
 
-    juce::Colour colour = col::accent;
-
 private:
     const Style style;
     bool hover = false;
@@ -249,7 +246,6 @@ public:
     int  getSelected() const noexcept                    { return selected; }
 
     std::function<void (int)> onSelect;
-    juce::Colour colour = col::accent;
     bool underline = false;             // tab look: text with an orange line under the selection
     bool packed = false;                // with underline: the options at their own width from the left, not spread out
     float gap = 12.0f;                  // between packed options
@@ -289,7 +285,6 @@ public:
     bool filled = true;                 // an outlined box; false: the text or icon alone
     bool primary = false;               // the main action: filled with ink
     bool lit = false;                   // outlined in orange (a panel it opens is open)
-    juce::Colour litColour = col::accent;
 };
 
 // A modulation source that can be dragged onto any knob. Also used as the tabs of the

@@ -36,8 +36,6 @@ public:
     void fileDragExit (const juce::StringArray&) override              { fileOver = false; repaint(); }
     void filesDropped (const juce::StringArray& files, int, int) override;
 
-    juce::Colour colour = col::accent;
-
 private:
     struct State
     {
@@ -82,8 +80,6 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-
-    juce::Colour colour = col::accent;
 
 private:
     void tick() override;

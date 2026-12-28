@@ -29,7 +29,7 @@ public:
 
 private:
     class Content;
-    void rebuild();                         // a new Content, in the palette that is current
+    void paletteChanged();                  // repaint everything in the palette that is current (nothing is rebuilt)
 
     CnoidalProcessor& proc;
     CnoidalLookAndFeel look;

@@ -1059,7 +1059,7 @@ void Segmented::paint (juce::Graphics& g)
             g.drawText (text, seg, juce::Justification::centred, false);
             if (on)
             {
-                g.setColour (colour);
+                g.setColour (col::accent);
                 g.fillRect (juce::Rectangle<float> (tw, 2.0f).withCentre ({ seg.getCentreX(), seg.getBottom() - 1.0f }));
             }
         }
@@ -1135,7 +1135,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
             g.setColour (col::ink.withAlpha (down ? 0.1f : 0.05f));
             g.fillRect (b);
         }
-        g.setColour (lit ? litColour : (enabled ? col::ink : col::rule (0.35f)));
+        g.setColour (lit ? col::accent : (enabled ? col::ink : col::rule (0.35f)));
         g.drawRect (b, lit ? 1.5f : 1.0f);
         if (lit) c = col::buoyText;
     }

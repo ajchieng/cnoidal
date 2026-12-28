@@ -70,16 +70,18 @@ namespace
         }
     }
 
+    void colourBox (juce::TextEditor& box)
+    {
+        colourTextBox (box, col::ink, col::buoy);
+        box.setColour (juce::TextEditor::highlightColourId, col::ink.withAlpha (0.14f));
+        box.setColour (juce::CaretComponent::caretColourId, col::ink);
+    }
+
     void styleBox (juce::TextEditor& box)
     {
         box.setFont (uiFont (14.0f));
         box.setIndents (10, 8);
-        box.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        box.setColour (juce::TextEditor::outlineColourId, col::ink);
-        box.setColour (juce::TextEditor::focusedOutlineColourId, col::buoy);
-        box.setColour (juce::TextEditor::textColourId, col::ink);
-        box.setColour (juce::TextEditor::highlightColourId, col::ink.withAlpha (0.14f));
-        box.setColour (juce::CaretComponent::caretColourId, col::ink);
+        colourBox (box);
     }
 }
 
@@ -363,6 +365,12 @@ void AskPage::visibilityChanged()
     }
     if (showing)
         refresh();
+}
+
+void AskPage::lookAndFeelChanged()
+{
+    colourBox (input);
+    updateButtons();                                    // (the hint in the box is set there)
 }
 
 void AskPage::resized()
