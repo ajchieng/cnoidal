@@ -1,13 +1,21 @@
 #!/bin/bash
-# Builds the release (universal: Apple silicon + Intel) and wraps it in a macOS installer:
+# Builds the release (universal: Apple silicon + Intel), runs the tests on it and wraps it in a
+# macOS installer:
 #
 #   dist/Cnoidal-<version>-macOS.pkg
 #
-# The installer lets the user pick Audio Unit, VST3, CLAP and the standalone application.
+# The installer lets the user pick Audio Unit, VST3, CLAP and the standalone application, and
+# always adds the uninstaller, as /Library/Application Support/Cnoidal/Uninstall Cnoidal.command.
+#
+# A release is made from a clean working tree whose commit is tagged v<version> (git tag v1.2.0),
+# with all four formats built (CLAP needs ./clap-juce-extensions: scripts/bootstrap.sh), and
+# only once every test passes. --not-a-release packages whatever is there, for trying the
+# installer out; the file is then called Cnoidal-<version>-unreleased-macOS.pkg.
 #
 # Signing. Without any settings the bundles get a local ("ad-hoc") signature and the installer is
 # unsigned: fine for your own machines, but Gatekeeper warns on anyone else's. For a public
-# release set these (they need a paid Apple Developer account):
+# release set all three (they need a paid Apple Developer account); some but not all of them is
+# refused, since that gives an installer Gatekeeper rejects:
 #
 #   SIGN_APP="Developer ID Application: Your Name (TEAMID)"
 #   SIGN_INSTALLER="Developer ID Installer: Your Name (TEAMID)"
@@ -17,7 +25,10 @@
 #
 #   SIGN_APP=... SIGN_INSTALLER=... NOTARY_PROFILE=... scripts/package-macos.sh
 #
-#   scripts/package-macos.sh --skip-build     package what is already in ./build-release
+#   scripts/package-macos.sh --skip-build     package what is already in ./build-release (tested again)
+#
+# The names, codes and version come from the build (build-release/cnoidal-identity.sh, written by
+# CMake from the block at the top of CMakeLists.txt).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,27 +39,75 @@ DIST=dist
 SIGN_APP="${SIGN_APP:-}"
 SIGN_INSTALLER="${SIGN_INSTALLER:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+SKIP_BUILD=0
+RELEASE=1
+for arg in "$@"; do
+    case "$arg" in
+        --skip-build)     SKIP_BUILD=1 ;;
+        --not-a-release)  RELEASE=0 ;;
+        *) echo "Unknown option: $arg"; exit 2 ;;
+    esac
+done
 
-if [ "${1:-}" != "--skip-build" ]; then
+stop() { echo "Not packaged: $1"; exit 1; }
+
+# ---- what may be packaged ----------------------------------------------------------------------
+SIGNING_SET=0
+for s in "$SIGN_APP" "$SIGN_INSTALLER" "$NOTARY_PROFILE"; do
+    if [ -n "$s" ]; then SIGNING_SET=$((SIGNING_SET + 1)); fi
+done
+[ "$SIGNING_SET" = 0 ] || [ "$SIGNING_SET" = 3 ] \
+    || stop "SIGN_APP, SIGN_INSTALLER and NOTARY_PROFILE are set $SIGNING_SET of 3: set all three, or none (see the top of this script)."
+
+if [ "$RELEASE" = 1 ] && [ -n "$(git status --porcelain)" ]; then
+    git status --short | head -20
+    stop "the working tree has changes (above). Commit them, or use --not-a-release."
+fi
+
+if [ "$SKIP_BUILD" = 0 ]; then
     GENERATOR=()
     if command -v ninja > /dev/null 2>&1; then GENERATOR=(-G Ninja); fi
     cmake -S . -B "$BUILD" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=ON -DCNOIDAL_COPY_AFTER_BUILD=OFF
-    cmake --build "$BUILD" --config Release --parallel
+fi
+[ -f "$BUILD/cnoidal-identity.sh" ] || stop "no $BUILD/cnoidal-identity.sh: build first, without --skip-build."
+. "$BUILD/cnoidal-identity.sh"
+NAME="$CNOIDAL_PRODUCT_NAME"
+ID="$CNOIDAL_BUNDLE_ID"
+VERSION="$CNOIDAL_VERSION"
+
+if [ "$RELEASE" = 1 ] && ! git tag --points-at HEAD | grep -qx "v$VERSION"; then
+    stop "this commit is not tagged v$VERSION. Tag it (git tag v$VERSION), or use --not-a-release."
 fi
 
-VERSION=$(sed -n 's/^project(Cnoidal VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-[ -n "$VERSION" ] || { echo "Could not read the version from CMakeLists.txt"; exit 1; }
-for b in AU/Cnoidal.component VST3/Cnoidal.vst3 Standalone/Cnoidal.app; do
-    [ -e "$ART/$b" ] || { echo "Missing $ART/$b"; exit 1; }
+if [ "$SKIP_BUILD" = 0 ]; then
+    cmake --build "$BUILD" --config Release --parallel
+fi
+for b in "AU/$NAME.component" "VST3/$NAME.vst3" "CLAP/$NAME.clap" "Standalone/$NAME.app"; do
+    [ -e "$ART/$b" ] || stop "$ART/$b was not built (a CLAP build needs ./clap-juce-extensions: scripts/bootstrap.sh)."
 done
-HAVE_CLAP=0; [ -e "$ART/CLAP/Cnoidal.clap" ] && HAVE_CLAP=1
 
-echo "Packaging Cnoidal $VERSION"
-rm -rf "$STAGE"; mkdir -p "$STAGE/au" "$STAGE/vst3" "$STAGE/clap" "$STAGE/app" "$STAGE/pkg" "$STAGE/resources" "$DIST"
-cp -R "$ART/AU/Cnoidal.component"  "$STAGE/au/"
-cp -R "$ART/VST3/Cnoidal.vst3"     "$STAGE/vst3/"
-cp -R "$ART/Standalone/Cnoidal.app" "$STAGE/app/"
-[ "$HAVE_CLAP" = 1 ] && cp -R "$ART/CLAP/Cnoidal.clap" "$STAGE/clap/"
+echo "Testing the build ..."
+(cd "$BUILD" && ctest --output-on-failure -C Release) || stop "a test failed (above)."
+
+OUT_NAME="$NAME-$VERSION-macOS.pkg"
+[ "$RELEASE" = 1 ] || OUT_NAME="$NAME-$VERSION-unreleased-macOS.pkg"
+echo "Packaging $NAME $VERSION"
+rm -rf "$STAGE"; mkdir -p "$STAGE/au" "$STAGE/vst3" "$STAGE/clap" "$STAGE/app" "$STAGE/uninstaller" "$STAGE/pkg" "$STAGE/resources" "$DIST"
+cp -R "$ART/AU/$NAME.component"  "$STAGE/au/"
+cp -R "$ART/VST3/$NAME.vst3"     "$STAGE/vst3/"
+cp -R "$ART/CLAP/$NAME.clap"     "$STAGE/clap/"
+cp -R "$ART/Standalone/$NAME.app" "$STAGE/app/"
+
+# The uninstaller, with this build's names written into it.
+UNINSTALLER="$STAGE/uninstaller/Uninstall $NAME.command"
+{
+    echo "#!/bin/bash"
+    grep '^CNOIDAL_' "$BUILD/cnoidal-identity.sh"
+    echo "CNOIDAL_IDENTITY_KNOWN=1"
+    tail -n +2 scripts/uninstall-macos.sh
+} > "$UNINSTALLER"
+chmod 755 "$UNINSTALLER"
+bash -n "$UNINSTALLER" || stop "the uninstaller does not parse."
 
 # ---- sign the bundles --------------------------------------------------------------------
 sign() {
@@ -59,14 +118,9 @@ sign() {
     fi
     codesign --verify --strict --all-architectures "$1"
 }
-sign "$STAGE/au/Cnoidal.component"
-sign "$STAGE/vst3/Cnoidal.vst3"
-sign "$STAGE/app/Cnoidal.app"
-[ "$HAVE_CLAP" = 1 ] && sign "$STAGE/clap/Cnoidal.clap"
-
-for b in "$STAGE/au/Cnoidal.component" "$STAGE/vst3/Cnoidal.vst3" "$STAGE/app/Cnoidal.app"; do
-    name=$(basename "$b"); exe="$b/Contents/MacOS/Cnoidal"
-    echo "  $name: $(lipo -archs "$exe")"
+for b in "$STAGE/au/$NAME.component" "$STAGE/vst3/$NAME.vst3" "$STAGE/clap/$NAME.clap" "$STAGE/app/$NAME.app"; do
+    sign "$b"
+    echo "  $(basename "$b"): $(lipo -archs "$b/Contents/MacOS/$NAME")"
 done
 
 # ---- one component package per format ------------------------------------------------------
@@ -84,18 +138,20 @@ component() {      # <folder> <install location> <identifier suffix>
         done
         i=$((i + 1))
     done
-    [ "$i" -gt 0 ] || { echo "No bundle found in $STAGE/$1"; exit 1; }
+    [ "$i" -gt 0 ] || stop "no bundle found in $STAGE/$1"
     pkgbuild --quiet --root "$STAGE/$1" --component-plist "$plist" --install-location "$2" \
-             --identifier "com.chieng.cnoidal.$3" --version "$VERSION" "$STAGE/pkg/cnoidal-$3.pkg"
+             --identifier "$ID.$3" --version "$VERSION" "$STAGE/pkg/$3.pkg"
 }
 component au   "/Library/Audio/Plug-Ins/Components" au
 component vst3 "/Library/Audio/Plug-Ins/VST3"       vst3
+component clap "/Library/Audio/Plug-Ins/CLAP"       clap
 component app  "/Applications"                      app
-[ "$HAVE_CLAP" = 1 ] && component clap "/Library/Audio/Plug-Ins/CLAP" clap
+pkgbuild --quiet --root "$STAGE/uninstaller" --install-location "/Library/Application Support/$NAME" \
+         --identifier "$ID.uninstaller" --version "$VERSION" "$STAGE/pkg/uninstaller.pkg"
 
 # ---- the installer ---------------------------------------------------------------------------
 cat > "$STAGE/resources/welcome.txt" <<TXT
-Cnoidal $VERSION
+$NAME $VERSION
 
 A hybrid wavetable, sample and granular synthesizer.
 
@@ -104,22 +160,18 @@ This installer adds the plug-in formats you choose on the next page:
   Audio Unit    Logic Pro, GarageBand, MainStage
   VST3          Ableton Live, Cubase, FL Studio, Studio One, Reaper and others
   CLAP          Bitwig Studio, Reaper, Studio One and others
-  Application   Cnoidal on its own, without a host
+  Application   $NAME on its own, without a host
+
+It also adds an uninstaller, which removes them again:
+/Library/Application Support/$NAME/Uninstall $NAME.command
 
 Requires macOS 10.15 or later, on Apple silicon or Intel.
 TXT
 
-CLAP_LINE=""; CLAP_CHOICE=""; CLAP_REF=""
-if [ "$HAVE_CLAP" = 1 ]; then
-    CLAP_LINE='<line choice="clap"/>'
-    CLAP_CHOICE='<choice id="clap" title="CLAP" description="For Bitwig Studio, Reaper, Studio One and other CLAP hosts."><pkg-ref id="com.chieng.cnoidal.clap"/></choice>'
-    CLAP_REF="<pkg-ref id=\"com.chieng.cnoidal.clap\" version=\"$VERSION\">cnoidal-clap.pkg</pkg-ref>"
-fi
-
 cat > "$STAGE/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>Cnoidal $VERSION</title>
+    <title>$NAME $VERSION</title>
     <welcome file="welcome.txt" mime-type="text/plain"/>
     <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <volume-check>
@@ -131,21 +183,24 @@ cat > "$STAGE/distribution.xml" <<XML
     <choices-outline>
         <line choice="au"/>
         <line choice="vst3"/>
-        $CLAP_LINE
+        <line choice="clap"/>
         <line choice="app"/>
+        <line choice="uninstaller"/>
     </choices-outline>
-    <choice id="au" title="Audio Unit" description="For Logic Pro, GarageBand and MainStage."><pkg-ref id="com.chieng.cnoidal.au"/></choice>
-    <choice id="vst3" title="VST3" description="For Ableton Live, Cubase, FL Studio, Studio One, Reaper and other VST3 hosts."><pkg-ref id="com.chieng.cnoidal.vst3"/></choice>
-    $CLAP_CHOICE
-    <choice id="app" title="Standalone application" description="Cnoidal on its own, in the Applications folder."><pkg-ref id="com.chieng.cnoidal.app"/></choice>
-    <pkg-ref id="com.chieng.cnoidal.au" version="$VERSION">cnoidal-au.pkg</pkg-ref>
-    <pkg-ref id="com.chieng.cnoidal.vst3" version="$VERSION">cnoidal-vst3.pkg</pkg-ref>
-    $CLAP_REF
-    <pkg-ref id="com.chieng.cnoidal.app" version="$VERSION">cnoidal-app.pkg</pkg-ref>
+    <choice id="au" title="Audio Unit" description="For Logic Pro, GarageBand and MainStage."><pkg-ref id="$ID.au"/></choice>
+    <choice id="vst3" title="VST3" description="For Ableton Live, Cubase, FL Studio, Studio One, Reaper and other VST3 hosts."><pkg-ref id="$ID.vst3"/></choice>
+    <choice id="clap" title="CLAP" description="For Bitwig Studio, Reaper, Studio One and other CLAP hosts."><pkg-ref id="$ID.clap"/></choice>
+    <choice id="app" title="Standalone application" description="$NAME on its own, in the Applications folder."><pkg-ref id="$ID.app"/></choice>
+    <choice id="uninstaller" title="Uninstaller" description="Always added: /Library/Application Support/$NAME/Uninstall $NAME.command removes $NAME again." enabled="false" selected="true"><pkg-ref id="$ID.uninstaller"/></choice>
+    <pkg-ref id="$ID.au" version="$VERSION">au.pkg</pkg-ref>
+    <pkg-ref id="$ID.vst3" version="$VERSION">vst3.pkg</pkg-ref>
+    <pkg-ref id="$ID.clap" version="$VERSION">clap.pkg</pkg-ref>
+    <pkg-ref id="$ID.app" version="$VERSION">app.pkg</pkg-ref>
+    <pkg-ref id="$ID.uninstaller" version="$VERSION">uninstaller.pkg</pkg-ref>
 </installer-gui-script>
 XML
 
-OUT="$DIST/Cnoidal-$VERSION-macOS.pkg"
+OUT="$DIST/$OUT_NAME"
 rm -f "$OUT"
 SIGN_ARGS=()      # (the ${X[@]+...} form below is what bash 3.2, as shipped with macOS, needs for an empty array)
 if [ -n "$SIGN_INSTALLER" ]; then SIGN_ARGS=(--sign "$SIGN_INSTALLER" --timestamp); fi
@@ -154,10 +209,10 @@ productbuild --quiet --distribution "$STAGE/distribution.xml" --package-path "$S
 
 # macOS's own installer tool has to accept what was just written
 installer -dominfo -pkg "$OUT" 2> /dev/null | grep -q LocalSystem \
-    || { echo "The macOS installer does not accept $OUT: check distribution.xml in $STAGE"; exit 1; }
+    || stop "the macOS installer does not accept $OUT: check distribution.xml in $STAGE"
 
 # ---- notarize ----------------------------------------------------------------------------------
-if [ -n "$NOTARY_PROFILE" ] && [ -n "$SIGN_INSTALLER" ]; then
+if [ "$SIGNING_SET" = 3 ]; then
     echo "Sending the installer to Apple for notarization (this takes a few minutes) ..."
     xcrun notarytool submit "$OUT" --keychain-profile "$NOTARY_PROFILE" --wait
     xcrun stapler staple "$OUT"
@@ -165,7 +220,9 @@ fi
 
 echo
 echo "Wrote $OUT ($(du -h "$OUT" | cut -f1 | tr -d ' '))"
-if [ -z "$SIGN_INSTALLER" ]; then
+if [ "$SIGNING_SET" = 0 ]; then
     echo "Not signed with a Developer ID and not notarized: on another Mac, Gatekeeper will refuse to"
     echo "open it by double-click (right-click > Open works). See the top of this script."
 fi
+[ "$RELEASE" = 1 ] || echo "Not a release (--not-a-release): for trying out only."
+echo "Before publishing, run scripts/validate.sh $BUILD (pluginval and auval)."

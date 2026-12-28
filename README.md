@@ -80,7 +80,11 @@ scripts/install-local.sh
 ```
 
 That copies them into `~/Library/Audio/Plug-Ins` (no administrator password needed). Remove
-them again with `scripts/uninstall-macos.sh`.
+them again with `scripts/uninstall-macos.sh`; with `sudo` in front it also removes what the
+installer put in `/Library` and `/Applications`. It says what it could not remove (and then
+ends with status 1) and where your sounds and settings are, which it leaves alone. The scripts
+take the product's name and codes from the build folder (`build/cnoidal-identity.sh`, which
+CMake writes from the block at the top of `CMakeLists.txt`).
 
 `build.sh` builds for the processor of the Mac it runs on. macOS remembers which processors an
 Audio Unit supports from the moment it first sees it, so if you later install a universal build
@@ -112,8 +116,14 @@ runs, in order:
    (no Python for the manual page, no way to start the model's program) says SKIP.
 2. [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on the VST3 and the
    Audio Unit, if it is installed (`brew install --cask pluginval`).
-3. Apple's `auval` on the installed Audio Unit, which is the test Logic runs before it accepts
+3. Apple's `auval` on the build's Audio Unit, which is the test Logic runs before it accepts
    a plug-in.
+
+The Audio Unit checks need the build's Audio Unit to be the installed one, so the script first
+copies it to `~/Library/Audio/Plug-Ins/Components`, replacing what is there. It does not while
+Logic Pro, GarageBand or MainStage is running, or while a copy in `/Library` could be found
+instead, and skips those checks. The last line names anything that was skipped; the exit status
+is 0 when everything ran and passed, 1 when something failed and 2 when something was skipped.
 
 pluginval starts up as an application and opens the plug-in's window for some of its tests.
 If you are working at the machine and would rather not have that, `scripts/validate.sh
@@ -272,13 +282,19 @@ of `CnoidalTool ui`, both in `ctest`) run on prepared replies and need no model.
 scripts/package-macos.sh
 ```
 
-builds a universal binary and writes `dist/Cnoidal-<version>-macOS.pkg`, an installer that
-offers the Audio Unit, VST3, CLAP and standalone application.
+builds a universal binary, runs the tests on it and writes `dist/Cnoidal-<version>-macOS.pkg`,
+an installer that offers the Audio Unit, VST3, CLAP and standalone application and always adds
+the uninstaller (`/Library/Application Support/Cnoidal/Uninstall Cnoidal.command`). It packages
+only a clean working tree whose commit is tagged `v<version>`, with all four formats built and
+every test passing; `--not-a-release` packages whatever is there, as
+`Cnoidal-<version>-unreleased-macOS.pkg`, for trying the installer out. Run
+`scripts/validate.sh build-release` (pluginval and auval) before publishing.
 
 Without further settings the result is signed ad hoc, which is fine on your own machines. To
 give it to other people it has to be signed with an Apple Developer ID and notarized, or
 Gatekeeper will warn them; the script does both when you set `SIGN_APP`, `SIGN_INSTALLER` and
-`NOTARY_PROFILE` (see the comments at its top).
+`NOTARY_PROFILE` (see the comments at its top). It refuses to run with some of the three set
+and not all.
 
 Before the first public release, read [Licensing](#licensing).
 

@@ -65,26 +65,32 @@ jobs:
           cmake -S . -B build -DCNOIDAL_TEST_AS_INTEL=ON
           cd build && ctest --output-on-failure
 
+      - name: Install the Audio Unit
+        # pluginval and auval find an Audio Unit only once it is installed.
+        run: |
+          . build/cnoidal-identity.sh
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/Cnoidal_artefacts/Release/AU/$CNOIDAL_PRODUCT_NAME.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2> /dev/null || true
+
       - name: pluginval
         run: |
+          . build/cnoidal-identity.sh
           curl -fsSL -o pluginval.zip \
             "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_macOS.zip"
           echo "$PLUGINVAL_SHA256  pluginval.zip" | shasum -a 256 -c -
           mkdir pluginval && unzip -q pluginval.zip -d pluginval
           PLUGINVAL=pluginval/pluginval.app/Contents/MacOS/pluginval
-          ART=build/Cnoidal_artefacts/Release
-          "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 --validate "$ART/VST3/Cnoidal.vst3"
-          "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 --validate "$ART/AU/Cnoidal.component"
+          "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 \
+            --validate "build/Cnoidal_artefacts/Release/VST3/$CNOIDAL_PRODUCT_NAME.vst3"
+          "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 \
+            --validate ~/Library/Audio/Plug-Ins/Components/"$CNOIDAL_PRODUCT_NAME.component"
 
       - name: auval
         run: |
-          # The codes come from the build's own settings, so a changed code is still checked.
-          MANUFACTURER="$(cmake -N -LA build | sed -n 's/^CNOIDAL_MANUFACTURER_CODE:STRING=//p')"
-          PLUGIN="$(cmake -N -LA build | sed -n 's/^CNOIDAL_PLUGIN_CODE:STRING=//p')"
-          mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R build/Cnoidal_artefacts/Release/AU/Cnoidal.component ~/Library/Audio/Plug-Ins/Components/
-          killall -9 AudioComponentRegistrar 2> /dev/null || true
-          auval -v aumu "$PLUGIN" "$MANUFACTURER"
+          # the codes the build used (build/cnoidal-identity.sh, written by CMake)
+          . build/cnoidal-identity.sh
+          auval -v aumu "$CNOIDAL_PLUGIN_CODE" "$CNOIDAL_MANUFACTURER_CODE"
 
       - name: Pack the bundles
         # A tar file keeps the executable bits that the artifact's zip would lose.

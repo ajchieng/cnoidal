@@ -51,8 +51,14 @@ the instruments under the maker name **Chieng**.
   is switched on under Settings > Plug-Ins and press Rescan.
 - **Other hosts**: look under instruments, or run the host's plug-in scan.
 
-To remove Cnoidal, delete the four items in the table. Your own presets, wavetables and
-samples are kept in a different place ([Files and folders](#files-and-folders)) and stay.
+To remove Cnoidal, open Terminal and run the uninstaller the installer added:
+`sudo "/Library/Application Support/Cnoidal/Uninstall Cnoidal.command"` (it asks for your
+password). It removes the four items in the table and says if it could not remove one. Your
+own presets, wavetables and samples (`~/Music/Cnoidal`) and Cnoidal's settings folder
+(`~/Library/Application Support/Cnoidal`: settings, controller assignments, and the
+text-to-sound model if you added it, which takes about 17 GB) stay; the uninstaller lists them,
+with their sizes, and if the model's server is still running it says so. Delete them yourself if
+you no longer want them ([Files and folders](#files-and-folders)).
 
 ## A first sound
 

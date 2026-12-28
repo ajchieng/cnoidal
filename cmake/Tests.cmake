@@ -170,6 +170,12 @@ else()
     set_tests_properties(manual-page PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP")
 endif()
 
+# The uninstaller, on a folder that stands in for / (nothing real is touched).
+if(APPLE)
+    add_test(NAME uninstaller COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/uninstall-test.sh" "${CMAKE_SOURCE_DIR}/scripts/uninstall-macos.sh"
+                                      "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/test-uninstall")
+endif()
+
 # CLAP: load the built plug-in in a minimal host.
 if(TARGET Cnoidal_CLAP)
     add_executable(CnoidalClapSmoke Tests/ClapSmokeTest.cpp)
