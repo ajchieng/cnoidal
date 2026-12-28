@@ -66,6 +66,7 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
     }();
 
     int length = s->numFrames;
+    std::vector<float> round;                                           // a seamless level with M frames of its other end on each side
     while (s->numMips < kMaxMips && length >= 64)
     {
         const int k = s->numMips;
@@ -76,25 +77,34 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
             auto& out = s->ch[k][c];
             out.assign ((size_t) half + 2 * kPad, 0.0f);
             const int inSize = (int) in.size();
-            for (int i = 0; i < half; ++i)
+            if (s->seamless)                                            // round the seam: the filter reaches into the other end
             {
-                const int centre = 2 * i + kPad;
-                float acc = 0.0f;
-                if (s->seamless)                                        // round the seam: the filter reaches into the other end
+                // length >= 64 > M, so one turn round the loop is enough on either side.
+                round.resize ((size_t) (length + 2 * M));
+                for (int j = 0; j < length + 2 * M; ++j)
                 {
-                    for (int j = centre - M; j <= centre + M; ++j)
-                    {
-                        int at = (j - kPad) % length;
-                        if (at < 0) at += length;
-                        acc += in[(size_t) (at + kPad)] * fir[(size_t) (j - centre + M)];
-                    }
+                    int at = j - M;
+                    if (at < 0) at += length; else if (at >= length) at -= length;
+                    round[(size_t) j] = in[(size_t) (at + kPad)];
                 }
-                else
+                for (int i = 0; i < half; ++i)
                 {
+                    const float* x = round.data() + 2 * i;              // frame 2i - M of the loop
+                    float acc = 0.0f;
+                    for (int t = 0; t < taps; ++t) acc += x[t] * fir[(size_t) t];
+                    out[(size_t) (i + kPad)] = acc;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < half; ++i)
+                {
+                    const int centre = 2 * i + kPad;
+                    float acc = 0.0f;
                     const int lo = std::max (0, centre - M), hi = std::min (inSize - 1, centre + M);
                     for (int j = lo; j <= hi; ++j) acc += in[(size_t) j] * fir[(size_t) (j - centre + M)];
+                    out[(size_t) (i + kPad)] = acc;
                 }
-                out[(size_t) (i + kPad)] = acc;
             }
             wrapGuards (out, half);
         }
