@@ -163,6 +163,7 @@ public:
     AboutBox();
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override       { close(); }      // as it says: a click anywhere, the card too
 };
 
 // A line of text that appears briefly at the bottom of the window.

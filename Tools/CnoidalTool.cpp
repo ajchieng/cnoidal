@@ -2942,6 +2942,32 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         }
     }
 
+    // ---- 5.7: the About box closes on any click, as it says, the card itself included
+    if (wanted ("about-close"))
+    {
+        UiDriver d (host);
+        juce::Component* about = nullptr;
+        std::function<void (juce::Component&)> look = [&] (juce::Component& c)
+        {
+            if (about == nullptr && c.getComponentID() == "about") about = &c;
+            for (auto* child : c.getChildren()) look (*child);
+        };
+        look (d.root());
+        expect (about != nullptr, "about-close: the window has an About box");
+        if (about != nullptr)
+        {
+            // where the card is: its middle, and a line of its text; then outside it
+            for (const auto at : { juce::Point<float> (0.5f, 0.45f), juce::Point<float> (0.5f, 0.35f), juce::Point<float> (0.03f, 0.97f) })
+            {
+                about->setVisible (true);
+                about->toFront (true);
+                d.settle();
+                d.click (d.at (*about, at.x, at.y));
+                expect (! about->isVisible(), "about-close: a click at " + juce::String (at.x, 2) + ", " + juce::String (at.y, 2) + " of the window closes it");
+            }
+        }
+    }
+
     return ran;
 }
 

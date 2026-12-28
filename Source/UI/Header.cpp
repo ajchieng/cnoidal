@@ -1164,7 +1164,10 @@ void SaveDialog::commit()
 }
 
 // =============================================================================================
-AboutBox::AboutBox() = default;
+AboutBox::AboutBox()
+{
+    setComponentID ("about");
+}
 
 void AboutBox::resized()
 {
