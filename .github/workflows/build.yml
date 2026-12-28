@@ -171,7 +171,9 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        # a number, not a bare --parallel: with Make (Linux here) a bare one means no limit at all, and
+        # dozens of JUCE compiles at once ran the runner out of memory
+        run: cmake --build build --config Release --parallel 4
 
       - name: Test
         shell: bash
