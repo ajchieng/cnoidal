@@ -111,6 +111,10 @@ public:
 
     void setValueNow (float realValue);                                     // one complete gesture
     void resetToDefault()               { setValueNow (info.def); }
+
+    // For screen readers: the parameter's name, what kind of control this is, and its value as
+    // the control shows it, which they can also set.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     std::function<void()> onValueChange;
 
     Look look = Look::Line;
@@ -124,6 +128,8 @@ protected:
     void addBasicMenuItems (juce::PopupMenu&);                              // reset, enter value, MIDI learn, host menu
     void startTextEntry();
     virtual void valueChanged() {}
+    virtual juce::AccessibilityRole accessibleRole() const      { return juce::AccessibilityRole::slider; }
+    virtual juce::AccessibilityActions accessibleActions()      { return {}; }
     void tick() override;                                                   // subclasses that override it call this one too
     juce::String describe() const;                                          // the name, and the MIDI controller if it has one
 
@@ -136,6 +142,7 @@ protected:
     Pointer pointer;                                                        // what is dragging the control, if anything
 
 private:
+    struct AccessibleValue;
     void closeTextEntry();
 
     bool editing = false, closing = false, learning = false;
@@ -227,6 +234,10 @@ public:
     bool compact = false;               // no label underneath: the box fills the height
 
 private:
+    void showChoices();
+    juce::AccessibilityRole accessibleRole() const override     { return juce::AccessibilityRole::comboBox; }
+    juce::AccessibilityActions accessibleActions() override;
+
     float wheelAccum = 0.0f;
     bool hover = false;
 };
@@ -243,8 +254,10 @@ public:
     void mouseEnter (const juce::MouseEvent&) override   { hover = true; repaint(); }
     void mouseExit (const juce::MouseEvent&) override    { hover = false; repaint(); }
     bool isOn() const noexcept                           { return current > 0.5f; }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;     // a switch, on or off
 
 private:
+    void flip()                                          { setValueNow (isOn() ? 0.0f : 1.0f); }
     const Style style;
     bool hover = false;
 };

@@ -239,11 +239,49 @@ ParamControl::ParamControl (UiContext& c, int paramId, juce::String labelOverrid
                       valueChanged();
                       repaint();
                       if (onValueChange) onValueChange();
+                      if (isShowing())
+                          if (auto* handler = getAccessibilityHandler())
+                              handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
                   })
 {
+    setTitle (toJuce (info.name));
     current = c.proc.value (paramId);
     attachment.sendInitialUpdate();
     ctx.addListener (this);
+}
+
+// A continuous value moves along the control's own scale, 0 to 1 as the fader does, so that a
+// step is the same distance anywhere on a frequency or a time; a stepped value moves a step.
+struct ParamControl::AccessibleValue final : public juce::AccessibilityValueInterface
+{
+    explicit AccessibleValue (ParamControl& c) : control (c) {}
+
+    bool continuous() const                                   { return control.info.type == cno::PType::Float; }
+    bool isReadOnly() const override                          { return false; }
+    double getCurrentValue() const override                   { return continuous() ? control.norm() : control.current; }
+    juce::String getCurrentValueAsString() const override     { return control.valueText(); }
+    void setValue (double v) override
+    {
+        control.setValueNow (continuous() ? control.info.toValue ((float) juce::jlimit (0.0, 1.0, v)) : (float) v);
+    }
+    void setValueAsString (const juce::String& text) override
+    {
+        float v = 0.0f;
+        if (control.info.parse (text.toStdString(), v))
+            control.setValueNow (v);
+    }
+    AccessibleValueRange getRange() const override
+    {
+        return continuous() ? AccessibleValueRange ({ 0.0, 1.0 }, 0.01) : AccessibleValueRange ({ control.info.min, control.info.max }, 1.0);
+    }
+
+    ParamControl& control;
+};
+
+std::unique_ptr<juce::AccessibilityHandler> ParamControl::createAccessibilityHandler()
+{
+    return std::make_unique<juce::AccessibilityHandler> (*this, accessibleRole(), accessibleActions(),
+                                                         juce::AccessibilityHandler::Interfaces { std::make_unique<AccessibleValue> (*this) });
 }
 
 ParamControl::~ParamControl()
@@ -936,14 +974,24 @@ void ChoiceBox::paint (juce::Graphics& g)
 
 void ChoiceBox::mouseDown (const juce::MouseEvent& e)
 {
-    juce::PopupMenu m;
     if (e.mods.isPopupMenu())
     {
+        juce::PopupMenu m;
         addBasicMenuItems (m);
         m.showMenuAsync (menuOptions (this));
         return;
     }
+    showChoices();
+}
 
+juce::AccessibilityActions ChoiceBox::accessibleActions()
+{
+    return juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [this] { showChoices(); });
+}
+
+void ChoiceBox::showChoices()
+{
+    juce::PopupMenu m;
     const int selected = juce::roundToInt (current);
     for (int i = 0; i < (int) info.choices.size(); ++i)
         m.addItem (i + 1, toJuce (info.choices[(size_t) i]), true, i == selected);
@@ -1025,7 +1073,30 @@ void Toggle::mouseDown (const juce::MouseEvent& e)
         m.showMenuAsync (menuOptions (this));
         return;
     }
-    setValueNow (isOn() ? 0.0f : 1.0f);
+    flip();
+}
+
+std::unique_ptr<juce::AccessibilityHandler> Toggle::createAccessibilityHandler()
+{
+    struct Switch final : public juce::AccessibilityHandler
+    {
+        explicit Switch (Toggle& t)
+            : juce::AccessibilityHandler (t, juce::AccessibilityRole::toggleButton,
+                                          juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [&t] { t.flip(); })
+                                                                      .addAction (juce::AccessibilityActionType::toggle, [&t] { t.flip(); })),
+              toggle (t)
+        {
+        }
+
+        juce::AccessibleState getCurrentState() const override
+        {
+            const auto state = juce::AccessibilityHandler::getCurrentState().withCheckable();
+            return toggle.isOn() ? state.withChecked() : state;
+        }
+
+        Toggle& toggle;
+    };
+    return std::make_unique<Switch> (*this);
 }
 
 // =============================================================================================
@@ -1127,6 +1198,7 @@ ChoiceTabs::ChoiceTabs (UiContext& c, int paramId, juce::StringArray shortNames)
     : ParamControl (c, paramId), tabs (std::move (shortNames))
 {
     addAndMakeVisible (tabs);
+    tabs.setAccessible (false);         // the control itself gives the choice to a screen reader
     tabs.setSelected (juce::roundToInt (current));
     tabs.onSelect = [this] (int i) { setValueNow ((float) i); };
 }

@@ -247,6 +247,8 @@ OscPanel::OscPanel (UiContext& c, int oscIndex)
     };
     previous.setTooltip (isWavetable() ? "Previous wavetable" : "Previous sample");
     next.setTooltip (isWavetable() ? "Next wavetable" : "Next sample");
+    previous.setTitle (previous.getTooltip());
+    next.setTitle (next.getTooltip());
     previous.onClick = [this] { stepSource (-1); };
     next.onClick = [this] { stepSource (1); };
     more.onClick = [this] { if (onMore) onMore(); };
@@ -315,6 +317,7 @@ void OscPanel::updateVisibility()
     next.setVisible (open);
     edit.setVisible (open && isWavetable());
     more.setTooltip (open ? "Show fewer controls" : "Show all the controls of Osc " + juce::String::charToString ((juce::juce_wchar) ('A' + osc)));
+    more.setTitle (open ? "Fewer controls" : "More controls");
 }
 
 juce::Rectangle<int> OscPanel::letterArea() const
@@ -385,6 +388,8 @@ void OscPanel::typeChanged()
     patchChanged();
     previous.setTooltip (isWavetable() ? "Previous wavetable" : "Previous sample");
     next.setTooltip (isWavetable() ? "Next wavetable" : "Next sample");
+    previous.setTitle (previous.getTooltip());
+    next.setTitle (next.getTooltip());
 }
 
 // which frame of the table is playing: "14 / 64"
@@ -428,6 +433,7 @@ void OscPanel::patchChanged()
     }
     source.setTooltip (gone ? "This sample is not in your samples folder: " + name + ". Click to find it."
                             : (wavetable ? "Choose a wavetable" : "Choose a sample"));
+    source.setTitle ((wavetable ? "Wavetable: " : "Sample: ") + (name.isNotEmpty() ? name : juce::String ("none")));
 }
 
 void OscPanel::report (const juce::String& error)

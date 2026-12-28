@@ -841,6 +841,11 @@ public:
         };
         remove.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) { icon::cross (g, a.withSizeKeepingCentre (10.0f, 10.0f), c, 1.4f); };
         remove.setTooltip ("Remove this route");
+        source.setTitle ("Source");
+        via.setTitle ("Scaled by");
+        dest.setTitle ("Destination");
+        bipolar.setTitle ("Bipolar");
+        remove.setTitle ("Remove this route");
         bipolar.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
         {
             const bool on = route().bipolar;
@@ -1225,6 +1230,7 @@ MatrixPage::MatrixPage (UiContext& c)
         g.drawText ("+ ADD ROUTE", a, juce::Justification::centredRight, false);
     };
     addButton.setTooltip ("Add a modulation route");
+    addButton.setTitle ("Add a modulation route");
     addButton.onClick = [this] { addRoute(); };
     addAndMakeVisible (addButton);
 

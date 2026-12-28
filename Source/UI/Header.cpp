@@ -63,6 +63,13 @@ Header::Header (UiContext& c)
     previous.setTooltip ("Previous preset");
     next.setTooltip ("Next preset");
     menu.setTooltip ("More");
+    // names for screen readers, for the buttons that show an icon rather than a word
+    previous.setTitle ("Previous preset");
+    next.setTitle ("Next preset");
+    menu.setTitle ("More");
+    name.setTitle ("Browse presets");
+    undo.setTitle ("Undo");
+    redo.setTitle ("Redo");
     save.setTooltip ("Save this sound as a preset");
     name.setTooltip ("Browse presets");
 
@@ -711,6 +718,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
         g.drawText ("CLOSE", a.withTrimmedRight (5.0f), juce::Justification::centredRight, false);
     };
     closeButton.setTooltip ("Close the browser (Esc)");
+    closeButton.setTitle ("Close");
     closeButton.onClick = [this] { close(); };
     saveButton.onClick = [this] { if (onSave) onSave(); };
     revealButton.onClick = [this]
@@ -1057,6 +1065,7 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
     categories.filled = false;
     categories.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (9.0f, 9.0f), 3, colour, 1.4f); };
     categories.setTooltip ("Pick a category");
+    categories.setTitle ("Pick a category");
     categories.onClick = [this]
     {
         juce::StringArray names { "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass", "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };

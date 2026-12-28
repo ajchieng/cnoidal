@@ -2968,6 +2968,104 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         }
     }
 
+    // ---- 5.8: a screen reader finds each control's name, kind and value, and each button's name
+    if (wanted ("accessibility"))
+    {
+        UiDriver d (host);
+        int controls = 0, buttons = 0;
+        juce::StringArray badControls, badButtons;
+        const auto look = [&] (const juce::String& where)
+        {
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* control = dynamic_cast<ParamControl*> (&c))
+                {
+                    ++controls;
+                    const auto h = static_cast<juce::Component&> (*control).createAccessibilityHandler();
+                    const juce::String name = toJuce (cno::paramInfo (control->paramId()).name);
+                    bool ok = h != nullptr && h->getRole() != juce::AccessibilityRole::unspecified && h->getTitle() == name;
+                    if (ok && dynamic_cast<Toggle*> (control) != nullptr)
+                    {
+                        const auto state = h->getCurrentState();
+                        ok = h->getRole() == juce::AccessibilityRole::toggleButton && state.isCheckable()
+                          && state.isChecked() == dynamic_cast<Toggle*> (control)->isOn();
+                    }
+                    else if (ok)
+                        ok = h->getValueInterface() != nullptr && h->getValueInterface()->getCurrentValueAsString() == control->valueText();
+                    if (! ok && ! badControls.contains (name))
+                        badControls.add (name + " (" + where + ")");
+                }
+                else if (auto* button = dynamic_cast<juce::Button*> (&c))
+                {
+                    ++buttons;
+                    const auto h = static_cast<juce::Component&> (*button).createAccessibilityHandler();     // (protected in Button)
+                    if (h == nullptr || h->getTitle().trim().isEmpty())
+                    {
+                        const juce::String id = button->getComponentID().isNotEmpty() ? button->getComponentID() : button->getTooltip();
+                        badButtons.addIfNotAlreadyThere ((id.isNotEmpty() ? id : juce::String ("a button")) + " (" + where + ")");
+                    }
+                }
+            });
+        };
+        const char* pages[] = { "VOICE", "EFFECTS", "ROUTING" };
+        for (int tab = 0; tab < 3; ++tab)
+        {
+            d.cnoidal().showTab (tab);
+            d.settle();
+            look (pages[tab]);
+        }
+        d.cnoidal().showBrowser (true);
+        d.settle();
+        look ("browser");
+        d.cnoidal().showBrowser (false);
+        d.cnoidal().showWavetableEditor (0, false);
+        d.settle();
+        look ("wavetable editor");
+        d.cnoidal().showTab (0);
+        d.settle();
+
+        expect (controls > 100 && badControls.isEmpty(), "accessibility: every control gives its name, what kind of control it is and its value, as shown ("
+                                                            + juce::String (badControls.size()) + " of " + juce::String (controls) + " do not: "
+                                                            + badControls.joinIntoString (", ").substring (0, 300) + ")");
+        expect (buttons > 20 && badButtons.isEmpty(), "accessibility: every button has a name ("
+                                                         + juce::String (badButtons.size()) + " of " + juce::String (buttons) + " have none: "
+                                                         + badButtons.joinIntoString (", ").substring (0, 300) + ")");
+
+        // what a screen reader sets reaches the sound
+        const int cutoff = cno::filterParam (0, cno::FltP::Cutoff);
+        if (auto* fader = controlFor (d.root(), cutoff))
+        {
+            const auto h = static_cast<juce::Component&> (*fader).createAccessibilityHandler();
+            auto* value = h != nullptr ? h->getValueInterface() : nullptr;
+            if (value != nullptr)
+            {
+                const auto range = value->getRange();
+                const double target = range.isValid() ? range.getMinimumValue() + 0.25 * (range.getMaximumValue() - range.getMinimumValue()) : 0.25;
+                value->setValue (target);
+            }
+            d.settle();
+            expect (value != nullptr && std::abs (cno::paramInfo (cutoff).toNorm (proc.value (cutoff)) - 0.25f) < 1.0e-3f,
+                    "accessibility: a value set through the screen reader moves the parameter (Filter 1 Cutoff to a quarter of its fader)");
+            if (value != nullptr)
+                value->setValueAsString ("1000 Hz");
+            d.settle();
+            expect (value != nullptr && std::abs (proc.value (cutoff) - 1000.0f) < 1.0f,
+                    "accessibility: and so does a value typed as text (\"1000 Hz\": " + juce::String (proc.value (cutoff), 1) + ")");
+        }
+        Toggle* toggle = nullptr;
+        eachVisible (d.root(), [&] (juce::Component& c) { if (toggle == nullptr) toggle = dynamic_cast<Toggle*> (&c); });
+        if (toggle != nullptr)
+        {
+            const bool was = toggle->isOn();
+            const auto h = static_cast<juce::Component&> (*toggle).createAccessibilityHandler();
+            const bool invoked = h != nullptr && h->getActions().invoke (juce::AccessibilityActionType::toggle);
+            d.settle();
+            expect (invoked && toggle->isOn() != was, "accessibility: a switch can be switched by the screen reader (" + toggle->getLabel() + ")");
+            if (toggle->isOn() != was)
+                toggle->setValueNow (was ? 1.0f : 0.0f);
+        }
+    }
+
     return ran;
 }
 

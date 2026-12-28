@@ -568,6 +568,11 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     closeButton.setTooltip ("Close without applying");
     earlier.setTooltip ("Move this frame earlier in the table");
     later.setTooltip ("Move this frame later in the table");
+    undoButton.setTitle ("Undo");
+    redoButton.setTitle ("Redo");
+    closeButton.setTitle ("Close");
+    earlier.setTitle ("Move frame earlier");
+    later.setTitle ("Move frame later");
     undoButton.onClick = [this] { stepBack(); };
     redoButton.onClick = [this] { stepForward(); };
     closeButton.onClick = [this] { cancel(); };
