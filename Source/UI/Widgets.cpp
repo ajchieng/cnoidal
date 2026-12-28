@@ -60,7 +60,7 @@ namespace
 
     float labelWidth (const juce::String& text)
     {
-        return juce::GlyphArrangement::getStringWidth (uiFont (10.0f, Weight::Medium, 0.09f), text.toUpperCase());
+        return fixedTextWidth (false, 10.0f, Weight::Medium, 0.09f, text.toUpperCase());
     }
 
     // the dashed line under a choice, a number or a switch
@@ -438,11 +438,11 @@ juce::Rectangle<float> Fader::valueArea() const    { return frameFor (look, getL
 juce::Rectangle<float> Fader::tagBox (int index) const
 {
     const auto la = labelArea();
-    const auto f = monoFont (8.0f, Weight::SemiBold);
+    const auto codeWidth = [this] (int i) { return fixedTextWidth (true, 8.0f, Weight::SemiBold, 0.0f, modCode (routes[(size_t) i].source)); };
     float x = la.getX() + (look == Look::Vertical ? 0.0f : labelWidth (label) + 5.0f);
     for (int i = 0; i < index && i < (int) routes.size(); ++i)
-        x += juce::GlyphArrangement::getStringWidth (f, modCode (routes[(size_t) i].source)) + 9.0f;
-    const float w = index < (int) routes.size() ? juce::GlyphArrangement::getStringWidth (f, modCode (routes[(size_t) index].source)) + 6.0f : 0.0f;
+        x += codeWidth (i) + 9.0f;
+    const float w = index < (int) routes.size() ? codeWidth (index) + 6.0f : 0.0f;
     if (look == Look::Vertical)
         return juce::Rectangle<float> (w, 11.0f).withCentre ({ (float) getWidth() * 0.5f, track().getY() - 6.0f });
     return { x, la.getCentreY() - 5.5f, w, 11.0f };

@@ -136,12 +136,13 @@ struct NoWindow final : public juce::ComponentPeer
     bool isFocused() const override                                             { return focused; }
     void grabFocus() override                                                   { focused = true; }
     void textInputRequired (juce::Point<int>, juce::TextInputTarget&) override  {}
-    void repaint (const juce::Rectangle<int>&) override                         {}
+    void repaint (const juce::Rectangle<int>& r) override                        { repainted.add (r); }
     void performAnyPendingRepaintsNow() override                                {}
     void setAlpha (float) override                                              {}
     juce::StringArray getAvailableRenderingEngines() override                   { return { "None" }; }
 
     juce::Rectangle<int> bounds;
+    juce::RectangleList<int> repainted;                 // what the editor has asked to have drawn again
     bool focused = false;
 };
 
@@ -2885,6 +2886,60 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         expect (tries == kTries && stale == 0, "sample-picture: each time the sample changes, the picture is drawn from the new one ("
                                                    + juce::String (stale) + " of " + juce::String (tries) + " drew an old one)");
         proc.setValue (cno::oscParam (0, cno::OscP::Type), 0.0f);
+    }
+
+    // ---- 5.6: drawing the window again makes no fonts and measures no fixed text, and a move
+    // of the mouse over the drawn wave redraws the pen, not the whole wave
+    if (wanted ("paint-work"))
+    {
+        // a sound with modulation, so that faders carry the codes of their routes
+        int routed = -1;
+        for (int i = 0; i < proc.presets.presets().size() && routed < 0; ++i)
+        {
+            proc.loadPreset (i);
+            if (proc.patch().matrix.count >= 4)
+                routed = i;
+        }
+        expect (routed >= 0, "paint-work: a factory sound with four or more modulation routes");
+
+        UiDriver d (host);
+        d.cnoidal().showTab (0);
+        d.settle();
+        const auto paint = [&] { (void) d.root().createComponentSnapshot (d.root().getLocalBounds(), true, 1.0f); };
+        paint();
+        const int fonts = fontsMade(), texts = fixedTextsMeasured();
+        paint();
+        expect (fontsMade() == fonts, "paint-work: drawing VOICE a second time makes no fonts (" + juce::String (fontsMade() - fonts) + " made)");
+        expect (fixedTextsMeasured() == texts, "paint-work: and measures no label or modulation code again ("
+                                                   + juce::String (fixedTextsMeasured() - texts) + " measured)");
+
+        d.cnoidal().showWavetableEditor (0, false);
+        d.settle();
+        auto* wave = d.find ("wavetableWave");
+        auto* window = dynamic_cast<NoWindow*> (d.peer);
+        expect (wave != nullptr && window != nullptr, "paint-work: the wavetable editor shows the wave to draw on");
+        if (wave != nullptr && window != nullptr)
+        {
+            const auto area = d.root().getLocalArea (wave, wave->getLocalBounds());
+            d.send (d.at (*wave, 0.2f, 0.5f), {});
+            juce::int64 most = 0, moves = 0;
+            for (float x = 0.25f; x < 0.85f; x += 0.05f, ++moves)
+            {
+                window->repainted.clear();
+                // (straight to the window, with no waiting: only what the move itself asks for)
+                d.peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, d.at (*wave, x, 0.5f), {}, 0.0f, 0.0f,
+                                          juce::Time::currentTimeMillis());
+                juce::int64 redrawn = 0;
+                for (const auto& r : window->repainted)
+                    redrawn += (juce::int64) r.getIntersection (area).getWidth() * r.getIntersection (area).getHeight();
+                most = juce::jmax (most, redrawn);
+            }
+            d.settle();
+            const juce::int64 whole = (juce::int64) area.getWidth() * area.getHeight();
+            expect (most > 0 && most * 8 < whole, "paint-work: each move of the mouse over the wave redraws the pen, not the whole wave (at most "
+                                                      + juce::String (100.0 * (double) most / (double) juce::jmax ((juce::int64) 1, whole), 1)
+                                                      + "% of it, over " + juce::String (moves) + " moves)");
+        }
     }
 
     return ran;

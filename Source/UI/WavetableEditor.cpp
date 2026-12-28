@@ -72,30 +72,32 @@ public:
         g.setColour (col::rule (0.4f));
         g.fillRect (b.getX(), std::round (mid), b.getWidth(), 1.0f);
 
+        // the wave's line and the area under it: worked out again only when the wave or the size
+        // has changed, not each time the pen moves
         const float* x = owner.draft.frame (owner.frame);
-        juce::Path line;
-        for (int n = 0; n <= kN; ++n)                       // one sample past the end: the cycle closing on itself
+        if (drawnBounds != getLocalBounds() || drawnWave.size() != (size_t) kN || ! std::equal (x, x + kN, drawnWave.begin()))
         {
-            const float px = pl.getX() + pl.getWidth() * (float) n / (float) kN;
-            const float py = mid - juce::jlimit (-1.0f, 1.0f, x[n % kN]) * amp;
-            if (n == 0) line.startNewSubPath (px, py); else line.lineTo (px, py);
+            drawnBounds = getLocalBounds();
+            drawnWave.assign (x, x + kN);
+            juce::Path line;
+            for (int n = 0; n <= kN; ++n)                   // one sample past the end: the cycle closing on itself
+            {
+                const float px = pl.getX() + pl.getWidth() * (float) n / (float) kN;
+                const float py = mid - juce::jlimit (-1.0f, 1.0f, x[n % kN]) * amp;
+                if (n == 0) line.startNewSubPath (px, py); else line.lineTo (px, py);
+            }
+            drawnUnder = line;
+            drawnUnder.lineTo (pl.getRight(), b.getBottom());
+            drawnUnder.lineTo (pl.getX(), b.getBottom());
+            drawnUnder.closeSubPath();
+            drawnLine = strokeOf (line, 1.6f);
         }
-
-        juce::Path under (line);
-        under.lineTo (pl.getRight(), b.getBottom());
-        under.lineTo (pl.getX(), b.getBottom());
-        under.closeSubPath();
-        chart::hatch (g, under, col::rule (0.13f));
+        chart::hatch (g, drawnUnder, col::rule (0.13f));
         g.setColour (col::ink);
-        g.fillPath (strokeOf (line, 1.6f));
+        g.fillPath (drawnLine);
 
         // the pen: where the mouse is, or the crest of the wave
-        int at = 0;
-        if (hoverX >= 0.0f)
-            at = juce::jlimit (0, kN - 1, juce::roundToInt ((hoverX - pl.getX()) / pl.getWidth() * (float) kN));
-        else
-            for (int n = 1; n < kN; ++n)
-                if (x[n] > x[at]) at = n;
+        const int at = penAt();
         const float cx = pl.getX() + pl.getWidth() * (float) at / (float) kN, cy = mid - juce::jlimit (-1.0f, 1.0f, x[at]) * amp;
         g.setColour (col::buoy);
         for (float y = cy + 6.0f; y < b.getBottom() - 1.0f; y += 6.0f)
@@ -116,8 +118,8 @@ public:
         g.drawRect (b, 1.0f);
     }
 
-    void mouseMove (const juce::MouseEvent& e) override   { hoverX = e.position.x; repaint(); }
-    void mouseExit (const juce::MouseEvent&) override     { hoverX = -1.0f; repaint(); }
+    void mouseMove (const juce::MouseEvent& e) override   { movePen (e.position.x); }
+    void mouseExit (const juce::MouseEvent&) override     { movePen (-1.0f); }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
@@ -136,6 +138,42 @@ public:
     }
 
 private:
+    // The pen marks one point of the wave: where the mouse is, or else the crest.
+    int penAt() const
+    {
+        const auto pl = plot();
+        if (hoverX >= 0.0f)
+            return juce::jlimit (0, kN - 1, juce::roundToInt ((hoverX - pl.getX()) / pl.getWidth() * (float) kN));
+        const float* x = owner.draft.frame (owner.frame);
+        int at = 0;
+        for (int n = 1; n < kN; ++n)
+            if (x[n] > x[at]) at = n;
+        return at;
+    }
+
+    // what the pen covers, at that point: its ring and the dashes below it
+    juce::Rectangle<int> penArea (int at) const
+    {
+        const auto pl = plot();
+        const float* x = owner.draft.frame (owner.frame);
+        const float cx = pl.getX() + pl.getWidth() * (float) at / (float) kN;
+        const float cy = pl.getCentreY() - juce::jlimit (-1.0f, 1.0f, x[at]) * pl.getHeight() * 0.5f;
+        return juce::Rectangle<float> (cx - 7.0f, cy - 7.0f, 14.0f, (float) getHeight() - (cy - 7.0f)).getSmallestIntegerContainer();
+    }
+
+    // A move of the mouse redraws where the pen was and where it is now, not the whole wave.
+    void movePen (float x)
+    {
+        const int before = penAt();
+        hoverX = x;
+        const int after = penAt();
+        if (after != before)
+        {
+            repaint (penArea (before));
+            repaint (penArea (after));
+        }
+    }
+
     juce::Point<float> toWave (juce::Point<float> p) const
     {
         const auto pl = plot();
@@ -165,6 +203,9 @@ private:
     WavetableEditor& owner;
     juce::Point<float> last;
     float hoverX = -1.0f;
+    juce::Rectangle<int> drawnBounds;                   // the line and the area under it, as last worked out
+    std::vector<float> drawnWave;
+    juce::Path drawnLine, drawnUnder;
 };
 
 // =============================================================================================
