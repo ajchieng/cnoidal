@@ -47,14 +47,34 @@ target_include_directories(CnoidalEngineStress PRIVATE Source)
 target_link_libraries(CnoidalEngineStress PRIVATE cnoidal_engine)
 
 enable_testing()
-add_test(NAME engine          COMMAND CnoidalEngineTests)
-add_test(NAME engine-stress   COMMAND CnoidalEngineStress)
+
+# CNOIDAL_TEST_AS_INTEL runs every test program below as Intel code, through Rosetta: the whole
+# suite on the Intel half of a universal build made on an Apple-silicon Mac. CI does this once.
+option(CNOIDAL_TEST_AS_INTEL "Run the tests as Intel code through Rosetta (universal build, Apple silicon)" OFF)
+set(CNOIDAL_RUN "")
+if(CNOIDAL_TEST_AS_INTEL)
+    if(NOT APPLE OR NOT CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" OR NOT CNOIDAL_UNIVERSAL OR CNOIDAL_SANITIZE)
+        message(FATAL_ERROR "CNOIDAL_TEST_AS_INTEL needs a universal build (-DCNOIDAL_UNIVERSAL=ON) "
+                            "without a sanitizer, on an Apple-silicon Mac")
+    endif()
+    execute_process(COMMAND arch -x86_64 /usr/bin/true RESULT_VARIABLE CNOIDAL_NO_ROSETTA OUTPUT_QUIET ERROR_QUIET)
+    if(CNOIDAL_NO_ROSETTA)
+        message(FATAL_ERROR "CNOIDAL_TEST_AS_INTEL needs Rosetta: softwareupdate --install-rosetta --agree-to-license")
+    endif()
+    set(CNOIDAL_RUN arch -x86_64)
+    # Proof that the run is Intel code: a process Rosetta translates reads 1 here.
+    add_test(NAME as-intel COMMAND ${CNOIDAL_RUN} /usr/sbin/sysctl -n sysctl.proc_translated)
+    set_tests_properties(as-intel PROPERTIES PASS_REGULAR_EXPRESSION "^1")
+endif()
+
+add_test(NAME engine          COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalEngineTests>)
+add_test(NAME engine-stress   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalEngineStress>)
 set_tests_properties(engine-stress PROPERTIES TIMEOUT 900)
 
 # The same two programs as Intel code, on an Apple-silicon Mac, through Rosetta. Some faults only
 # show there: a number that is not a number converts to 0 on Apple silicon and to the most
 # negative integer on Intel. (Not in a sanitizer build: the sanitizers do not run under Rosetta.)
-if(APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT CNOIDAL_SANITIZE)
+if(APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT CNOIDAL_SANITIZE AND NOT CNOIDAL_TEST_AS_INTEL)
     execute_process(COMMAND arch -x86_64 /usr/bin/true RESULT_VARIABLE CNOIDAL_NO_ROSETTA OUTPUT_QUIET ERROR_QUIET)
     if(CNOIDAL_NO_ROSETTA)
         message(STATUS "Rosetta is not installed: the Intel runs of the engine tests are skipped")
@@ -83,18 +103,18 @@ if(APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT CNOIDAL_SANITI
 endif()
 # CnoidalTool gives itself an empty scratch user folder unless CNOIDAL_USER_DIR names one, so
 # these read the factory bank alone and never the real ~/Music/Cnoidal.
-add_test(NAME presets-level   COMMAND CnoidalTool check)
-add_test(NAME presets-state   COMMAND CnoidalTool state)
-add_test(NAME presets-repeat  COMMAND CnoidalTool repeat)
+add_test(NAME presets-level   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> check)
+add_test(NAME presets-state   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> state)
+add_test(NAME presets-repeat  COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> repeat)
 # Every factory preset still sounds as it did when Tests/reference/presets.json was recorded.
-add_test(NAME presets-reference COMMAND CnoidalTool fingerprint)
+add_test(NAME presets-reference COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> fingerprint)
 set_tests_properties(engine presets-level presets-state presets-repeat presets-reference PROPERTIES TIMEOUT 900)
 
 # The user's own presets (save, list, step, import, session). Runs in a scratch folder inside the
 # build tree instead of the real ~/Music/Cnoidal.
 set(CNOIDAL_TEST_USER_DIR "${CMAKE_BINARY_DIR}/test-user-folder")
 add_test(NAME presets-user-clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${CNOIDAL_TEST_USER_DIR}")
-add_test(NAME presets-user       COMMAND CnoidalTool user)
+add_test(NAME presets-user       COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> user)
 set_tests_properties(presets-user-clean PROPERTIES FIXTURES_SETUP user_folder)
 set_tests_properties(presets-user PROPERTIES
     FIXTURES_REQUIRED user_folder
@@ -105,7 +125,7 @@ set_tests_properties(presets-user PROPERTIES
 # file, so it gets a scratch folder of its own.
 set(CNOIDAL_TEST_EDITS_DIR "${CMAKE_BINARY_DIR}/test-edits-folder")
 add_test(NAME edits-clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${CNOIDAL_TEST_EDITS_DIR}")
-add_test(NAME edits       COMMAND CnoidalTool edits)
+add_test(NAME edits       COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> edits)
 set_tests_properties(edits-clean PROPERTIES FIXTURES_SETUP edits_folder)
 set_tests_properties(edits PROPERTIES
     FIXTURES_REQUIRED edits_folder
@@ -116,7 +136,7 @@ set_tests_properties(edits PROPERTIES
 # keyboard. It runs on a window that is not there, so nothing appears on screen.
 set(CNOIDAL_TEST_UI_DIR "${CMAKE_BINARY_DIR}/test-ui-folder")
 add_test(NAME ui-clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${CNOIDAL_TEST_UI_DIR}")
-add_test(NAME ui       COMMAND CnoidalTool ui)
+add_test(NAME ui       COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> ui)
 set_tests_properties(ui-clean PROPERTIES FIXTURES_SETUP ui_folder)
 set_tests_properties(ui PROPERTIES
     FIXTURES_REQUIRED ui_folder
@@ -125,17 +145,17 @@ set_tests_properties(ui PROPERTIES
 
 # What the plug-in does with input it did not write: damaged saved states and presets, audio files
 # whose headers lie, a host clock that is not a number (Tests/ProcessorTests.cpp).
-add_test(NAME processor COMMAND CnoidalTool processor)
+add_test(NAME processor COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> processor)
 set_tests_properties(processor PROPERTIES TIMEOUT 600)
 
 # Text to sound (development prototype): the reply grammar, applying a reply to a sound, the
 # checks and the repair loop, all with scripted replies, so no model has to be running.
-add_test(NAME assist COMMAND CnoidalTool assist-check)
+add_test(NAME assist COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> assist-check)
 set_tests_properties(assist PROPERTIES TIMEOUT 300)
 
 # Talking to the model's server, against a scripted server on this computer that answers at
 # endless length, redirects, trickles, goes quiet or is not there (Tests/AssistServerTests.cpp).
-add_test(NAME assist-server COMMAND CnoidalTool assist-server)
+add_test(NAME assist-server COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> assist-server)
 set_tests_properties(assist-server PROPERTIES TIMEOUT 300)
 
 # The manual page built into the plug-in has to match docs/MANUAL.md.
@@ -151,7 +171,7 @@ if(TARGET Cnoidal_CLAP)
     target_include_directories(CnoidalClapSmoke PRIVATE clap-juce-extensions/clap-libs/clap/include)
     target_link_libraries(CnoidalClapSmoke PRIVATE ${CMAKE_DL_LIBS})
     add_dependencies(CnoidalClapSmoke Cnoidal_CLAP)
-    add_test(NAME clap-smoke COMMAND CnoidalClapSmoke $<TARGET_FILE:Cnoidal_CLAP>)
+    add_test(NAME clap-smoke COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalClapSmoke> $<TARGET_FILE:Cnoidal_CLAP>)
 endif()
 
 # Under a sanitizer everything runs several times slower (the thread sanitizer about ten times),

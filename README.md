@@ -9,9 +9,9 @@ A hybrid wavetable, sample and granular synthesizer plug-in.
 | CLAP | Bitwig Studio, Reaper, Studio One, FL Studio and others |
 | Standalone | runs on its own, with any audio and MIDI device |
 
-macOS 10.15 or later, Apple silicon and Intel. The code is portable and a Windows / Linux build
-is set up as a GitHub Actions workflow (started by hand), but only the macOS build has been run
-and tested so far.
+macOS 10.15 or later, Apple silicon and Intel. The code is portable, and the GitHub Actions
+workflow (`.github/workflows/build.yml`) also builds for Windows and Linux on every push, but
+only the macOS build has been run and tested so far.
 
 The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into the plug-in:
 `•••` > User manual opens it in the browser.
@@ -121,7 +121,9 @@ and with wavetables and samples missing, and then runs one case for each fault t
 found and fixed. `CnoidalTool processor` hands the plug-in damaged saved states and presets,
 audio files whose headers lie and a host clock that is not a number. Both take `--long` for a
 much bigger run. On an Apple-silicon Mac the engine programs also run as Intel code through
-Rosetta (`engine-intel`, `engine-stress-intel`), because some faults only show there.
+Rosetta (`engine-intel`, `engine-stress-intel`), because some faults only show there. To run
+every test as Intel code, configure a universal build with `-DCNOIDAL_UNIVERSAL=ON
+-DCNOIDAL_TEST_AS_INTEL=ON`; the `as-intel` test then checks that Rosetta really is in use.
 
 `presets-reference` plays every factory preset and compares its level, peak, attack, tail and
 spectrum in eight bands with the figures kept in `Tests/reference/presets.json`, so a change to
