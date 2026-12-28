@@ -18,15 +18,21 @@ set(_parts
     "IBM Plex|The typefaces of the interface (IBM Plex Sans Condensed and IBM Plex Mono). Copyright (c) 2017 IBM Corp.|${CMAKE_CURRENT_SOURCE_DIR}/Assets/Fonts/IBM-Plex-LICENSE.txt"
     "VST 3 SDK|The VST3 plug-in format.|${_juce}/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt"
     "AudioUnitSDK|The Audio Unit plug-in format.|${_juce}/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"
-    "CLAP|The CLAP plug-in format.|${_clap}/clap-libs/clap/LICENSE"
-    "clap-helpers|The CLAP plug-in format.|${_clap}/clap-libs/clap-helpers/LICENSE"
-    "clap-juce-extensions|The CLAP plug-in format.|${_clap}/LICENSE.md"
     "FLAC|Reading FLAC samples.|${_juce}/juce_audio_formats/codecs/flac/Flac Licence.txt"
     "Ogg Vorbis|Reading Ogg Vorbis samples.|${_juce}/juce_audio_formats/codecs/oggvorbis/Ogg Vorbis Licence.txt"
     "zlib|Compression of saved sessions.|${_juce}/juce_core/zip/zlib/LICENSE"
     "libpng|Image decoding.|${_juce}/juce_graphics/image_formats/pnglib/LICENSE"
     "HarfBuzz|Text layout.|${_juce}/juce_graphics/fonts/harfbuzz/COPYING"
     "SheenBidi|Text layout.|${_juce}/juce_graphics/unicode/sheenbidi/LICENSE")
+
+# CLAP is built only when asked for and fetched (the same test as in CMakeLists.txt), and only then
+# is its code inside the plug-in.
+if(CNOIDAL_BUILD_CLAP AND EXISTS "${_clap}/CMakeLists.txt")
+    list(INSERT _parts 5
+        "CLAP|The CLAP plug-in format.|${_clap}/clap-libs/clap/LICENSE"
+        "clap-helpers|The CLAP plug-in format.|${_clap}/clap-libs/clap-helpers/LICENSE"
+        "clap-juce-extensions|The CLAP plug-in format.|${_clap}/LICENSE.md")
+endif()
 
 set(_rule "================================================================================")
 set(_text "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}: licences and third-party software\n\n")
@@ -55,7 +61,8 @@ foreach(_part IN LISTS _parts)
         string(APPEND _bodies "${_rule}\n${_title}\n${_rule}\n\n${_body}\n\n\n")
     else()
         # A different JUCE or CLAP version may keep its licence elsewhere. A build that could be
-        # given away stops here; a Debug build carries on and says what is missing.
+        # given away stops here; a Debug build carries on and says what is missing. (Xcode and
+        # Visual Studio pick Debug or Release only when building, so with them it always stops.)
         if(CMAKE_BUILD_TYPE STREQUAL "Debug")
             message(WARNING "Licence text for ${_title} not found at ${_file}; it is missing from ${CNOIDAL_LICENCES_FILE}")
         else()
