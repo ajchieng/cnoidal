@@ -70,8 +70,9 @@ scripts/build.sh
 ```
 
 `bootstrap.sh` downloads JUCE 8.0.13 and clap-juce-extensions into the project folder (both are
-git-ignored). `build.sh` builds all four formats into `build/Cnoidal_artefacts/Release` and
-runs the tests.
+git-ignored), each at a pinned commit. Run again, it checks that both are still exactly those
+commits, with their submodules, and stops if not. `build.sh` builds all four formats into
+`build/Cnoidal_artefacts/Release` and runs the tests.
 
 To use the plug-ins in a host, install them for your user account:
 
