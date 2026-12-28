@@ -64,6 +64,7 @@ OscDisplay::OscDisplay (UiContext& c, int oscIndex) : ctx (c), osc (oscIndex)
 
 OscDisplay::~OscDisplay()
 {
+    endDrag();                      // the window closed in the middle of a drag
     ctx.removeListener (this);
 }
 
@@ -269,6 +270,10 @@ void OscDisplay::paint (juce::Graphics& g)
 void OscDisplay::mouseDown (const juce::MouseEvent& e)
 {
     using namespace cno;
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    pointer.hold (e);
     const int type = juce::roundToInt (p (OscP::Type));
     const auto pl = plot();
     const float x01 = juce::jlimit (0.0f, 1.0f, (e.position.x - pl.getX()) / pl.getWidth());
@@ -291,7 +296,7 @@ void OscDisplay::mouseDown (const juce::MouseEvent& e)
 void OscDisplay::mouseDrag (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (dragHandle < 0)
+    if (dragHandle < 0 || pointer.isOther (e))
         return;
     const int type = juce::roundToInt (p (OscP::Type));
     const auto pl = plot();
@@ -304,14 +309,21 @@ void OscDisplay::mouseDrag (const juce::MouseEvent& e)
     ctx.setParam (oscParam (osc, offset), juce::jlimit (0.0f, 1.0f, v));
 }
 
-void OscDisplay::mouseUp (const juce::MouseEvent&)
+void OscDisplay::mouseUp (const juce::MouseEvent& e)
+{
+    if (! pointer.isOther (e))
+        endDrag();
+}
+
+void OscDisplay::endDrag()
 {
     using namespace cno;
+    pointer.release();
     if (dragHandle < 0)
         return;
     const int offset = dragHandle == 1 ? OscP::SmpLoopStart : (dragHandle == 2 ? OscP::SmpLoopEnd : OscP::Pos);
-    ctx.endGesture (oscParam (osc, offset));
     dragHandle = -1;
+    ctx.endGesture (oscParam (osc, offset));
 }
 
 void OscDisplay::mouseDoubleClick (const juce::MouseEvent&)
@@ -355,6 +367,7 @@ FilterDisplay::FilterDisplay (UiContext& c, FilterIds filterIds) : ctx (c), ids 
 
 FilterDisplay::~FilterDisplay()
 {
+    endDrag();                      // the window closed in the middle of a drag
     ctx.removeListener (this);
 }
 
@@ -437,8 +450,12 @@ void FilterDisplay::paint (juce::Graphics& g)
     }
 }
 
-void FilterDisplay::mouseDown (const juce::MouseEvent&)
+void FilterDisplay::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    pointer.hold (e);
     dragging = true;
     startCutoffNorm = cno::paramInfo (ids.cutoff).toNorm (ctx.value (ids.cutoff));
     startRes = ctx.value (ids.res);
@@ -448,21 +465,26 @@ void FilterDisplay::mouseDown (const juce::MouseEvent&)
 
 void FilterDisplay::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! dragging)
+    if (! dragging || pointer.isOther (e))
         return;
     const float w = (float) juce::jmax (1, getWidth()), h = (float) juce::jmax (1, getHeight());
     ctx.setParam (ids.cutoff, cno::paramInfo (ids.cutoff).toValue (juce::jlimit (0.0f, 1.0f, startCutoffNorm + (float) e.getDistanceFromDragStartX() / w)));
     ctx.setParam (ids.res, juce::jlimit (0.0f, 1.0f, startRes - (float) e.getDistanceFromDragStartY() / h));
 }
 
-void FilterDisplay::mouseUp (const juce::MouseEvent&)
+void FilterDisplay::mouseUp (const juce::MouseEvent& e)
 {
-    if (dragging)
-    {
-        ctx.endGesture (ids.cutoff);
-        ctx.endGesture (ids.res);
-    }
-    dragging = false;
+    if (! pointer.isOther (e))
+        endDrag();
+}
+
+void FilterDisplay::endDrag()
+{
+    pointer.release();
+    if (! std::exchange (dragging, false))
+        return;
+    ctx.endGesture (ids.cutoff);
+    ctx.endGesture (ids.res);
 }
 
 // =============================================================================================
@@ -473,11 +495,13 @@ EnvDisplay::EnvDisplay (UiContext& c) : ctx (c)
 
 EnvDisplay::~EnvDisplay()
 {
+    endDrag();                      // the window closed in the middle of a drag
     ctx.removeListener (this);
 }
 
 void EnvDisplay::setEnvelope (int index)
 {
+    endDrag();                      // (the gesture belongs to the envelope it began on)
     env = juce::jlimit (0, cno::kNumEnvs - 1, index);
     hover = drag = -1;
     liveX = -1.0f;
@@ -675,6 +699,10 @@ void EnvDisplay::mouseMove (const juce::MouseEvent& e)
 void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 {
     using namespace cno;
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    pointer.hold (e);
     drag = handleAt (e.position);
     downAt = e.position;
     switch (drag)
@@ -694,7 +722,7 @@ void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 void EnvDisplay::mouseDrag (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (drag < 0)
+    if (drag < 0 || pointer.isOther (e))
         return;
     const Geo q = geo();
     const float dx = e.position.x - downAt.x, dy = e.position.y - downAt.y, h = juce::jmax (1.0f, q.bottom - q.top);
@@ -718,10 +746,20 @@ void EnvDisplay::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void EnvDisplay::mouseUp (const juce::MouseEvent&)
+void EnvDisplay::mouseUp (const juce::MouseEvent& e)
+{
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    repaint();
+}
+
+void EnvDisplay::endDrag()
 {
     using namespace cno;
-    switch (drag)
+    pointer.release();
+    const int was = std::exchange (drag, -1);
+    switch (was)
     {
         case Attack:       ctx.endGesture (envParam (env, EnvP::Attack)); break;
         case Decay:        ctx.endGesture (envParam (env, EnvP::Decay)); ctx.endGesture (envParam (env, EnvP::Sustain)); break;
@@ -731,13 +769,13 @@ void EnvDisplay::mouseUp (const juce::MouseEvent&)
         case ReleaseCurve: ctx.endGesture (envParam (env, EnvP::RelCurve)); break;
         default: break;
     }
-    drag = -1;
-    repaint();
 }
 
 void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
     using namespace cno;
+    if (pointer.isOther (e))
+        return;
     const int h = handleAt (e.position);
     const int offset = h == AttackCurve ? EnvP::AtkCurve : (h == DecayCurve ? EnvP::DecCurve : (h == ReleaseCurve ? EnvP::RelCurve : -1));
     if (offset >= 0)

@@ -248,6 +248,7 @@ ParamControl::ParamControl (UiContext& c, int paramId, juce::String labelOverrid
 
 ParamControl::~ParamControl()
 {
+    endEdit();                      // the window closed in the middle of a drag: the host hears it end
     ctx.removeListener (this);
     closing = true;
     entry.reset();
@@ -255,8 +256,13 @@ ParamControl::~ParamControl()
 
 void ParamControl::setValueNow (float realValue)
 {
-    if (std::isfinite (realValue))
-        attachment.setValueAsCompleteGesture (juce::jlimit (info.min, info.max, realValue));
+    if (! std::isfinite (realValue))
+        return;
+    const float v = juce::jlimit (info.min, info.max, realValue);
+    if (editing)
+        attachment.setValueAsPartOfGesture (v);     // a drag is going on: one gesture, not one inside another
+    else
+        attachment.setValueAsCompleteGesture (v);
 }
 
 void ParamControl::beginEdit()
@@ -674,6 +680,9 @@ void Fader::mouseMove (const juce::MouseEvent& e)
 
 void Fader::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.hold (e);
     if (e.mods.isPopupMenu())
     {
         showMenu();
@@ -710,6 +719,8 @@ void Fader::mouseDown (const juce::MouseEvent& e)
 
 void Fader::mouseDrag (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
     const float dx = e.position.x - lastPos.x, dy = lastPos.y - e.position.y;
     lastPos = e.position;
     const bool fine = e.mods.isShiftDown();
@@ -732,8 +743,11 @@ void Fader::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void Fader::mouseUp (const juce::MouseEvent&)
+void Fader::mouseUp (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.release();
     if (dragging)
         endEdit();
     dragging = false;
@@ -743,7 +757,7 @@ void Fader::mouseUp (const juce::MouseEvent&)
 
 void Fader::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu())
+    if (e.mods.isPopupMenu() || pointer.isOther (e))
         return;
     const int h = tagAt (e.position);
     if (h >= 0)
@@ -833,6 +847,9 @@ void NumBox::paint (juce::Graphics& g)
 
 void NumBox::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.hold (e);
     if (e.mods.isPopupMenu())
     {
         juce::PopupMenu m;
@@ -858,14 +875,17 @@ void NumBox::mouseDown (const juce::MouseEvent& e)
 
 void NumBox::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! dragging)
+    if (! dragging || pointer.isOther (e))
         return;
     const float steps = std::round ((float) (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / 7.0f);
     setNormDuringEdit (info.toNorm (juce::jlimit (info.min, info.max, startValue + steps)));
 }
 
-void NumBox::mouseUp (const juce::MouseEvent&)
+void NumBox::mouseUp (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.release();
     if (dragging)
         endEdit();
     dragging = false;
@@ -874,12 +894,14 @@ void NumBox::mouseUp (const juce::MouseEvent&)
 
 void NumBox::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu())
+    if (! e.mods.isPopupMenu() && ! pointer.isOther (e))
         resetToDefault();
 }
 
 void NumBox::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
+    if (dragging)                   // the drag has the value
+        return;
     wheelAccum += wheel.deltaY * (wheel.isReversed ? -1.0f : 1.0f) * 8.0f;
     const int steps = (int) wheelAccum;
     if (steps != 0)

@@ -2381,10 +2381,81 @@ struct UiDriver
     }
     bool typingGoesTo (const juce::Component* c) const   { return c != nullptr && c->hasKeyboardFocus (true); }
 
+    // A button pressed, held and let go one event at a time, by the mouse or by a second pointer
+    // on the same window (a pen: the only second pointer JUCE has on a Mac, where there is no touch).
+    void pointer (juce::Point<float> p, bool down, bool pen = false)
+    {
+        peer->handleMouseEvent (pen ? juce::MouseInputSource::InputSourceType::pen : juce::MouseInputSource::InputSourceType::mouse, p,
+                                down ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(),
+                                0.0f, 0.0f, juce::Time::currentTimeMillis());
+        pump (12);
+    }
+    void wheel (juce::Point<float> p, float deltaY)
+    {
+        juce::MouseWheelDetails w;
+        w.deltaX = 0.0f;
+        w.deltaY = deltaY;
+        w.isReversed = w.isSmooth = w.isInertial = false;
+        peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, p, juce::Time::currentTimeMillis(), w);
+        pump (12);
+    }
+    template <typename T>
+    T* first()
+    {
+        T* found = nullptr;
+        eachVisible (*stage, [&] (juce::Component& c) { if (found == nullptr) found = dynamic_cast<T*> (&c); });
+        return found;
+    }
+
     Host& host;
     std::unique_ptr<juce::AudioProcessorEditor> editor;
     std::unique_ptr<Stage> stage;
     juce::ComponentPeer* peer = nullptr;
+};
+
+// What the host hears of the change gestures, parameter by parameter: how many began and ended,
+// how many began again while one was already open, and how many ended with none open.
+struct GestureLog final : juce::AudioProcessorParameter::Listener
+{
+    explicit GestureLog (juce::AudioProcessor& p) : proc (p)
+    {
+        open.assign ((size_t) proc.getParameters().size(), 0);
+        for (auto* prm : proc.getParameters())
+            prm->addListener (this);
+    }
+    ~GestureLog() override
+    {
+        for (auto* prm : proc.getParameters())
+            prm->removeListener (this);
+    }
+    void parameterValueChanged (int, float) override {}
+    void parameterGestureChanged (int index, bool starting) override
+    {
+        auto& o = open[(size_t) index];
+        if (starting)
+        {
+            ++begun;
+            twice += o > 0 ? 1 : 0;
+            ++o;
+        }
+        else
+        {
+            ++ended;
+            if (o == 0) ++stray;
+            else --o;
+        }
+    }
+    int stillOpen() const   { int n = 0; for (const int o : open) n += o; return n; }
+    void reset()            { begun = ended = twice = stray = 0; std::fill (open.begin(), open.end(), 0); }
+    juce::String text() const
+    {
+        return juce::String (begun) + " begun, " + juce::String (ended) + " ended, " + juce::String (stillOpen()) + " still open, "
+             + juce::String (twice) + " begun twice, " + juce::String (stray) + " ended with none open";
+    }
+
+    juce::AudioProcessor& proc;
+    std::vector<int> open;
+    int begun = 0, ended = 0, twice = 0, stray = 0;
 };
 
 // The interface fixes of the audit's Stage 5, a case each. `ui` runs them all after its own
@@ -2562,6 +2633,136 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         }
         expect (compared > 40 && worst < 1.0e-3f, "browser-shapes: each factory sound's picture matches the frame of its table (" + juce::String (compared)
                                                      + " compared, off by " + juce::String (worst, 6) + " at most)");
+    }
+
+    // ---- 5.4: every change gesture the host hears begin also ends, whatever cuts the drag short
+    if (wanted ("open-gestures"))
+    {
+        proc.loadPreset (0);
+        GestureLog log (proc);
+
+        // Presses the control down, somewhere that starts a drag, and moves it a little. Where on
+        // it that is depends on the control (the corners of an envelope), so it tries a few places.
+        const auto grab = [&] (UiDriver& d, juce::Component& c) -> std::optional<juce::Point<float>>
+        {
+            for (float y : { 0.5f, 0.3f, 0.7f, 0.15f, 0.85f })
+                for (float x : { 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.6f, 0.7f, 0.8f, 0.9f })
+                {
+                    const auto p = d.at (c, x, y);
+                    const int before = log.begun;
+                    d.pointer (p, false);
+                    d.pointer (p, true);
+                    if (log.begun > before)
+                    {
+                        d.pointer (p + juce::Point<float> (7.0f, -5.0f), true);
+                        return p;
+                    }
+                    d.pointer (p, false);
+                    pump (40);
+                }
+            return std::nullopt;
+        };
+
+        // The window closes while each kind of control is being dragged.
+        struct Kind { const char* name; std::function<juce::Component* (UiDriver&)> find; };
+        const Kind kinds[] = {
+            { "a fader",                [] (UiDriver& d) -> juce::Component* { return d.first<Fader>(); } },
+            { "a number box",           [] (UiDriver& d) -> juce::Component* { return d.first<NumBox>(); } },
+            { "the oscillator picture", [] (UiDriver& d) -> juce::Component* { return d.first<OscDisplay>(); } },
+            { "the filter curve",       [] (UiDriver& d) -> juce::Component* { return d.first<FilterDisplay>(); } },
+            { "the envelope",           [] (UiDriver& d) -> juce::Component* { return d.first<EnvDisplay>(); } },
+        };
+        for (const auto& kind : kinds)
+        {
+            log.reset();
+            UiDriver d (host);
+            d.cnoidal().showTab (0);
+            d.settle();
+            auto* c = kind.find (d);
+            const bool held = c != nullptr && grab (d, *c).has_value();
+            d.close();
+            expect (held && log.begun > 0 && log.stillOpen() == 0 && log.twice == 0 && log.stray == 0,
+                    juce::String ("open-gestures: the window closing in the middle of a drag on ") + kind.name + " ends its gesture (" + log.text() + ")");
+        }
+
+        // The wheel turned over a number box that is being dragged is not a gesture of its own.
+        {
+            log.reset();
+            UiDriver d (host);
+            d.cnoidal().showTab (0);
+            d.settle();
+            auto* box = d.first<NumBox>();
+            if (const auto p = box != nullptr ? grab (d, *box) : std::nullopt)
+            {
+                d.wheel (*p, 0.5f);
+                d.pointer (*p + juce::Point<float> (14.0f, -10.0f), true);
+                d.pointer (*p + juce::Point<float> (14.0f, -10.0f), false);
+            }
+            d.settle();
+            expect (box != nullptr && log.begun == 1 && log.ended == 1 && log.twice == 0 && log.stray == 0,
+                    "open-gestures: the wheel turned during a drag on a number box does not split its gesture (" + log.text() + ")");
+        }
+
+        // A second pointer pressed on a control that is being dragged leaves the drag alone.
+        for (const char* name : { "a fader", "the filter curve" })
+        {
+            log.reset();
+            UiDriver d (host);
+            d.cnoidal().showTab (0);
+            d.settle();
+            juce::Component* c = juce::String (name) == "a fader" ? (juce::Component*) d.first<Fader>() : (juce::Component*) d.first<FilterDisplay>();
+            bool movedAfter = false;
+            if (const auto p = c != nullptr ? grab (d, *c) : std::nullopt)
+            {
+                const auto other = d.at (*c, 0.25f, 0.5f);
+                d.pointer (other, false, true);
+                d.pointer (other, true, true);
+                d.pointer (other, false, true);
+                // (one way and then the other: the control may already be at one end)
+                for (const auto move : { juce::Point<float> (40.0f, -12.0f), juce::Point<float> (-40.0f, 12.0f) })
+                {
+                    std::vector<float> before;
+                    for (auto* prm : proc.getParameters()) before.push_back (prm->getValue());
+                    d.pointer (*p + move, true);
+                    for (size_t i = 0; i < before.size(); ++i)
+                        movedAfter = movedAfter || ! juce::exactlyEqual (before[i], proc.getParameters()[(int) i]->getValue());
+                }
+                d.pointer (*p, false);
+            }
+            d.settle();
+            expect (c != nullptr && log.begun > 0 && log.stillOpen() == 0 && log.twice == 0 && log.stray == 0 && movedAfter,
+                    juce::String ("open-gestures: a pen pressed and let go on ") + name + " that the mouse is dragging leaves the drag going, as one gesture ("
+                        + log.text() + (movedAfter ? "" : ", and the mouse's move after it did nothing") + ")");
+        }
+
+        // A window closed with the button down does not leave undo joining every later change.
+        {
+            {
+                UiDriver d (host);
+                d.cnoidal().showTab (0);
+                d.settle();
+                const juce::Point<float> empty (6.0f, 70.0f);
+                d.pointer (empty, false);
+                d.pointer (empty, true);
+                d.close();
+            }
+            auto& volume = proc.param (cno::pid::MasterVolume);
+            const auto move = [&] (float realValue)
+            {
+                volume.beginChangeGesture();
+                volume.setValueNotifyingHost (volume.convertTo0to1 (realValue));
+                volume.endChangeGesture();
+            };
+            const auto& info = cno::paramInfo (cno::pid::MasterVolume);
+            const float a = info.min + 0.3f * (info.max - info.min), b = info.min + 0.6f * (info.max - info.min);
+            move (a);
+            pump (950);                                         // longer than undo's join window
+            move (b);
+            proc.undo();
+            expect (std::abs (proc.value (cno::pid::MasterVolume) - a) < 1.0e-3f,
+                    "open-gestures: after a window closed with the mouse held down, two changes a second apart are still two steps for undo");
+            proc.undo();
+        }
     }
 
     return ran;

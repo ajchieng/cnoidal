@@ -81,12 +81,14 @@ public:
 
     ~Content() override
     {
+        if (pressed)                                    // closed with the button down: undo stops holding the step open
+            ctx.proc.holdUndoGroup (false);
         if (keySource != nullptr)
             keySource->removeKeyListener (&keys_);
     }
 
-    void mouseDown (const juce::MouseEvent&) override   { ctx.proc.holdUndoGroup (true); }
-    void mouseUp (const juce::MouseEvent&) override     { ctx.proc.holdUndoGroup (false); }
+    void mouseDown (const juce::MouseEvent&) override   { pressed = true; ctx.proc.holdUndoGroup (true); }
+    void mouseUp (const juce::MouseEvent&) override     { pressed = false; ctx.proc.holdUndoGroup (false); }
 
     // As its own application there is no host to do the undoing, so the usual keys work on the
     // whole window. In a host they are the host's.
@@ -269,6 +271,7 @@ private:
     Toast toast;
     std::unique_ptr<WavetableEditor> tableEditor;
     std::vector<std::unique_ptr<WavetableEditor>> closedEditors;
+    bool pressed = false;                               // the mouse button is down somewhere in the window
 
     struct Keys : public juce::KeyListener
     {

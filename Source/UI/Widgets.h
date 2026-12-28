@@ -4,8 +4,23 @@
 #include "Plugin/PluginProcessor.h"
 #include "Theme.h"
 
+#include <optional>
+
 namespace cnoidal
 {
+
+// The mouse, pen or finger dragging a control. Another one pressed on the control meanwhile is
+// ignored, so that one drag stays one gesture for the host and one step for undo.
+class Pointer
+{
+public:
+    bool isOther (const juce::MouseEvent& e) const noexcept    { return source.has_value() && *source != e.source; }
+    void hold (const juce::MouseEvent& e)                     { source = e.source; }
+    void release() noexcept                                    { source.reset(); }
+
+private:
+    std::optional<juce::MouseInputSource> source;
+};
 
 // =============================================================================================
 // Shared by every part of the editor: a cached copy of the patch, the refresh timer, and the
@@ -118,6 +133,7 @@ protected:
     juce::RangedAudioParameter& param;
     juce::String label;
     float current = 0.0f;
+    Pointer pointer;                                                        // what is dragging the control, if anything
 
 private:
     void closeTextEntry();
