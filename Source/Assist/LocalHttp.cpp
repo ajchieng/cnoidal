@@ -1,5 +1,7 @@
 #include "LocalHttp.h"
 
+#include <cstring>
+
 #if JUCE_MAC || JUCE_LINUX
  #include <sys/socket.h>
 #endif
@@ -11,6 +13,28 @@ namespace
 {
     double now() noexcept                           { return juce::Time::getMillisecondCounterHiRes(); }
     constexpr int kSliceMs = 50;                    // how often a wait looks at cancel() and the clock
+
+    // What arrives is whatever the other end sent, and that need not be text. juce::String takes
+    // UTF-8 on trust: given a byte that starts a sequence the rest of which is not there, it reads
+    // on past the end of the data, and that has ended the host. So nothing goes into a String
+    // before it has passed here.
+    bool isText (const char* data, size_t size) noexcept
+    {
+        return size == 0 || (std::memchr (data, 0, size) == nullptr && juce::CharPointer_UTF8::isValidString (data, (int) size));
+    }
+
+    // For a body: what is not text is read with a '?' for each byte outside plain ASCII, so that
+    // a reply with one damaged character is still a reply.
+    juce::String textFrom (const char* data, size_t size)
+    {
+        if (isText (data, size))
+            return juce::String::fromUTF8 (data, (int) size);
+        std::string plain (data, size);
+        for (char& c : plain)
+            if (c == 0 || (unsigned char) c >= 0x80)
+                c = '?';
+        return juce::String::fromUTF8 (plain.data(), (int) plain.size());
+    }
 }
 
 // Writing to a connection the other end has closed raises SIGPIPE, which ends the whole program
@@ -124,6 +148,8 @@ bool LocalHttp::send (const juce::String& method, const juce::String& path, cons
         return fail (trouble == Problem::none ? Problem::cutOff : trouble);
     headerBytes += line.size();
 
+    if (! isText (line.data(), line.size()))
+        return fail (Problem::malformed);
     const juce::String statusLine = juce::String::fromUTF8 (line.data(), (int) line.size()).trim();
     if (! statusLine.startsWith ("HTTP/1."))
         return fail (Problem::malformed);
@@ -140,6 +166,8 @@ bool LocalHttp::send (const juce::String& method, const juce::String& path, cons
             return fail (Problem::tooLong);
         if (line.empty())
             break;
+        if (! isText (line.data(), line.size()))
+            return fail (Problem::malformed);
         const juce::String h = juce::String::fromUTF8 (line.data(), (int) line.size());
         const int colon = h.indexOfChar (':');
         if (colon <= 0)
@@ -270,7 +298,9 @@ bool LocalHttp::moreBody()
                 firstChunk = false;
                 if (! rawLine (line, 1024))
                     return fail (trouble == Problem::none ? Problem::cutOff : trouble);
-                const juce::String size = juce::String (line).upToFirstOccurrenceOf (";", false, false).trim();
+                if (! isText (line.data(), line.size()))
+                    return fail (Problem::malformed);
+                const juce::String size = juce::String::fromUTF8 (line.data(), (int) line.size()).upToFirstOccurrenceOf (";", false, false).trim();
                 if (size.isEmpty() || size.length() > 12 || ! size.containsOnly ("0123456789abcdefABCDEF"))
                     return fail (Problem::malformed);
                 left = size.getHexValue64();
@@ -307,7 +337,7 @@ bool LocalHttp::readAll (juce::String& out)
             return fail (Problem::tooLong);
     if (trouble != Problem::none)
         return false;
-    out = juce::String::fromUTF8 (body.data() + bodyPos, (int) (body.size() - bodyPos));
+    out = textFrom (body.data() + bodyPos, body.size() - bodyPos);
     bodyPos = body.size();
     return true;
 }
@@ -322,7 +352,7 @@ bool LocalHttp::readLine (juce::String& line)
             size_t stop = end;
             if (stop > bodyPos && body[stop - 1] == '\r')
                 --stop;
-            line = juce::String::fromUTF8 (body.data() + bodyPos, (int) (stop - bodyPos));
+            line = textFrom (body.data() + bodyPos, stop - bodyPos);
             bodyPos = end + 1;
             return true;
         }
@@ -336,7 +366,7 @@ bool LocalHttp::readLine (juce::String& line)
                 return false;
             if (body.size() > bodyPos)                          // a last line with no line end
             {
-                line = juce::String::fromUTF8 (body.data() + bodyPos, (int) (body.size() - bodyPos));
+                line = textFrom (body.data() + bodyPos, body.size() - bodyPos);
                 bodyPos = body.size();
                 return true;
             }

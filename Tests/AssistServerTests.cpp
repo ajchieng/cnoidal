@@ -870,6 +870,14 @@ void httpReader()
         { "a chunk size that is not a number", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nhello\r\n0\r\n\r\n", false, {} },
         { "an answer that is not HTTP", "SSH-2.0-OpenSSH\r\n\r\n", false, {} },
         { "headers with no end",      "HTTP/1.1 200 OK\r\nX: " + std::string (200000, 'y'), false, {} },
+        // bytes that are not text (each of these ended the program before they were checked)
+        { "a status line that is not text", " \x89\n", false, {} },
+        { "a status line cut inside a character", "HTTP/1.1 200 OK \xe2\x82\r\n\r\n", false, {} },
+        { "a header that is not text", "HTTP/1.1 200 OK\r\nX: \xa0\r\nContent-Length: 5\r\n\r\nhello", false, {} },
+        { "a header with a zero byte", std::string ("HTTP/1.1 200 OK\r\nX: a\0b\r\nContent-Length: 5\r\n\r\nhello", 51), false, {} },
+        { "a chunk size that is not text", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\xf0\r\nhello\r\n0\r\n\r\n", false, {} },
+        { "a body with a damaged character", "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nhel\xe2lo", true, "hel?lo" },
+        { "a body that ends inside a character", "HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\nhello\xf0\x9f", true, "hello??" },
     };
     for (const auto& c : cases)
     {
