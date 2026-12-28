@@ -44,6 +44,7 @@ cno::WavetablePtr Library::factoryTable (const juce::String& name)
         return {};
 
     cno::WavetablePtr table = cno::buildFactoryTable (index);
+    ++tablesBuilt;
     tables[key] = table;
     recentTables.push_back (table);
     while (recentTables.size() > 6) recentTables.pop_front();

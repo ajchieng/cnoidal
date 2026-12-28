@@ -58,6 +58,7 @@
 namespace cnoidal { int processorTests (const juce::StringArray& args); }      // Tests/ProcessorTests.cpp
 namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  // Tests/AssistServerTests.cpp
 #include "Engine/Fft.h"
+#include "Engine/WavetableFactory.h"
 
 #include <functional>
 #include <iostream>
@@ -2510,6 +2511,57 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
                     "night-chart: and the window that was already open is repainted in it, not left half in the day palette");
         }
         CnoidalEditor::setNightChart (false);
+    }
+
+    // ---- 5.3: the browser's pictures come from one frame of each table, quickly, and still right
+    if (wanted ("browser-shapes"))
+    {
+        UiDriver d (host);
+        const int builtBefore = Library::instance().factoryTablesBuilt();
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        d.cnoidal().showBrowser (true);
+        auto* browser = d.find ("presetBrowser");
+        const auto pending = [browser] { return browser == nullptr ? -1 : (int) browser->getProperties().getWithDefault ("shapesPending", 0); };
+        const bool done = browser != nullptr && d.waitFor ([&] { return pending() == 0; }, 30000);
+        const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+        expect (done && took < 5000.0, "browser-shapes: the pictures of every sound's wave are ready soon after the browser first opens ("
+                                           + juce::String (took / 1000.0, 2) + " s)");
+        expect (done && Library::instance().factoryTablesBuilt() == builtBefore,
+                "browser-shapes: without building any wavetable whole, under the lock that loading a sound needs ("
+                    + juce::String (Library::instance().factoryTablesBuilt() - builtBefore) + " built)");
+
+        // each factory sound's picture is the frame of its table that the sound starts on, as the
+        // whole table holds it
+        std::map<int, cno::WavetablePtr> built;
+        const auto& all = proc.presets.presets();
+        int compared = 0;
+        float worst = 0.0f;
+        for (int i = 0; i < all.size(); ++i)
+        {
+            const auto& info = all.getReference (i);
+            juce::String error;
+            const juce::var data = proc.presets.load (info, error);
+            Patch patch;
+            std::vector<float> values ((size_t) cno::kNumParams);
+            if (! info.factory || error.isNotEmpty() || ! Patch::fromVar (data, patch, values.data(), error) || ! patch.osc[0].table.startsWith ("factory:"))
+                continue;
+            const auto shape = oscShape (patch, values.data(), 96);
+            const int index = cno::findFactoryTable (patch.osc[0].table.substring (8).toStdString());
+            if (shape.size() != 96 || index < 0)
+                continue;
+            auto& table = built[index];
+            if (table == nullptr)
+                table = cno::buildFactoryTable (index);
+            const auto& posInfo = cno::paramInfo (cno::oscParam (0, cno::OscP::Pos));
+            const float pos = juce::jlimit (0.0f, 1.0f, (values[(size_t) cno::oscParam (0, cno::OscP::Pos)] - posInfo.min) / (posInfo.max - posInfo.min));
+            const float* frame = table->sourceFrame (juce::roundToInt (pos * (float) (table->numFrames() - 1)));
+            float peak = 1.0e-6f;
+            for (int k = 0; k < 96; ++k) peak = juce::jmax (peak, std::abs (frame[k * cno::Wavetable::kFrameSize / 96]));
+            for (int k = 0; k < 96; ++k) worst = juce::jmax (worst, std::abs (shape[(size_t) k] - frame[k * cno::Wavetable::kFrameSize / 96] / peak));
+            ++compared;
+        }
+        expect (compared > 40 && worst < 1.0e-3f, "browser-shapes: each factory sound's picture matches the frame of its table (" + juce::String (compared)
+                                                     + " compared, off by " + juce::String (worst, 6) + " at most)");
     }
 
     return ran;

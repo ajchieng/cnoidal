@@ -20,6 +20,7 @@ public:
     static Library& instance();
 
     cno::WavetablePtr factoryTable (const juce::String& name);          // null if there is no such table
+    int factoryTablesBuilt() const noexcept { return tablesBuilt.load(); }   // so far, in this process (for the tests)
     cno::SamplePtr    factorySample (const juce::String& name);
     cno::SamplePtr    sampleFromFile (const juce::File& file, juce::String& error);
     cno::WavetablePtr tableFromFile (const juce::File& file, juce::String& error);
@@ -60,6 +61,7 @@ private:
     std::map<juce::String, std::weak_ptr<const cno::Wavetable>> tables;
     std::map<juce::String, std::weak_ptr<const cno::SampleData>> samples;
     std::deque<cno::WavetablePtr> recentTables;       // keeps the last few tables alive so browsing stays instant
+    std::atomic<int> tablesBuilt { 0 };
     std::deque<cno::SamplePtr>    recentSamples;
 };
 

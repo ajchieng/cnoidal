@@ -464,17 +464,27 @@ std::vector<float> oscShape (const Patch& patch, const float* values, int points
         return {};
 
     const juce::String reference = patch.osc[0].table, name = reference.fromFirstOccurrenceOf (":", false, false);
-    WavetablePtr table;
-    if (reference.startsWith ("factory:"))
-        table = Library::instance().factoryTable (name);
-    else if (auto it = patch.userTables.find (name); it != patch.userTables.end())
-        table = it->second;
-    if (table == nullptr || table->numFrames() < 1)
-        return {};
-
     const auto& info = paramInfo (oscParam (0, OscP::Pos));
     const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
-    const float* frame = table->sourceFrame (juce::roundToInt (pos * (float) (table->numFrames() - 1)));
+    const auto frameAt = [pos] (int numFrames) { return juce::roundToInt (pos * (float) (numFrames - 1)); };
+
+    // A factory table's frame is made alone from its definition: building the whole table for
+    // the picture took far longer, and held the library's lock (which loading a sound needs) the
+    // while. A user's table is already in the patch.
+    std::vector<float> made;
+    const float* frame = nullptr;
+    if (reference.startsWith ("factory:"))
+    {
+        const int index = findFactoryTable (name.toStdString());
+        made.resize ((size_t) Wavetable::kFrameSize);
+        if (index < 0 || ! renderFactoryFrame (index, frameAt (juce::jmin (factoryTableInfo (index).frames, Wavetable::kMaxFrames)), made.data()))
+            return {};
+        frame = made.data();
+    }
+    else if (auto it = patch.userTables.find (name); it != patch.userTables.end() && it->second != nullptr && it->second->numFrames() >= 1)
+        frame = it->second->sourceFrame (frameAt (it->second->numFrames()));
+    if (frame == nullptr)
+        return {};
 
     std::vector<float> shape ((size_t) points);
     float peak = 1.0e-6f;
@@ -545,6 +555,7 @@ const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
         return &it->second;
     if (! shapesPending.insert (key).second)
         return nullptr;
+    getProperties().set ("shapesPending", (int) shapesPending.size());     // (for the tools)
 
     juce::Component::SafePointer<PresetBrowser> self (this);
     const PresetManager* manager = &ctx.proc.presets;
@@ -563,6 +574,7 @@ const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
             if (self == nullptr) return;
             shapeCache()[key] = std::move (result);
             self->shapesPending.erase (key);
+            self->getProperties().set ("shapesPending", (int) self->shapesPending.size());
             self->presetList->repaint();
         });
     });
@@ -599,6 +611,7 @@ juce::String PresetBrowser::number (int presetIndex) const
 
 PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 {
+    setComponentID ("presetBrowser");
     categoryList = std::make_unique<List>();
     presetList = std::make_unique<List>();
 
