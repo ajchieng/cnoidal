@@ -3,11 +3,31 @@
 //
 //   CnoidalClapSmoke <path to Cnoidal.clap/Contents/MacOS/Cnoidal | Cnoidal.clap>
 #include <clap/clap.h>
-#include <dlfcn.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
+
+// Opening the plug-in's binary: dlopen on macOS and Linux, LoadLibrary on Windows.
+#if defined (_WIN32)
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <windows.h>
+static void* openLibrary (const char* path)               { return (void*) LoadLibraryA (path); }
+static void* findSymbol (void* lib, const char* name)     { return (void*) GetProcAddress ((HMODULE) lib, name); }
+static const char* lastError()
+{
+    static char text[64];
+    std::snprintf (text, sizeof (text), "Windows error %lu", (unsigned long) GetLastError());
+    return text;
+}
+#else
+ #include <dlfcn.h>
+static void* openLibrary (const char* path)               { return dlopen (path, RTLD_NOW | RTLD_LOCAL); }
+static void* findSymbol (void* lib, const char* name)     { return dlsym (lib, name); }
+static const char* lastError()                            { return dlerror(); }
+#endif
 
 static const void* hostExt (const clap_host*, const char*) { return nullptr; }
 static void nop (const clap_host*) {}
@@ -24,9 +44,9 @@ static int64_t readFn (const clap_istream* s, void* b, uint64_t n) { auto* buf =
 int main (int argc, char** argv)
 {
     if (argc < 2) return 2;
-    void* lib = dlopen (argv[1], RTLD_NOW | RTLD_LOCAL);
-    if (lib == nullptr) { std::printf ("dlopen failed: %s\n", dlerror()); return 1; }
-    auto* entry = (const clap_plugin_entry*) dlsym (lib, "clap_entry");
+    void* lib = openLibrary (argv[1]);
+    if (lib == nullptr) { std::printf ("could not open the plug-in: %s\n", lastError()); return 1; }
+    auto* entry = (const clap_plugin_entry*) findSymbol (lib, "clap_entry");
     if (entry == nullptr || ! entry->init (argv[1])) { std::printf ("no entry / init failed\n"); return 1; }
     auto* factory = (const clap_plugin_factory*) entry->get_factory (CLAP_PLUGIN_FACTORY_ID);
     if (factory == nullptr || factory->get_plugin_count (factory) < 1) { std::printf ("no factory\n"); return 1; }

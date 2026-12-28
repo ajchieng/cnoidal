@@ -889,6 +889,7 @@ struct Case
 {
     const char* name;
     void (*run)();
+    bool needsStart = false;            // starts the model's program, which Windows cannot do yet
 };
 
 const Case cases[] = {
@@ -905,14 +906,14 @@ const Case cases[] = {
     { "server-hangs-up",      serverHangsUp },
     { "incomplete-replies",   incompleteReplies },
     { "stranger-on-port",     strangerOnPort },
-    { "start-beside-stranger", startBesideStranger },
-    { "key-and-model",        keyAndModel },
-    { "program-checks",       programChecks },
-    { "program-version",      programVersion },
-    { "leases",               leases },
-    { "last-one-out",         lastOneOut },
-    { "orphans",              orphans },
-    { "session-cancels",      sessionCancels },
+    { "start-beside-stranger", startBesideStranger, true },
+    { "key-and-model",        keyAndModel, true },
+    { "program-checks",       programChecks, true },
+    { "program-version",      programVersion, true },
+    { "leases",               leases, true },
+    { "last-one-out",         lastOneOut, true },
+    { "orphans",              orphans, true },
+    { "session-cancels",      sessionCancels, true },
 };
 } // namespace
 
@@ -938,6 +939,11 @@ int assistServerTests (const juce::StringArray& args)
     {
         if (only.isNotEmpty() && only != c.name) continue;
         found = true;
+        if (c.needsStart && ! assist::ModelServer::canStart())
+        {
+            std::cout << "SKIP  " << c.name << ": this system cannot start the model's program" << std::endl;
+            continue;
+        }
         std::cout << c.name << std::endl;
         c.run();
     }

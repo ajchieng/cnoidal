@@ -3583,16 +3583,27 @@ int interfaceChecks (const juce::StringArray& args)
         };
 
         // ---- the model: stopped, started, stopped again (a stand-in that never answers)
-        expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }),
-                "with the model's program in place and not running, the page says it is stopped and offers START");
-        if (auto* start = buttonSaying (stage, "START"))
+        if (! assist::ModelServer::canStart())
         {
-            click (at (*start));
-            expect (waitFor ([&] { return (int) shows ("model") == (int) State::loading && buttonSaying (stage, "STOP") != nullptr; }),
-                    "START runs it: the page says it is loading and offers STOP");
-            if (auto* stop = buttonSaying (stage, "STOP"))
-                click (at (*stop));
-            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }), "STOP ends it");
+            // Windows: the plug-in cannot start the model's program there, so it offers no START
+            std::cout << "SKIP  START and STOP: this system cannot start the model's program" << std::endl;
+            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped; }) && buttonSaying (stage, "START") == nullptr
+                        && buttonSaying (stage, "STOP") == nullptr,
+                    "where the model's program cannot be started, the page offers neither START nor STOP");
+        }
+        else
+        {
+            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }),
+                    "with the model's program in place and not running, the page says it is stopped and offers START");
+            if (auto* start = buttonSaying (stage, "START"))
+            {
+                click (at (*start));
+                expect (waitFor ([&] { return (int) shows ("model") == (int) State::loading && buttonSaying (stage, "STOP") != nullptr; }),
+                        "START runs it: the page says it is loading and offers STOP");
+                if (auto* stop = buttonSaying (stage, "STOP"))
+                    click (at (*stop));
+                expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }), "STOP ends it");
+            }
         }
 
         // ---- a new sound
@@ -3713,8 +3724,11 @@ int interfaceChecks (const juce::StringArray& args)
             stranger.state = State::stranger;
             stranger.port = 8090;
             proc.assistSession().pinModelForTests (stranger);
-            expect (waitFor ([&] { return buttonSaying (stage, "USE IT") != nullptr && buttonSaying (stage, "START") != nullptr && buttonSaying (stage, "STOP") == nullptr; }, 5000),
-                    "a server on the usual port that Cnoidal did not start is shown with USE IT and START, and no STOP");
+            const bool canStart = assist::ModelServer::canStart();          // (START only where the program can be started)
+            expect (waitFor ([&] { return buttonSaying (stage, "USE IT") != nullptr && (buttonSaying (stage, "START") != nullptr) == canStart
+                                              && buttonSaying (stage, "STOP") == nullptr; }, 5000),
+                    canStart ? "a server on the usual port that Cnoidal did not start is shown with USE IT and START, and no STOP"
+                             : "a server on the usual port that Cnoidal did not start is shown with USE IT, and no START or STOP");
         }
     }
     {

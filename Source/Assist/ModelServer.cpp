@@ -12,8 +12,10 @@
  #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
- #define CNOIDAL_CAN_START_PROGRAMS 1
-#else
+ #ifndef CNOIDAL_CAN_START_PROGRAMS          // (a test build sets it to 0, to see the plug-in as on Windows)
+  #define CNOIDAL_CAN_START_PROGRAMS 1
+ #endif
+#elif ! defined (CNOIDAL_CAN_START_PROGRAMS)
  #define CNOIDAL_CAN_START_PROGRAMS 0
 #endif
 
@@ -47,6 +49,7 @@ namespace
         return localGet (port, path, key, body, limits);
     }
 
+   #if CNOIDAL_CAN_START_PROGRAMS
     // Whether a server could listen on this port of 127.0.0.1 now.
     bool portIsFree (int port)
     {
@@ -65,7 +68,6 @@ namespace
         return port;
     }
 
-   #if CNOIDAL_CAN_START_PROGRAMS
     // A key nobody can guess, for a server that START begins: requests without it are refused.
     juce::String newKey()
     {

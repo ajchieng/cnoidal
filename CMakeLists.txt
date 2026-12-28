@@ -85,8 +85,10 @@ function(cnoidal_add_engine name)
     add_library(${name} STATIC ${CNOIDAL_ENGINE_SOURCES})
     target_include_directories(${name} PUBLIC "${CMAKE_SOURCE_DIR}/Source")
     target_compile_features(${name} PUBLIC cxx_std_20)
+    # The same floating-point rules everywhere: no reordering of sums, multiply-adds may fuse
+    # (/fp:contract is MSVC's -ffp-contract=fast; it needs Visual Studio 2022).
     if(MSVC)
-        target_compile_options(${name} PRIVATE /W4 /fp:fast)
+        target_compile_options(${name} PRIVATE /W4 /fp:precise /fp:contract)
     else()
         target_compile_options(${name} PRIVATE
             -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion

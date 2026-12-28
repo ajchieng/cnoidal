@@ -888,6 +888,11 @@ int permissions (const juce::File& f)
 // program alone, and the model must not be shown as "loading".
 void stalePidFile()
 {
+    if (! assist::ModelServer::canStart())
+    {
+        std::cout << "SKIP  stale-pid-file: this system cannot start the model's program" << std::endl;
+        return;
+    }
    #if JUCE_MAC || JUCE_LINUX
     using State = assist::ModelServer::State;
     const juce::File folder = Library::userRoot().getChildFile ("Stale process file");
