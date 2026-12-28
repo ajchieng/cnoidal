@@ -556,6 +556,10 @@ const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
     if (! juce::isPositiveAndBelow (presetIndex, all.size()))
         return nullptr;
 
+    // a factory sound's picture comes with the bank's index
+    if (const auto& listed = all.getReference (presetIndex); listed.factory)
+        return listed.shape.empty() ? nullptr : &listed.shape;
+
     const PresetInfo info = all.getReference (presetIndex);
     const juce::String key = shapeKey (info);
     if (auto it = shapeCache().find (key); it != shapeCache().end())
@@ -609,10 +613,14 @@ juce::String PresetBrowser::number (int presetIndex) const
     if (! juce::isPositiveAndBelow (presetIndex, all.size()))
         return {};
     const bool factory = all.getReference (presetIndex).factory;
-    int n = 0;
-    for (int i = 0; i <= presetIndex; ++i)
-        if (all.getReference (i).factory == factory)
-            ++n;
+    int n = ordinals[presetIndex];
+    if (ordinals.size() != all.size())                 // (not built yet for this list)
+    {
+        n = 0;
+        for (int i = 0; i <= presetIndex; ++i)
+            if (all.getReference (i).factory == factory)
+                ++n;
+    }
     return (factory ? juce::String::fromUTF8 ("N\xc2\xba ") : juce::String ("U ")) + juce::String (n).paddedLeft ('0', 3);
 }
 
@@ -628,6 +636,13 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     categoryList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
     {
         const juce::Rectangle<float> r (0.0f, 1.0f, (float) w, (float) h - 2.0f);
+        if (rowKind (row) == Row::heading)
+        {
+            g.setColour (col::rule (0.2f));
+            g.fillRect (0.0f, r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+            drawLabel (g, categories[row], r.withTrimmedLeft (4.0f).withTrimmedBottom (3.0f), col::slate, juce::Justification::bottomLeft);
+            return;
+        }
         if (selected)
         {
             g.setColour (col::ink.withAlpha (0.06f));
@@ -642,6 +657,11 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     };
     categoryList->onSelect = [this] (int row)
     {
+        if (rowKind (row) == Row::heading)             // a heading is not a place to go
+        {
+            categoryList->selectQuietly (category);
+            return;
+        }
         category = row;
         applyFilter();
     };
@@ -675,7 +695,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 
         // the category, where the list holds more than one
         const float shapeX = 493.0f;
-        if (category == 0 || search.getText().trim().isNotEmpty())
+        if (rowKind (category) != Row::category || search.getText().trim().isNotEmpty())
             drawLabel (g, p.category, r.withX (shapeX - 130.0f).withWidth (110.0f), faint, juce::Justification::centredRight, 9.0f);
         if (! p.factory)
             drawLabel (g, "User", r.withX (shapeX - 130.0f - 116.0f).withWidth (110.0f), selected ? col::paper : col::buoyText,
@@ -817,7 +837,7 @@ void PresetBrowser::paint (juce::Graphics& g)
     heading ("01", "Index", kIndexX, kIndexW);
 
     // 02 the list
-    const juce::String title = juce::isPositiveAndBelow (category, categories.size()) && category > 0 ? categories[category] : juce::String ("All sounds");
+    const juce::String title = rowKind (category) == Row::category || rowKind (category) == Row::pack ? categories[category] : juce::String ("All sounds");
     heading ("02", title, kListX, kListW);
     drawValue (g, juce::String (shownPresets.size()) + (shownPresets.size() == 1 ? " entry" : " entries"),
                juce::Rectangle<float> (headingEnd ("02", title, kListX) + 14.0f, 4.0f, 120.0f, 24.0f), col::slate, juce::Justification::centredLeft, 10.0f);
@@ -978,19 +998,41 @@ void PresetBrowser::rebuild()
         it = it->first.startsWith ("u:") ? shapeCache().erase (it) : std::next (it);
 
     const juce::String previous = juce::isPositiveAndBelow (category, categories.size()) ? categories[category] : juce::String();
+    const Row previousKind = rowKind (category);
     categories.clear();
+    kinds.clear();
     counts.clear();
-    categories.add ("All");
-    counts.add (all.size());
-    for (const auto& name : ctx.proc.presets.categories())
+    const auto addRow = [this] (const juce::String& text, Row kind, int count)
     {
-        int n = 0;
-        for (const auto& p : all)
-            if (p.category == name) ++n;
-        categories.add (name);
-        counts.add (n);
+        categories.add (text);
+        kinds.add ((int) kind);
+        counts.add (count);
+    };
+
+    std::map<juce::String, int> inCategory, inPack;
+    int factoryNumber = 0, userNumber = 0;
+    ordinals.clearQuick();
+    for (const auto& p : all)
+    {
+        ++inCategory[p.category];
+        if (p.pack.isNotEmpty()) ++inPack[p.pack];
+        ordinals.add (p.factory ? ++factoryNumber : ++userNumber);
     }
-    category = juce::jmax (0, categories.indexOf (previous));
+
+    addRow ("All", Row::all, all.size());
+    for (const auto& name : ctx.proc.presets.categories())
+        addRow (name, Row::category, inCategory[name]);
+    if (const auto packs = ctx.proc.presets.packs(); ! packs.isEmpty())
+    {
+        addRow ("Packs", Row::heading, 0);
+        for (const auto& name : packs)
+            addRow (name, Row::pack, inPack[name]);
+    }
+
+    category = 0;
+    for (int row = 0; row < categories.size(); ++row)
+        if (categories[row] == previous && rowKind (row) == previousKind)
+            category = row;
 
     categoryList->updateContent();
     categoryList->selectQuietly (category);
@@ -998,19 +1040,37 @@ void PresetBrowser::rebuild()
     updateButtons();
 }
 
+bool presetMatches (const PresetInfo& p, const juce::StringArray& words)
+{
+    for (const auto& w : words)
+    {
+        bool found = p.name.containsIgnoreCase (w) || p.category.containsIgnoreCase (w) || p.pack.containsIgnoreCase (w)
+                  || p.author.containsIgnoreCase (w) || p.notes.containsIgnoreCase (w);
+        for (int t = 0; ! found && t < p.tags.size(); ++t)
+            found = p.tags[t].containsIgnoreCase (w);
+        if (! found)
+            return false;
+    }
+    return true;
+}
+
 void PresetBrowser::applyFilter()
 {
     const auto& all = ctx.proc.presets.presets();
-    const juce::String wanted = juce::isPositiveAndBelow (category, categories.size()) && category > 0 ? categories[category] : juce::String();
-    const juce::String text = search.getText().trim();
+    const Row kind = rowKind (category);
+    const juce::String wanted = kind == Row::category || kind == Row::pack ? categories[category] : juce::String();
+    juce::StringArray words;
+    words.addTokens (search.getText(), " \t,", {});
+    words.trim();
+    words.removeEmptyStrings();
 
     shownPresets.clearQuick();
     for (int i = 0; i < all.size(); ++i)
     {
         const auto& p = all.getReference (i);
-        if (wanted.isNotEmpty() && p.category != wanted)
+        if (wanted.isNotEmpty() && (kind == Row::pack ? p.pack : p.category) != wanted)
             continue;
-        if (text.isNotEmpty() && ! (p.name.containsIgnoreCase (text) || p.category.containsIgnoreCase (text) || p.author.containsIgnoreCase (text)))
+        if (! presetMatches (p, words))
             continue;
         shownPresets.add (i);
     }

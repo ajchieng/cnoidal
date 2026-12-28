@@ -234,7 +234,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 [Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
 up picks up tones that do not belong to the note.
 
-There are 66 wavetables built in. To use your own, choose **Import wavetable** from the list,
+There are 112 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -297,7 +297,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 24 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 55 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -622,12 +622,15 @@ shown in the browser.
 ## Presets
 
 Click the preset name to open the browser. It covers the page and leaves the Play row free.
-**01 INDEX** lists the categories. **02** lists the presets of the category, numbered as in the
+**01 INDEX** lists the categories and, under PACKS, the packs the factory sounds come in (the
+first ones are Core). **02** lists the presets of the category or pack, numbered as in the
 top bar (Nº 021; your own are U 001, U 002 ...), each with a drawing of its first oscillator's
 wave. **03 ENTRY** describes the sound that is loaded: its wave, what it is made of, which
-effects are on, its routes, macros and notes. Type in the search box to filter by name,
-category or author. Clicking a preset loads it at once so you can play it; double-click, CLOSE
-or Esc closes the browser. The arrows on either side of the name step through all presets
+effects are on, its routes, macros and notes. Type in the search box to filter: every word you
+type has to appear somewhere in a sound's name, category, pack, tags, notes or author, in any
+order, so "warm pad" also finds "Pad Warm" and "dark techno" finds a bass whose notes say dark
+and whose tags say techno. Clicking a preset loads it at once so you can play it; double-click,
+CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.

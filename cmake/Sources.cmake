@@ -12,6 +12,7 @@ set(CNOIDAL_ENGINE_SOURCES
 
 set(CNOIDAL_PLUGIN_SOURCES
     Source/Plugin/Controllers.cpp
+    Source/Plugin/FactoryBank.cpp
     Source/Plugin/History.cpp
     Source/Plugin/Library.cpp
     Source/Plugin/Patch.cpp

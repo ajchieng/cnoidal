@@ -17,4 +17,8 @@ struct FactoryPreset
 
 std::vector<FactoryPreset> buildFactoryPresets();
 
+// What keeps a sound out of the bank beyond the rules every sound keeps: a maker's or model's name
+// anywhere, and for a sound in a pack its tags, expression and macro notes (Tools/FactoryPresets.cpp).
+juce::StringArray factoryRuleProblems (const Patch& patch, const cno::ParamValues& values);
+
 } // namespace cnoidal

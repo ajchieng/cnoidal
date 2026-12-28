@@ -19,10 +19,10 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
 ## What is in it
 
 - **Three oscillators**, each one a wavetable, sample or granular source.
-  - Wavetable: 66 built-in tables, import of your own (including Serum-format files), a
+  - Wavetable: 112 built-in tables, import of your own (including Serum-format files), a
     wavetable editor (draw frames, set harmonics, morph between frames, save as a file), ten
     warp modes, up to 16 unison voices, FM / AM / ring modulation between oscillators.
-  - Sample: 24 built-in multi-second textures and one-shots, import of WAV, AIFF, FLAC and Ogg
+  - Sample: 55 built-in multi-second textures and one-shots, import of WAV, AIFF, FLAC and Ogg
     Vorbis files (on a Mac also CAF, AAC and MP3), loop with cross-fade, ping-pong loop, reverse,
     unison.
   - Granular: position, size, density, spray, pitch scatter, scan, reverse, grain shape.
@@ -309,7 +309,7 @@ Source/Engine    the synthesizer: plain C++20, no dependencies, no JUCE
 Source/Plugin    the plug-in: parameters, state, presets, settings, sample and wavetable library
 Source/UI        the interface (AskPage is the text-to-sound page)
 Source/Assist    text to sound: the reply format, the rules, listening, the model's program, the conversation
-Assets           fonts, icon and the factory presets (embedded into the binary)
+Assets           fonts, icon, the factory bank (Bank, embedded into the binary) and its presets as files to review (Presets)
 Tools            CnoidalTool, the development helper, and the source of the factory bank
 Tests            engine tests and the CLAP host test
 scripts          bootstrap, build, install, validate, package
@@ -319,13 +319,23 @@ docs             the user manual
 One table (`Source/Engine/Params.cpp`) defines every parameter; the engine, the host
 automation list, the interface and the preset format are all generated from it.
 
-The factory presets are written as code in `Tools/Presets*.cpp`. After changing them:
+The factory presets are written as code in `Tools/Presets*.cpp` and, for the packs added since,
+`Tools/Bank/*.cpp`. After changing them:
 
 ```bash
 ./build/CnoidalTool_artefacts/Release/CnoidalTool presets Assets/Presets
 ```
 
-regenerates the preset files and matches their levels; the next build embeds them.
+plays every sound to match their levels, writes a `.cnopreset` file per sound into
+`Assets/Presets` for review, and packs them all into `Assets/Bank/factory.cnobank`, which the
+next build embeds. `--pack <name>` levels one pack and keeps the others' levels. Before a new
+sound joins the bank it has to keep the rules in
+[docs/preset-style-guide.md](docs/preset-style-guide.md), which also describes how a pack goes
+from a brief to the bank. Three commands help with that: `coverage` counts the sounds that use
+each part of the engine, `similar` finds sounds that are near-copies by ear or by their
+settings, and `audition-page <pack>` writes a page to listen to a pack on and mark each sound
+keep, fix or drop. `shortlist "<request>"` prints the factory sounds ASK would offer the model
+for a request.
 
 After changing `docs/MANUAL.md`:
 

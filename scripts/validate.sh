@@ -5,7 +5,11 @@
 #   2. pluginval at its strictest level on the build's VST3 and Audio Unit
 #   3. Apple's auval on the build's Audio Unit (what Logic runs before it accepts a plug-in)
 #
-#   scripts/validate.sh [--no-windows] [build folder]      (default: build)
+#   scripts/validate.sh [--no-windows] [--full-bank] [build folder]      (default: build)
+#
+# ctest plays the factory bank in parts, side by side, and the near-copy search keeps what it has
+# heard in the build folder. --full-bank also plays the whole bank in one run each and hears every
+# sound afresh: slower, and the run to make before a release.
 #
 # The Audio Unit checks need the build's Audio Unit to be the installed one, so it is copied to
 # ~/Library/Audio/Plug-Ins/Components first, replacing what is there. That is not done while
@@ -25,7 +29,14 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 NO_WINDOWS=0
-if [ "${1:-}" = "--no-windows" ]; then NO_WINDOWS=1; shift; fi
+FULL_BANK=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-windows) NO_WINDOWS=1; shift ;;
+        --full-bank)  FULL_BANK=1; shift ;;
+        *) break ;;
+    esac
+done
 DIR="${1:-build}"
 ART="$DIR/Cnoidal_artefacts/Release"
 [ -f "$DIR/cnoidal-identity.sh" ] || { echo "No $DIR/cnoidal-identity.sh: configure and build first (scripts/build.sh)."; exit 1; }
@@ -48,7 +59,14 @@ result() { if [ "$1" = 0 ]; then echo "   PASS  $2"; else echo "   FAIL  $2"; FA
 skip()   { echo "   SKIP  $1"; SKIPPED+=("$1"); }
 
 step "Project tests"
-(cd "$DIR" && ctest --output-on-failure -C Release); result $? "ctest"
+(cd "$DIR" && ctest --output-on-failure -C Release -j "$(sysctl -n hw.physicalcpu 2>/dev/null || echo 4)"); result $? "ctest"
+
+if [ "$FULL_BANK" = 1 ]; then
+    step "The whole factory bank, in one run each"
+    TOOL="$DIR/CnoidalTool_artefacts/Release/CnoidalTool"
+    for c in check repeat state; do "$TOOL" "$c" | tail -1; result "${PIPESTATUS[0]}" "$c (whole bank)"; done
+    "$TOOL" similar | tail -1; result "${PIPESTATUS[0]}" "similar (every sound heard afresh)"
+fi
 
 step "The build's Audio Unit, installed for this user"
 AU_READY=0

@@ -434,7 +434,7 @@ bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
         juce::String error;
         Sound sound;
         if (Sound::fromVar (presets.load (info, error), sound, error) && ! usesSequencers (sound))
-            catalog.push_back ({ info.name, info.category, sound.patch.notes, sound });
+            catalog.push_back ({ info.name, info.category, sound.patch.notes, sound, info.pack, info.tags });
     }
     if (catalog.empty())
         return false;

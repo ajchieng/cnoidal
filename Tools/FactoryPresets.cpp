@@ -1,4 +1,5 @@
 #include "PresetBuilder.h"
+#include "PresetTags.h"
 
 #include "Assist/SoundCheck.h"
 
@@ -7,11 +8,149 @@
 namespace cnoidal
 {
 
-// Checks that apply to every sound in the bank, so a slip in one preset cannot ship. The rules
-// themselves are shared with the text-to-sound prototype (Source/Assist/SoundCheck.h).
+namespace
+{
+    using namespace cno;
+
+    bool routed (const Patch& patch, int source)
+    {
+        for (int i = 0; i < patch.matrix.count; ++i)
+            if (patch.matrix.c[i].source == source || patch.matrix.c[i].via == source)
+                return true;
+        return false;
+    }
+
+    bool routedTo (const Patch& patch, int param)
+    {
+        for (int i = 0; i < patch.matrix.count; ++i)
+            if (patch.matrix.c[i].dest == param)
+                return true;
+        return false;
+    }
+
+    bool anyOsc (const ParamValues& v, const std::function<bool (int)>& test)
+    {
+        for (int o = 0; o < kNumOscs; ++o)
+            if (v[oscParam (o, OscP::On)] > 0.5f && test (o))
+                return true;
+        return false;
+    }
+
+    bool isEffectMix (int param)
+    {
+        static const std::set<int> mixes { pid::DistMix, pid::CompMix, pid::ChorusMix, pid::FlangerMix, pid::PhaserMix,
+                                           pid::DelayMix, pid::ReverbMix, pid::FxfMix, pid::HyperMix };
+        return mixes.count (param) > 0;
+    }
+
+    // Whether the sound does what an expression or engine tag says it does. Character and genre
+    // tags are a matter of ear and are not checked.
+    juce::String claimProblem (const juce::String& tag, const Patch& patch, const ParamValues& v)
+    {
+        const auto oscType = [&v] (int type) { return anyOsc (v, [&v, type] (int o) { return juce::roundToInt (v[oscParam (o, OscP::Type)]) == type; }); };
+        bool does = true;
+        if      (tag == "velocity")         does = routed (patch, ModSrc::Velocity);
+        else if (tag == "mod-wheel")        does = routed (patch, ModSrc::ModWheel);
+        else if (tag == "aftertouch")       does = routed (patch, ModSrc::Aftertouch);
+        else if (tag == "mpe")              does = v[pid::MpeOn] > 0.5f;
+        else if (tag == "wavetable")        does = oscType (OscType::Wavetable);
+        else if (tag == "sample")           does = oscType (OscType::Sample);
+        else if (tag == "granular")         does = oscType (OscType::Granular);
+        else if (tag == "fm")               does = anyOsc (v, [&] (int o) { return juce::roundToInt (v[oscParam (o, OscP::XmodMode)]) == XmodMode::FM
+                                                                          && (v[oscParam (o, OscP::Xmod)] > 0.0f || routedTo (patch, oscParam (o, OscP::Xmod))); });
+        else if (tag == "warp")             does = anyOsc (v, [&] (int o) { return juce::roundToInt (v[oscParam (o, OscP::WarpMode)]) != WarpMode::None
+                                                                          && (v[oscParam (o, OscP::Warp)] > 0.0f || routedTo (patch, oscParam (o, OscP::Warp))); });
+        else if (tag == "parallel-filter")  does = v[pid::FilterRouting] < 0.5f && v[filterParam (0, FltP::On)] > 0.5f && v[filterParam (1, FltP::On)] > 0.5f;
+        else if (tag == "sequencer")        does = routed (patch, ModSrc::Seq1) || routed (patch, ModSrc::Seq2);
+        else if (tag == "arp")              does = v[pid::ArpOn] > 0.5f;
+        else if (tag == "unison")           does = anyOsc (v, [&v] (int o) { return juce::roundToInt (v[oscParam (o, OscP::UniVoices)]) > 1; });
+        else if (tag == "cnoidal")          does = anyOsc (v, [&] (int o)
+                                            {
+                                                const int t = findFactoryTable (patch.osc[o].table.fromFirstOccurrenceOf ("factory:", false, false).toStdString());
+                                                return juce::roundToInt (v[oscParam (o, OscP::Type)]) == OscType::Wavetable && patch.osc[o].table.startsWith ("factory:")
+                                                    && t >= 0 && juce::String (factoryTableInfo (t).category) == "Cnoidal";
+                                            });
+        return does ? juce::String() : "is tagged " + tag + " and does not use it";
+    }
+}
+
+// The rules for a sound in a pack, on top of the ones every sound in the bank keeps. They are the
+// checkable half of docs/preset-style-guide.md.
+juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
+{
+    juce::StringArray problems;
+    const juce::String& category = patch.category;
+
+    if (const juce::String word = bank::deniedWordIn (patch.name + " " + patch.notes); word.isNotEmpty())
+        problems.add ("names a maker, model or artist (\"" + word + "\")");
+    if (patch.pack.isEmpty())
+        return problems;
+
+    // ---- name and notes
+    juce::StringArray words;
+    words.addTokens (patch.name, " ", {});
+    words.removeEmptyStrings();
+    if (words.size() > 3 || patch.name.length() > 24)
+        problems.add ("has a name longer than three words or 24 letters");
+    if (patch.notes.isEmpty())
+        problems.add ("has no notes");
+
+    // ---- tags
+    if (patch.tags.size() < 2)
+        problems.add ("has fewer than two tags");
+    for (const auto& tag : patch.tags)
+    {
+        if (! bank::isKnownTag (tag))
+            problems.add ("has the tag \"" + tag + "\", which is not in docs/preset-tags.md");
+        else if (const auto claim = claimProblem (tag, patch, v); claim.isNotEmpty())
+            problems.add (claim);
+    }
+
+    // ---- what every factory sound starts with
+    if (juce::roundToInt (v[pid::Oversample]) != 1)
+        problems.add ("does not play at QUALITY 2x");
+    if (v[pid::LimiterOn] < 0.5f)
+        problems.add ("has the limiter off");
+
+    // ---- expression
+    static const juce::StringArray noVelocity { "FX", "Texture", "Cinematic" };
+    if (! noVelocity.contains (category) && ! routed (patch, ModSrc::Velocity))
+        problems.add ("does not answer velocity (no route from Velocity)");
+    static const juce::StringArray wheel { "Lead", "Pad", "Bass", "Keys", "Strings", "Brass" };
+    if (wheel.contains (category) && ! routed (patch, ModSrc::ModWheel))
+        problems.add ("has no mod wheel route");
+
+    // ---- macros: each one used is described, and at most one only turns an effect up
+    int mixOnly = 0;
+    for (int m = 0; m < kNumMacros; ++m)
+    {
+        const int source = ModSrc::Macro1 + m;
+        int routes = 0, mixes = 0;
+        for (int i = 0; i < patch.matrix.count; ++i)
+            if (patch.matrix.c[i].source == source)
+            {
+                ++routes;
+                if (isEffectMix (patch.matrix.c[i].dest)) ++mixes;
+            }
+        if (routes == 0)
+            continue;
+        if (routes == mixes) ++mixOnly;
+        if (! patch.notes.contains ("M" + juce::String (m + 1)))
+            problems.add ("uses M" + juce::String (m + 1) + " and its notes do not say what it does");
+    }
+    if (mixOnly > 1)
+        problems.add (juce::String (mixOnly) + " macros only set an effect's mix (one at most)");
+
+    return problems;
+}
+
+// Checks that apply to every sound in the bank, so a slip in one preset cannot ship. The shared
+// rules are those the text-to-sound prototype keeps too (Source/Assist/SoundCheck.h); a sound in a
+// pack is also held to factoryRuleProblems.
 static void validate (const bank::Sound& sound)
 {
-    const auto problems = assist::bankRuleProblems (sound.p.patch, sound.p.values);
+    auto problems = assist::bankRuleProblems (sound.p.patch, sound.p.values);
+    problems.addArray (factoryRuleProblems (sound.p.patch, sound.p.values));
     if (! problems.isEmpty())
         bank::fail (sound.p.patch.name, problems[0]);
 }
@@ -19,7 +158,7 @@ static void validate (const bank::Sound& sound)
 std::vector<FactoryPreset> buildFactoryPresets()
 {
     bank::Bank all;
-    all.sounds.reserve (256);
+    all.sounds.reserve (1200);
     bank::addSynthSounds (all);
     bank::addSpaceSounds (all);
     bank::addMotionSounds (all);
