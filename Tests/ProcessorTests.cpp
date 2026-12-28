@@ -174,6 +174,10 @@ struct Rig
                 for (int i = 0; i < shape.numPoints; ++i)
                     if (! std::isfinite (shape.x[i]) || ! std::isfinite (shape.y[i]) || ! std::isfinite (shape.curve[i]))
                         return "an LFO point is not finite";
+            for (const auto& pattern : patch.lfos.seq)
+                for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+                    if (! std::isfinite (pattern.value[i]) || ! std::isfinite (pattern.chance[i]))
+                        return "a sequencer step is not finite";
         }
         return {};
     }
@@ -283,6 +287,33 @@ void damagedStates()
                 }
                 obj (v)->setProperty ("lfo", lfos);
                 obj (v)->setProperty ("mod", routesToEverything (1.0, true));
+            });
+            withEdit ("sequencer steps \"" + b + "\"", [&] (juce::var& v)
+            {
+                juce::Array<juce::var> seqs;
+                for (int q = 0; q < cno::kNumSeqs; ++q)
+                {
+                    juce::Array<juce::var> values, chances, slides;
+                    for (int i = 0; i < 8; ++i) { values.add (b); chances.add (b); }
+                    slides.add (b);
+                    juce::var entry = object();
+                    obj (entry)->setProperty ("v", values);
+                    obj (entry)->setProperty ("c", chances);
+                    obj (entry)->setProperty ("s", slides);
+                    seqs.add (entry);
+                }
+                obj (v)->setProperty ("seq", seqs);
+                juce::Array<juce::var> mods;
+                for (int i = 0; i < cno::kNumParams && mods.size() < 30; ++i)
+                    if (cno::paramInfo (i).isModulatable())
+                    {
+                        juce::var m = object();
+                        obj (m)->setProperty ("src", i % 2 ? "seq1" : "seq2");
+                        obj (m)->setProperty ("dst", juce::String (cno::paramInfo (i).id));
+                        obj (m)->setProperty ("amt", 1.0);
+                        mods.add (m);
+                    }
+                obj (v)->setProperty ("mod", mods);
             });
             withEdit ("every parameter \"" + b + "\"", [&] (juce::var& v)
             {

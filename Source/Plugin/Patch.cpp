@@ -302,16 +302,18 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         {
             const juce::var& entry = seqList->getReference (q);
             cno::SeqPattern pattern = cno::SeqPattern::blank();
+            // through numberFrom / intFrom: "nan" read as a number passes any range check, and a
+            // number beyond an int's range is undefined to convert straight to one
             if (auto* stepValues = entry["v"].getArray())
                 for (int i = 0; i < juce::jmin (cno::kMaxSeqSteps, stepValues->size()); ++i)
-                    pattern.value[i] = juce::jlimit (-1.0f, 1.0f, (float) (double) stepValues->getReference (i));
+                    pattern.value[i] = (float) numberFrom (stepValues->getReference (i), (double) pattern.value[i], -1.0, 1.0);
             if (auto* chances = entry["c"].getArray())
                 for (int i = 0; i < juce::jmin (cno::kMaxSeqSteps, chances->size()); ++i)
-                    pattern.chance[i] = juce::jlimit (0.0f, 1.0f, (float) (double) chances->getReference (i));
+                    pattern.chance[i] = (float) numberFrom (chances->getReference (i), (double) pattern.chance[i], 0.0, 1.0);
             if (auto* slides = entry["s"].getArray())
                 for (const auto& step : *slides)
-                    if (juce::isPositiveAndNotGreaterThan ((int) step, cno::kMaxSeqSteps))
-                        pattern.slide[(int) step - 1] = true;
+                    if (const int k = intFrom (step, 0, 0, cno::kMaxSeqSteps); k >= 1)
+                        pattern.slide[k - 1] = true;
             patch.lfos.seq[q] = pattern;
         }
     }

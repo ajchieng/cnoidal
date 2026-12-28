@@ -92,7 +92,8 @@ compared with a recorded fingerprint on every test run).
 
 - A value that is not a number, from a damaged preset or project, a typed "nan", a host's
   clock or a reply from the model, no longer silences the synth until it is reloaded. On Intel
-  Macs the same values could hang or crash the audio thread.
+  Macs the same values could hang or crash the audio thread. This covers S1 / S2 steps too: a
+  step value or chance that is not a number loads as the step's default.
 - A preset file or project state made of thousands of nested brackets no longer crashes the
   host, and one that unpacks to gigabytes is refused. Presets over 32 MB and states over 64 MB
   are not loaded.

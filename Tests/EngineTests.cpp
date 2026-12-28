@@ -938,6 +938,39 @@ void sequencers()
                 num (20.0 * std::log10 (worst / ref.peak() + 1.0e-12)) + " dB");
     }
     engine->setModMatrix (ModMatrix());
+
+    // with no note sounding, a free sequencer still moves what it is routed to: the effects and
+    // MASTER then take the sources at rest, and those have to carry S1 / S2 as well
+    const auto freeSeqValue = [&] (float macro, int samples)
+    {
+        ParamValues q;
+        q[seqParam (0, SeqP::Mode)] = (float) SeqMode::Free;
+        q[seqParam (0, SeqP::Sync)] = 0.0f;
+        q[seqParam (0, SeqP::Rate)] = 1.0f;
+        q[pid::Macro1] = macro;
+        engine->params() = q;
+        engine->setLfoShapes (LfoShapes());                  // the default ramp: every step different
+        ModMatrix mm;
+        mm.add (ModSrc::Macro1, seqParam (0, SeqP::Rate), 1.0f, false);
+        engine->setModMatrix (mm);
+        engine->reset();
+        render (*engine, {}, samples);
+        const float v = engine->display().seqValue[0].load();
+        engine->setModMatrix (ModMatrix());
+        return v;
+    };
+    {
+        std::set<float> seen;
+        for (int k = 1; k <= 6; ++k)
+            seen.insert (freeSeqValue (0.0f, (int) (k * 1.1 * sr)));
+        expect (seen.size() >= 5, "a free sequencer moves with no note sounding", num ((int) seen.size()) + " values in 6 steps");
+    }
+
+    // and in Free mode, routes to its RATE take effect (from the sources all voices share)
+    {
+        const float slow = freeSeqValue (0.0f, (int) (2.5 * sr)), fast = freeSeqValue (1.0f, (int) (2.5 * sr));
+        expect (std::abs (fast - slow) > 0.05f, "a route to a free sequencer's rate takes effect", num (slow) + " / " + num (fast));
+    }
 }
 
 void randomPatches (int patches)
