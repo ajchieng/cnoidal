@@ -5,7 +5,7 @@
   "category": "Drums",
   "notes": "An open hi-hat that rings until you let go of the key. M1 decay, M2 tone, M3 metal.",
   "params": {
-    "master_volume": 8.1,
+    "master_volume": 9.199999999999999,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

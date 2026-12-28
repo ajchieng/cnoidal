@@ -146,6 +146,53 @@ The plug-in and its saved state.
 - Instances no longer read the whole preset folder when they are made, and presets loaded from
   the browser read their samples without stopping the window.
 
+Sound engine fixes that change how some sounds play. Saved projects load the same settings, but
+twelve factory presets sound different: the nine named under noise, Dotted Motion, Laser Zap and
+Acid Arp. Some thirty others measure a little differently, by at most 0.35 dB in level and 0.8 dB
+in any part of the spectrum that matters.
+
+- Noise sounds the same at every QUALITY setting. It used to get quieter and change colour at 2x
+  and 4x (white noise 3 dB quieter at 2x and 6 dB at 4x, brown noise's corner moving from
+  164 Hz up to 609 Hz), so changing QUALITY or the project's sample rate changed the balance of
+  any sound with noise in it. Each type keeps the level it had at 2x, the default, and pink,
+  brown, blue and crackle get back the colour they were designed with. Karplus String, Clap,
+  Snare Tight, Hat Closed, Hat Open, Radio Static, Noise Sweep, Downlifter and Impact change.
+- An envelope or LFO on a wavetable's POSITION now sweeps smoothly through the frames; it used to
+  move in steps, with a jump at each new frame. Moving AM or RM depth no longer makes zipper
+  noise. Dotted Motion loses some grit above 6.4 kHz, and the first 4 ms of Laser Zap are about
+  3 dB quieter.
+- A sample, or a wavetable with no warp or FM, fades between its band-limited copies as the
+  pitch moves instead of switching at once. A bend, glide, vibrato or unison detune across a
+  switch point used to make the top of the sound appear and vanish. At QUALITY 1x a sample
+  played above its root still loses some of its top end.
+- The factory's looping samples no longer skip a frame each time round a loop over the whole
+  sample, and their copies for higher notes are made round the loop. X-FADE now works when the
+  loop begins at the very start of the sample (LOOP START at 0, the default): it used to do
+  nothing there, and the loop clicked.
+- Granular: grains near the end of the sample are no longer cut short, and backward grains there
+  no longer vanish. At the default POSITION half the grains were affected, about 3 dB quieter.
+- Sample unison voices start up to 5 ms apart, so UNISON with little detune no longer makes a
+  sample up to 11 dB louder than one voice.
+- The sub oscillator's triangle no longer aliases on high notes (the loudest unwanted tone was
+  33 dB below the loudest harmonic; it is now 48 dB below).
+- Routes from a macro, the mod wheel or any other source to a free-running LFO's RATE or SMOOTH
+  now work. They showed on the panel and changed nothing.
+- A key sent twice and let go once no longer leaves Glide Legato Only gliding on every note
+  after it, and a note-off for a key that was not down no longer restarts a legato note.
+- The arpeggiator, synced LFOs and the synced delay follow tempos down to 1 BPM. Below 20 BPM
+  they used to run out of time with the song.
+- The reverb at sample rates above about 90 kHz, and the chorus at very low ones, have the room
+  their modulation needs: at full settings they could read the wrong end of their delay lines.
+- Changing QUALITY or switching the delay off no longer does a large amount of work in one audio
+  block, which could cause a dropout at small buffer sizes, and the first granular note no
+  longer builds a table on the audio thread.
+- The factory presets these changes moved are levelled again, as the whole bank is: Acid Arp
+  is 1.3 dB louder (the steps in its wavetable sweep made peaks that held it down), Hat Closed
+  1.5 dB, Hat Open 1.1, Karplus String 0.9 and Radio Static 0.6 dB louder, Clap 1.9 dB and Snare
+  Tight 0.8 dB quieter, and Gamelan, Riser, Laser Zap and Noise Sweep move by 0.3 dB or less.
+- Sounds with noise, and samples and wavetables near a switch point, need a little more
+  processing: the whole factory bank takes about 2% longer to render.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 
