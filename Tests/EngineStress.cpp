@@ -977,6 +977,13 @@ void seamlessLoops()
     const auto faded = play (*plain, 1.0f, 0.5f, 0.5f, 2);
     const double seam = largestStep (faded, 24000 + 100);
     expect (seam < 1.5 * 2.0 * kPi * 1000.5 / 48000.0 * 0.5, "a loop starting at the very beginning, with X-FADE, has no click where it goes round (largest step " + num (seam) + ")");
+
+    // ... and a loop over the whole of such a sample, LOOP START and LOOP END where they start out:
+    // nothing before the start and nothing after the end to fade with
+    const auto offset = sineOf (48000, 1000.25, false);                // (its end is a quarter cycle off its start)
+    const auto all = play (*offset, 1.0f, 1.0f, 0.5f, 3);
+    const double round = largestStep (all, 100);
+    expect (round < 1.5 * 2.0 * kPi * 1000.25 / 48000.0 * 0.5, "a loop over the whole of a sample that is not seamless, with X-FADE, has no click where it goes round (largest step " + num (round) + ")");
 }
 
 // A note sliding across the point where a darker band-limited copy takes over (a sample above its

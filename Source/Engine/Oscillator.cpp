@@ -1000,8 +1000,13 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
     double le = whole ? (double) N : (double) clamp01 (s.loopEnd) * last;
     if (le < ls + 16.0) { le = std::min (last, ls + 16.0); ls = std::max (0.0, le - 16.0); }
     const double top = whole ? le : last;           // the furthest the position goes
+    const double wanted = (double) clamp01 (s.xfade) * 0.5 * (le - ls);
+    // With nothing before the loop start and nothing after its end to fade with (a loop over the
+    // whole of a sample that is not seamless: LOOP START and LOOP END where they start out), the
+    // loop starts later by the fade's length, so the fade has the audio before that to borrow.
+    if (! whole && forward && wanted >= 2.0 && ls < 2.0 && last - 2.0 - le < 2.0)
+        ls += wanted;
     const double loopLen = le - ls;
-    const double wanted = (double) clamp01 (s.xfade) * 0.5 * loopLen;
     const double xf = whole ? 0.0 : std::min (wanted, ls);      // the fade borrows audio from before the loop start ...
     const bool useXfade = forward && xf >= 2.0;
     const double xfStart = le - xf;

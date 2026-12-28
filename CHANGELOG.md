@@ -173,7 +173,9 @@ in any part of the spectrum that matters.
 - The factory's looping samples no longer skip a frame each time round a loop over the whole
   sample, and their copies for higher notes are made round the loop. X-FADE now works when the
   loop begins at the very start of the sample (LOOP START at 0, the default): it used to do
-  nothing there, and the loop clicked.
+  nothing there, and the loop clicked. When the loop also runs to the very end (LOOP END at
+  100 %, also the default) of a sample of your own, the loop starts later by the length of the
+  fade, so that there is something to fade from.
 - Granular: grains near the end of the sample are no longer cut short, and backward grains there
   no longer vanish. At the default POSITION half the grains were affected, about 3 dB quieter.
 - Sample unison voices start up to 5 ms apart, so UNISON with little detune no longer makes a
