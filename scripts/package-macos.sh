@@ -72,8 +72,18 @@ fi
 if [ "$SKIP_BUILD" = 0 ]; then
     GENERATOR=()
     if command -v ninja > /dev/null 2>&1; then GENERATOR=(-G Ninja); fi
-    cmake -S . -B "$BUILD" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=ON -DCNOIDAL_COPY_AFTER_BUILD=OFF
+    # Every option is given here, because a build folder remembers the options it was last
+    # configured with: one that was once set up without the tests, or without the ASK page,
+    # would otherwise be packaged that way.
+    cmake -S . -B "$BUILD" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=ON -DCNOIDAL_COPY_AFTER_BUILD=OFF \
+        -DCNOIDAL_BUILD_TESTS=ON -DCNOIDAL_ASSIST=ON -DCNOIDAL_BUILD_CLAP=ON -DCNOIDAL_SANITIZE= -DCNOIDAL_TEST_AS_INTEL=OFF
 fi
+# (and with --skip-build nothing is configured, so what the folder holds is read back)
+cached() { sed -n "s/^$1:[A-Z]*=//p" "$BUILD/CMakeCache.txt" 2> /dev/null | head -1; }
+for want in CMAKE_BUILD_TYPE=Release CNOIDAL_UNIVERSAL=ON CNOIDAL_BUILD_TESTS=ON CNOIDAL_ASSIST=ON CNOIDAL_BUILD_CLAP=ON CNOIDAL_SANITIZE=; do
+    [ "$(cached "${want%%=*}")" = "${want#*=}" ] \
+        || stop "$BUILD was configured with ${want%%=*}=$(cached "${want%%=*}"), and a package needs $want. Run this script without --skip-build."
+done
 [ -f "$BUILD/cnoidal-identity.sh" ] || stop "no $BUILD/cnoidal-identity.sh: build first, without --skip-build."
 . "$BUILD/cnoidal-identity.sh"
 NAME="$CNOIDAL_PRODUCT_NAME"
@@ -92,7 +102,7 @@ for b in "AU/$NAME.component" "VST3/$NAME.vst3" "CLAP/$NAME.clap" "Standalone/$N
 done
 
 echo "Testing the build ..."
-(cd "$BUILD" && ctest --output-on-failure -C Release) || stop "a test failed (above)."
+(cd "$BUILD" && ctest --output-on-failure --no-tests=error -C Release) || stop "a test failed, or there were no tests to run (above)."
 
 OUT_NAME="$NAME-$VERSION-macOS.pkg"
 [ "$RELEASE" = 1 ] || OUT_NAME="$NAME-$VERSION-unreleased-macOS.pkg"
