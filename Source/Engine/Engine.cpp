@@ -232,7 +232,11 @@ void Engine::beginTick() noexcept
     // free-running LFOs; tempo-synced ones follow the song position while the transport runs.
     // A free LFO is one for all voices, so routes to its rate and smoothing are taken from the
     // sources all of them share: the newest voice's, as for the effects (as of the last tick).
+    // With no voice last tick, or after a reset, they are the sources at rest as they are now (not
+    // what a voice of the sound before a reset left behind).
     const float dt = ctx.tickSeconds;
+    if (newest == nullptr)
+        restSources();
     std::memcpy (freeLfoValues, baseValue, sizeof (freeLfoValues));
     if (voicePlan.numEntries > 0)
         voicePlan.apply (globalSrc, baseNorm, info, freeLfoValues);
@@ -280,21 +284,24 @@ void Engine::beginTick() noexcept
     if (newest != nullptr)
         globalSrc = newest->sources();
     else
-    {
-        for (int e = 0; e < kNumEnvs; ++e) globalSrc.set (ModSrc::Env1 + e, 0.0f);
-        for (int l = 0; l < kNumLfos; ++l) globalSrc.set (ModSrc::Lfo1 + l, freeLfo[l].out);
-        for (int m = 0; m < kNumMacros; ++m) globalSrc.set (ModSrc::Macro1 + m, ctx.macro[m]);
-        globalSrc.set (ModSrc::Velocity, 0.0f);
-        globalSrc.setBipolar (ModSrc::KeyTrack, 0.0f);
-        globalSrc.set (ModSrc::ModWheel, modWheel);
-        globalSrc.set (ModSrc::Aftertouch, global.pressure);
-        globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
-        globalSrc.set (ModSrc::Random, 0.0f);
-        globalSrc.set (ModSrc::Slide, global.slide);
-    }
+        restSources();
 
     std::memcpy (globalVal, baseValue, sizeof (globalVal));
     globalPlan.apply (globalSrc, baseNorm, info, globalVal);
+}
+
+void Engine::restSources() noexcept
+{
+    for (int e = 0; e < kNumEnvs; ++e) globalSrc.set (ModSrc::Env1 + e, 0.0f);
+    for (int l = 0; l < kNumLfos; ++l) globalSrc.set (ModSrc::Lfo1 + l, freeLfo[l].out);
+    for (int m = 0; m < kNumMacros; ++m) globalSrc.set (ModSrc::Macro1 + m, ctx.macro[m]);
+    globalSrc.set (ModSrc::Velocity, 0.0f);
+    globalSrc.setBipolar (ModSrc::KeyTrack, 0.0f);
+    globalSrc.set (ModSrc::ModWheel, modWheel);
+    globalSrc.set (ModSrc::Aftertouch, global.pressure);
+    globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
+    globalSrc.set (ModSrc::Random, 0.0f);
+    globalSrc.set (ModSrc::Slide, global.slide);
 }
 
 // ---------------------------------------------------------------------------------------------

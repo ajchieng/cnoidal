@@ -168,6 +168,7 @@ private:
     void updateParams() noexcept;
     void setOversample (int factor) noexcept;
     void beginTick() noexcept;
+    void restSources() noexcept;                    // globalSrc as it is with no voice sounding
     void renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& eventIndex) noexcept;
     void handleEvent (const Event& e) noexcept;
     void keyDown (int channel, int note, float velocity) noexcept;

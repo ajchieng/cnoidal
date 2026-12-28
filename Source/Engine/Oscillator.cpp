@@ -1319,8 +1319,9 @@ void SubOsc::render (float* outL, float* outR, float* raw, int n, int shape, flo
 // =============================================================================================
 void NoiseOsc::noteOn (uint32_t seed) noexcept
 {
-    chan[0] = Channel();                                 // the colouring filters start from rest
+    chan[0] = Channel();                                 // the colouring filters start from rest,
     chan[1] = Channel();
+    for (auto& channel : up) for (auto& u : channel) u.reset();   // and so do those up to the engine's rate (no tail of the last note)
     chan[0].rng.seed (seed * 2654435761u + 1u);
     chan[1].rng.seed (seed * 40503u + 977u);
     fresh = true;
