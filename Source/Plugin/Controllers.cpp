@@ -48,12 +48,14 @@ bool ControllerMap::isEmpty() const noexcept
 
 // Each change is made to the assignments as the settings file holds them now, not to this
 // program's copy, so assignments another program made since are kept; then the copy is read again.
+// Where the file cannot be written the change is made to the copy only, and lasts while this
+// program runs (reading the file again would put back what it held).
 void ControllerMap::assign (int cc, int paramId)
 {
     if (! canLearn (cc) || paramId < 0 || paramId >= cno::kNumParams)
         return;
     const juce::String id (cno::paramInfo (paramId).id);
-    settings::updateControllers ([&] (std::map<int, juce::String>& m)
+    const bool written = settings::updateControllers ([&] (std::map<int, juce::String>& m)
     {
         for (auto it = m.begin(); it != m.end();)
             it = (it->first == cc || it->second == id) ? m.erase (it) : std::next (it);
@@ -63,7 +65,10 @@ void ControllerMap::assign (int cc, int paramId)
         if (m.load() == paramId)
             m.store (-1);
     map[cc].store (paramId);
-    reload();
+    if (written)
+        reload();
+    else
+        ++changes;
 }
 
 void ControllerMap::forget (int paramId)
@@ -71,7 +76,7 @@ void ControllerMap::forget (int paramId)
     if (paramId < 0 || paramId >= cno::kNumParams)
         return;
     const juce::String id (cno::paramInfo (paramId).id);
-    settings::updateControllers ([&] (std::map<int, juce::String>& m)
+    const bool written = settings::updateControllers ([&] (std::map<int, juce::String>& m)
     {
         for (auto it = m.begin(); it != m.end();)
             it = it->second == id ? m.erase (it) : std::next (it);
@@ -79,14 +84,20 @@ void ControllerMap::forget (int paramId)
     for (auto& m : map)
         if (m.load() == paramId)
             m.store (-1);
-    reload();
+    if (written)
+        reload();
+    else
+        ++changes;
 }
 
 void ControllerMap::forgetAll()
 {
-    settings::updateControllers ([] (std::map<int, juce::String>& m) { m.clear(); });
+    const bool written = settings::updateControllers ([] (std::map<int, juce::String>& m) { m.clear(); });
     for (auto& m : map) m.store (-1);
-    reload();
+    if (written)
+        reload();
+    else
+        ++changes;
 }
 
 void ControllerMap::reloadIfChanged()

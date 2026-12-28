@@ -1527,6 +1527,34 @@ void newerStateKept()
     }
 }
 
+// The settings folder cannot be written (a full disk, a host that may not write there): a controller
+// learned or forgotten still takes effect for as long as the program runs, instead of the old file
+// being read straight back over it.
+void controllersWithoutSettingsFile()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    Rig rig;
+    auto& map = ControllerMap::shared();
+    const int a = cno::filterParam (0, cno::FltP::Cutoff), b = cno::filterParam (0, cno::FltP::Res);
+    map.forgetAll();
+    map.assign (40, a);                                                     // the file exists and holds 40
+    const juce::File folder = settings::file().getParentDirectory();
+    struct stat was {};
+    const bool canTry = settings::file().existsAsFile() && ::stat (folder.getFullPathName().toRawUTF8(), &was) == 0
+                        && ::chmod (folder.getFullPathName().toRawUTF8(), 0555) == 0;
+    map.assign (41, b);
+    const bool learned = map.paramFor (41) == b;
+    map.forget (a);
+    const bool forgotten = map.paramFor (40) < 0 && map.paramFor (41) == b;
+    if (canTry)
+        ::chmod (folder.getFullPathName().toRawUTF8(), was.st_mode & 07777);
+    expect (canTry && learned && forgotten, "with the settings folder not writable, a controller learned or forgotten still takes effect");
+    map.forgetAll();
+   #else
+    std::cout << "SKIP  controllers-without-file: needs POSIX file permissions" << std::endl;
+   #endif
+}
+
 // Two programs using the same settings file (a host and the standalone application): an assignment
 // made in one is not wiped out by the other's next one, and the other picks it up.
 void settingsFromTwoPrograms()
@@ -1723,6 +1751,7 @@ const Case cases[] = {
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
     { "newer-state-kept",      newerStateKept,         nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
+    { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "sample-paths",          samplePaths,            nullptr },
     { "preset-loading",        presetLoading,          nullptr },
 };

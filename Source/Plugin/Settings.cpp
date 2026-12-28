@@ -58,11 +58,10 @@ namespace
         return juce::var (new juce::DynamicObject());
     }
 
-    void writeAll (const juce::var& all)
+    bool writeAll (const juce::var& all)                    // (false: not written. A host that may not write here keeps no settings)
     {
         const juce::File f = file();
-        if (f.getParentDirectory().createDirectory().wasOk())
-            replaceFileSafely (f, juce::JSON::toString (all, false));    // a host that may not write here simply keeps no settings
+        return f.getParentDirectory().createDirectory().wasOk() && replaceFileSafely (f, juce::JSON::toString (all, false));
     }
 
     void write (const juce::Identifier& key, const juce::var& value)
@@ -160,7 +159,7 @@ void setControllers (const std::map<int, juce::String>& map)
     write ("controllers", controllersVar (map));
 }
 
-void updateControllers (const std::function<void (std::map<int, juce::String>&)>& change)
+bool updateControllers (const std::function<void (std::map<int, juce::String>&)>& change)
 {
     const juce::ScopedLock sl (lock());
     const OtherPrograms others;
@@ -169,9 +168,9 @@ void updateControllers (const std::function<void (std::map<int, juce::String>&)>
     const auto before = map;
     change (map);
     if (map == before)
-        return;
+        return true;
     all.getDynamicObject()->setProperty ("controllers", controllersVar (map));
-    writeAll (all);
+    return writeAll (all);
 }
 
 juce::Time lastChanged()
