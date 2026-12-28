@@ -98,14 +98,18 @@ runs, in order:
 
 1. `ctest`: the engine tests (parameter table, factory content, tuning at three sample rates,
    silence and tails, independence from the host's block size, voice limit, several hundred
-   random patches), the factory-bank checks (level, state round trip, repeatable renders), the
+   random patches), the factory-bank checks (level, repeatable renders, that the preset files are
+   the bank the code describes, and that a saved state brings back every setting and the same
+   sound, along with sessions and presets saved by 1.1.0 in `Tests/fixtures`), the
    user's side of things (saving, listing, stepping through, importing and restoring presets,
    loading your own samples and wavetables, the settings file), undo and redo, MIDI learn and
    the wavetable editor (first what is behind them, then the editor window itself, worked with
    a scripted mouse and keyboard without anything appearing on screen), text to sound on
    prepared replies (the reply format and the rules a sound is held to, starting and stopping
    the model's program with a stand-in for it, the conversation behind the ASK page, and the
-   page itself in the editor window), and a CLAP host that loads the built plug-in.
+   page itself in the editor window), and a CLAP host that loads the built plug-in, plays it and
+   carries a setting to a second instance through the saved state. A check that cannot run
+   (no Python for the manual page, no way to start the model's program) says SKIP.
 2. [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on the VST3 and the
    Audio Unit, if it is installed (`brew install --cask pluginval`).
 3. Apple's `auval` on the installed Audio Unit, which is the test Logic runs before it accepts

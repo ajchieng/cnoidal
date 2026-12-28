@@ -106,6 +106,9 @@ endif()
 add_test(NAME presets-level   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> check)
 add_test(NAME presets-state   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> state)
 add_test(NAME presets-repeat  COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> repeat)
+# The preset files built into the plug-in are the bank that Tools/Presets*.cpp describe.
+add_test(NAME presets-code COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> bank)
+set_tests_properties(presets-code PROPERTIES TIMEOUT 300)
 # Every factory preset still sounds as it did when Tests/reference/presets.json was recorded.
 add_test(NAME presets-reference COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> fingerprint)
 set_tests_properties(engine presets-level presets-state presets-repeat presets-reference PROPERTIES TIMEOUT 900)
@@ -162,6 +165,9 @@ set_tests_properties(assist-server PROPERTIES TIMEOUT 300)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     add_test(NAME manual-page COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/make-manual.py" --check)
+else()
+    add_test(NAME manual-page COMMAND ${CMAKE_COMMAND} -E echo "SKIP: Python 3 was not found, so the manual page is not compared")
+    set_tests_properties(manual-page PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP")
 endif()
 
 # CLAP: load the built plug-in in a minimal host.
