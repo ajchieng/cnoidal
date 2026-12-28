@@ -675,6 +675,9 @@ void lyingWavHeaders()
         { "rate max, claims 300 MB.wav", 0xffffffffu, 1, 8,  300000000u,  64,   false },
         { "rate max, claims 2 GB.wav",   0xffffffffu, 1, 8,  0x7fffffffu, 64,   false },
         { "rate max, claims 4 GB.wav",   0xffffffffu, 1, 8,  0xffffffffu, 64,   false },
+        // (a frame larger than JUCE's reader takes at a time: the read used never to return)
+        { "claims 3000 channels.wav",    48000u,      3000, 16, 12000u,   12000, false },
+        { "claims 65 channels.wav",      48000u,      65, 16, 2600u,      2600, false },
     };
     for (const auto& c : cases)
     {
@@ -682,9 +685,17 @@ void lyingWavHeaders()
         writeWav (f, c.rate, c.channels, c.bits, c.length, c.real);
 
         juce::String error;
+        deadline (30);
         const double start = juce::Time::getMillisecondCounterHiRes();
         const auto sample = Library::instance().sampleFromFile (f, error);
         const double ms = juce::Time::getMillisecondCounterHiRes() - start;
+        if (c.channels > 64)
+        {
+            juce::String tableError;
+            expect (sample == nullptr && Library::instance().tableFromFile (f, tableError) == nullptr && tableError.isNotEmpty(),
+                    juce::String (c.name) + " is refused as a sample and as a wavetable");
+        }
+        deadline (0);
 
         const juce::int64 canHold = f.getSize() / juce::jmax (1, c.channels * c.bits / 8);
         const juce::String loaded = sample != nullptr ? juce::String (sample->numFrames) + " frames at " + juce::String (sample->sampleRate) + " Hz"

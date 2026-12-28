@@ -94,6 +94,14 @@ int rootNoteFromFileName (const juce::String& fileName)
     return found;
 }
 
+// A header can claim any number of channels, and JUCE's WAV and AIFF readers work through a file
+// in pieces of 5760 bytes: with a frame larger than that a piece holds no frames, and the read
+// never ends. No real file comes near this many.
+static bool channelsCanBeRead (const juce::AudioFormatReader& reader) noexcept
+{
+    return reader.numChannels >= 1 && reader.numChannels <= 64;
+}
+
 cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())
@@ -110,7 +118,7 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->numChannels < 1)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || ! channelsCanBeRead (*reader))
     {
         error = "Could not read " + file.getFileName();
         return {};
@@ -206,7 +214,7 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr || reader->lengthInSamples < 16)
+    if (reader == nullptr || reader->lengthInSamples < 16 || ! channelsCanBeRead (*reader))
     {
         error = "Could not read " + file.getFileName();
         return {};
