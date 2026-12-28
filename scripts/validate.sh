@@ -31,8 +31,9 @@ ART="$DIR/Cnoidal_artefacts/Release"
 [ -f "$DIR/cnoidal-identity.sh" ] || { echo "No $DIR/cnoidal-identity.sh: configure and build first (scripts/build.sh)."; exit 1; }
 . "$DIR/cnoidal-identity.sh"
 NAME="$CNOIDAL_PRODUCT_NAME"
-BUILT_AU="$PWD/$ART/AU/$NAME.component"
-BUILT_VST3="$PWD/$ART/VST3/$NAME.vst3"
+case "$ART" in /*) ;; *) ART="$PWD/$ART" ;; esac
+BUILT_AU="$ART/AU/$NAME.component"
+BUILT_VST3="$ART/VST3/$NAME.vst3"
 INSTALLED_AU="$HOME/Library/Audio/Plug-Ins/Components/$NAME.component"
 SYSTEM_AU="/Library/Audio/Plug-Ins/Components/$NAME.component"
 PLUGINVAL="/Applications/pluginval.app/Contents/MacOS/pluginval"

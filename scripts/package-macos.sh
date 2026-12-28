@@ -25,7 +25,9 @@
 #
 #   SIGN_APP=... SIGN_INSTALLER=... NOTARY_PROFILE=... scripts/package-macos.sh
 #
-#   scripts/package-macos.sh --skip-build     package what is already in ./build-release (tested again)
+#   scripts/package-macos.sh --not-a-release --skip-build
+#                                     package what is already in ./build-release (tested again);
+#                                     a release is always built from its tagged commit
 #
 # The names, codes and version come from the build (build-release/cnoidal-identity.sh, written by
 # CMake from the block at the top of CMakeLists.txt).
@@ -59,6 +61,9 @@ done
 [ "$SIGNING_SET" = 0 ] || [ "$SIGNING_SET" = 3 ] \
     || stop "SIGN_APP, SIGN_INSTALLER and NOTARY_PROFILE are set $SIGNING_SET of 3: set all three, or none (see the top of this script)."
 
+if [ "$RELEASE" = 1 ] && [ "$SKIP_BUILD" = 1 ]; then
+    stop "--skip-build packages what was built before, perhaps from another commit: use it only with --not-a-release."
+fi
 if [ "$RELEASE" = 1 ] && [ -n "$(git status --porcelain)" ]; then
     git status --short | head -20
     stop "the working tree has changes (above). Commit them, or use --not-a-release."
