@@ -56,6 +56,26 @@ using test::FakeServer;
 double now()                                        { return juce::Time::getMillisecondCounterHiRes(); }
 juce::String ms (double t)                          { return juce::String (juce::roundToInt (t)) + " ms"; }
 
+// setenv / unsetenv are POSIX only. Windows has _putenv_s, where an empty value removes the name,
+// which reads the same to everything that looks the name up.
+void setEnv (const char* name, const char* value)
+{
+   #if JUCE_WINDOWS
+    _putenv_s (name, value);
+   #else
+    ::setenv (name, value, 1);
+   #endif
+}
+
+void unsetEnv (const char* name)
+{
+   #if JUCE_WINDOWS
+    _putenv_s (name, "");
+   #else
+    ::unsetenv (name);
+   #endif
+}
+
 // A port that nothing listens on (it was free a moment ago).
 int freePort()
 {
@@ -243,13 +263,13 @@ void noProxy()
     });
     const juce::String address = "http://127.0.0.1:" + juce::String (proxy.port());
     for (const char* name : { "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY" })
-        ::setenv (name, address.toRawUTF8(), 1);
-    ::setenv ("no_proxy", "", 1);
+        setEnv (name, address.toRawUTF8());
+    setEnv ("no_proxy", "");
 
     auto client = clientFor (server.port());
     const auto reply = client->complete (question());
     for (const char* name : { "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY", "no_proxy" })
-        ::unsetenv (name);
+        unsetEnv (name);
     expect (reply.ok && reply.text == "direct" && proxy.count() == 0, "with a proxy named in the environment the request still goes straight to the server ("
                 + juce::String (proxy.count()) + " requests reached the proxy)");
 }
@@ -561,12 +581,12 @@ void programChecks()
         const juce::File seen = folder.getChildFile ("environment.txt");
         config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "env > '" + seen.getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
         config.program.setExecutePermission (true);
-        ::setenv ("CNOIDAL_TEST_SECRET", "from the host", 1);
+        setEnv ("CNOIDAL_TEST_SECRET", "from the host");
         assist::ModelServer server (config);
         const juce::String error = server.start();
         for (int waited = 0; waited < 5000 && seen.getSize() == 0; waited += 20)
             juce::Thread::sleep (20);
-        ::unsetenv ("CNOIDAL_TEST_SECRET");
+        unsetEnv ("CNOIDAL_TEST_SECRET");
         const juce::String env = seen.loadFileAsString();
         expect (error.isEmpty() && env.contains ("HOME=") && env.contains ("PATH=/usr/bin:/bin:/usr/sbin:/sbin") && env.contains ("TMPDIR=")
                     && ! env.contains ("CNOIDAL_TEST_SECRET") && ! env.contains ("CNOIDAL_USER_DIR"),
