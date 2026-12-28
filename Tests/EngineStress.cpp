@@ -21,6 +21,7 @@
 #include "Engine/WavetableFactory.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1111,6 +1112,44 @@ void noiseByQuality()
     }
 }
 
+// Changing QUALITY, and switching the delay off, take no longer than an ordinary block: the
+// megabytes of filter and delay memory they leave behind are cleared a piece at a time.
+void noBigClears()
+{
+    auto e = makeEngine();
+    ParamValues p;
+    p[pid::DelayOn] = 1.0f;
+    p[filterParam (0, FltP::On)] = 1.0f;
+    e->params() = p;
+    const Event on = event (Event::NoteOn, 60);
+    std::vector<float> l (64), r (64);
+    Transport tr;
+    const auto block = [&] (const Event* ev)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        e->process (l.data(), r.data(), 64, ev, ev != nullptr ? 1 : 0, tr);
+        return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
+    };
+    block (&on);
+    std::vector<double> ordinary;
+    for (int b = 0; b < 400; ++b) ordinary.push_back (block (nullptr));
+    std::sort (ordinary.begin(), ordinary.end());
+    const double typical = ordinary[ordinary.size() * 9 / 10];
+
+    double worstQuality = 0.0, worstDelay = 0.0;
+    for (int round = 0; round < 3; ++round)
+    {
+        e->params()[pid::Oversample] = (float) ((round + 1) % 3);
+        for (int b = 0; b < 4; ++b) worstQuality = std::max (worstQuality, block (nullptr));
+        e->params()[pid::DelayOn] = 0.0f;
+        for (int b = 0; b < 200; ++b) worstDelay = std::max (worstDelay, block (nullptr));   // (the switch fades out over a few blocks)
+        e->params()[pid::DelayOn] = 1.0f;
+        for (int b = 0; b < 4; ++b) block (nullptr);
+    }
+    expect (worstQuality < 10.0 * typical + 0.01, "changing QUALITY takes " + num (worstQuality) + " ms in the block where it happens, against " + num (typical) + " ms for an ordinary block");
+    expect (worstDelay < 2.5 * typical + 0.002, "switching the delay off takes at most " + num (worstDelay) + " ms in a block, against " + num (typical) + " ms");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -1139,6 +1178,7 @@ const Case cases[] = {
     { "seamless-loops",        seamlessLoops,       nullptr },
     { "gentle-copy-switches",  gentleCopySwitches,  nullptr },
     { "noise-by-quality",      noiseByQuality,      nullptr },
+    { "no-big-clears",         noBigClears,         nullptr },
 };
 } // namespace
 

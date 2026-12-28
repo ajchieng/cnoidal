@@ -143,6 +143,14 @@ void UnisonLayout::compute (int voices, float detune, float blend) noexcept
 }
 
 // =============================================================================================
+// floor for the hot loops: a truncation and a correction (std::floor is a library call on x86-64
+// built without SSE 4.1). For |x| below 2^31.
+inline float fastFloor (float x) noexcept
+{
+    const float t = (float) (int) x;
+    return t > x ? t - 1.0f : t;
+}
+
 namespace
 {
 inline float warpSlope (int mode, float a) noexcept
@@ -221,7 +229,7 @@ inline float applyWarp (int mode, float p, float a, float steps, float& gain) no
             return p;
 
         case WarpMode::Quantize:
-            return std::floor (p * steps) / steps;
+            return fastFloor (p * steps) * (1.0f / steps);
 
         default: break;
     }
@@ -404,7 +412,7 @@ struct WaveReader
     template <int Use>
     float at (float p, float frameMix, float brightMix) const noexcept
     {
-        return within<Use> (p - std::floor (p), frameMix, brightMix);
+        return within<Use> (p - fastFloor (p), frameMix, brightMix);
     }
 };
 } // namespace
@@ -840,7 +848,7 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
                         const float half = 0.5f * sp;
                         const float over = p - (1.0f - w);
                         float turned = over >= 0.0f ? 1.0f : 0.0f;
-                        float d = over - std::floor (over + 0.5f);                 // from where it turns over
+                        float d = over - fastFloor (over + 0.5f);                  // from where it turns over
                         if (std::abs (d) < half) turned += curve.at (d / sp) - (d >= 0.0f ? 1.0f : 0.0f);
                         d = p < 0.5f ? p : p - 1.0f;                               // from where it turns back
                         if (std::abs (d) < half) turned -= curve.at (d / sp) - (d >= 0.0f ? 1.0f : 0.0f);
@@ -1096,6 +1104,12 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
 }
 
 // =============================================================================================
+void GranularOsc::prepare (float engineRate) noexcept
+{
+    sr = engineRate;
+    (void) hannTable();
+}
+
 void GranularOsc::noteOn (uint32_t seed) noexcept
 {
     rng.seed (seed);

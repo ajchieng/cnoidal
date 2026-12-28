@@ -548,12 +548,31 @@ void DelayFx::prepare (float sampleRate)
 
 void DelayFx::reset() noexcept
 {
-    for (int c = 0; c < 2; ++c) { line[c].clear(); lpState[c] = hpState[c] = 0.0f; }
+    // Two lines of four seconds are megabytes to clear: done a slice at a time while the delay is
+    // off (tidy), or all at once if it runs again before then.
+    for (int c = 0; c < 2; ++c) lpState[c] = hpState[c] = 0.0f;
+    clearFrom = 0;
     fresh = true;
+}
+
+void DelayFx::tidy() noexcept
+{
+    if (clearFrom < 0)
+        return;
+    const int size = line[0].size();
+    const int to = std::min (size, clearFrom + 16384);
+    for (int c = 0; c < 2; ++c)
+        line[c].clearRange (clearFrom, to);
+    clearFrom = to >= size ? -1 : to;
 }
 
 void DelayFx::process (float* l, float* r, int n, const float* v, double bpm) noexcept
 {
+    if (clearFrom >= 0)
+    {
+        for (int c = 0; c < 2; ++c) line[c].clearRange (clearFrom, line[c].size());
+        clearFrom = -1;
+    }
     const int mode = clampi ((int) std::lround (v[pid::DelayMode]), 0, DelayMode::Count - 1);
     const float samples = (float) (timeSeconds (v, bpm) * (double) sr);
     const float maxDelay = (float) line[0].capacity() - 2.0f;
@@ -948,7 +967,11 @@ void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder&
         const bool on = v[fxOnParam (fx)] > 0.5f;
         float a = active[fx];
 
-        if (! on && a <= 0.0f) continue;
+        if (! on && a <= 0.0f)
+        {
+            if (fx == Fx::Delay) delay.tidy();
+            continue;
+        }
         if (on && a >= 1.0f) { run (fx, l, r, n, v, bpm); continue; }
 
         // switching on or off: cross-fade against the unprocessed signal

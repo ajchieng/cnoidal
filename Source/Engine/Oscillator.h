@@ -187,7 +187,7 @@ public:
         float level = 1.0f, pan = 0.0f;
     };
 
-    void prepare (float engineRate) noexcept { sr = engineRate; }
+    void prepare (float engineRate) noexcept;   // (also builds the grain window, which is not then built on the audio thread)
     void noteOn (uint32_t seed) noexcept;
     void render (float* outL, float* outR, float* raw, int numSamples, const Settings& s) noexcept;
     float displayPosition() const noexcept { return shownPos; }

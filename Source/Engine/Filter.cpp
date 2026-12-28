@@ -54,8 +54,11 @@ void MultiFilter::prepare (float sampleRate, float* combL, float* combR, int com
     comb[0] = combL;
     comb[1] = combR;
     combMask = (combL != nullptr && combR != nullptr && combSize > 0) ? combSize - 1 : 0;
-    combDirty = true;
+    // The comb's memory (up to a megabyte or so for a voice) is cleared when the voice next starts
+    // (reset), not here: a change of QUALITY prepares every voice at once, on the audio thread.
+    combDirty = false;
     reset();
+    combDirty = true;
     lastType = -1;
 }
 
