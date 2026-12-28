@@ -10,8 +10,11 @@ set(CNOIDAL_LICENCES_FILE "${CMAKE_BINARY_DIR}/generated/Cnoidal Licences.txt")
 set(_juce "${JUCE_PATH}/modules")
 set(_clap "${CMAKE_CURRENT_SOURCE_DIR}/clap-juce-extensions")
 
-# "Title | what it is used for | file"
+# "Title | what it is used for | file" (no semicolons: they would split the entry). The first is
+# Cnoidal's own licence, which is also the one JUCE is used under.
 set(_parts
+    "GNU Affero General Public License, version 3|The licence of ${CNOIDAL_PRODUCT_NAME} itself, and the one JUCE is used under.|${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+    "JUCE|The framework ${CNOIDAL_PRODUCT_NAME} is built on: plug-in formats, windows, drawing and audio files. Copyright (c) Raw Material Software Limited. https://juce.com. ${CNOIDAL_PRODUCT_NAME} uses it under the GNU AGPLv3. JUCE's own statement of its terms is below.|${JUCE_PATH}/LICENSE.md"
     "IBM Plex|The typefaces of the interface (IBM Plex Sans Condensed and IBM Plex Mono). Copyright (c) 2017 IBM Corp.|${CMAKE_CURRENT_SOURCE_DIR}/Assets/Fonts/IBM-Plex-LICENSE.txt"
     "VST 3 SDK|The VST3 plug-in format.|${_juce}/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt"
     "AudioUnitSDK|The Audio Unit plug-in format.|${_juce}/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"
@@ -26,14 +29,17 @@ set(_parts
     "SheenBidi|Text layout.|${_juce}/juce_graphics/unicode/sheenbidi/LICENSE")
 
 set(_rule "================================================================================")
-set(_text "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}: third-party software\n\n")
+set(_text "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}: licences and third-party software\n\n")
 string(APPEND _text
+    "${CNOIDAL_PRODUCT_NAME} is free software: you can redistribute it and/or modify it under the\n"
+    "terms of the GNU Affero General Public License, version 3, as published by the Free Software\n"
+    "Foundation. It is distributed in the hope that it will be useful, but without any warranty;\n"
+    "without even the implied warranty of merchantability or fitness for a particular purpose.\n"
+    "${CNOIDAL_COPYRIGHT}.\n\n"
     "${CNOIDAL_PRODUCT_NAME} contains the software listed below. Each part is used under its own\n"
     "licence, reproduced in full after this list. Everything that makes sound in\n"
     "${CNOIDAL_PRODUCT_NAME} (the synthesizer itself, its wavetables, samples and presets) was made\n"
     "for it and is not third-party material.\n\n"
-    "JUCE\n    The framework ${CNOIDAL_PRODUCT_NAME} is built on: plug-in formats, windows, drawing and\n"
-    "    audio files. Copyright (c) Raw Material Software Limited. https://juce.com\n\n"
     "libjpeg\n    This software is based in part on the work of the Independent JPEG Group.\n\n")
 
 set(_bodies "")
@@ -48,8 +54,14 @@ foreach(_part IN LISTS _parts)
         string(APPEND _text "${_title}\n    ${_use}\n\n")
         string(APPEND _bodies "${_rule}\n${_title}\n${_rule}\n\n${_body}\n\n\n")
     else()
-        # A different JUCE or CLAP version may keep its licence elsewhere: say so instead of leaving it out silently.
-        message(WARNING "Licence text for ${_title} not found at ${_file}; it is missing from ${CNOIDAL_LICENCES_FILE}")
+        # A different JUCE or CLAP version may keep its licence elsewhere. A build that could be
+        # given away stops here; a Debug build carries on and says what is missing.
+        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+            message(WARNING "Licence text for ${_title} not found at ${_file}; it is missing from ${CNOIDAL_LICENCES_FILE}")
+        else()
+            message(FATAL_ERROR "Licence text for ${_title} not found at ${_file}. Every copy given away must carry it: "
+                                "find where this version keeps it and update cmake/Licences.cmake.")
+        endif()
         string(APPEND _text "${_title}\n    ${_use} (Its licence text was not found when this copy was built.)\n\n")
     endif()
 endforeach()

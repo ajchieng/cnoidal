@@ -1532,10 +1532,41 @@ int userPresets (const juce::StringArray& args)
         expect (text.startsWith ("<!DOCTYPE html>") && text.contains ("<h1 id=\"cnoidal-user-manual\">") && text.trimEnd().endsWith ("</html>"),
                 "and is the whole page");
 
+        // Each part listed has its own section, headed by its name between two rules, and each
+        // section holds that part's licence: a phrase of each is looked for in its own section,
+        // which runs to the next part's heading (a licence text may hold a rule of its own).
         const juce::String licences = settings::licencesPage().loadFileAsString();
-        for (const char* needed : { "third-party software", "SIL OPEN FONT LICENSE", "Steinberg Media Technologies", "Apache License",
-                                    "Independent JPEG Group", "Xiph.Org Foundation", "Raw Material Software" })
-            expect (licences.containsIgnoreCase (needed), juce::String ("the built-in licence texts include ") + needed);
+        const juce::String rule = "================================================================================";
+        const auto head = [&] (const juce::String& title) { return rule + "\n" + title + "\n" + rule + "\n"; };
+        expect (licences.contains ("is free software: you can redistribute it") && licences.contains ("GNU Affero General Public License, version 3"),
+                "the built-in licences page says Cnoidal is free software under the GNU AGPL, version 3");
+        expect (licences.contains ("Independent JPEG Group"), "and acknowledges the Independent JPEG Group");
+        const std::pair<const char*, const char*> parts[] = {
+            { "GNU Affero General Public License, version 3", "GNU AFFERO GENERAL PUBLIC LICENSE" },
+            { "JUCE", "dual-licensed under the" },
+            { "IBM Plex", "SIL OPEN FONT LICENSE" },
+            { "VST 3 SDK", "Steinberg Media Technologies" },
+            { "AudioUnitSDK", "Apache License" },
+            { "CLAP", "Alexandre BIQUE" },
+            { "clap-helpers", "Alexandre BIQUE" },
+            { "clap-juce-extensions", "Paul Walker" },
+            { "FLAC", "Josh Coalson" },
+            { "Ogg Vorbis", "Xiph.org Foundation" },
+            { "zlib", "Jean-loup Gailly" },
+            { "libpng", "PNG Reference Library License" },
+            { "HarfBuzz", "HarfBuzz is licensed" },
+            { "SheenBidi", "Apache License" },
+        };
+        for (const auto& [title, phrase] : parts)
+        {
+            const int at = licences.indexOf (head (title));
+            int end = licences.length();
+            for (const auto& other : parts)
+                if (const int o = licences.indexOf (head (other.first)); o > at && o < end)
+                    end = o;
+            const juce::String section = at < 0 ? juce::String() : licences.substring (at, end);
+            expect (section.contains (phrase), juce::String ("the built-in licences page carries the licence of ") + title);
+        }
     }
 
     // ---- deleting

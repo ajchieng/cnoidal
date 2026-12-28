@@ -342,9 +342,10 @@ The parts it is built from:
 - **CLAP** and **clap-juce-extensions** are MIT-licensed.
 - The **VST3** format is built with the VST 3.8 SDK bundled in JUCE, which Steinberg publishes
   under the MIT licence.
-- The licence texts of these and of the smaller libraries inside JUCE are collected at build
-  time (`cmake/Licences.cmake`) into a file that is built into the plug-in and shown by
-  `•••` > Licences, so every copy you give away carries them.
+- The licence texts of these and of the smaller libraries inside JUCE, with Cnoidal's own, are
+  collected at build time (`cmake/Licences.cmake`) into a file that is built into the plug-in
+  and shown by `•••` > Licences, so every copy you give away carries them. A build other than
+  Debug stops if one of the texts cannot be found.
 - An **AAX** (Pro Tools) build is not included. It needs Avid's SDK and signing tools.
 
 See [THIRD-PARTY.md](THIRD-PARTY.md) for the full list. The wavetables, samples and presets
