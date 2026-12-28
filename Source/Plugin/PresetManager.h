@@ -49,6 +49,7 @@ public:
     static juce::String legalName (const juce::String& name);
 
     static constexpr int kMaxUserPresets = 5000;                // a folder with more is read this far
+    static constexpr int kMaxEntriesRead = 20000;               // ... and with more files of any kind
 
 private:
     void scanOnce() const;

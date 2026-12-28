@@ -1527,6 +1527,46 @@ void newerStateKept()
     }
 }
 
+// The preset folder is read one category folder deep and no further: two links that loop back
+// (a -> ., b -> .) used to make the scan walk an ever-growing tree; a preset deeper down is not listed.
+void presetScanStaysShallow()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    Rig rig;
+    const juce::File root = Library::presetDir();
+    const juce::File loops = root.getChildFile ("Loops");
+    loops.createDirectory();
+    ::symlink (".", loops.getChildFile ("a").getFullPathName().toRawUTF8());
+    ::symlink (".", loops.getChildFile ("b").getFullPathName().toRawUTF8());
+    const juce::String text = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Assets/Presets/Templates - Init.cnopreset").loadFileAsString();
+    root.getChildFile ("Shallow/Shown.cnopreset").create();
+    root.getChildFile ("Shallow/Shown.cnopreset").replaceWithText (text);
+    root.getChildFile ("Shallow/Deeper/Hidden.cnopreset").create();
+    root.getChildFile ("Shallow/Deeper/Hidden.cnopreset").replaceWithText (text);
+
+    std::atomic<bool> finished { false };
+    std::thread scan ([&] { rig.proc.presets.rescan(); finished.store (true); });
+    for (int i = 0; i < 1000 && ! finished.load(); ++i)
+        juce::Thread::sleep (10);
+    if (! finished.load())
+    {
+        std::cout << "FAIL  the preset scan had not finished after 10 seconds (two links looping back in the preset folder)" << std::endl;
+        std::_Exit (1);                                                     // (the scan cannot be stopped)
+    }
+    scan.join();
+    expect (rig.proc.presets.indexOf ("Shown", "Shallow") >= 0 && rig.proc.presets.indexOf ("Hidden", "Deeper") < 0
+                && rig.proc.presets.indexOf ("Hidden", "Shallow") < 0,
+            "the preset folder is read one category folder deep, and two links looping back do not hold it up");
+    loops.getChildFile ("a").deleteFile();
+    loops.getChildFile ("b").deleteFile();
+    loops.deleteRecursively();
+    root.getChildFile ("Shallow").deleteRecursively();
+    rig.proc.presets.rescan();
+   #else
+    std::cout << "SKIP  preset-scan-shallow: needs symbolic links" << std::endl;
+   #endif
+}
+
 // The settings folder cannot be written (a full disk, a host that may not write there): a controller
 // learned or forgotten still takes effect for as long as the program runs, instead of the old file
 // being read straight back over it.
@@ -1752,6 +1792,7 @@ const Case cases[] = {
     { "newer-state-kept",      newerStateKept,         nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
+    { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
     { "sample-paths",          samplePaths,            nullptr },
     { "preset-loading",        presetLoading,          nullptr },
 };

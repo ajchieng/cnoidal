@@ -527,13 +527,15 @@ void OscPanel::showSourceMenu()
         }
     }
 
-    // (a folder of thousands of files, or one on a slow volume, is read only so far)
+    // (a folder of thousands of files, or one on a slow volume, is read only so far; a link back to
+    // a folder already being read is not followed)
     juce::Array<juce::File> files;
     {
         const juce::File folder = wavetable ? Library::wavetableDir() : Library::sampleDir();
         int looked = 0;
         if (folder.isDirectory())
-            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, kAudioFiles, juce::File::findFiles))
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, kAudioFiles, juce::File::findFiles,
+                                                                    juce::File::FollowSymlinks::noCycles))
             {
                 if (++looked > 2000)
                     break;

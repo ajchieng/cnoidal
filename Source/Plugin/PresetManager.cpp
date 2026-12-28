@@ -88,27 +88,44 @@ void PresetManager::rescan()
     const juce::ScopedLock sl (scanLock);
     list = factoryPresets();
 
-    // The categories are folders one level down; nothing deeper is looked at, and a folder with
-    // a great many files (or a link that loops back on itself) is read only so far.
+    // The categories are folders one level down. Only the folder and those are read, one at a
+    // time (so a link that loops back leads nowhere), and every entry counts towards the limit,
+    // preset or not, so a folder with a great many files is read only so far.
     const juce::File dir = Library::presetDir();
     if (dir.isDirectory())
     {
-        int seen = 0;
-        for (const auto& entry : juce::RangedDirectoryIterator (dir, true, "*" + fileExtension(), juce::File::findFiles))
+        int looked = 0, found = 0;
+        const auto read = [&] (const juce::File& folder, bool top, juce::Array<juce::File>* categories)
         {
-            if (++seen > kMaxUserPresets)
-                break;
-            const juce::File f = entry.getFile();
-            if (f.getParentDirectory() != dir && f.getParentDirectory().getParentDirectory() != dir)
-                continue;
-            PresetInfo info;
-            info.factory = false;
-            info.file = f;
-            info.name = f.getFileNameWithoutExtension();
-            info.category = f.getParentDirectory() == dir ? juce::String ("User") : f.getParentDirectory().getFileName();
-            if (! list.contains (info))                 // "X" loose in the folder and "User/X" would otherwise be two of the same
-                list.add (info);
-        }
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*", juce::File::findFilesAndDirectories))
+            {
+                if (++looked > kMaxEntriesRead || found >= kMaxUserPresets)
+                    return;
+                const juce::File f = entry.getFile();
+                if (entry.isDirectory())
+                {
+                    if (categories != nullptr)
+                        categories->add (f);
+                    continue;
+                }
+                if (! f.hasFileExtension (fileExtension()))
+                    continue;
+                PresetInfo info;
+                info.factory = false;
+                info.file = f;
+                info.name = f.getFileNameWithoutExtension();
+                info.category = top ? juce::String ("User") : folder.getFileName();
+                if (! list.contains (info))             // "X" loose in the folder and "User/X" would otherwise be two of the same
+                {
+                    list.add (info);
+                    ++found;
+                }
+            }
+        };
+        juce::Array<juce::File> categories;
+        read (dir, true, &categories);
+        for (const auto& folder : categories)
+            read (folder, false, nullptr);
     }
 
     Sorter sorter;
