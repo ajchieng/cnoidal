@@ -555,6 +555,13 @@ std::vector<ParamInfo> buildTable()
         b.I (id (SeqP::Start), pre + "start", g + " Start",     "START",     g, 1, kMaxSeqSteps, 1, PUnit::None, A);
     }
 
+    // ---- added in 1.2 (see ParamInfo::since) --------------------------------------------------
+    for (int o = 0; o < kNumOscs; ++o)
+        b.t[(size_t) oscParam (o, OscP::Direct)].since = 2;
+    for (int q = 0; q < kNumSeqs; ++q)
+        for (int p = 0; p < SeqP::Count; ++p)
+            b.t[(size_t) seqParam (q, p)].since = 2;
+
     return std::move (b.t);
 }
 } // namespace

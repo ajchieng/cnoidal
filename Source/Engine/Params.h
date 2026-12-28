@@ -34,6 +34,14 @@ struct ParamInfo
     std::vector<std::string> choices;
     float logRange = 0.0f;                           // log (max / min), cached for PMap::Exp
 
+    // The release this parameter first shipped in: 1 for everything in 1.0 and 1.1, 2 for 1.2.
+    // It is the "version hint" given to the host. Audio Unit hosts (Logic, GarageBand) know a
+    // parameter by its place in the list, and the list is sorted by this number first, so a
+    // parameter added later must carry a higher number than every parameter before it, or
+    // automation saved with an older release lands on the wrong control. Never lower one, and
+    // never reuse 1: kParamRelease is the number for whatever is being added now.
+    int since = 1;
+
     bool isDiscrete() const noexcept    { return type != PType::Float; }
     bool isModulatable() const noexcept { return (flags & (kModVoice | kModGlobal)) != 0; }
     int  numSteps() const noexcept      { return isDiscrete() ? (int) std::lround (max - min) : 0; }
@@ -47,6 +55,8 @@ struct ParamInfo
 };
 
 // --------------------------------------------------------------------------------------------
+constexpr int kParamRelease = 2;                  // see ParamInfo::since: raise it with the first parameter added after a release
+
 // Per-module parameter offsets
 namespace OscP { enum : int {
     On, Type, Level, Pan, Octave, Semi, Fine, Coarse, Pos, WarpMode, Warp, XmodMode, XmodSrc, Xmod,

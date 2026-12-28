@@ -22,7 +22,7 @@ namespace
     std::unique_ptr<juce::RangedAudioParameter> makeParameter (const cno::ParamInfo& info)
     {
         const cno::ParamInfo* pi = &info;                    // the table lives as long as the process
-        const juce::ParameterID id { toJuce (info.id), 1 };
+        const juce::ParameterID id { toJuce (info.id), info.since };     // (the place in an Audio Unit host's list: see ParamInfo::since)
         const juce::String name = toJuce (info.name);
         const bool automatable = (info.flags & cno::kAuto) != 0;
 

@@ -190,6 +190,36 @@ void parameterTable()
     }
 }
 
+// Audio Unit hosts know a parameter by its place in a list that is sorted by ParamInfo::since and
+// otherwise keeps the table's order. So the parameters of release 1, in the table's order, must
+// stay exactly the 323 that 1.1.0 shipped, in the order it had them: this is their ids, one to a
+// line, hashed (FNV-1a). A parameter added, removed, renamed or moved among them changes it, and
+// then automation in projects saved with 1.1.0 lands on the wrong controls.
+void parameterOrder()
+{
+    uint64_t hash = 0xcbf29ce484222325ull;
+    int first = 0, later = 0;
+    bool laterAreNumbered = true;
+    for (const ParamInfo& p : paramTable())
+    {
+        if (p.since != 1)
+        {
+            ++later;
+            if (p.since < 2 || p.since > kParamRelease) laterAreNumbered = false;
+            continue;
+        }
+        ++first;
+        for (const char c : p.id + "\n")
+            hash = (hash ^ (uint64_t) (unsigned char) c) * 0x100000001b3ull;
+    }
+    expect (first == 323 && hash == 0xf7b84447d721c87full, "the parameters of 1.1.0 are all there, in the order 1.1.0 had them",
+            std::to_string (first) + " of them");
+    expect (laterAreNumbered && first + later == kNumParams, "every parameter added since carries the number of its release");
+    expect (paramInfo (oscParam (0, OscP::Direct)).since == 2 && paramInfo (seqParam (0, SeqP::Steps)).since == 2
+                && paramInfo (seqParam (kNumSeqs - 1, SeqP::Start)).since == 2,
+            "DIRECT and the step sequencers are numbered as additions of 1.2");
+}
+
 void factoryContent()
 {
     std::set<std::string> names;
@@ -972,6 +1002,7 @@ int main (int argc, char** argv)
     const bool quick = argc > 1 && std::strcmp (argv[1], "--quick") == 0;
 
     parameterTable();
+    parameterOrder();
     factoryContent();
     waveTools();
     tuning();
