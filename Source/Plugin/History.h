@@ -25,7 +25,8 @@ struct Edit
 
     bool hasPatch = false;                     // patchBefore / patchAfter are filled in
     bool isLoad = false;                       // a whole new sound: put back as it was, name and all
-    bool sticky = false;                       // from a MIDI controller: joins the same parameter's last move however old it is
+    bool sticky = false;                       // joins the last edit of the same key however old it is, until a click or an undo:
+                                               // a MIDI controller's moves, typing in Author and Notes
     Patch patchBefore, patchAfter;
     bool userBefore = false, userAfter = false;
     bool modifiedBefore = false, modifiedAfter = false;

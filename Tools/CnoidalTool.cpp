@@ -13,7 +13,7 @@
 //                                                 a folder named by CNOIDAL_USER_DIR has to be empty
 //   CnoidalTool edits                             undo and redo, MIDI learn and the wavetable editor's model;
 //                                                 a folder named by CNOIDAL_USER_DIR has to be empty here as well
-//   CnoidalTool ui                                the editor itself, worked with a scripted mouse and keyboard and with no
+//   CnoidalTool ui [--only <case>]                the editor itself, worked with a scripted mouse and keyboard and with no
 //                                                 window on screen; a folder named by CNOIDAL_USER_DIR has to be empty
 //   CnoidalTool processor [--long] [--only <case>]  damaged saved states, lying audio files, a broken host clock: what the
 //                                                 plug-in does with input it did not write (Tests/ProcessorTests.cpp)
@@ -2305,8 +2305,176 @@ juce::uint64 fingerprint (const cno::WavetablePtr& table)
     return h;
 }
 
-int interfaceChecks (const juce::StringArray&)
+// ---------------------------------------------------------------------------------------------
+// An editor on a window that is not there, with a scripted mouse and keyboard: for the cases below.
+struct UiDriver
 {
+    explicit UiDriver (Host& h) : host (h)
+    {
+        editor.reset (host.proc.createEditor());
+        editor->setSize (kEditorWidth, kEditorHeight);
+        stage = std::make_unique<Stage> (*editor, false);
+        peer = stage->getPeer();
+        settle (80);
+    }
+    ~UiDriver() { close(); }
+
+    void close()                            { stage.reset(); editor.reset(); peer = nullptr; }     // as a host closes the window
+    CnoidalEditor& cnoidal()                { return *dynamic_cast<CnoidalEditor*> (editor.get()); }
+    juce::Component& root()                 { return *stage; }
+    juce::Component* find (const juce::String& id)   { return withId (*stage, id); }
+
+    void settle (int ms = 70)               { host.run (2); pump (ms); }
+    void send (juce::Point<float> p, juce::ModifierKeys mods)
+    {
+        peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, p, mods, 0.0f, 0.0f, juce::Time::currentTimeMillis());
+        pump (12);
+    }
+    // extraMods: keys held during the click (JUCE reads them from its own record of the keyboard)
+    void click (juce::Point<float> p, int extraMods = 0)
+    {
+        const auto keys = juce::ModifierKeys::currentModifiers;
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys (extraMods);
+        send (p, juce::ModifierKeys (extraMods));
+        send (p, juce::ModifierKeys (extraMods | juce::ModifierKeys::leftButtonModifier));
+        send (p, juce::ModifierKeys (extraMods));
+        juce::ModifierKeys::currentModifiers = keys;
+        settle();
+    }
+    void press (const juce::KeyPress& key)  { peer->handleKeyPress (key); settle(); }
+    void type (const juce::String& text)
+    {
+        for (const auto c : text)
+        {
+            peer->handleKeyPress (juce::KeyPress ((int) c, juce::ModifierKeys(), c));
+            pump (5);
+        }
+        settle();
+    }
+    juce::Point<float> at (juce::Component& c, float x01 = 0.5f, float y01 = 0.5f)
+    {
+        return stage->getLocalPoint (&c, juce::Point<float> ((float) c.getWidth() * x01, (float) c.getHeight() * y01));
+    }
+    bool waitFor (const std::function<bool()>& done, int timeoutMs = 4000)
+    {
+        for (int waited = 0; waited < timeoutMs; waited += 20)
+        {
+            if (done())
+                return true;
+            host.run (1);
+            pump (20);
+        }
+        return done();
+    }
+    // the box an Alt-click opens to type a value in (it sits on the window's root, over the page)
+    juce::TextEditor* valueBox()
+    {
+        juce::TextEditor* found = nullptr;
+        eachVisible (*stage, [&] (juce::Component& c)
+        {
+            if (auto* t = dynamic_cast<juce::TextEditor*> (&c); found == nullptr && t != nullptr && t->getParentComponent() != nullptr
+                                                                && t->getParentComponent()->getComponentID() == "cnoidalRoot")
+                found = t;
+        });
+        return found;
+    }
+    bool typingGoesTo (const juce::Component* c) const   { return c != nullptr && c->hasKeyboardFocus (true); }
+
+    Host& host;
+    std::unique_ptr<juce::AudioProcessorEditor> editor;
+    std::unique_ptr<Stage> stage;
+    juce::ComponentPeer* peer = nullptr;
+};
+
+// The interface fixes of the audit's Stage 5, a case each. `ui` runs them all after its own
+// checks; `ui --only <case>` runs one. Returns how many cases ran.
+int interfaceCases (const juce::String& only, const std::function<void (bool, const juce::String&)>& expect)
+{
+    Host host;
+    auto& proc = host.proc;
+    int ran = 0;
+    const auto wanted = [&] (const char* name) { if (only.isNotEmpty() && only != name) return false; ++ran; return true; };
+
+    // ---- 5.1: a click on ROUTING no longer sends the keyboard into the Author box
+    if (wanted ("routing-focus"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showTab (2);
+        d.settle();
+        auto* author = d.find ("author");
+        auto* notes = d.find ("notes");
+        auto* limiter = controlFor (d.root(), cno::pid::LimiterOn);
+        expect (author != nullptr && notes != nullptr && limiter != nullptr, "routing-focus: ROUTING shows Author, Notes and the limiter switch");
+        if (author != nullptr && notes != nullptr && limiter != nullptr)
+        {
+            const juce::String authorBefore = proc.patch().author;
+            d.click (d.at (*limiter));
+            expect (! d.typingGoesTo (author) && ! d.typingGoesTo (notes), "routing-focus: clicking the limiter switch does not send typing to Author or Notes");
+            d.press (juce::KeyPress (juce::KeyPress::spaceKey, 0, ' '));
+            expect (dynamic_cast<juce::TextEditor*> (author)->getText() == authorBefore,
+                    "routing-focus: a space pressed after it is not typed into Author (\"" + dynamic_cast<juce::TextEditor*> (author)->getText() + "\")");
+            d.cnoidal().showTab (0);                                // leaving the page saves whatever the boxes hold
+            d.settle();
+            expect (proc.patch().author == authorBefore, "routing-focus: and the sound's author is as it was (\"" + proc.patch().author + "\")");
+        }
+
+        // an open value box closes when something else is clicked
+        d.cnoidal().showTab (0);
+        d.settle();
+        if (auto* fader = controlFor (d.root(), cno::filterParam (0, cno::FltP::Cutoff)))
+        {
+            d.click (d.at (*fader), juce::ModifierKeys::altModifier);
+            const bool opened = d.valueBox() != nullptr;
+            expect (opened, "routing-focus: Alt-click on a fader opens a box to type its value in");
+            const juce::Point<float> empty (6.0f, 70.0f);
+            auto* there = d.root().getComponentAt (empty.roundToInt());
+            expect (there != nullptr && there->findParentComponentOfClass<ParamControl>() == nullptr && dynamic_cast<ParamControl*> (there) == nullptr,
+                    "(the test's empty spot is empty)");
+            d.click (empty);
+            expect (opened && d.waitFor ([&] { return d.valueBox() == nullptr; }, 1000), "routing-focus: clicking anywhere else closes it");
+        }
+    }
+
+    // ---- 5.1: Author and Notes are saved while typing, and when the window closes
+    if (wanted ("author-notes"))
+    {
+        proc.loadPreset (0);
+        const juce::String original = proc.patch().notes;
+        {
+            UiDriver d (host);
+            d.cnoidal().showTab (2);
+            d.settle();
+            auto* notes = dynamic_cast<juce::TextEditor*> (d.find ("notes"));
+            expect (notes != nullptr, "author-notes: ROUTING shows the Notes box");
+            if (notes != nullptr)
+            {
+                d.click (d.at (*notes, 0.5f, 0.1f));
+                notes->moveCaretToEnd();
+                d.type (" For the night shift.");
+                expect (d.waitFor ([&] { return proc.patch().notes == original + " For the night shift."; }, 3000),
+                        "author-notes: what is typed into Notes is saved after a short pause, while the box still has the keyboard (\"" + proc.patch().notes + "\")");
+                d.type (" Twice.");
+                expect (d.waitFor ([&] { return proc.patch().notes.endsWith ("Twice."); }, 3000), "author-notes: and so is what is typed after that");
+                expect (proc.undoName() == "Author and Notes", "author-notes: the typing is a step for undo (\"" + proc.undoName() + "\")");
+                proc.undo();
+                d.settle();
+                expect (proc.patch().notes == original && notes->getText() == original,
+                        "author-notes: one undo takes back all of it, and the box, still typed in, shows the notes as they were");
+                d.click (d.at (*notes, 0.5f, 0.1f));
+                notes->moveCaretToEnd();
+                d.type (" Kept.");
+            }
+            d.close();                                      // at once: no pause, no click elsewhere
+        }
+        expect (proc.patch().notes == original + " Kept.", "author-notes: typing just before the window closes is kept (\"" + proc.patch().notes + "\")");
+    }
+
+    return ran;
+}
+
+int interfaceChecks (const juce::StringArray& args)
+{
+    const juce::String only = option (args, "--only");
     const juce::String rootPath = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {});
     if (rootPath.isEmpty() || Library::userRoot() != juce::File (rootPath))
     {
@@ -2335,6 +2503,16 @@ int interfaceChecks (const juce::StringArray&)
         std::cout << checks << " checks of the interface, " << problems << " failed." << std::endl;
         return problems == 0 ? 0 : 1;
     };
+
+    if (only.isNotEmpty())
+    {
+        if (interfaceCases (only, expect) == 0)
+        {
+            std::cout << "No case called " << only << std::endl;
+            return 2;
+        }
+        return finish();
+    }
 
     const int command = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
     const juce::KeyPress undoKey ('z', command, 0), redoKey ('z', command | shift, 0);
@@ -2920,6 +3098,7 @@ int interfaceChecks (const juce::StringArray&)
         expect (page != nullptr && (int) page->getProperties()["entries"] >= 6, "and so does a window opened afresh, on the page it was closed on");
     }
 
+    interfaceCases ({}, expect);
     return finish();
 }
 

@@ -1152,6 +1152,7 @@ void CnoidalProcessor::endEdit()
         return;                                         // nothing happened (the action failed, or changed nothing)
 
     e.hasPatch = e.isLoad || patchMoved;
+    e.sticky = e.key == "info";                         // Author and Notes are saved at each pause in typing: one go at them is one step
     if (e.isLoad && e.key == "load")
         e.name = "Load " + e.patchAfter.name;
     if (! e.hasPatch)

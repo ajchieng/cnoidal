@@ -22,6 +22,17 @@ public:
         setComponentID ("cnoidalRoot");
         setOpaque (true);
 
+        // A click on anything that does not take typing (a fader, a toggle, empty space) gives the
+        // keyboard to the page around it, or to the window: keys meant for the host (space to play)
+        // reach it, and an open value box closes. Without this JUCE hands the keyboard to the first
+        // text box near the click, the Author box on ROUTING.
+        setWantsKeyboardFocus (true);
+        for (juce::Component* page : { (juce::Component*) &synth, (juce::Component*) &fx, (juce::Component*) &matrix })
+            page->setWantsKeyboardFocus (true);
+       #if CNOIDAL_ASSIST
+        ask.setWantsKeyboardFocus (true);
+       #endif
+
         addAndMakeVisible (header);
         addAndMakeVisible (synth);
         addChildComponent (fx);
