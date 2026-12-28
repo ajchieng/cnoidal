@@ -155,6 +155,11 @@ public:
     // host and the panel). A timer calls this thirty times a second; the tests call it directly.
     void serviceControllers();
 
+    // Milliseconds for what is decided by time on the message thread: which edits are one step for
+    // undo, when a controller has come to rest, when learning gives up. A test gives a clock it
+    // steps forward itself, instead of waiting; an empty one is the system's clock.
+    void setClockForTests (std::function<juce::uint32()> clock);
+
     // ---- for the editor and the tools ----
     cno::Engine& engine() noexcept                           { return *synth; }
     // The on-screen keyboard. Its notes reach the audio thread through a queue that takes no lock,
@@ -224,6 +229,8 @@ private:
     // ---- undo ----
     mutable juce::CriticalSection historyLock;
     EditHistory history;
+    std::function<juce::uint32()> clock;            // (see setClockForTests)
+    juce::uint32 millisecondsNow() const            { return clock ? clock() : juce::Time::getMillisecondCounter(); }
     std::atomic<int> historyChanges { 0 };
     std::atomic<bool> restoring { false };          // an undo or redo is being put back: nothing is recorded
     std::atomic<bool> editActive { false };         // a change is being collected into pendingEdit (message thread)

@@ -1368,10 +1368,17 @@ void CnoidalProcessor::restore (const Edit& e, bool back)
 // =============================================================================================
 // MIDI controllers
 // =============================================================================================
+void CnoidalProcessor::setClockForTests (std::function<juce::uint32()> newClock)
+{
+    const juce::ScopedLock sl (historyLock);
+    clock = newClock;
+    history.clock = std::move (newClock);
+}
+
 void CnoidalProcessor::learnController (int paramId)
 {
     heardController.store (-1);
-    learnStarted = juce::Time::getMillisecondCounter();
+    learnStarted = millisecondsNow();
     learnTarget.store (juce::isPositiveAndBelow (paramId, cno::kNumParams) ? paramId : -1);
 }
 
@@ -1413,7 +1420,7 @@ void CnoidalProcessor::serviceControllers()
 {
     if (! onMessageThread())
         return;
-    const juce::uint32 now = juce::Time::getMillisecondCounter();
+    const juce::uint32 now = millisecondsNow();
 
     // assignments made in another program (another host, the standalone application)
     if (now - lastSettingsLook > 1000)
@@ -1477,7 +1484,7 @@ void CnoidalProcessor::serviceControllers()
 
 void CnoidalProcessor::closeControllerGestures (bool all)
 {
-    const juce::uint32 now = juce::Time::getMillisecondCounter();
+    const juce::uint32 now = millisecondsNow();
     for (size_t k = 0; k < controllerOpen.size();)
     {
         const int id = controllerOpen[k];

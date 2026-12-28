@@ -30,7 +30,7 @@ namespace
 
 void EditHistory::add (Edit&& edit)
 {
-    const juce::uint32 now = juce::Time::getMillisecondCounter();
+    const juce::uint32 now = this->now();
     edit.time = now;
 
     bool join = false;
@@ -86,7 +86,7 @@ void EditHistory::hold (bool down) noexcept
 
     // A press starts a new step - unless that very press has just made a change (a control that
     // acts on the click and then goes on being dragged), which the drag then belongs to.
-    if (! down || undoStack.empty() || juce::Time::getMillisecondCounter() - undoStack.back().time > kSameMomentMs)
+    if (! down || undoStack.empty() || now() - undoStack.back().time > kSameMomentMs)
         boundary = true;
 }
 

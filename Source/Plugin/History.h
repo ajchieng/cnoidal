@@ -7,6 +7,7 @@
 #include "Patch.h"
 
 #include <deque>
+#include <functional>
 
 namespace cnoidal
 {
@@ -60,8 +61,13 @@ public:
     // and the other states it has been through (back to where it was loaded) are not.
     void markSaved();
 
+    // Milliseconds, for deciding which edits belong together. Tests give a clock of their own, so
+    // they can step time forward instead of waiting for it. Empty: the system's clock.
+    std::function<juce::uint32()> clock;
+
 private:
     void trim();
+    juce::uint32 now() const                    { return clock ? clock() : juce::Time::getMillisecondCounter(); }
 
     std::deque<Edit> undoStack, redoStack;      // newest at the back
     bool boundary = true, held = false;

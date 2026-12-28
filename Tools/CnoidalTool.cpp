@@ -1866,6 +1866,8 @@ int edits (const juce::StringArray&)
     {
         Host host;
         auto& proc = host.proc;
+        juce::uint32 now = 1000;                                // time, stepped on by hand where the checks need it to pass
+        proc.setClockForTests ([&now] { return now; });
         expect (! proc.canUndo() && ! proc.canRedo() && proc.undoName().isEmpty(), "a new instance has nothing to undo");
         expect (! proc.undo() && ! proc.redo(), "and undo and redo then do nothing");
 
@@ -1898,9 +1900,13 @@ int edits (const juce::StringArray&)
 
         proc.endUndoGroup();
         proc.setValue (tune, 70.0f);
-        juce::Thread::sleep (900);
+        now += 799;
+        proc.setValue (tune, 75.0f);
+        now += 800;
         proc.setValue (tune, 80.0f);
-        expect (proc.undo() && near (proc.value (tune), 70.0f), "a change made a while after the last one is a step of its own");
+        expect (proc.undo() && near (proc.value (tune), 75.0f), "a change made 0.8 s or more after the last one is a step of its own");
+        expect (proc.undo() && near (proc.value (tune), 60.0f), "and one 0.799 s after it joins it");
+        proc.redo();
         proc.redo();
 
         // a new change throws the redo list away
@@ -1975,7 +1981,7 @@ int edits (const juce::StringArray&)
             // but a press some time after a change made without the mouse starts a new step
             proc.endUndoGroup();
             proc.setValue (tune, 3.0f);                 // the scroll wheel, say
-            juce::Thread::sleep (120);
+            now += 61;                                  // (a press within 60 ms of a change belongs to it)
             proc.holdUndoGroup (true);
             proc.setValue (tune, 6.0f);
             proc.holdUndoGroup (false);
@@ -2170,6 +2176,8 @@ int edits (const juce::StringArray&)
 
         Host host;
         auto& proc = host.proc;
+        juce::uint32 now = 1000;                                // (as above)
+        proc.setClockForTests ([&now] { return now; });
         proc.loadPreset (proc.presets.indexOf ("Basic Saw", "Templates"));
         host.run (4);
 
@@ -2220,13 +2228,16 @@ int edits (const juce::StringArray&)
 
         // the move is one undo step once the controller has come to rest
         expect (proc.undoName() != nameOf (cutoff), "while the controller is still moving nothing is recorded yet");
-        juce::Thread::sleep (450);
+        now += 399;
         proc.serviceControllers();
-        expect (proc.undoName() == nameOf (cutoff), "a controller that has come to rest leaves one step (" + proc.undoName() + ")");
+        expect (proc.undoName() != nameOf (cutoff), "nor after 0.399 s without a move");
+        now += 1;
+        proc.serviceControllers();
+        expect (proc.undoName() == nameOf (cutoff), "a controller that has been still for 0.4 s has come to rest and leaves one step (" + proc.undoName() + ")");
         host.controller (21, 20);
         host.run (1);
         proc.serviceControllers();
-        juce::Thread::sleep (450);
+        now += 450;
         proc.serviceControllers();
         expect (proc.undo() && near (proc.value (cutoff), cutoffBefore, 0.5f), "however often it moved in between: undo goes back to where the knob was before");
         proc.redo();
@@ -2998,13 +3009,16 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             };
             const auto& info = cno::paramInfo (cno::pid::MasterVolume);
             const float a = info.min + 0.3f * (info.max - info.min), b = info.min + 0.6f * (info.max - info.min);
+            juce::uint32 now = juce::Time::getMillisecondCounter();
+            proc.setClockForTests ([&now] { return now; });
             move (a);
-            pump (950);                                         // longer than undo's join window
+            now += 950;                                         // longer than undo's join window
             move (b);
             proc.undo();
             expect (std::abs (proc.value (cno::pid::MasterVolume) - a) < 1.0e-3f,
                     "open-gestures: after a window closed with the mouse held down, two changes a second apart are still two steps for undo");
             proc.undo();
+            proc.setClockForTests ({});
         }
     }
 
