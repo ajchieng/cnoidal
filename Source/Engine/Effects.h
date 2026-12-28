@@ -67,6 +67,12 @@ public:
         pos = 0;
     }
     void clear() noexcept { std::fill (buf.begin(), buf.end(), 0.0f); }
+    int  size() const noexcept { return (int) buf.size(); }
+    void clearRange (int from, int to) noexcept
+    {
+        from = std::max (0, from); to = std::min (size(), to);
+        if (to > from) std::fill (buf.begin() + from, buf.begin() + to, 0.0f);
+    }
     int capacity() const noexcept { return mask - 4; }
 
     void write (float v) noexcept { pos = (pos + 1) & mask; buf[(size_t) pos] = v; }
@@ -198,13 +204,15 @@ public:
     static constexpr float kMaxSeconds = 4.0f;
     static double timeSeconds (const float* v, double bpm) noexcept;   // the delay time the settings ask for
     void prepare (float sampleRate);
-    void reset() noexcept;
+    void reset() noexcept;                  // its lines are cleared a slice at a time by tidy(), or at once when it next runs
+    void tidy() noexcept;                   // a slice of that clearing (while it is off)
     void process (float* l, float* r, int n, const float* v, double bpm) noexcept;
 private:
     float sr = 48000.0f;
     DelayLine line[2];
     float time[2] {}, lpState[2] {}, hpState[2] {};
     bool fresh = true;
+    int  clearFrom = -1;                    // where the clearing has got to; -1: nothing to clear
 };
 
 class ReverbFx

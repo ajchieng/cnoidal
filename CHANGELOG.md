@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (unreleased)
 
 Cnoidal is now free software under the GNU Affero General Public License, version 3. The full
 text is in `LICENSE`. `•••` > Licences in the plug-in now starts with Cnoidal's copyright line,
@@ -77,9 +77,175 @@ The synth is now called Cnoidal. It was called Soliton before.
 - A host sees Cnoidal as a new plug-in, so a project that used Soliton does not pick it up by
   itself.
 
+Five factory presets have new names, so that none is named after another company's
+instrument: Solina is now Ensemble Strings, Clavinet is Funk Clav, 808 Long is Boom Bass, Kick
+808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
+saved with one of them loads unchanged and keeps the name it was saved under.
+
 For developers: `scripts/ai-chat.sh` opens the same conversation in the terminal and writes
 each reply as a preset and an audio file. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in
 without the ASK page (see the README).
+
+Fixes for crashes, hangs and stuck notes, found by reading the whole code and by tests that
+feed the synth damaged and hostile input. No factory preset sounds different (each one is now
+compared with a recorded fingerprint on every test run).
+
+- A value that is not a number, from a damaged preset or project, a typed "nan", a host's
+  clock or a reply from the model, no longer silences the synth until it is reloaded. On Intel
+  Macs the same values could hang or crash the audio thread.
+- A preset file or project state made of thousands of nested brackets no longer crashes the
+  host, and one that unpacks to gigabytes is refused. Presets over 32 MB and states over 64 MB
+  are not loaded.
+- A sound file whose header claims more audio than the file holds, or an impossible sample
+  rate, no longer makes the synth reserve gigabytes of memory. Sample rates from 1 kHz to
+  768 kHz are accepted, and a floating-point file with enormous sample values is brought
+  within 18 dB over full scale.
+- Changing VOICE MODE with a key held no longer leaves the note sounding after the key comes
+  up.
+- In MONO and LEGATO, a key pressed in the last instant of the previous note's release is no
+  longer silent.
+- With the arpeggiator on and the pedal down, the arpeggiator's notes keep their length. They
+  used to pile up until the pedal came up.
+- A LOOP END moved behind the play position (by an LFO, automation or a shorter sample) no
+  longer makes a loud click.
+- Bypassing the plug-in clears delay and reverb tails. An old tail used to play when the
+  bypass ended.
+- The window opens at the size it was saved at. It used to open small and overwrite the saved
+  size.
+- The preset list no longer reads memory that is not set up yet while the browser is built.
+- ASK: STOP could end an unrelated program if the model's server had crashed and its process
+  number had been given to something else; the page then also showed "loading" for good. The
+  server is now known by its process number and the moment it began, and anything else is
+  left alone. The file that records this, and the server's log, moved from the shared
+  temporary folder to `~/Library/Application Support/Cnoidal/Run`, which only you can read.
+  A server started by an earlier version shows as running but has to be stopped where it was
+  started.
+- ASK: an answer that still plays as silence after two corrections is not loaded.
+- ASK: an answer that arrives after you changed the sound in the synth is not loaded over
+  your changes. The page offers LOAD IT and KEEP MINE.
+- `scripts/ai-server.sh` unloads the model after 15 minutes without a request, as START does,
+  says "ready" only for the server it started, and keeps its record of a server that did not
+  stop.
+
+ASK: how the plug-in talks to the model's server.
+
+- START runs the model on port 8090, or on a free port of its own when something else holds
+  8090, with a key made for each launch; requests carry it, and what answers is taken for the
+  model only if it accepts the key and holds the model that was started. Anything else on port
+  8090 is shown as "Not started here" and sent nothing until you press the new USE IT button.
+- Requests go to 127.0.0.1 and nowhere else, follow no redirect and no proxy, and are held to
+  limits: an answer of endless length, one that trickles out or one that never comes no longer
+  hangs or fills the page. A reply counts only when the server says it has finished; a broken
+  connection or a server that went quiet is reported as such, and a request has ten minutes in
+  all. A server that hangs up while a request is being sent no longer ends the host.
+- START runs `llama-server` only if it, and the folder it is in, belong to you or the system and
+  nobody else can change them, and gives it an environment of its own. It refuses a llama.cpp
+  older than the 1.2.0 it was tried with. The page shows which program START runs.
+- Every Cnoidal using the model holds a lease on it: STOP warns when another is using it (STOP
+  FOR ALL stops it anyway), the last one to close stops a model that START loaded, and a model
+  left asleep after a crash is stopped by the next ASK page that looks.
+- CANCEL takes back a request still waiting behind START at once, and stops one being played
+  and measured; STOP reaches the reading of the reference after START. A long conversation
+  about one sound no longer outgrows what the model can read.
+- The manual and README say where to get the model file, its size and checksum, and which
+  llama.cpp was tried. Help texts suit each system and no longer name developer scripts.
+
+The plug-in and its saved state.
+
+- Samples of your own are kept in your Samples folder: one loaded from anywhere else is copied
+  there, and a sound names it by its name in that folder. A preset can no longer make Cnoidal
+  open a file elsewhere on the computer; such a sample shows as missing, and **Find** in the
+  oscillator's list picks the file and copies it in.
+- A learned MIDI controller moved by recorded data while the song plays no longer fills the undo
+  history, marks the sound as edited, or opens gestures a host could record. Host automation no
+  longer marks the sound as edited.
+- Presets, the settings file and wavetables are written whole or not at all: a full disk no
+  longer cuts a preset short or empties the settings. A preset save that fails no longer renames
+  the sound.
+- Preset names and categories can no longer lead outside the preset folder (`~`, `..`).
+- MIDI assignments made in the standalone application and a host at the same time are kept.
+- A note-off sent in a block of no samples is no longer lost; a controller's value no longer
+  holds off automation in an offline render; the on-screen keyboard no longer makes the audio
+  thread wait.
+- A project saved by a newer Cnoidal keeps its sound here and is saved back unchanged until you
+  change something; the window says so. Loading a preset tells the host the sound changed.
+- A host that saves while a preset loads, or that lets go of the plug-in on another thread, no
+  longer catches it half-way.
+- Instances no longer read the whole preset folder when they are made, and presets loaded from
+  the browser read their samples without stopping the window.
+
+Sound engine fixes that change how some sounds play. Saved projects load the same settings, but
+twelve factory presets sound different: the nine named under noise, Dotted Motion, Laser Zap and
+Acid Arp. Some thirty others measure a little differently, by at most 0.35 dB in level and 0.8 dB
+in any part of the spectrum that matters.
+
+- Noise sounds the same at every QUALITY setting. It used to get quieter and change colour at 2x
+  and 4x (white noise 3 dB quieter at 2x and 6 dB at 4x, brown noise's corner moving from
+  164 Hz up to 609 Hz), so changing QUALITY or the project's sample rate changed the balance of
+  any sound with noise in it. Each type keeps the level it had at 2x, the default, and pink,
+  brown, blue and crackle get back the colour they were designed with. Karplus String, Clap,
+  Snare Tight, Hat Closed, Hat Open, Radio Static, Noise Sweep, Downlifter and Impact change.
+- An envelope or LFO on a wavetable's POSITION now sweeps smoothly through the frames; it used to
+  move in steps, with a jump at each new frame. Moving AM or RM depth no longer makes zipper
+  noise. Dotted Motion loses some grit above 6.4 kHz, and the first 4 ms of Laser Zap are about
+  3 dB quieter.
+- A sample, or a wavetable with no warp or FM, fades between its band-limited copies as the
+  pitch moves instead of switching at once. A bend, glide, vibrato or unison detune across a
+  switch point used to make the top of the sound appear and vanish. At QUALITY 1x a sample
+  played above its root still loses some of its top end.
+- The factory's looping samples no longer skip a frame each time round a loop over the whole
+  sample, and their copies for higher notes are made round the loop. X-FADE now works when the
+  loop begins at the very start of the sample (LOOP START at 0, the default): it used to do
+  nothing there, and the loop clicked. When the loop also runs to the very end (LOOP END at
+  100 %, also the default) of a sample of your own, the loop starts later by the length of the
+  fade, so that there is something to fade from.
+- Granular: grains near the end of the sample are no longer cut short, and backward grains there
+  no longer vanish. At the default POSITION half the grains were affected, about 3 dB quieter.
+- Sample unison voices start up to 5 ms apart, so UNISON with little detune no longer makes a
+  sample up to 11 dB louder than one voice.
+- The sub oscillator's triangle no longer aliases on high notes (the loudest unwanted tone was
+  33 dB below the loudest harmonic; it is now 48 dB below).
+- Routes from a macro, the mod wheel or any other source to a free-running LFO's RATE or SMOOTH
+  now work. They showed on the panel and changed nothing.
+- A key sent twice and let go once no longer leaves Glide Legato Only gliding on every note
+  after it, and a note-off for a key that was not down no longer restarts a legato note.
+- The arpeggiator, synced LFOs and the synced delay follow tempos down to 1 BPM. Below 20 BPM
+  they used to run out of time with the song.
+- The reverb at sample rates above about 90 kHz, and the chorus at very low ones, have the room
+  their modulation needs: at full settings they could read the wrong end of their delay lines.
+- Changing QUALITY or switching the delay off no longer does a large amount of work in one audio
+  block, which could cause a dropout at small buffer sizes, and the first granular note no
+  longer builds a table on the audio thread.
+- The factory presets these changes moved are levelled again, as the whole bank is: Acid Arp
+  is 1.3 dB louder (the steps in its wavetable sweep made peaks that held it down), Hat Closed
+  1.5 dB, Hat Open 1.1, Karplus String 0.9 and Radio Static 0.6 dB louder, Clap 1.9 dB and Snare
+  Tight 0.8 dB quieter, and Gamelan, Riser, Laser Zap and Noise Sweep move by 0.3 dB or less.
+- Sounds with noise, and samples and wavetables near a switch point, need a little more
+  processing: the whole factory bank takes about 2% longer to render.
+
+The window.
+
+- A click on ROUTING no longer sends typing into the Author box, where a press of the space
+  bar meant for the host used to end up. Author and Notes are saved as they are typed and when
+  the window closes, and a burst of typing is one step for undo.
+- Night chart repaints the open windows in place, so the wavetable editor and a half-typed name
+  stay as they were. The selected tab's underline and the browser's scroll bar no longer keep
+  the day chart's look.
+- The browser draws each sound's wave from one frame of its table, without building whole
+  wavetables or holding up a preset that is loading: the pictures are ready in a fraction of
+  the time.
+- A drag that the window closing, the mouse wheel or a second pointer cuts short always tells
+  the host the change has ended, so touch and latch automation no longer stay engaged. A window
+  closed with the mouse button down no longer joins later changes into one undo step.
+- A sound saved while the browser is open appears in its list straight away, under the chosen
+  category. The oscillator's picture can no longer show the waveform of a sample loaded
+  earlier.
+- Fonts are made and labels measured once rather than at every repaint, and a mouse move over
+  the wavetable editor's wave redraws only the pen, which lightens the work of an open window.
+- The About box closes on a click anywhere, its card included, as it says.
+- Screen readers (VoiceOver, Narrator) can read and set every control: its name, what kind of
+  control it is and its value. Buttons that show an icon have names. Moving through the
+  controls with the keyboard is not supported yet.
 
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
@@ -112,13 +278,13 @@ were fixed. Your own presets and saved projects are not changed.
   deep bass less and the upper range a little more, as a listener does. The plain RMS meter used
   before let bright sounds play up to 6 dB louder than they measured and deep ones about 3 dB
   quieter. Most presets moved by half a dB or less. The largest moves: Noise Sweep 4 dB,
-  Crash 3.6 dB and Ice Bells 3.3 dB quieter; Kick 808 3.8 dB and Fat Mini 2.1 dB louder. Crash
-  used to sound about 9 dB louder than Kick 808, and now about 2 dB. Sounds made on the ASK
+  Crash 3.6 dB and Ice Bells 3.3 dB quieter; Kick Boom 3.8 dB and Fat Mini 2.1 dB louder. Crash
+  used to sound about 9 dB louder than Kick Boom, and now about 2 dB. Sounds made on the ASK
   page are levelled the same way.
 - Karplus String plays one string instead of two: its pluck is the same burst of noise on both
   sides. It sounded hollow in mono, because the two strings partly cancelled.
 - Dirt Saw, Reese Engine and Wobble Bass keep their unison narrower, so their low end holds up
-  in mono. The octave-down layers of Hoover Drive, Big 80s Brass, Dark Matter, Evolving Tables,
+  in mono. The octave-down layers of Rave Drive, Big 80s Brass, Dark Matter, Evolving Tables,
   Cinema Strings, Slow Bow, Wind Tunnel and Monks are narrower for the same reason, as is Dark
   Matter's brown noise.
 - Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, FM Tines
@@ -168,7 +334,7 @@ First release.
 - Arpeggiator, MPE, mono / legato with glide.
 - Eleven effects in any order, master limiter.
 - 63 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
-- Preset browser with search; your own presets are kept as files in `~/Music/Cnoidal/Presets`.
+- Preset browser with search; your own presets are kept as files in `~/Music/Soliton/Presets`.
 - Resizable window, 75 % to 200 %.
 - User manual and the licence texts of the third-party software built into the plug-in.
 - Audio Unit, VST3, CLAP and standalone application for macOS 10.15 and later (Apple silicon and Intel).

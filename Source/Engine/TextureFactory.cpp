@@ -602,7 +602,7 @@ SamplePtr buildFactorySample (int index)
     if (d.oneShot) { fadeIn (s, 24); normalisePeak (s, 0.9f); }
     else           normalise (s, 0.16f, 0.95f);
 
-    auto sample = SampleData::create (d.info.name, std::string ("factory:") + d.info.name, kRate, s.l.data(), s.r.data(), s.size());
+    auto sample = SampleData::create (d.info.name, std::string ("factory:") + d.info.name, kRate, s.l.data(), s.r.data(), s.size(), ! d.oneShot && d.info.loopable);
     sample->rootNote = d.info.rootNote;
     sample->loopable = d.info.loopable;
     cache[index] = sample;

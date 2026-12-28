@@ -1,0 +1,41 @@
+// Cnoidal - writing a file whole, or not at all.
+//
+// JUCE's File::replaceWithText and replaceWithData write to a temporary file and then move it
+// over the target, but they do not look at whether the writing worked: on a full disk a truncated
+// file replaces a good one (a preset cut short, a settings file that then reads as damaged and
+// takes every other setting with it when it is next written). This checks every write and the
+// flush, and leaves the old file as it was if anything failed.
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include <cstring>
+
+namespace cnoidal
+{
+
+inline bool replaceFileSafely (const juce::File& target, const void* data, size_t size)
+{
+    juce::TemporaryFile temp (target, juce::TemporaryFile::useHiddenFile);
+    {
+        juce::FileOutputStream out (temp.getFile());
+        if (! out.openedOk())
+            return false;
+        if (size > 0 && ! out.write (data, size))
+            return false;
+        out.flush();
+        if (out.getStatus().failed())
+            return false;
+    }
+    if (temp.getFile().getSize() != (juce::int64) size)            // (whatever the stream said, the file has to hold it all)
+        return false;
+    return temp.overwriteTargetFileWithTemporary();
+}
+
+inline bool replaceFileSafely (const juce::File& target, const juce::String& text)
+{
+    const char* utf8 = text.toRawUTF8();
+    return replaceFileSafely (target, utf8, std::strlen (utf8));
+}
+
+} // namespace cnoidal

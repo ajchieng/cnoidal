@@ -110,7 +110,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-class MatrixPage : public juce::Component, private UiContext::Listener, private juce::AsyncUpdater
+class MatrixPage : public juce::Component, private UiContext::Listener, private juce::AsyncUpdater, private juce::Timer
 {
 public:
     explicit MatrixPage (UiContext&);
@@ -118,6 +118,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
+    void visibilityChanged() override;
 
     // the columns: 01 Map and 02 Routes on the left, 03 Global, 04 Log, 05 Handling on the right
     static constexpr int kLeftX = 24, kLeftW = 780, kRightX = 852, kRightW = 404;
@@ -133,6 +134,7 @@ private:
     void rebuild();
     void addRoute();
     void commitInfo();
+    void timerCallback() override;          // a pause in typing in Author or Notes
     void select (int route);                // -1: none
 
     UiContext& ctx;
@@ -143,6 +145,8 @@ private:
     juce::Component rowHolder;
     juce::OwnedArray<Row> rows;
     juce::TextEditor author, notes;
+    juce::String shownAuthor, shownNotes;   // the patch's author and notes as the boxes last showed or saved them
+    bool typed = false;                     // the boxes hold typing that is not saved yet
     juce::String patchName, patchCategory, presetNumber;
     int selected = -1;
 };

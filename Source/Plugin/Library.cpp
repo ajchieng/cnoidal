@@ -44,6 +44,7 @@ cno::WavetablePtr Library::factoryTable (const juce::String& name)
         return {};
 
     cno::WavetablePtr table = cno::buildFactoryTable (index);
+    ++tablesBuilt;
     tables[key] = table;
     recentTables.push_back (table);
     while (recentTables.size() > 6) recentTables.pop_front();
@@ -93,6 +94,14 @@ int rootNoteFromFileName (const juce::String& fileName)
     return found;
 }
 
+// A header can claim any number of channels, and JUCE's WAV and AIFF readers work through a file
+// in pieces of 5760 bytes: with a frame larger than that a piece holds no frames, and the read
+// never ends. No real file comes near this many.
+static bool channelsCanBeRead (const juce::AudioFormatReader& reader) noexcept
+{
+    return reader.numChannels >= 1 && reader.numChannels <= 64;
+}
+
 cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())
@@ -109,13 +118,30 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr || reader->lengthInSamples <= 0 || reader->sampleRate <= 0.0)
+    if (reader == nullptr || reader->lengthInSamples <= 0 || ! channelsCanBeRead (*reader))
     {
         error = "Could not read " + file.getFileName();
         return {};
     }
 
-    const int numFrames = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (kMaxSampleSeconds * reader->sampleRate));
+    // The length and the rate are whatever the file's header says, and a header can say anything:
+    // a few bytes can claim hours of audio at any rate. Memory is reserved for what can be there.
+    if (! (reader->sampleRate >= kMinSampleRate && reader->sampleRate <= kMaxSampleRate))
+    {
+        error = file.getFileName() + " has a sample rate that cannot be used";
+        return {};
+    }
+    juce::int64 frames = juce::jmin (reader->lengthInSamples, (juce::int64) (kMaxSampleSeconds * reader->sampleRate), kMaxSampleFrames);
+    const bool plainNumbers = reader->getFormatName() == "WAV file" || reader->getFormatName() == "AIFF file";
+    if (plainNumbers && reader->bitsPerSample >= 8)                  // not packed: so many bytes hold so many frames, and no more
+        frames = juce::jmin (frames, file.getSize() / ((juce::int64) reader->numChannels * (juce::int64) (reader->bitsPerSample / 8)));
+    if (frames <= 0)
+    {
+        error = "Could not read " + file.getFileName();
+        return {};
+    }
+
+    const int numFrames = (int) frames;
     const int numChannels = juce::jmin (2, (int) reader->numChannels);
     juce::AudioBuffer<float> buffer (numChannels, numFrames);
     if (! reader->read (&buffer, 0, numFrames, 0, true, numChannels > 1))
@@ -188,7 +214,7 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
-    if (reader == nullptr || reader->lengthInSamples < 16)
+    if (reader == nullptr || reader->lengthInSamples < 16 || ! channelsCanBeRead (*reader))
     {
         error = "Could not read " + file.getFileName();
         return {};
@@ -214,6 +240,75 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
 }
 
 // =============================================================================================
+juce::String Library::sampleReference (const juce::File& file)
+{
+    const juce::File folder = sampleDir();
+    if (! file.isAChildOf (folder))
+        return {};
+    return "sample:" + file.getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+}
+
+juce::File Library::sampleFile (const juce::String& reference, juce::String& why)
+{
+    const juce::File folder = sampleDir();
+    juce::File file;
+    if (reference.startsWith ("sample:"))
+    {
+        const juce::String path = reference.substring (7);
+        juce::StringArray parts;
+        parts.addTokens (path, "/", {});
+        const bool tidy = path.isNotEmpty() && ! path.startsWithChar ('/') && ! path.startsWithChar ('~') && ! path.containsAnyOf ("\\:")
+                       && ! parts.contains ("..") && ! parts.contains (".") && ! parts.contains ({});
+        if (tidy)
+            file = folder.getChildFile (path);
+    }
+    else if (reference.startsWith ("file:") && juce::File::isAbsolutePath (reference.substring (5)) && ! reference.substring (5).startsWithChar ('~'))
+        file = juce::File (reference.substring (5));
+
+    if (file == juce::File() || ! file.isAChildOf (folder))
+    {
+        why = "it is not in your samples folder";
+        return {};
+    }
+    return file;
+}
+
+juce::File Library::keepSample (const juce::File& source, juce::String& error)
+{
+    const juce::File folder = sampleDir();
+    if (source.isAChildOf (folder))
+        return source;
+    if (! source.existsAsFile())
+    {
+        error = "File not found: " + source.getFileName();
+        return {};
+    }
+    if (folder.createDirectory().failed())
+    {
+        error = "Could not create the folder " + folder.getFullPathName();
+        return {};
+    }
+
+    // "Kick.wav", or "Kick 2.wav" if a different Kick.wav is there already
+    juce::File target = folder.getChildFile (source.getFileName());
+    for (int n = 2; target.exists() && ! target.hasIdenticalContentTo (source); ++n)
+    {
+        if (n > 999)
+        {
+            error = "Could not find a name for " + source.getFileName() + " in " + folder.getFullPathName();
+            return {};
+        }
+        target = folder.getChildFile (source.getFileNameWithoutExtension() + " " + juce::String (n) + source.getFileExtension());
+    }
+    if (! target.exists() && ! source.copyFileTo (target))
+    {
+        target.deleteFile();
+        error = "Could not copy " + source.getFileName() + " into " + folder.getFullPathName();
+        return {};
+    }
+    return target;
+}
+
 std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::String* missingOut)
 {
     auto& library = Library::instance();
@@ -239,14 +334,15 @@ std::shared_ptr<const cno::Resources> resolveResources (const Patch& p, juce::St
         cno::SamplePtr sample;
         juce::String problem;
         const juce::String& s = p.osc[o].sample;
-        if (s.startsWith ("file:"))
+        if (s.startsWith ("sample:") || s.startsWith ("file:"))
         {
-            const juce::String path = s.substring (5);
-            juce::String error;
-            if (juce::File::isAbsolutePath (path))
-                sample = library.sampleFromFile (juce::File (path), error);
+            // only ever a file in the user's samples folder: anything else is missing, until it is found again
+            juce::String why, error;
+            const juce::File file = Library::sampleFile (s, why);
+            if (file != juce::File())
+                sample = library.sampleFromFile (file, error);
             if (sample == nullptr)
-                problem = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+                problem = s.fromFirstOccurrenceOf (":", false, false).fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
         }
         else if (s.startsWith ("factory:"))
             sample = library.factorySample (s.substring (8));

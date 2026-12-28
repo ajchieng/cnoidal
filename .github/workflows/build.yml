@@ -1,30 +1,158 @@
-# Builds and tests Cnoidal on macOS, Windows and Linux.
+# Builds and checks Cnoidal on every push and pull request, and when started by hand
+# (on GitHub: Actions > build > Run workflow).
 #
-# It runs only when started by hand (on GitHub: Actions > build > Run workflow), so pushing does
-# not use any Actions minutes. To build on every push and pull request as well, add `push:` and
-# `pull_request:` under `on:` below.
+#   macOS          universal build of every format; ctest on Apple silicon, then the whole of ctest
+#                  again as Intel code through Rosetta; pluginval at strictness 10 on the VST3 and
+#                  the Audio Unit; auval on the Audio Unit; the bundles kept as a tar file
+#   macOS, no ASK  the plug-in formats built with -DCNOIDAL_ASSIST=OFF, so the build without the
+#                  ASK page keeps compiling
+#   sanitizers     scripts/sanitize.sh with the address and the thread sanitizer
+#   Windows, Linux the VST3, CLAP and standalone builds and ctest. They have never been seen to pass,
+#                  so a failure there is shown but does not fail the run. Cnoidal does not claim
+#                  to support either until someone has run it there.
 #
-# The macOS job mirrors what scripts/build.sh does locally. The Windows and Linux jobs build the
-# VST3, CLAP and standalone targets; they have not been run yet, so expect to adjust them the
-# first time (most likely compiler warnings that only those toolchains raise).
+# Everything runs on GitHub's machines; nothing is installed on anyone's own Mac. Actions are pinned
+# by commit, and pluginval by version and checksum.
 name: build
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  PLUGINVAL_VERSION: v1.0.4
+  # SHA-256 of pluginval_macOS.zip for that version, as Homebrew's pluginval cask records it.
+  PLUGINVAL_SHA256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+
 jobs:
-  build:
+  macos:
+    name: macOS
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Tools
+        run: |
+          brew install ninja
+          # Rosetta, for the Intel run of the tests
+          arch -x86_64 /usr/bin/true 2> /dev/null || softwareupdate --install-rosetta --agree-to-license
+
+      - name: Dependencies
+        run: scripts/bootstrap.sh
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test (Apple silicon)
+        working-directory: build
+        run: ctest --output-on-failure
+
+      - name: Test (Intel, through Rosetta)
+        run: |
+          cmake -S . -B build -DCNOIDAL_TEST_AS_INTEL=ON
+          cd build && ctest --output-on-failure
+
+      - name: Install the Audio Unit
+        # pluginval and auval find an Audio Unit only once it is installed.
+        run: |
+          . build/cnoidal-identity.sh
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/Cnoidal_artefacts/Release/AU/$CNOIDAL_PRODUCT_NAME.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2> /dev/null || true
+
+      - name: pluginval
+        run: |
+          . build/cnoidal-identity.sh
+          curl -fsSL -o pluginval.zip \
+            "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_macOS.zip"
+          echo "$PLUGINVAL_SHA256  pluginval.zip" | shasum -a 256 -c -
+          mkdir pluginval && unzip -q pluginval.zip -d pluginval
+          PLUGINVAL=pluginval/pluginval.app/Contents/MacOS/pluginval
+          "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 \
+            --validate "build/Cnoidal_artefacts/Release/VST3/$CNOIDAL_PRODUCT_NAME.vst3"
+          "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 900000 \
+            --validate ~/Library/Audio/Plug-Ins/Components/"$CNOIDAL_PRODUCT_NAME.component"
+
+      - name: auval
+        run: |
+          # the codes the build used (build/cnoidal-identity.sh, written by CMake)
+          . build/cnoidal-identity.sh
+          auval -v aumu "$CNOIDAL_PLUGIN_CODE" "$CNOIDAL_MANUFACTURER_CODE"
+
+      - name: Pack the bundles
+        # A tar file keeps the executable bits that the artifact's zip would lose.
+        run: tar -C build/Cnoidal_artefacts/Release --exclude '*.a' -czf Cnoidal-macOS.tar.gz AU VST3 CLAP Standalone
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Cnoidal-macOS
+          path: Cnoidal-macOS.tar.gz
+
+  macos-no-ask:
+    name: macOS, no ASK page
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Tools
+        run: brew install ninja
+
+      - name: Dependencies
+        run: scripts/bootstrap.sh
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_ASSIST=OFF -DCNOIDAL_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+  sanitizers:
+    name: sanitizer (${{ matrix.kind }})
+    runs-on: macos-14
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [address, thread]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Tools
+        run: brew install ninja
+
+      - name: Dependencies
+        run: scripts/bootstrap.sh
+
+      - name: Build and test
+        run: scripts/sanitize.sh ${{ matrix.kind }}
+
+  other:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS,   os: macos-14 }
           - { name: Windows, os: windows-latest }
           - { name: Linux,   os: ubuntu-22.04 }
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }} (not yet supported)
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Linux packages
         if: runner.os == 'Linux'
@@ -40,7 +168,7 @@ jobs:
 
       - name: Configure
         shell: bash
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=${{ runner.os == 'macOS' && 'ON' || 'OFF' }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -52,10 +180,11 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure -C Release
           else ctest --output-on-failure -C Release; fi
 
-      - uses: actions/upload-artifact@v4
+      - name: Pack the bundles
+        shell: bash
+        run: tar -C build/Cnoidal_artefacts/Release --exclude '*.a' --exclude '*.lib' -czf "Cnoidal-${{ matrix.name }}.tar.gz" .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Cnoidal-${{ matrix.name }}
-          path: |
-            build/Cnoidal_artefacts/Release/**
-            !build/Cnoidal_artefacts/Release/**/*.a
-            !build/Cnoidal_artefacts/Release/**/*.lib
+          path: Cnoidal-${{ matrix.name }}.tar.gz

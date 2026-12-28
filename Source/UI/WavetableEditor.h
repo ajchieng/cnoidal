@@ -22,6 +22,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;      // a click beside the card does not close this one
     bool keyPressed (const juce::KeyPress&) override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override      { colourTextBox (nameBox, juce::Colours::transparentBlack, juce::Colours::transparentBlack); }
 
 private:
     class WaveView;

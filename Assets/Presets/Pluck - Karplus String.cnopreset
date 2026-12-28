@@ -5,7 +5,7 @@
   "category": "Pluck",
   "notes": "A physically modelled string: a burst of noise ringing in a tuned comb filter. M1 damps the string, M2 changes the pick, M3 room.",
   "params": {
-    "master_volume": 2.7,
+    "master_volume": 3.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 10,

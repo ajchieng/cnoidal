@@ -4,8 +4,23 @@
 #include "Plugin/PluginProcessor.h"
 #include "Theme.h"
 
+#include <optional>
+
 namespace cnoidal
 {
+
+// The mouse, pen or finger dragging a control. Another one pressed on the control meanwhile is
+// ignored, so that one drag stays one gesture for the host and one step for undo.
+class Pointer
+{
+public:
+    bool isOther (const juce::MouseEvent& e) const noexcept    { return source.has_value() && *source != e.source; }
+    void hold (const juce::MouseEvent& e)                     { source = e.source; }
+    void release() noexcept                                    { source.reset(); }
+
+private:
+    std::optional<juce::MouseInputSource> source;
+};
 
 // =============================================================================================
 // Shared by every part of the editor: a cached copy of the patch, the refresh timer, and the
@@ -96,6 +111,10 @@ public:
 
     void setValueNow (float realValue);                                     // one complete gesture
     void resetToDefault()               { setValueNow (info.def); }
+
+    // For screen readers: the parameter's name, what kind of control this is, and its value as
+    // the control shows it, which they can also set.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     std::function<void()> onValueChange;
 
     Look look = Look::Line;
@@ -109,6 +128,8 @@ protected:
     void addBasicMenuItems (juce::PopupMenu&);                              // reset, enter value, MIDI learn, host menu
     void startTextEntry();
     virtual void valueChanged() {}
+    virtual juce::AccessibilityRole accessibleRole() const      { return juce::AccessibilityRole::slider; }
+    virtual juce::AccessibilityActions accessibleActions()      { return {}; }
     void tick() override;                                                   // subclasses that override it call this one too
     juce::String describe() const;                                          // the name, and the MIDI controller if it has one
 
@@ -118,8 +139,10 @@ protected:
     juce::RangedAudioParameter& param;
     juce::String label;
     float current = 0.0f;
+    Pointer pointer;                                                        // what is dragging the control, if anything
 
 private:
+    struct AccessibleValue;
     void closeTextEntry();
 
     bool editing = false, closing = false, learning = false;
@@ -152,7 +175,6 @@ public:
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
-    juce::Colour colour = col::accent;      // kept for callers; the chart draws every fader alike
     bool showLabel = true;
 
     // the space a fader wants in each look
@@ -212,6 +234,10 @@ public:
     bool compact = false;               // no label underneath: the box fills the height
 
 private:
+    void showChoices();
+    juce::AccessibilityRole accessibleRole() const override     { return juce::AccessibilityRole::comboBox; }
+    juce::AccessibilityActions accessibleActions() override;
+
     float wheelAccum = 0.0f;
     bool hover = false;
 };
@@ -228,10 +254,10 @@ public:
     void mouseEnter (const juce::MouseEvent&) override   { hover = true; repaint(); }
     void mouseExit (const juce::MouseEvent&) override    { hover = false; repaint(); }
     bool isOn() const noexcept                           { return current > 0.5f; }
-
-    juce::Colour colour = col::accent;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;     // a switch, on or off
 
 private:
+    void flip()                                          { setValueNow (isOn() ? 0.0f : 1.0f); }
     const Style style;
     bool hover = false;
 };
@@ -249,7 +275,6 @@ public:
     int  getSelected() const noexcept                    { return selected; }
 
     std::function<void (int)> onSelect;
-    juce::Colour colour = col::accent;
     bool underline = false;             // tab look: text with an orange line under the selection
     bool packed = false;                // with underline: the options at their own width from the left, not spread out
     float gap = 12.0f;                  // between packed options
@@ -289,7 +314,6 @@ public:
     bool filled = true;                 // an outlined box; false: the text or icon alone
     bool primary = false;               // the main action: filled with ink
     bool lit = false;                   // outlined in orange (a panel it opens is open)
-    juce::Colour litColour = col::accent;
 };
 
 // A modulation source that can be dragged onto any knob. Also used as the tabs of the

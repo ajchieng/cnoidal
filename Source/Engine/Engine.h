@@ -50,6 +50,7 @@ constexpr int kScopeSize = 2048;
 struct EngineDisplay
 {
     std::atomic<int>   activeVoices { 0 };
+    std::atomic<int>   guardTrips { 0 };                         // times the output's safety net has had to step in
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // highest output sample since the UI last took it
     std::atomic<float> limiterGain { 1.0f }, compressorDb { 0.0f };
     std::atomic<float> modNorm[kNumParams];                      // modulated position 0..1, or -1 if not modulated
@@ -162,23 +163,24 @@ public:
     double tailSeconds() const noexcept              { return (double) tail.load (std::memory_order_relaxed); }
 
 private:
-    struct Sink
+    struct Sink                                      // where the arpeggiator's notes go
     {
         Engine& e;
         void noteOn (int ch, int note, float velocity) noexcept { e.noteOn (ch, note, velocity); }
-        void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note); }
+        void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note, false); }
     };
 
     void pullSharedState() noexcept;
     void updateParams() noexcept;
     void setOversample (int factor) noexcept;
     void beginTick() noexcept;
+    void restSources() noexcept;                    // globalSrc as it is with no voice sounding
     void renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& eventIndex) noexcept;
     void handleEvent (const Event& e) noexcept;
     void keyDown (int channel, int note, float velocity) noexcept;
     void keyUp (int channel, int note) noexcept;
     void noteOn (int channel, int note, float velocity) noexcept;
-    void noteOff (int channel, int note) noexcept;
+    void noteOff (int channel, int note, bool pedalHolds = true) noexcept;
     void releaseAll (bool immediately) noexcept;
     Voice* currentMonoVoice() noexcept;
     Voice* allocateVoice() noexcept;
@@ -192,6 +194,7 @@ private:
     // parameters
     ParamValues target;
     float lastTarget[kNumParams], targetNorm[kNumParams], baseNorm[kNumParams], baseValue[kNumParams], globalVal[kNumParams];
+    float freeLfoValues[kNumParams];                // the free LFOs' and sequencers' parameters with their routes applied
     bool  moving[kNumParams];
     int   movingList[kNumParams];
     int   numMoving = 0;
@@ -232,7 +235,8 @@ private:
     void prepareSeqNote() noexcept;
     Rng   rng { kEngineSeed };
     float lastPitch = -1.0f;
-    int   numHeld = 0;
+    int   numHeld = 0;                              // keys held down: counted from `keyIsDown`, not from messages
+    bool  keyIsDown[16][128] {};
     int   numActive = 0;
     Voice* newest = nullptr;
 

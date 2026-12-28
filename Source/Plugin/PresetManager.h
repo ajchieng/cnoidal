@@ -3,6 +3,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include <atomic>
+
 namespace cnoidal
 {
 
@@ -21,8 +23,11 @@ class PresetManager
 public:
     PresetManager();
 
+    // The list is made the first time it is asked for, not when the plug-in is made: a host
+    // scanning its plug-ins, or a project with many instances, does not wait for the user folder.
     void rescan();                                               // re-reads the user folder
-    const juce::Array<PresetInfo>& presets() const noexcept     { return list; }
+    const juce::Array<PresetInfo>& presets() const              { scanOnce(); return list; }
+    int revision() const noexcept                               { return listRevision.load(); }    // goes up each time the list is made again
     juce::StringArray categories() const;
 
     // A user preset may carry the same name and category as a factory one; preferUser says which
@@ -43,8 +48,16 @@ public:
     }
     static juce::String legalName (const juce::String& name);
 
+    static constexpr int kMaxUserPresets = 5000;                // a folder with more is read this far
+    static constexpr int kMaxEntriesRead = 20000;               // ... and with more files of any kind
+
 private:
-    juce::Array<PresetInfo> list;
+    void scanOnce() const;
+
+    mutable juce::Array<PresetInfo> list;
+    mutable juce::CriticalSection scanLock;
+    mutable std::atomic<bool> scanned { false };
+    std::atomic<int> listRevision { 0 };
 };
 
 } // namespace cnoidal

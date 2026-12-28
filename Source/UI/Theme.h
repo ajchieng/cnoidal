@@ -43,13 +43,25 @@ namespace col
     inline juce::Colour rule (float strength)    { return paper.interpolatedWith (ink, strength); }
 }
 
-void applyPalette (bool night);         // the editor rebuilds itself afterwards
+void applyPalette (bool night);         // the open editors then repaint in it (CnoidalEditor::setNightChart)
 bool isNightPalette() noexcept;
+
+// A text box's own colours in the current palette, with what is already typed in it and the hint
+// it shows when empty: for when the box is made, and again from lookAndFeelChanged() when the
+// palette changes (a colour set on the box itself does not follow the palette by itself).
+void colourTextBox (juce::TextEditor& box, juce::Colour outline, juce::Colour focusedOutline);
 
 enum class Weight { Regular, Medium, SemiBold, Bold };
 
 juce::Font uiFont (float height, Weight weight = Weight::Regular, float tracking = 0.0f);      // IBM Plex Sans Condensed
 juce::Font monoFont (float height, Weight weight = Weight::Medium, float tracking = 0.0f);     // IBM Plex Mono (Bold is SemiBold)
+
+// The width of text that does not change (a label, a modulation code) in one of those fonts.
+float fixedTextWidth (bool mono, float height, Weight, float tracking, const juce::String& text);
+
+// For the tests: how many fonts have been made, and how many fixed texts measured, so far.
+int fontsMade() noexcept;
+int fixedTextsMeasured() noexcept;
 
 juce::Colour modColour (int modSource);             // the colour that identifies a modulation source
 juce::String modShortName (int modSource);          // "ENV 1", "LFO 2", "VELOCITY" ...

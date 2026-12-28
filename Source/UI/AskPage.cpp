@@ -70,16 +70,18 @@ namespace
         }
     }
 
+    void colourBox (juce::TextEditor& box)
+    {
+        colourTextBox (box, col::ink, col::buoy);
+        box.setColour (juce::TextEditor::highlightColourId, col::ink.withAlpha (0.14f));
+        box.setColour (juce::CaretComponent::caretColourId, col::ink);
+    }
+
     void styleBox (juce::TextEditor& box)
     {
         box.setFont (uiFont (14.0f));
         box.setIndents (10, 8);
-        box.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        box.setColour (juce::TextEditor::outlineColourId, col::ink);
-        box.setColour (juce::TextEditor::focusedOutlineColourId, col::buoy);
-        box.setColour (juce::TextEditor::textColourId, col::ink);
-        box.setColour (juce::TextEditor::highlightColourId, col::ink.withAlpha (0.14f));
-        box.setColour (juce::CaretComponent::caretColourId, col::ink);
+        colourBox (box);
     }
 }
 
@@ -318,9 +320,18 @@ AskPage::AskPage (UiContext& c)
     startButton.setTooltip ("Load the model into memory");
     startButton.onClick = [this] { session.startModel(); };
     stopButton.setTooltip ("Stop the model and free its memory");
-    stopButton.onClick = [this] { session.stopModel(); };
+    stopButton.onClick = [this] { session.stopModel (view.stopNeedsConfirm); };
+    useButton.setTooltip ("Send your requests to this server, though Cnoidal did not start it");
+    useButton.onClick = [this] { session.useStranger(); };
+    loadHeldButton.primary = true;
+    loadHeldButton.setComponentID ("askLoadHeld");
+    loadHeldButton.setTooltip ("Put the new sound in the synth, in place of the one there now");
+    loadHeldButton.onClick = [this] { session.loadHeld(); refresh(); };
+    keepMineButton.setComponentID ("askKeepMine");
+    keepMineButton.setTooltip ("Leave the synth as it is and drop the new sound");
+    keepMineButton.onClick = [this] { session.keepMine(); refresh(); };
 
-    for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton })
+    for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton, &useButton, &loadHeldButton, &keepMineButton })
     {
         b->textHeight = 10.0f;
         b->weight = Weight::SemiBold;
@@ -356,6 +367,12 @@ void AskPage::visibilityChanged()
         refresh();
 }
 
+void AskPage::lookAndFeelChanged()
+{
+    colourBox (input);
+    updateButtons();                                    // (the hint in the box is set there)
+}
+
 void AskPage::resized()
 {
     const int h = getHeight(), by = h - 40;
@@ -364,6 +381,8 @@ void AskPage::resized()
     mode.setBounds (kTalkX, by, 132, 26);
     sendButton.setBounds (kTalkX + kTalkW - 84, by, 84, 26);
     cancelButton.setBounds (sendButton.getBounds());
+    keepMineButton.setBounds (sendButton.getX() - 8 - 92, by, 92, 26);
+    loadHeldButton.setBounds (keepMineButton.getX() - 8 - 76, by, 76, 26);
 
     changesView.setBounds (kChangesX, 36, kChangesW, by - 36 - 14);
     undoButton.setBounds (kChangesX, by, 64, 26);
@@ -371,6 +390,7 @@ void AskPage::resized()
 
     startButton.setBounds (kSoundX, by, 76, 26);
     stopButton.setBounds (kSoundX, by, 76, 26);
+    useButton.setBounds (kSoundX + 84, by, 76, 26);
     refresh();
 }
 
@@ -434,6 +454,7 @@ void AskPage::refresh()
     p.set ("entries", (int) view.log.size());
     p.set ("changes", (int) view.changes.size());
     p.set ("busy", view.busy);
+    p.set ("held", view.held);
     p.set ("stage", view.stage);
     p.set ("model", (int) view.model.state);
     p.set ("lastKind", view.log.empty() ? -1 : (int) view.log.back().kind);
@@ -448,6 +469,8 @@ void AskPage::updateButtons()
     historySeen = ctx.proc.historyVersion();
     sendButton.setVisible (! view.busy);
     cancelButton.setVisible (view.busy);
+    loadHeldButton.setVisible (view.held && ! view.busy);
+    keepMineButton.setVisible (view.held && ! view.busy);
     sendButton.setEnabled (input.getText().trim().isNotEmpty());
     input.setTextToShowWhenEmpty (mode.getSelected() == 0 ? "Describe a new sound" : "What should change in " + ctx.patch().name + "?", col::slate);
 
@@ -459,9 +482,12 @@ void AskPage::updateButtons()
     const State state = view.model.state;
     const bool known = view.modelKnown && ModelServer::canStart();
     const bool running = state == State::ready || state == State::asleep || state == State::loading;
-    startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed));
+    startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed || state == State::stranger));
+    useButton.setVisible (view.modelKnown && ! view.modelBusy && state == State::stranger);
     stopButton.setVisible (known && running && view.model.canStop);
-    stopButton.setEnabled (! (view.modelBusy && state != State::loading));
+    stopButton.setButtonText (view.stopNeedsConfirm ? "STOP FOR ALL" : "STOP");
+    stopButton.setSize (view.stopNeedsConfirm ? 112 : 76, stopButton.getHeight());
+    stopButton.setEnabled (! view.modelStopping);                // (also while the model reads the reference after START)
 }
 
 void AskPage::send()
@@ -651,11 +677,16 @@ void AskPage::paintModel (juce::Graphics& g)
         case State::stopped:
             title = "Stopped";
             detail = ModelServer::canStart() ? name + ". START loads it into memory, which takes under a minute" + (size.isNotEmpty() ? " and about " + size + " of memory." : juce::String ("."))
+                                                 + (view.modelProgram.isNotEmpty() ? " It runs " + tildePath (view.modelProgram) + "." : juce::String())
                                              : juce::String ("Start llama-server on this computer and this page finds it.");
             break;
         case State::notInstalled:
             title = "Not installed";
+           #if JUCE_MAC
             detail = "The program that runs the model was not found. In Terminal: brew install llama.cpp";
+           #else
+            detail = "The program that runs the model (llama-server, from llama.cpp) was not found. Install llama.cpp and START finds it.";
+           #endif
             break;
         case State::noModel:
             title = "No model file";
@@ -665,7 +696,15 @@ void AskPage::paintModel (juce::Graphics& g)
             title = "Could not start";
             detail = view.model.detail;
             break;
+        case State::stranger:
+            title = "Not started here";
+            detail = "Something answers on port " + juce::String (view.model.port) + " that Cnoidal and its script did not start"
+                   + (view.model.detail.isNotEmpty() ? " (" + view.model.detail + ")" : juce::String()) + ". Nothing is sent to it unless you press USE IT."
+                   + (ModelServer::canStart() ? " START runs the model beside it." : "");
+            break;
     }
+    if (view.model.trusted && (state == State::ready || state == State::asleep || state == State::loading))
+        detail = "A server on port " + juce::String (view.model.port) + " that Cnoidal did not start. Requests go to it because you pressed USE IT.";
     if (view.modelBusy && state != State::loading && ! view.modelReading && view.modelKnown)
         title = state == State::stopped || state == State::failed ? "Starting" : "Stopping";
 

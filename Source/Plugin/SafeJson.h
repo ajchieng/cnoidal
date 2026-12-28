@@ -1,0 +1,118 @@
+// Cnoidal - reading values the plug-in did not write itself: a preset or project from somewhere
+// else, a settings file edited by hand, a reply from the model.
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include <cmath>
+
+namespace cnoidal
+{
+
+// A number from such a value, held to a range. Anything that is not a finite number gives the
+// fallback: JUCE turns the text "nan" or "inf" into exactly that when asked for a number, and no
+// range check stops a NaN, because every comparison with one is false.
+inline double numberFrom (const juce::var& v, double fallback, double lowest, double highest)
+{
+    if (! (v.isInt() || v.isInt64() || v.isDouble() || v.isBool() || v.isString()))
+        return fallback;
+    const double d = (double) v;
+    return std::isfinite (d) ? juce::jlimit (lowest, highest, d) : fallback;
+}
+
+inline bool isFiniteNumber (const juce::var& v)
+{
+    return (v.isInt() || v.isInt64() || v.isDouble() || v.isBool() || v.isString()) && std::isfinite ((double) v);
+}
+
+// The same for a whole number. (Converting a number far outside an int's range straight to an int
+// is undefined, so it goes through the range first.)
+inline int intFrom (const juce::var& v, int fallback, int lowest, int highest)
+{
+    return (int) std::lround (numberFrom (v, (double) fallback, (double) lowest, (double) highest));
+}
+
+// ---------------------------------------------------------------------------------------------
+// JUCE's JSON reader calls itself once for every level of nesting and has no limit, so a text of
+// nothing but "[[[[..." overflows the stack of whichever thread reads it (a host's loading thread
+// may have very little). And it reads a text of any length. Everything the plug-in did not write
+// itself is therefore read through parseJson, which looks at the length and the depth first.
+constexpr int kMaxJsonDepth = 64;                                   // a patch goes five levels deep
+
+constexpr size_t kMaxStateBytes    = 64u * 1024u * 1024u;           // a project's state, unpacked
+constexpr size_t kMaxPresetBytes   = 32u * 1024u * 1024u;           // a preset file (three full wavetables come to about 5 MB)
+constexpr size_t kMaxSettingsBytes = 4u * 1024u * 1024u;            // the settings file
+constexpr size_t kMaxReplyBytes    = 1024u * 1024u;                 // anything the model server sends
+
+// Whether nothing in the text is nested more than `maxDepth` deep. Strings are skipped the way
+// JUCE's reader skips them (either kind of quote, a backslash takes the next character with it),
+// so brackets in a name do not count and the two cannot disagree about where a string ends
+// before the reader has given up on the text anyway.
+inline bool jsonIsShallow (const juce::String& text, int maxDepth = kMaxJsonDepth) noexcept
+{
+    int depth = 0;
+    for (auto p = text.getCharPointer();;)
+    {
+        const juce::juce_wchar c = p.getAndAdvance();
+        if (c == 0)
+            return true;
+
+        if (c == '"' || c == '\'')
+        {
+            for (;;)
+            {
+                const juce::juce_wchar inside = p.getAndAdvance();
+                if (inside == 0) return true;
+                if (inside == c) break;
+                if (inside == '\\' && p.getAndAdvance() == 0) return true;
+            }
+        }
+        else if (c == '[' || c == '{')
+        {
+            if (++depth > maxDepth)
+                return false;
+        }
+        else if ((c == ']' || c == '}') && depth > 0)
+            --depth;
+    }
+}
+
+inline juce::Result parseJson (const juce::String& text, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
+{
+    result = juce::var();
+    if (text.getNumBytesAsUTF8() > maxBytes)
+        return juce::Result::fail ("The text is too long.");
+    if (! jsonIsShallow (text, maxDepth))
+        return juce::Result::fail ("The text is nested too deeply.");
+    return juce::JSON::parse (text, result);
+}
+
+// A file is measured before it is read at all.
+inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
+{
+    result = juce::var();
+    if (file.getSize() > (juce::int64) maxBytes)
+        return juce::Result::fail ("The file is too large.");
+    return parseJson (file.loadFileAsString(), result, maxBytes, maxDepth);
+}
+
+// Text from a stream that says nothing true about its length (packed data, a reply from a
+// server): read until it ends, or false as soon as there turns out to be more than `maxBytes`.
+inline bool readTextUpTo (juce::InputStream& in, juce::String& text, size_t maxBytes)
+{
+    juce::MemoryOutputStream out;
+    juce::HeapBlock<char> piece (65536);
+    for (;;)
+    {
+        const int got = in.read (piece.getData(), 65536);
+        if (got <= 0)
+            break;
+        if (out.getDataSize() + (size_t) got > maxBytes)
+            return false;
+        out.write (piece.getData(), (size_t) got);
+    }
+    text = out.toUTF8();
+    return true;
+}
+
+} // namespace cnoidal

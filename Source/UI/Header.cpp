@@ -2,6 +2,7 @@
 
 #include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
+#include "Plugin/SafeFile.h"
 #include "Plugin/Settings.h"
 
 namespace cnoidal
@@ -30,8 +31,8 @@ namespace
         const auto& src = ctx.patch().osc[osc];
         const juce::String reference = type == OscType::Wavetable ? src.table : src.sample;
         juce::String name = reference.fromFirstOccurrenceOf (":", false, false);
-        if (reference.startsWith ("file:") && juce::File::isAbsolutePath (name))
-            name = juce::File (name).getFileNameWithoutExtension();
+        if (reference.startsWith ("file:") || reference.startsWith ("sample:"))
+            name = name.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false).upToLastOccurrenceOf (".", false, true);
         static const char* const kinds[] = { "Wavetable", "Sample", "Granular" };
         return juce::String (kinds[juce::jlimit (0, 2, type)]) + juce::String::fromUTF8 ("  \xc2\xb7  ") + name;
     }
@@ -62,6 +63,13 @@ Header::Header (UiContext& c)
     previous.setTooltip ("Previous preset");
     next.setTooltip ("Next preset");
     menu.setTooltip ("More");
+    // names for screen readers, for the buttons that show an icon rather than a word
+    previous.setTitle ("Previous preset");
+    next.setTitle ("Next preset");
+    menu.setTitle ("More");
+    name.setTitle ("Browse presets");
+    undo.setTitle ("Undo");
+    redo.setTitle ("Redo");
     save.setTooltip ("Save this sound as a preset");
     name.setTooltip ("Browse presets");
 
@@ -93,8 +101,8 @@ Header::Header (UiContext& c)
         }
     };
 
-    previous.onClick = [this] { ctx.proc.stepPreset (-1); };
-    next.onClick = [this] { ctx.proc.stepPreset (1); };
+    previous.onClick = [this] { ctx.proc.stepPresetSoon (-1); };
+    next.onClick = [this] { ctx.proc.stepPresetSoon (1); };
     name.onClick = [this] { if (onBrowse) onBrowse(); };
     save.onClick = [this] { if (onSave) onSave(); };
     menu.onClick = [this] { showMenu(); };
@@ -334,7 +342,7 @@ void Header::exportPreset()
                               if (self == nullptr || file == juce::File())
                                   return;
                               file = file.withFileExtension (PresetManager::fileExtension());
-                              const bool ok = file.replaceWithText (juce::JSON::toString (self->ctx.proc.stateToVar (false), false));
+                              const bool ok = replaceFileSafely (file, juce::JSON::toString (self->ctx.proc.stateToVar (false), false));
                               if (self->ctx.showMessage)
                                   self->ctx.showMessage (ok ? "Exported " + file.getFileName() : "Could not write " + file.getFullPathName());
                           });
@@ -388,12 +396,21 @@ void Overlay::paintCard (juce::Graphics& g, const juce::String& number, const ju
 // =============================================================================================
 struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
 {
-    List() : juce::ListBox ({}, this)
+    // The list is its own model, and the model half of this object does not exist yet while the
+    // ListBox half is being built: handing `this` to the ListBox constructor made it read the
+    // model's memory before anything had been put there. So the model is set once both exist, and
+    // taken away again before either goes.
+    List() : juce::ListBox ({}, nullptr)
     {
+        setModel (this);
         setRowHeight (30);
         setOutlineThickness (0);
+        getViewport()->setScrollBarThickness (8);       // as it has always been drawn (it took JUCE's own width, being made before it is
+                                                        // in the window): fixed, so that a change of palette does not widen it
         setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     }
+
+    ~List() override            { setModel (nullptr); }
 
     int getNumRows() override   { return count ? count() : 0; }
 
@@ -454,17 +471,27 @@ std::vector<float> oscShape (const Patch& patch, const float* values, int points
         return {};
 
     const juce::String reference = patch.osc[0].table, name = reference.fromFirstOccurrenceOf (":", false, false);
-    WavetablePtr table;
-    if (reference.startsWith ("factory:"))
-        table = Library::instance().factoryTable (name);
-    else if (auto it = patch.userTables.find (name); it != patch.userTables.end())
-        table = it->second;
-    if (table == nullptr || table->numFrames() < 1)
-        return {};
-
     const auto& info = paramInfo (oscParam (0, OscP::Pos));
     const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
-    const float* frame = table->sourceFrame (juce::roundToInt (pos * (float) (table->numFrames() - 1)));
+    const auto frameAt = [pos] (int numFrames) { return juce::roundToInt (pos * (float) (numFrames - 1)); };
+
+    // A factory table's frame is made alone from its definition: building the whole table for
+    // the picture took far longer, and held the library's lock (which loading a sound needs) the
+    // while. A user's table is already in the patch.
+    std::vector<float> made;
+    const float* frame = nullptr;
+    if (reference.startsWith ("factory:"))
+    {
+        const int index = findFactoryTable (name.toStdString());
+        made.resize ((size_t) Wavetable::kFrameSize);
+        if (index < 0 || ! renderFactoryFrame (index, frameAt (juce::jmin (factoryTableInfo (index).frames, Wavetable::kMaxFrames)), made.data()))
+            return {};
+        frame = made.data();
+    }
+    else if (auto it = patch.userTables.find (name); it != patch.userTables.end() && it->second != nullptr && it->second->numFrames() >= 1)
+        frame = it->second->sourceFrame (frameAt (it->second->numFrames()));
+    if (frame == nullptr)
+        return {};
 
     std::vector<float> shape ((size_t) points);
     float peak = 1.0e-6f;
@@ -535,6 +562,7 @@ const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
         return &it->second;
     if (! shapesPending.insert (key).second)
         return nullptr;
+    getProperties().set ("shapesPending", (int) shapesPending.size());     // (for the tools)
 
     juce::Component::SafePointer<PresetBrowser> self (this);
     const PresetManager* manager = &ctx.proc.presets;
@@ -553,6 +581,7 @@ const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
             if (self == nullptr) return;
             shapeCache()[key] = std::move (result);
             self->shapesPending.erase (key);
+            self->getProperties().set ("shapesPending", (int) self->shapesPending.size());
             self->presetList->repaint();
         });
     });
@@ -589,8 +618,11 @@ juce::String PresetBrowser::number (int presetIndex) const
 
 PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 {
+    setComponentID ("presetBrowser");
     categoryList = std::make_unique<List>();
     presetList = std::make_unique<List>();
+    categoryList->setComponentID ("presetCategories");
+    presetList->setComponentID ("presetList");
 
     categoryList->count = [this] { return categories.size(); };
     categoryList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
@@ -656,9 +688,12 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     {
         if (! juce::isPositiveAndBelow (row, shownPresets.size()))
             return;
-        const auto error = ctx.proc.loadPreset (shownPresets[row]);
-        if (error.isNotEmpty() && ctx.showMessage)
-            ctx.showMessage (error);
+        juce::Component::SafePointer<PresetBrowser> self (this);
+        ctx.proc.loadPresetSoon (shownPresets[row], [self] (const juce::String& error)
+        {
+            if (self != nullptr && error.isNotEmpty() && self->ctx.showMessage)
+                self->ctx.showMessage (error);
+        });
     };
     presetList->onDoubleClick = [this] (int) { close(); };
 
@@ -667,10 +702,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 
     styleBox (search);
     search.setIndents (34, 7);
-    search.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-    search.setColour (juce::TextEditor::outlineColourId, col::ink);
-    search.setColour (juce::TextEditor::focusedOutlineColourId, col::buoy);
-    search.setColour (juce::TextEditor::textColourId, col::ink);
+    colourTextBox (search, col::ink, col::buoy);
     search.onTextChange = [this] { applyFilter(); };
     search.onEscapeKey = [this] { if (search.isEmpty()) close(); else search.setText ({}, true); };
     search.onReturnKey = [this] { presetList->grabKeyboardFocus(); };
@@ -686,6 +718,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
         g.drawText ("CLOSE", a.withTrimmedRight (5.0f), juce::Justification::centredRight, false);
     };
     closeButton.setTooltip ("Close the browser (Esc)");
+    closeButton.setTitle ("Close");
     closeButton.onClick = [this] { close(); };
     saveButton.onClick = [this] { if (onSave) onSave(); };
     revealButton.onClick = [this]
@@ -717,7 +750,6 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
             ctx.showMessage (ok ? "Moved \"" + doomed.name + "\" to the Trash" : "Could not delete \"" + doomed.name + "\"");
         refresh();
     };
-    deleteButton.litColour = col::buoy;
 
     for (auto* b : { &closeButton, &saveButton, &deleteButton, &revealButton })
     {
@@ -922,7 +954,10 @@ void PresetBrowser::patchChanged()
 {
     if (! isVisible())
         return;
-    syncSelection();
+    if (ctx.proc.presets.revision() != shownRevision)
+        rebuild();                          // a sound was saved or deleted: the rows index a list that is gone
+    else
+        syncSelection();
     updateButtons();
     repaint();
 }
@@ -930,7 +965,13 @@ void PresetBrowser::patchChanged()
 void PresetBrowser::refresh()
 {
     ctx.proc.presets.rescan();
+    rebuild();
+}
+
+void PresetBrowser::rebuild()
+{
     const auto& all = ctx.proc.presets.presets();
+    shownRevision = ctx.proc.presets.revision();
 
     // a user preset may have been saved again under the same name
     for (auto it = shapeCache().begin(); it != shapeCache().end();)
@@ -1019,17 +1060,12 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
     nameBox.setTextToShowWhenEmpty ("Name", col::slate);
     categoryBox.setTextToShowWhenEmpty ("User", col::slate);
     authorBox.setTextToShowWhenEmpty ("Your name", col::slate);
-    for (auto* box : { &nameBox, &categoryBox, &authorBox })
-    {
-        box->setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        box->setColour (juce::TextEditor::outlineColourId, col::rule (0.4f));
-        box->setColour (juce::TextEditor::focusedOutlineColourId, col::ink);
-        box->setColour (juce::TextEditor::textColourId, col::ink);
-    }
+    lookAndFeelChanged();
 
     categories.filled = false;
     categories.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (9.0f, 9.0f), 3, colour, 1.4f); };
     categories.setTooltip ("Pick a category");
+    categories.setTitle ("Pick a category");
     categories.onClick = [this]
     {
         juce::StringArray names { "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass", "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };
@@ -1137,7 +1173,10 @@ void SaveDialog::commit()
 }
 
 // =============================================================================================
-AboutBox::AboutBox() = default;
+AboutBox::AboutBox()
+{
+    setComponentID ("about");
+}
 
 void AboutBox::resized()
 {

@@ -85,8 +85,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override      { colourTextBox (search, col::ink, col::buoy); }
 
     std::function<void()> onSave;
+    int shownPreset (int row) const         { return shownPresets[row]; }      // the preset a row of the list stands for (-1: none)
 
     // A wave, as oscShape() gives it, drawn across `area`.
     static void drawShape (juce::Graphics&, const std::vector<float>&, juce::Rectangle<float>, juce::Colour, float thickness);
@@ -99,6 +101,7 @@ private:
 
     void patchChanged() override;
     void refresh();                         // read the preset folder again
+    void rebuild();                         // the categories and the list, from the preset list as it is
     void applyFilter();
     void syncSelection();
     void updateButtons();
@@ -114,6 +117,7 @@ private:
     juce::StringArray categories;           // [0] is "All"
     juce::Array<int> counts;
     juce::Array<int> shownPresets;          // indices into the preset list
+    int shownRevision = -1;                 // of the preset list they index
     int category = 0;
     bool confirmingDelete = false;
     std::unique_ptr<List> categoryList, presetList;
@@ -133,6 +137,11 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void visibilityChanged() override;
+    void lookAndFeelChanged() override
+    {
+        for (auto* box : { &nameBox, &categoryBox, &authorBox })
+            colourTextBox (*box, col::rule (0.4f), col::ink);
+    }
 
     // The category the dialog opens with next time, in place of the sound's own.
     void suggestCategory (const juce::String& category)    { suggested = category; }
@@ -154,6 +163,7 @@ public:
     AboutBox();
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override       { close(); }      // as it says: a click anywhere, the card too
 };
 
 // A line of text that appears briefly at the bottom of the window.

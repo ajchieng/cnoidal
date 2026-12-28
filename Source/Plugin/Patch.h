@@ -16,7 +16,7 @@ struct OscSource
 {
     // "factory:<name>" or "user:<name>" (stored inside the patch)
     juce::String table  { "factory:Basic Shapes" };
-    // "factory:<name>" or "file:<absolute path>"
+    // "factory:<name>" or "sample:<path inside Library::sampleDir()>" (older sounds: "file:<path>")
     juce::String sample { "factory:Analog Strings" };
 };
 

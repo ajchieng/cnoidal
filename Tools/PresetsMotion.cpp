@@ -475,7 +475,7 @@ void addMotionSounds (Bank& b)
     // =========================================================================================
     // Drums - tuned for the keys around C1
     // =========================================================================================
-    b.add ("Drums", "Kick 808", "A long, round sub kick. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.")
+    b.add ("Drums", "Kick Boom", "A long, round sub kick. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f).tune (A, -1)
         .env (1, 0.0f, 0.09f, 0.0f, 0.05f).envShape (1, 0.0f, -0.5f, -0.45f).mod (M::Env2, pitch (A), st (30.0f))
         .env (0, 0.0005f, 0.9f, 0.0f, 0.3f).envShape (0, 0.0f, -0.25f, -0.45f)

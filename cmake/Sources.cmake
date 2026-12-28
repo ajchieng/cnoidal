@@ -36,6 +36,7 @@ set(CNOIDAL_UI_SOURCES
 set(CNOIDAL_ASSIST_SOURCES
     Source/Assist/SoundSpec.cpp
     Source/Assist/SoundCheck.cpp
+    Source/Assist/LocalHttp.cpp
     Source/Assist/ModelClient.cpp
     Source/Assist/SoundDesigner.cpp
     Source/Assist/Audition.cpp

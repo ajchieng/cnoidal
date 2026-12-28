@@ -841,6 +841,11 @@ public:
         };
         remove.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) { icon::cross (g, a.withSizeKeepingCentre (10.0f, 10.0f), c, 1.4f); };
         remove.setTooltip ("Remove this route");
+        source.setTitle ("Source");
+        via.setTitle ("Scaled by");
+        dest.setTitle ("Destination");
+        bipolar.setTitle ("Bipolar");
+        remove.setTitle ("Remove this route");
         bipolar.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
         {
             const bool on = route().bipolar;
@@ -1228,6 +1233,7 @@ MatrixPage::MatrixPage (UiContext& c)
         g.drawText ("+ ADD ROUTE", a, juce::Justification::centredRight, false);
     };
     addButton.setTooltip ("Add a modulation route");
+    addButton.setTitle ("Add a modulation route");
     addButton.onClick = [this] { addRoute(); };
     addAndMakeVisible (addButton);
 
@@ -1240,12 +1246,12 @@ MatrixPage::MatrixPage (UiContext& c)
     {
         editor->setFont (uiFont (13.0f));
         editor->setIndents (0, 4);
-        editor->setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        editor->setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        editor->setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         editor->onFocusLost = [this] { commitInfo(); };
+        editor->onTextChange = [this] { typed = true; startTimer (500); };     // saved after a pause, not only when the box is left
         addAndMakeVisible (*editor);
     }
+    author.setComponentID ("author");
+    notes.setComponentID ("notes");
     author.setInputRestrictions (64);
     author.onReturnKey = [this] { commitInfo(); };
     notes.setMultiLine (true, true);
@@ -1262,21 +1268,33 @@ MatrixPage::MatrixPage (UiContext& c)
 // Text already in an editor keeps the colour it was typed in: repaint it in the current palette.
 void MatrixPage::lookAndFeelChanged()
 {
-    for (auto* editor : { &author, &notes })
-    {
-        editor->setColour (juce::TextEditor::textColourId, col::ink);
-        editor->setColour (juce::TextEditor::highlightColourId, col::buoy.withAlpha (0.25f));
-        editor->setColour (juce::CaretComponent::caretColourId, col::ink);
-        editor->applyColourToAllText (col::ink);
-    }
     author.setTextToShowWhenEmpty ("Who made this sound", col::slate);
     notes.setTextToShowWhenEmpty ("What it is for, how to play it", col::slate);
+    for (auto* editor : { &author, &notes })
+    {
+        colourTextBox (*editor, juce::Colours::transparentBlack, juce::Colours::transparentBlack);
+        editor->setColour (juce::TextEditor::highlightColourId, col::buoy.withAlpha (0.25f));
+        editor->setColour (juce::CaretComponent::caretColourId, col::ink);
+    }
 }
 
 MatrixPage::~MatrixPage()
 {
+    stopTimer();
     cancelPendingUpdate();
     ctx.removeListener (this);
+    commitInfo();               // typing not yet saved (the window closed, or the palette changed) is kept
+}
+
+void MatrixPage::visibilityChanged()
+{
+    if (! isVisible())
+        commitInfo();
+}
+
+void MatrixPage::timerCallback()
+{
+    commitInfo();
 }
 
 void MatrixPage::resized()
@@ -1431,10 +1449,17 @@ void MatrixPage::patchChanged()
         presetNumber = number;
         repaint();
     }
-    if (! author.hasKeyboardFocus (true) && author.getText() != patch.author)
-        author.setText (patch.author, false);
-    if (! notes.hasKeyboardFocus (true) && notes.getText() != patch.notes)
-        notes.setText (patch.notes, false);
+    // Author and notes changed by something else (a preset loaded, an undo) replace what the
+    // boxes show, typing or not; any other change leaves the boxes alone.
+    if (patch.author != shownAuthor || patch.notes != shownNotes)
+    {
+        stopTimer();
+        typed = false;
+        shownAuthor = patch.author;
+        shownNotes = patch.notes;
+        if (author.getText() != patch.author) author.setText (patch.author, false);
+        if (notes.getText() != patch.notes)   notes.setText (patch.notes, false);
+    }
 }
 
 void MatrixPage::addRoute()
@@ -1455,10 +1480,15 @@ void MatrixPage::addRoute()
 
 void MatrixPage::commitInfo()
 {
+    stopTimer();
+    if (! std::exchange (typed, false))
+        return;
     const auto& patch = ctx.patch();
     const juce::String a = author.getText().trim(), n = notes.getText();
     if (a != patch.author && a.isNotEmpty())
         settings::setAuthor (a);                        // typed by hand: remember it for the next new sound
+    shownAuthor = a;
+    shownNotes = n;
     if (a != patch.author || n != patch.notes)
         ctx.proc.setPatchInfo (a, n);
 }

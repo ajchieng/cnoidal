@@ -6,19 +6,28 @@
 //                                 --ask puts a prepared conversation or model state on the ASK page; no model is asked
 //                                 nothing is shown on screen while it works; --window uses a real window instead
 //   CnoidalTool render   <preset name | file.cnopreset> <out.wav> [--seconds 4] [--note 60] [--chord]
-//   CnoidalTool presets  <output folder>          write the factory bank
+//   CnoidalTool presets  <output folder>          write the factory bank (built beside the folder, swapped in when all of it succeeded)
+//   CnoidalTool bank                              the preset files built into the plug-in are the bank the code describes
 //   CnoidalTool check [--verbose]                 play every factory preset; check its level against the bank's targets
 //   CnoidalTool state                             save / restore round trip of every preset
 //   CnoidalTool user [--trash]                    saving, listing, stepping, importing and deleting the user's own presets;
-//                                                 needs CNOIDAL_USER_DIR set to an empty scratch folder
+//                                                 a folder named by CNOIDAL_USER_DIR has to be empty
 //   CnoidalTool edits                             undo and redo, MIDI learn and the wavetable editor's model;
-//                                                 needs CNOIDAL_USER_DIR set to an empty scratch folder as well
-//   CnoidalTool ui                                the editor itself, worked with a scripted mouse and keyboard and with no
-//                                                 window on screen; needs CNOIDAL_USER_DIR set to an empty scratch folder
+//                                                 a folder named by CNOIDAL_USER_DIR has to be empty here as well
+//   CnoidalTool ui [--only <case>]                the editor itself, worked with a scripted mouse and keyboard and with no
+//                                                 window on screen; a folder named by CNOIDAL_USER_DIR has to be empty
+//   CnoidalTool processor [--long] [--only <case>]  damaged saved states, lying audio files, a broken host clock: what the
+//                                                 plug-in does with input it did not write (Tests/ProcessorTests.cpp)
 //   CnoidalTool repeat [--preset "Name"]          a render after a reset is the same every time, whatever came before
+//   CnoidalTool fingerprint [--write]             every factory preset's level, attack, tail and spectrum against the ones recorded
+//                                                 in Tests/reference/presets.json; --write records them afresh
 //   CnoidalTool survey [--category X] [--note N]  measured attack, tail, balance, offset, brightness and pitch per preset
 //   CnoidalTool sample <audio file>               what a file loads as: length, rate, root note
 //   CnoidalTool icon <out.png>                    draw the application icon
+//
+// Every command works in a scratch user folder of its own and leaves the real ~/Music/Cnoidal and
+// its settings alone. Add --real-user-folder to use the real one (to render a sound of your own,
+// say), or set CNOIDAL_USER_DIR to name another folder.
 //
 // Text to sound (a development prototype; needs the model server from scripts/ai-server.sh):
 //   CnoidalTool ask "<description>" [--from "<preset>"] [--out <folder>]
@@ -46,10 +55,17 @@
 #include "UI/PluginEditor.h"
 
 #include "FactoryPresets.h"
+#include "../Tests/FakeServer.h"
+
+namespace cnoidal { int processorTests (const juce::StringArray& args); }      // Tests/ProcessorTests.cpp
+namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  // Tests/AssistServerTests.cpp
 #include "Engine/Fft.h"
+#include "Engine/WavetableFactory.h"
 
 #include <functional>
 #include <iostream>
+#include <map>
+#include <set>
 
 #if JUCE_MAC
  #include <objc/message.h>
@@ -124,12 +140,13 @@ struct NoWindow final : public juce::ComponentPeer
     bool isFocused() const override                                             { return focused; }
     void grabFocus() override                                                   { focused = true; }
     void textInputRequired (juce::Point<int>, juce::TextInputTarget&) override  {}
-    void repaint (const juce::Rectangle<int>&) override                         {}
+    void repaint (const juce::Rectangle<int>& r) override                        { repainted.add (r); }
     void performAnyPendingRepaintsNow() override                                {}
     void setAlpha (float) override                                              {}
     juce::StringArray getAvailableRenderingEngines() override                   { return { "None" }; }
 
     juce::Rectangle<int> bounds;
+    juce::RectangleList<int> repainted;                 // what the editor has asked to have drawn again
     bool focused = false;
 };
 
@@ -266,7 +283,7 @@ using assist::kTargetLoudness, assist::kTargetPeak, assist::slowStart, assist::h
 // back for repair.
 namespace prepared
 {
-    const char* const start = "{\"start\": \"Solina\"}";
+    const char* const start = "{\"start\": \"Ensemble Strings\"}";
     const char* const pad =
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
@@ -285,6 +302,9 @@ namespace prepared
         "\"set\": {\"env1_release\": 3.5, \"reverb_decay\": 6.0}}";
 }
 
+// What a stand-in for llama-server answers to --version: the build START was tested with.
+const char* const kStandInVersion = "case \"$1\" in --version) echo \"version: 1.2.0 (build 13368, commit 0)\" >&2; exit 0 ;; esac\n";
+
 // Where a model's program would be if there were one: stand-ins in `folder`, on a port nobody uses.
 // `program` is what the stand-in for llama-server does when it is started.
 assist::ModelServer::Config standInModel (const juce::File& folder, const juce::String& program = "exec sleep 30")
@@ -292,7 +312,7 @@ assist::ModelServer::Config standInModel (const juce::File& folder, const juce::
     folder.createDirectory();
     assist::ModelServer::Config config;
     config.program = folder.getChildFile ("stand-in-server");
-    config.program.replaceWithText ("#!/bin/sh\n" + program + "\n", false, false, "\n");
+    config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kStandInVersion) + program + "\n", false, false, "\n");
     config.program.setExecutePermission (true);
     config.model = folder.getChildFile ("Stand-In-Model.gguf");
     config.model.replaceWithText ("not a model");
@@ -337,6 +357,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
         status.pid = state == State::ready || state == State::asleep || state == State::loading ? 4242 : 0;
         status.canStop = status.pid > 0;
         status.idleSeconds = status.pid > 0 ? 900 : -1;
+        status.port = 8090;
         session.pinModelForTests (status, reading, 16.8);
     };
 
@@ -380,6 +401,19 @@ void prepareAskScene (Host& host, const juce::String& scene)
         }
         pin (State::ready);
     }
+    else if (scene == "held")
+    {
+        // a reply that arrives after another preset was chosen: held, with LOAD IT and KEEP MINE
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter };
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
+        waitUntilIdle (session);
+        replies->delayMs = 400;
+        session.ask ("brighter", assist::Session::Mode::changeSound, soundIn (host.proc));
+        pump (100);
+        host.load ("Init");
+        waitUntilIdle (session);
+        pin (State::ready);
+    }
     else if (scene == "loading")        pin (State::loading);
     else if (scene == "reading")        pin (State::ready, {}, true);
     else if (scene == "asleep")         pin (State::asleep);
@@ -387,6 +421,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
     else if (scene == "nomodel")        pin (State::noModel, juce::File::getSpecialLocation (juce::File::userHomeDirectory)
                                                                  .getChildFile ("Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf").getFullPathName());
     else if (scene == "failed")         pin (State::failed, "error: failed to load model: not enough memory");
+    else if (scene == "stranger")       pin (State::stranger);
     else                                pin (State::stopped);
 }
 
@@ -398,8 +433,11 @@ int snapshot (const juce::StringArray& args)
 
     Host host;
     const juce::String preset = option (args, "--preset");
-    if (preset.isNotEmpty())
-        host.load (preset);
+    if (preset.isNotEmpty() && ! host.load (preset))
+    {
+        std::cout << "No preset or preset file called \"" << preset << "\"; nothing drawn." << std::endl;
+        return 1;
+    }
     if (const juce::String scene = option (args, "--ask"); scene.isNotEmpty())
         prepareAskScene (host, scene);
 
@@ -631,10 +669,17 @@ int writePresets (const juce::StringArray& args)
 {
     if (args.size() < 2)
         return 2;
-    const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
-    folder.createDirectory();
-    for (const auto& old : folder.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
-        old.deleteFile();
+    const juce::File target = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+
+    // The bank is built beside the folder and swapped in only when every sound has succeeded: a
+    // failure half-way leaves the folder as it was, and nothing in it is deleted before then.
+    const juce::File folder = target.getSiblingFile (target.getFileName() + ".building-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    if (! folder.createDirectory())
+    {
+        std::cerr << "could not create " << folder.getFullPathName() << std::endl;
+        return 1;
+    }
+    struct Cleanup { juce::File f; ~Cleanup() { f.deleteRecursively(); } } cleanup { folder };
 
     Host host;
     const auto bank = buildFactoryPresets();
@@ -688,8 +733,92 @@ int writePresets (const juce::StringArray& args)
                   << "  cpu " << juce::String (a.load * 100.0, 1).paddedLeft (' ', 5) << "%" << std::endl;
     }
 
-    std::cout << written << " presets written to " << folder.getFullPathName() << std::endl;
+    target.createDirectory();
+    for (const auto& old : target.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
+        old.deleteFile();
+    for (const auto& made : folder.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
+        if (! made.moveFileTo (target.getChildFile (made.getFileName())))
+        {
+            std::cerr << "could not move " << made.getFileName() << " into " << target.getFullPathName() << std::endl;
+            return 1;
+        }
+
+    std::cout << written << " presets written to " << target.getFullPathName() << std::endl;
     return 0;
+}
+
+// The factory bank as Tools/Presets*.cpp describe it, built here with the bank's rules, against the
+// .cnopreset files built into the plug-in: the same sounds by category and name, none missing and
+// none extra, with the same settings, all but master volume (which `presets` sets by measuring each
+// sound as it writes the files). Fails when the code was changed and the files not written again,
+// when a file was edited by hand, and when a stray file was swept into the plug-in.
+int bankMatchesFiles (const juce::StringArray&)
+{
+    const auto bank = buildFactoryPresets();             // (stops with status 3, naming the sound, if one breaks a rule)
+    Host fromFile, fromCode;
+    const auto& list = fromFile.proc.presets.presets();
+    std::map<juce::String, int> files;
+    int problems = 0, compared = 0, fileCount = 0;
+    const auto fail = [&problems] (const juce::String& what) { ++problems; std::cout << "FAIL " << what << std::endl; };
+
+    for (int i = 0; i < list.size(); ++i)
+        if (const auto& info = list.getReference (i); info.factory)
+        {
+            ++fileCount;
+            if (! files.emplace (info.category + " / " + info.name, i).second)
+                fail (info.category + " / " + info.name + ": two files hold this sound");
+        }
+    if (fileCount != (int) bank.size())
+        fail (juce::String (fileCount) + " preset files are built into the plug-in, and the code describes " + juce::String ((int) bank.size()) + " sounds");
+
+    std::set<juce::String> inCode;
+    for (const auto& preset : bank)
+    {
+        const juce::String key = preset.patch.category + " / " + preset.patch.name;
+        inCode.insert (key);
+        const auto found = files.find (key);
+        if (found == files.end())
+        {
+            fail (key + ": in the code, and no file holds it");
+            continue;
+        }
+        if (const auto error = fromFile.proc.loadPreset (found->second); error.isNotEmpty())
+        {
+            fail (key + ": its file could not be loaded (" + error + ")");
+            continue;
+        }
+        if (const auto error = fromCode.proc.applyState (preset.patch.toVar (preset.values.v), true); error.isNotEmpty())
+        {
+            fail (key + ": the code's sound could not be loaded (" + error + ")");
+            continue;
+        }
+        ++compared;
+
+        juce::StringArray differs;
+        const Patch inFile = fromFile.proc.patch(), described = fromCode.proc.patch();
+        if (! inFile.sameAs (described))
+            differs.add ("its routes, shapes, effect order, sources, macro names or text");
+        for (int p = 0; p < cno::kNumParams; ++p)
+        {
+            const float a = fromFile.proc.value (p), b = fromCode.proc.value (p);
+            if (p != cno::pid::MasterVolume && std::abs (a - b) > 1.0e-5f * juce::jmax (1.0f, std::abs (b)))
+                differs.add (juce::String (cno::paramInfo (p).id) + " is " + juce::String (a) + " in the file and " + juce::String (b) + " in the code");
+        }
+        if (! differs.isEmpty())
+        {
+            if (differs.size() > 4)
+                differs.set (4, "and " + juce::String (differs.size() - 4) + " more"), differs.removeRange (5, differs.size());
+            fail (key + ": " + differs.joinIntoString ("; "));
+        }
+    }
+    for (const auto& file : files)
+        if (inCode.count (file.first) == 0)
+            fail (file.first + ": a file with no sound in the code");
+
+    std::cout << compared << " of " << (int) bank.size() << " sounds in the code compared with the files built into the plug-in, " << problems << " problems." << std::endl;
+    if (problems > 0)
+        std::cout << "After changing the bank's code, write the files again with: CnoidalTool presets Assets/Presets" << std::endl;
+    return problems == 0 && compared > 0 ? 0 : 1;
 }
 
 // Plays every factory preset as it ships and checks its level against the bank's targets.
@@ -739,6 +868,20 @@ int check (const juce::StringArray& args)
 
 // Renders every preset, plays a different one, then renders the first again: after a reset the
 // two renders have to be the same sample for sample, whatever was played in between.
+// A chord held for 1.2 s and 0.6 s of what follows, from a reset: the phrase `repeat` and
+// `fingerprint` both play.
+constexpr double kPhraseHeld = 1.2, kPhraseAfter = 0.6;
+
+void playPhrase (Host& host, std::vector<float>& l, std::vector<float>& r)
+{
+    host.proc.reset();
+    host.run (8);
+    for (int n : { 48, 55, 60, 64 }) host.noteOn (n, 0.8f);
+    host.run ((int) (kPhraseHeld * kRate / kBlock), &l, &r);
+    for (int n : { 48, 55, 60, 64 }) host.noteOff (n);
+    host.run ((int) (kPhraseAfter * kRate / kBlock), &l, &r);
+}
+
 int repeatable (const juce::StringArray& args)
 {
     Host host;
@@ -746,15 +889,7 @@ int repeatable (const juce::StringArray& args)
     const juce::String only = option (args, "--preset");
     int problems = 0, tested = 0;
 
-    auto render = [&host] (std::vector<float>& l, std::vector<float>& r)
-    {
-        host.proc.reset();
-        host.run (8);
-        for (int n : { 48, 55, 60, 64 }) host.noteOn (n, 0.8f);
-        host.run ((int) (1.2 * kRate / kBlock), &l, &r);
-        for (int n : { 48, 55, 60, 64 }) host.noteOff (n);
-        host.run ((int) (0.6 * kRate / kBlock), &l, &r);
-    };
+    auto render = [&host] (std::vector<float>& l, std::vector<float>& r) { playPhrase (host, l, r); };
 
     for (int i = 0; i < list.size(); ++i)
     {
@@ -793,6 +928,217 @@ int repeatable (const juce::StringArray& args)
 
     std::cout << tested << " presets rendered twice, " << problems << " not repeatable." << std::endl;
     return problems == 0 && tested > 0 ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A fingerprint of how every factory preset sounds: its level and peak, how fast it speaks, how
+// much is left 0.6 s after the keys come up, and where its energy sits in eight bands.
+// `fingerprint` compares the bank as it plays now with the file kept in Tests/reference, so that
+// a change to the engine which alters existing sounds cannot pass unnoticed. `fingerprint --write`
+// records the bank afresh: for a change that is meant to be heard, or after the presets
+// themselves have changed. Say which sounds moved, and why, in the changelog.
+struct Fingerprint
+{
+    static constexpr int kBands = 8;
+    double level = -120.0, peak = -120.0;       // dB: rms while the keys are down, highest sample of the whole phrase
+    double speak = 0.0;                          // ms until it first reaches half of its peak
+    double tail = -120.0;                        // dB: the last 0.1 s against the level
+    double band[kBands] {};                      // dB against the whole: below 100 Hz, then octaves, then above 6.4 kHz
+};
+
+Fingerprint fingerprintOf (const std::vector<float>& l, const std::vector<float>& r)
+{
+    const auto db = [] (double power) { return 10.0 * std::log10 (juce::jmax (power, 1.0e-12)); };
+    Fingerprint f;
+    const size_t total = l.size();
+    const size_t held = juce::jmin (total, (size_t) ((int) (kPhraseHeld * kRate / kBlock) * kBlock));
+    if (held == 0)
+        return f;
+
+    double sum = 0.0, peak = 0.0, heldPeak = 0.0;
+    for (size_t i = 0; i < total; ++i)
+    {
+        const double a = juce::jmax (std::abs ((double) l[i]), std::abs ((double) r[i]));
+        peak = juce::jmax (peak, a);
+        if (i < held)
+        {
+            heldPeak = juce::jmax (heldPeak, a);
+            sum += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+        }
+    }
+    const double level = sum / (double) held;
+    f.level = db (level);
+    f.peak = db (peak * peak);
+
+    for (size_t i = 0; i < held; ++i)
+        if (juce::jmax (std::abs ((double) l[i]), std::abs ((double) r[i])) >= 0.5 * heldPeak)
+        {
+            f.speak = 1000.0 * (double) i / kRate;
+            break;
+        }
+
+    const size_t last = juce::jmin (total, (size_t) (0.1 * kRate));
+    double tail = 0.0;
+    for (size_t i = total - last; i < total; ++i)
+        tail += 0.5 * ((double) l[i] * l[i] + (double) r[i] * r[i]);
+    f.tail = juce::jmax (-80.0, db (tail / (double) juce::jmax ((size_t) 1, last)) - f.level);
+
+    // where the energy sits: 32768 samples from 0.2 s in, both channels
+    constexpr int order = 15, size = 1 << order;
+    const size_t from = (size_t) (0.2 * kRate);
+    double bands[Fingerprint::kBands] {}, all = 0.0;
+    if (from + (size_t) size <= held)
+    {
+        std::vector<std::complex<float>> buffer ((size_t) size);
+        for (const auto* channel : { &l, &r })
+        {
+            for (int i = 0; i < size; ++i)
+            {
+                const float window = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
+                buffer[(size_t) i] = { (*channel)[from + (size_t) i] * window, 0.0f };
+            }
+            cno::fft (buffer.data(), size, false);
+            for (int k = 1; k < size / 2; ++k)
+            {
+                const double hz = (double) k * kRate / (double) size;
+                const int band = hz < 100.0 ? 0 : juce::jmin (Fingerprint::kBands - 1, 1 + (int) std::floor (std::log2 (hz / 100.0)));
+                const double power = std::norm (buffer[(size_t) k]);
+                bands[band] += power;
+                all += power;
+            }
+        }
+    }
+    for (int b = 0; b < Fingerprint::kBands; ++b)
+        f.band[b] = all > 0.0 ? juce::jmax (-80.0, db (bands[b] / all)) : -80.0;
+    return f;
+}
+
+juce::var fingerprintToVar (const Fingerprint& f)
+{
+    const auto rounded = [] (double v) { return std::round (v * 100.0) / 100.0; };
+    juce::var v (new juce::DynamicObject());
+    auto* o = v.getDynamicObject();
+    o->setProperty ("level", rounded (f.level));
+    o->setProperty ("peak", rounded (f.peak));
+    o->setProperty ("speak", rounded (f.speak));
+    o->setProperty ("tail", rounded (f.tail));
+    juce::Array<juce::var> bands;
+    for (double b : f.band) bands.add (rounded (b));
+    o->setProperty ("bands", bands);
+    return v;
+}
+
+// What differs between a sound as recorded and as it plays now, or nothing.
+juce::String fingerprintDifference (const juce::var& then, const Fingerprint& now)
+{
+    juce::StringArray differs;
+    const auto compare = [&] (const juce::String& what, double was, double is, double allowed, const juce::String& unit)
+    {
+        if (std::abs (was - is) > allowed)
+            differs.add (what + " " + juce::String (was, 1) + " -> " + juce::String (is, 1) + " " + unit);
+    };
+
+    const double level = then.getProperty ("level", -120.0), speak = then.getProperty ("speak", 0.0), tail = then.getProperty ("tail", -80.0);
+    compare ("level", level, now.level, 0.5, "dB");
+    compare ("peak", then.getProperty ("peak", -120.0), now.peak, 1.0, "dB");
+    compare ("speaks after", speak, now.speak, juce::jmax (5.0, 0.15 * speak), "ms");
+    if (tail > -60.0 || now.tail > -60.0)
+        compare ("tail", tail, now.tail, 3.0, "dB");
+
+    static const char* const names[Fingerprint::kBands] = { "below 100 Hz", "100-200 Hz", "200-400 Hz", "400-800 Hz", "0.8-1.6 kHz", "1.6-3.2 kHz", "3.2-6.4 kHz", "above 6.4 kHz" };
+    const auto* bands = then.getProperty ("bands", juce::var()).getArray();
+    for (int b = 0; b < Fingerprint::kBands; ++b)
+    {
+        const double was = bands != nullptr && b < bands->size() ? (double) bands->getReference (b) : -80.0;
+        const double loudest = juce::jmax (was, now.band[b]);
+        if (loudest > -60.0)                                             // a band with next to nothing in it says nothing
+            compare (names[b], was, now.band[b], loudest > -40.0 ? 1.0 : 3.0, "dB");
+    }
+    return differs.joinIntoString ("; ");
+}
+
+int fingerprint (const juce::StringArray& args)
+{
+    const juce::File file = args.contains ("--file") ? juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--file"))
+                                                     : juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Tests/reference/presets.json");
+    const bool write = args.contains ("--write");
+
+    juce::var recorded;
+    if (! write && (! file.existsAsFile() || juce::JSON::parse (file.loadFileAsString(), recorded).failed() || ! recorded["presets"].isObject()))
+    {
+        std::cout << "No fingerprints to compare with at " << file.getFullPathName() << ". Record them with: CnoidalTool fingerprint --write" << std::endl;
+        return 1;
+    }
+
+    Host host;
+    const auto& list = host.proc.presets.presets();
+    juce::var presets (new juce::DynamicObject());
+    juce::StringArray seen;
+    int compared = 0, different = 0;
+
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto& info = list.getReference (i);
+        if (! info.factory)
+            continue;
+        if (host.proc.loadPreset (i).isNotEmpty())
+        {
+            std::cout << "FAIL " << info.category << " / " << info.name << ": could not be loaded" << std::endl;
+            ++different;
+            continue;
+        }
+
+        std::vector<float> l, r;
+        playPhrase (host, l, r);
+        const Fingerprint now = fingerprintOf (l, r);
+        const juce::String key = info.category + " / " + info.name;
+        seen.add (key);
+        ++compared;
+
+        if (write)
+        {
+            presets.getDynamicObject()->setProperty (key, fingerprintToVar (now));
+            continue;
+        }
+
+        const juce::var then = recorded["presets"].getProperty (key, juce::var());
+        const juce::String difference = then.isObject() ? fingerprintDifference (then, now) : juce::String ("it is not in the file");
+        if (difference.isNotEmpty())
+        {
+            ++different;
+            std::cout << "FAIL " << key << ": " << difference << std::endl;
+        }
+    }
+
+    if (write)
+    {
+        juce::var root (new juce::DynamicObject());
+        root.getDynamicObject()->setProperty ("about", "How every factory preset sounds, as CnoidalTool fingerprint measures it. Written by CnoidalTool fingerprint --write; "
+                                                       "compared by the presets-reference test. Levels in dB, speak in ms.");
+        root.getDynamicObject()->setProperty ("presets", presets);
+        file.getParentDirectory().createDirectory();
+        const auto format = juce::JSON::FormatOptions().withSpacing (juce::JSON::Spacing::multiLine).withMaxDecimalPlaces (2);
+        if (! file.replaceWithText (juce::JSON::toString (root, format) + "\n", false, false, "\n"))
+        {
+            std::cout << "Could not write " << file.getFullPathName() << std::endl;
+            return 1;
+        }
+        std::cout << compared << " fingerprints written to " << file.getFullPathName() << std::endl;
+        return compared > 0 ? 0 : 1;
+    }
+
+    if (auto* was = recorded["presets"].getDynamicObject())
+        for (const auto& p : was->getProperties())
+            if (! seen.contains (p.name.toString()))
+            {
+                ++different;
+                std::cout << "FAIL " << p.name.toString() << ": it is in the file and no longer in the bank" << std::endl;
+            }
+
+    std::cout << compared << " presets compared with " << file.getFileName() << ", " << different << " differ." << std::endl;
+    if (different > 0)
+        std::cout << "If the change is meant to be heard, record the bank afresh with: CnoidalTool fingerprint --write" << std::endl;
+    return different == 0 && compared > 0 ? 0 : 1;
 }
 
 // Plays one note of every preset and prints what can be measured about it: how fast it speaks,
@@ -888,7 +1234,141 @@ int appIcon (const juce::StringArray& args)
     return ok ? 0 : 1;
 }
 
-// Saves the state of every preset, restores it into a second instance and compares the sound.
+// A note played from a clean start: what two instances holding the same sound must agree on.
+std::vector<float> playOneNote (Host& host)
+{
+    std::vector<float> l, r;
+    host.reset();
+    host.run (4);
+    host.noteOn (57, 0.8f);
+    host.run (60, &l, &r);
+    host.noteOff (57);
+    host.run (30, &l, &r);
+    l.insert (l.end(), r.begin(), r.end());
+    return l;
+}
+
+// Every value that `was` holds is in `now`, and the same (numbers to 1e-5 of their size); `now`
+// may hold more, for what has been added since. Where they differ goes into `differs`.
+void stillHolds (const juce::var& was, const juce::var& now, const juce::String& at, juce::StringArray& differs)
+{
+    if (auto* object = was.getDynamicObject())
+    {
+        if (! now.isObject())
+        {
+            differs.add (at + " is no longer a group");
+            return;
+        }
+        for (const auto& property : object->getProperties())
+        {
+            const juce::String key = property.name.toString();
+            if (at.isEmpty() && (key == "soliton" || key == "cnoidal"))           // the format's mark, renamed with the product
+                continue;
+            if (! now.getDynamicObject()->hasProperty (property.name))
+                differs.add (at + key + " is gone");
+            else
+                stillHolds (property.value, now[property.name], at + key + " ", differs);
+        }
+    }
+    else if (const auto* list = was.getArray())
+    {
+        if (now.getArray() == nullptr || now.size() != list->size())
+            differs.add (at + "had " + juce::String (list->size()) + " entries and has " + (now.isArray() ? juce::String (now.size()) : juce::String ("none")));
+        else
+            for (int i = 0; i < list->size(); ++i)
+                stillHolds (list->getReference (i), now[i], at + juce::String (i) + " ", differs);
+    }
+    else if (was.isString())
+    {
+        if (! now.isString() || now.toString() != was.toString())
+            differs.add (at + "was \"" + was.toString().substring (0, 60) + "\" and is \"" + now.toString().substring (0, 60) + "\"");
+    }
+    else if (was.isBool())
+    {
+        if (! now.isBool() || (bool) now != (bool) was)
+            differs.add (at + "was " + was.toString() + " and is " + now.toString());
+    }
+    else if (was.isDouble() || was.isInt() || was.isInt64())
+    {
+        const double a = was, b = now;
+        if (! (now.isDouble() || now.isInt() || now.isInt64()) || std::abs (a - b) > 1.0e-5 * juce::jmax (1.0, std::abs (a)))
+            differs.add (at + "was " + was.toString() + " and is " + now.toString());
+    }
+}
+
+// Sessions and presets saved by the last release (Tests/fixtures/1.1.0, written by Soliton 1.1.0
+// itself): every setting they hold comes back as it was saved, and the sound plays.
+int releasedFilesLoad()
+{
+    const juce::File folder = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Tests/fixtures/1.1.0");
+    const auto files = folder.findChildFiles (juce::File::findFiles, false, "*.state;*.solpreset");
+    int problems = 0, tested = 0;
+    for (const auto& file : files)
+    {
+        Host host;
+        juce::var was;
+        juce::String error;
+        juce::MemoryBlock bytes;
+        const bool session = file.hasFileExtension ("state");
+        if (! file.loadFileAsData (bytes))
+            error = "could not be read";
+        else if (session)
+        {
+            // (what the plug-in is given: a mark, a version and the settings as zipped JSON)
+            if (bytes.getSize() <= 8)
+                error = "is too short to be a saved state";
+            else
+            {
+                juce::MemoryInputStream raw (static_cast<const char*> (bytes.getData()) + 8, bytes.getSize() - 8, false);
+                juce::GZIPDecompressorInputStream unzipped (raw);
+                was = juce::JSON::parse (unzipped.readEntireStreamAsString());
+                host.proc.setStateInformation (bytes.getData(), (int) bytes.getSize());
+            }
+        }
+        else
+        {
+            was = juce::JSON::parse (file.loadFileAsString());
+            error = host.proc.loadPresetFile (file);
+        }
+        if (error.isEmpty() && ! was.isObject())
+            error = "holds no settings";
+
+        juce::StringArray differs;
+        if (error.isEmpty())
+        {
+            // a preset file is named by its file name, whatever name it holds
+            const juce::String name = session ? was["name"].toString() : file.getFileNameWithoutExtension();
+            if (! session)
+                was.getDynamicObject()->removeProperty ("name");
+            stillHolds (was, host.proc.stateToVar (session), {}, differs);
+            if (host.proc.currentPatchName() != name)
+                differs.add ("it loads as \"" + host.proc.currentPatchName() + "\", not \"" + name + "\"");
+            const auto note = playOneNote (host);
+            float peak = 0.0f;
+            bool finite = true;
+            for (float v : note) { finite = finite && std::isfinite (v); peak = juce::jmax (peak, std::abs (v)); }
+            if (! finite || peak < 1.0e-3f)
+                differs.add (finite ? "it plays nothing" : "it plays numbers that are not numbers");
+        }
+        ++tested;
+        if (error.isNotEmpty() || ! differs.isEmpty())
+        {
+            ++problems;
+            if (differs.size() > 6)
+                differs.set (6, "and " + juce::String (differs.size() - 6) + " more"), differs.removeRange (7, differs.size());
+            std::cout << "FAIL 1.1.0 " << file.getFileName() << ": " << (error.isNotEmpty() ? error : differs.joinIntoString ("; ")) << std::endl;
+        }
+    }
+    std::cout << tested << " files saved by 1.1.0 loaded, " << problems << " problems." << std::endl;
+    if (tested == 0)
+        std::cout << "FAIL no files saved by 1.1.0 in " << folder.getFullPathName() << std::endl;
+    return tested > 0 ? problems : 1;
+}
+
+// Saves the state of every preset, restores it into a second instance and compares everything the
+// state carries: every parameter, the patch in every part (routes, LFO shapes point by point,
+// effect order, sources, macro names, text, imported wavetables), and a note played on both, sample
+// for sample. Then the files the last release saved.
 int stateRoundTrip (const juce::StringArray&)
 {
     Host a, b;
@@ -905,31 +1385,28 @@ int stateRoundTrip (const juce::StringArray&)
         a.proc.getStateInformation (state);
         b.proc.setStateInformation (state.getData(), (int) state.getSize());
 
-        bool same = b.proc.currentPatchName() == a.proc.currentPatchName();
-        for (int p = 0; p < cno::kNumParams && same; ++p)
-            same = std::abs (a.proc.param (p).getValue() - b.proc.param (p).getValue()) < 1.0e-6f;
-
-        const Patch pa = a.proc.patch(), pb = b.proc.patch();
-        same = same && pa.matrix.count == pb.matrix.count && std::memcmp (pa.fxOrder.slot, pb.fxOrder.slot, sizeof (pa.fxOrder.slot)) == 0;
-        for (int m = 0; m < pa.matrix.count && same; ++m)
-            same = pa.matrix.c[m].source == pb.matrix.c[m].source && pa.matrix.c[m].dest == pb.matrix.c[m].dest
-                && std::abs (pa.matrix.c[m].amount - pb.matrix.c[m].amount) < 1.0e-6f && pa.matrix.c[m].via == pb.matrix.c[m].via
-                && pa.matrix.c[m].bipolar == pb.matrix.c[m].bipolar;
-        for (int o = 0; o < cno::kNumOscs && same; ++o)
-            same = pa.osc[o].table == pb.osc[o].table && pa.osc[o].sample == pb.osc[o].sample;
-        for (int l = 0; l < cno::kNumLfos && same; ++l)
-            same = pa.lfos.shape[l].numPoints == pb.lfos.shape[l].numPoints;
+        juce::StringArray differs;
+        if (b.proc.currentPatchName() != a.proc.currentPatchName())
+            differs.add ("it comes back as \"" + b.proc.currentPatchName() + "\"");
+        for (int p = 0; p < cno::kNumParams; ++p)                 // (to a float's rounding: the state holds real values, the host's are 0 to 1)
+            if (std::abs (a.proc.param (p).getValue() - b.proc.param (p).getValue()) > 1.0e-6f)
+                differs.add (juce::String (cno::paramInfo (p).id) + " " + a.proc.param (p).getCurrentValueAsText() + " -> " + b.proc.param (p).getCurrentValueAsText());
+        if (! a.proc.patch().sameAs (b.proc.patch()))
+            differs.add ("its routes, shapes, effect order, sources, macro names, text or wavetables");
+        if (differs.isEmpty() && playOneNote (a) != playOneNote (b))
+            differs.add ("a note played on both comes out different");
 
         ++tested;
-        if (! same)
+        if (! differs.isEmpty())
         {
             ++problems;
-            std::cout << "FAIL " << list.getReference (i).name << ": the restored state differs" << std::endl;
+            std::cout << "FAIL " << list.getReference (i).name << ": the restored state differs: " << differs.joinIntoString ("; ") << std::endl;
         }
     }
 
     std::cout << tested << " presets round-tripped through the saved state, " << problems << " problems." << std::endl;
-    return problems == 0 && tested > 0 ? 0 : 1;
+    const int older = releasedFilesLoad();
+    return problems == 0 && older == 0 && tested > 0 ? 0 : 1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1181,7 +1658,9 @@ int userPresets (const juce::StringArray& args)
         }
 
         expect (proc.importSample (0, wav).isEmpty(), "a WAV file loads as a sample");
-        expect (proc.patch().osc[0].sample == "file:" + wav.getFullPathName(), "the sound refers to the file");
+        const juce::File kept = Library::sampleDir().getChildFile (wav.getFileName());
+        expect (proc.patch().osc[0].sample == "sample:" + wav.getFileName() && kept.hasIdenticalContentTo (wav),
+                "the sound refers to a copy kept in the samples folder, by its name there (" + proc.patch().osc[0].sample + ")");
         expect (std::abs (proc.value (cno::oscParam (0, cno::OscP::SmpRoot)) - 48.0f) < 0.5f, "the root note comes from the file name (C2)");
         expect (proc.missingSample (0).isEmpty(), "and nothing is reported missing");
 
@@ -1193,7 +1672,7 @@ int userPresets (const juce::StringArray& args)
         expect (measure (l, r).peak > 0.01f, "the sample is heard");
 
         expect (proc.saveUserPreset ("With My Sample", "User", "").isEmpty(), "a sound using it saves");
-        expect (wav.deleteFile(), "remove the sample file");
+        expect (wav.deleteFile() && kept.deleteFile(), "remove the sample file, and its copy");
         proc.loadPreset (original);
         expect (proc.loadPreset (proc.presets.indexOf ("With My Sample", "User", true)).isEmpty(), "the preset still loads without its sample");
         expect (proc.missingSample (0) == "Test Pad C2.wav", "and says which file is missing");
@@ -1265,10 +1744,41 @@ int userPresets (const juce::StringArray& args)
         expect (text.startsWith ("<!DOCTYPE html>") && text.contains ("<h1 id=\"cnoidal-user-manual\">") && text.trimEnd().endsWith ("</html>"),
                 "and is the whole page");
 
+        // Each part listed has its own section, headed by its name between two rules, and each
+        // section holds that part's licence: a phrase of each is looked for in its own section,
+        // which runs to the next part's heading (a licence text may hold a rule of its own).
         const juce::String licences = settings::licencesPage().loadFileAsString();
-        for (const char* needed : { "third-party software", "GNU AFFERO GENERAL PUBLIC LICENSE", "SIL OPEN FONT LICENSE", "Steinberg Media Technologies", "Apache License",
-                                    "Independent JPEG Group", "Xiph.Org Foundation", "Raw Material Software" })
-            expect (licences.containsIgnoreCase (needed), juce::String ("the built-in licence texts include ") + needed);
+        const juce::String rule = "================================================================================";
+        const auto head = [&] (const juce::String& title) { return rule + "\n" + title + "\n" + rule + "\n"; };
+        expect (licences.contains ("is free software: you can redistribute it") && licences.contains ("GNU Affero General Public License, version 3"),
+                "the built-in licences page says Cnoidal is free software under the GNU AGPL, version 3");
+        expect (licences.contains ("Independent JPEG Group"), "and acknowledges the Independent JPEG Group");
+        const std::pair<const char*, const char*> parts[] = {
+            { "GNU Affero General Public License, version 3", "GNU AFFERO GENERAL PUBLIC LICENSE" },
+            { "JUCE", "dual-licensed under the" },
+            { "IBM Plex", "SIL OPEN FONT LICENSE" },
+            { "VST 3 SDK", "Steinberg Media Technologies" },
+            { "AudioUnitSDK", "Apache License" },
+            { "CLAP", "Alexandre BIQUE" },
+            { "clap-helpers", "Alexandre BIQUE" },
+            { "clap-juce-extensions", "Paul Walker" },
+            { "FLAC", "Josh Coalson" },
+            { "Ogg Vorbis", "Xiph.org Foundation" },
+            { "zlib", "Jean-loup Gailly" },
+            { "libpng", "PNG Reference Library License" },
+            { "HarfBuzz", "HarfBuzz is licensed" },
+            { "SheenBidi", "Apache License" },
+        };
+        for (const auto& [title, phrase] : parts)
+        {
+            const int at = licences.indexOf (head (title));
+            int end = licences.length();
+            for (const auto& other : parts)
+                if (const int o = licences.indexOf (head (other.first)); o > at && o < end)
+                    end = o;
+            const juce::String section = at < 0 ? juce::String() : licences.substring (at, end);
+            expect (section.contains (phrase), juce::String ("the built-in licences page carries the licence of ") + title);
+        }
     }
 
     // ---- deleting
@@ -1355,8 +1865,10 @@ int edits (const juce::StringArray&)
     // Undo and redo
     // =========================================================================================
     {
-        Host host;
+        juce::uint32 now = 1000;                                // time, stepped on by hand where the checks need it to pass
+        Host host;                                              // (made after the time: the processor reads it as it is taken down)
         auto& proc = host.proc;
+        proc.setClockForTests ([&now] { return now; });
         expect (! proc.canUndo() && ! proc.canRedo() && proc.undoName().isEmpty(), "a new instance has nothing to undo");
         expect (! proc.undo() && ! proc.redo(), "and undo and redo then do nothing");
 
@@ -1389,9 +1901,13 @@ int edits (const juce::StringArray&)
 
         proc.endUndoGroup();
         proc.setValue (tune, 70.0f);
-        juce::Thread::sleep (900);
+        now += 799;
+        proc.setValue (tune, 75.0f);
+        now += 800;
         proc.setValue (tune, 80.0f);
-        expect (proc.undo() && near (proc.value (tune), 70.0f), "a change made a while after the last one is a step of its own");
+        expect (proc.undo() && near (proc.value (tune), 75.0f), "a change made 0.8 s or more after the last one is a step of its own");
+        expect (proc.undo() && near (proc.value (tune), 60.0f), "and one 0.799 s after it joins it");
+        proc.redo();
         proc.redo();
 
         // a new change throws the redo list away
@@ -1466,7 +1982,7 @@ int edits (const juce::StringArray&)
             // but a press some time after a change made without the mouse starts a new step
             proc.endUndoGroup();
             proc.setValue (tune, 3.0f);                 // the scroll wheel, say
-            juce::Thread::sleep (120);
+            now += 61;                                  // (a press within 60 ms of a change belongs to it)
             proc.holdUndoGroup (true);
             proc.setValue (tune, 6.0f);
             proc.holdUndoGroup (false);
@@ -1558,7 +2074,8 @@ int edits (const juce::StringArray&)
             juce::String why;
             expect (proc.undo() && Sound (proc).sameAs (start, &why) && proc.resources()->sample[0] != nullptr
                      && proc.patch().osc[0].sample == start.patch.osc[0].sample, "which undo takes back, root note and all (" + why + ")");
-            expect (proc.redo() && proc.patch().osc[0].sample == "file:" + wav.getFullPathName() && near (proc.value (rootId), 57.0f, 0.5f),
+            expect (proc.redo() && proc.patch().osc[0].sample == Library::sampleReference (Library::sampleDir().getChildFile (wav.getFileName()))
+                        && near (proc.value (rootId), 57.0f, 0.5f),
                     "and redo brings back");
 
             // a wavetable made in the editor
@@ -1658,8 +2175,10 @@ int edits (const juce::StringArray&)
                  && ControllerMap::canLearn (1) && ControllerMap::canLearn (7) && ControllerMap::canLearn (21) && ControllerMap::canLearn (74),
                 "the pedal, bank select, data entry and channel mode messages cannot be learned; the rest can");
 
+        juce::uint32 now = 1000;                                // (as above, made before the host)
         Host host;
         auto& proc = host.proc;
+        proc.setClockForTests ([&now] { return now; });
         proc.loadPreset (proc.presets.indexOf ("Basic Saw", "Templates"));
         host.run (4);
 
@@ -1710,13 +2229,16 @@ int edits (const juce::StringArray&)
 
         // the move is one undo step once the controller has come to rest
         expect (proc.undoName() != nameOf (cutoff), "while the controller is still moving nothing is recorded yet");
-        juce::Thread::sleep (450);
+        now += 399;
         proc.serviceControllers();
-        expect (proc.undoName() == nameOf (cutoff), "a controller that has come to rest leaves one step (" + proc.undoName() + ")");
+        expect (proc.undoName() != nameOf (cutoff), "nor after 0.399 s without a move");
+        now += 1;
+        proc.serviceControllers();
+        expect (proc.undoName() == nameOf (cutoff), "a controller that has been still for 0.4 s has come to rest and leaves one step (" + proc.undoName() + ")");
         host.controller (21, 20);
         host.run (1);
         proc.serviceControllers();
-        juce::Thread::sleep (450);
+        now += 450;
         proc.serviceControllers();
         expect (proc.undo() && near (proc.value (cutoff), cutoffBefore, 0.5f), "however often it moved in between: undo goes back to where the knob was before");
         proc.redo();
@@ -2039,8 +2561,774 @@ juce::uint64 fingerprint (const cno::WavetablePtr& table)
     return h;
 }
 
-int interfaceChecks (const juce::StringArray&)
+// ---------------------------------------------------------------------------------------------
+// An editor on a window that is not there, with a scripted mouse and keyboard: for the cases below.
+struct UiDriver
 {
+    explicit UiDriver (Host& h) : host (h)
+    {
+        editor.reset (host.proc.createEditor());
+        editor->setSize (kEditorWidth, kEditorHeight);
+        stage = std::make_unique<Stage> (*editor, false);
+        peer = stage->getPeer();
+        settle (80);
+    }
+    ~UiDriver() { close(); }
+
+    void close()                            { stage.reset(); editor.reset(); peer = nullptr; }     // as a host closes the window
+    CnoidalEditor& cnoidal()                { return *dynamic_cast<CnoidalEditor*> (editor.get()); }
+    juce::Component& root()                 { return *stage; }
+    juce::Component* find (const juce::String& id)   { return withId (*stage, id); }
+
+    void settle (int ms = 70)               { host.run (2); pump (ms); }
+    void send (juce::Point<float> p, juce::ModifierKeys mods)
+    {
+        peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, p, mods, 0.0f, 0.0f, juce::Time::currentTimeMillis());
+        pump (12);
+    }
+    // extraMods: keys held during the click (JUCE reads them from its own record of the keyboard)
+    void click (juce::Point<float> p, int extraMods = 0)
+    {
+        const auto keys = juce::ModifierKeys::currentModifiers;
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys (extraMods);
+        send (p, juce::ModifierKeys (extraMods));
+        send (p, juce::ModifierKeys (extraMods | juce::ModifierKeys::leftButtonModifier));
+        send (p, juce::ModifierKeys (extraMods));
+        juce::ModifierKeys::currentModifiers = keys;
+        settle();
+    }
+    void press (const juce::KeyPress& key)  { peer->handleKeyPress (key); settle(); }
+    void type (const juce::String& text)
+    {
+        for (const auto c : text)
+        {
+            peer->handleKeyPress (juce::KeyPress ((int) c, juce::ModifierKeys(), c));
+            pump (5);
+        }
+        settle();
+    }
+    juce::Point<float> at (juce::Component& c, float x01 = 0.5f, float y01 = 0.5f)
+    {
+        return stage->getLocalPoint (&c, juce::Point<float> ((float) c.getWidth() * x01, (float) c.getHeight() * y01));
+    }
+    bool waitFor (const std::function<bool()>& done, int timeoutMs = 4000)
+    {
+        for (int waited = 0; waited < timeoutMs; waited += 20)
+        {
+            if (done())
+                return true;
+            host.run (1);
+            pump (20);
+        }
+        return done();
+    }
+    // the box an Alt-click opens to type a value in (it sits on the window's root, over the page)
+    juce::TextEditor* valueBox()
+    {
+        juce::TextEditor* found = nullptr;
+        eachVisible (*stage, [&] (juce::Component& c)
+        {
+            if (auto* t = dynamic_cast<juce::TextEditor*> (&c); found == nullptr && t != nullptr && t->getParentComponent() != nullptr
+                                                                && t->getParentComponent()->getComponentID() == "cnoidalRoot")
+                found = t;
+        });
+        return found;
+    }
+    bool typingGoesTo (const juce::Component* c) const   { return c != nullptr && c->hasKeyboardFocus (true); }
+
+    // A button pressed, held and let go one event at a time, by the mouse or by a second pointer
+    // on the same window (a pen: the only second pointer JUCE has on a Mac, where there is no touch).
+    void pointer (juce::Point<float> p, bool down, bool pen = false)
+    {
+        peer->handleMouseEvent (pen ? juce::MouseInputSource::InputSourceType::pen : juce::MouseInputSource::InputSourceType::mouse, p,
+                                down ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(),
+                                0.0f, 0.0f, juce::Time::currentTimeMillis());
+        pump (12);
+    }
+    void wheel (juce::Point<float> p, float deltaY)
+    {
+        juce::MouseWheelDetails w;
+        w.deltaX = 0.0f;
+        w.deltaY = deltaY;
+        w.isReversed = w.isSmooth = w.isInertial = false;
+        peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, p, juce::Time::currentTimeMillis(), w);
+        pump (12);
+    }
+    template <typename T>
+    T* first()
+    {
+        T* found = nullptr;
+        eachVisible (*stage, [&] (juce::Component& c) { if (found == nullptr) found = dynamic_cast<T*> (&c); });
+        return found;
+    }
+
+    Host& host;
+    std::unique_ptr<juce::AudioProcessorEditor> editor;
+    std::unique_ptr<Stage> stage;
+    juce::ComponentPeer* peer = nullptr;
+};
+
+// What the host hears of the change gestures, parameter by parameter: how many began and ended,
+// how many began again while one was already open, and how many ended with none open.
+struct GestureLog final : juce::AudioProcessorParameter::Listener
+{
+    explicit GestureLog (juce::AudioProcessor& p) : proc (p)
+    {
+        open.assign ((size_t) proc.getParameters().size(), 0);
+        for (auto* prm : proc.getParameters())
+            prm->addListener (this);
+    }
+    ~GestureLog() override
+    {
+        for (auto* prm : proc.getParameters())
+            prm->removeListener (this);
+    }
+    void parameterValueChanged (int, float) override {}
+    void parameterGestureChanged (int index, bool starting) override
+    {
+        auto& o = open[(size_t) index];
+        if (starting)
+        {
+            ++begun;
+            twice += o > 0 ? 1 : 0;
+            ++o;
+        }
+        else
+        {
+            ++ended;
+            if (o == 0) ++stray;
+            else --o;
+        }
+    }
+    int stillOpen() const   { int n = 0; for (const int o : open) n += o; return n; }
+    void reset()            { begun = ended = twice = stray = 0; std::fill (open.begin(), open.end(), 0); }
+    juce::String text() const
+    {
+        return juce::String (begun) + " begun, " + juce::String (ended) + " ended, " + juce::String (stillOpen()) + " still open, "
+             + juce::String (twice) + " begun twice, " + juce::String (stray) + " ended with none open";
+    }
+
+    juce::AudioProcessor& proc;
+    std::vector<int> open;
+    int begun = 0, ended = 0, twice = 0, stray = 0;
+};
+
+// The interface fixes of the audit's Stage 5, a case each. `ui` runs them all after its own
+// checks; `ui --only <case>` runs one. Returns how many cases ran.
+int interfaceCases (const juce::String& only, const std::function<void (bool, const juce::String&)>& expect)
+{
+    Host host;
+    auto& proc = host.proc;
+    int ran = 0;
+    const auto wanted = [&] (const char* name) { if (only.isNotEmpty() && only != name) return false; ++ran; return true; };
+
+    // ---- 5.1: a click on ROUTING no longer sends the keyboard into the Author box
+    if (wanted ("routing-focus"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showTab (2);
+        d.settle();
+        auto* author = d.find ("author");
+        auto* notes = d.find ("notes");
+        auto* limiter = controlFor (d.root(), cno::pid::LimiterOn);
+        expect (author != nullptr && notes != nullptr && limiter != nullptr, "routing-focus: ROUTING shows Author, Notes and the limiter switch");
+        if (author != nullptr && notes != nullptr && limiter != nullptr)
+        {
+            const juce::String authorBefore = proc.patch().author;
+            d.click (d.at (*limiter));
+            expect (! d.typingGoesTo (author) && ! d.typingGoesTo (notes), "routing-focus: clicking the limiter switch does not send typing to Author or Notes");
+            d.press (juce::KeyPress (juce::KeyPress::spaceKey, 0, ' '));
+            expect (dynamic_cast<juce::TextEditor*> (author)->getText() == authorBefore,
+                    "routing-focus: a space pressed after it is not typed into Author (\"" + dynamic_cast<juce::TextEditor*> (author)->getText() + "\")");
+            d.cnoidal().showTab (0);                                // leaving the page saves whatever the boxes hold
+            d.settle();
+            expect (proc.patch().author == authorBefore, "routing-focus: and the sound's author is as it was (\"" + proc.patch().author + "\")");
+        }
+
+        // an open value box closes when something else is clicked
+        d.cnoidal().showTab (0);
+        d.settle();
+        if (auto* fader = controlFor (d.root(), cno::filterParam (0, cno::FltP::Cutoff)))
+        {
+            d.click (d.at (*fader), juce::ModifierKeys::altModifier);
+            const bool opened = d.valueBox() != nullptr;
+            expect (opened, "routing-focus: Alt-click on a fader opens a box to type its value in");
+            const juce::Point<float> empty (6.0f, 70.0f);
+            auto* there = d.root().getComponentAt (empty.roundToInt());
+            expect (there != nullptr && there->findParentComponentOfClass<ParamControl>() == nullptr && dynamic_cast<ParamControl*> (there) == nullptr,
+                    "(the test's empty spot is empty)");
+            d.click (empty);
+            expect (opened && d.waitFor ([&] { return d.valueBox() == nullptr; }, 1000), "routing-focus: clicking anywhere else closes it");
+        }
+    }
+
+    // ---- 5.1: Author and Notes are saved while typing, and when the window closes
+    if (wanted ("author-notes"))
+    {
+        proc.loadPreset (0);
+        const juce::String original = proc.patch().notes;
+        {
+            UiDriver d (host);
+            d.cnoidal().showTab (2);
+            d.settle();
+            auto* notes = dynamic_cast<juce::TextEditor*> (d.find ("notes"));
+            expect (notes != nullptr, "author-notes: ROUTING shows the Notes box");
+            if (notes != nullptr)
+            {
+                d.click (d.at (*notes, 0.5f, 0.1f));
+                notes->moveCaretToEnd();
+                d.type (" For the night shift.");
+                expect (d.waitFor ([&] { return proc.patch().notes == original + " For the night shift."; }, 3000),
+                        "author-notes: what is typed into Notes is saved after a short pause, while the box still has the keyboard (\"" + proc.patch().notes + "\")");
+                d.type (" Twice.");
+                expect (d.waitFor ([&] { return proc.patch().notes.endsWith ("Twice."); }, 3000), "author-notes: and so is what is typed after that");
+                expect (proc.undoName() == "Author and Notes", "author-notes: the typing is a step for undo (\"" + proc.undoName() + "\")");
+                proc.undo();
+                d.settle();
+                expect (proc.patch().notes == original && notes->getText() == original,
+                        "author-notes: one undo takes back all of it, and the box, still typed in, shows the notes as they were");
+                d.click (d.at (*notes, 0.5f, 0.1f));
+                notes->moveCaretToEnd();
+                d.type (" Kept.");
+            }
+            d.close();                                      // at once: no pause, no click elsewhere
+        }
+        expect (proc.patch().notes == original + " Kept.", "author-notes: typing just before the window closes is kept (\"" + proc.patch().notes + "\")");
+    }
+
+    // ---- 5.2: Night chart repaints the windows where they are, and a new window brings the others along
+    if (wanted ("night-chart"))
+    {
+        CnoidalEditor::setNightChart (false);
+        UiDriver a (host);
+        auto* rootBefore = a.find ("cnoidalRoot");
+        a.cnoidal().showWavetableEditor (0, true);
+        a.settle();
+        auto* tableEditor = a.find ("wavetableEditor");
+        auto* name = dynamic_cast<juce::TextEditor*> (a.find ("wavetableName"));
+        expect (tableEditor != nullptr && name != nullptr, "night-chart: the wavetable editor is open, with its name box");
+        if (name != nullptr)
+        {
+            a.click (a.at (*name));
+            name->setText ("Half drawn", true);
+            a.settle();
+        }
+
+        CnoidalEditor::setNightChart (true);
+        a.settle (120);
+        // (the name box is only looked at if it is still the same one: a rebuilt window deleted it)
+        const bool same = tableEditor != nullptr && name != nullptr && a.find ("cnoidalRoot") == rootBefore
+                       && a.find ("wavetableEditor") == tableEditor && a.find ("wavetableName") == name;
+        expect (isNightPalette() && same && name->getText() == "Half drawn",
+                "night-chart: switching to the night chart keeps the window as it was: the wavetable editor, its drawing and its half-typed name");
+        expect (a.editor->getLookAndFeel().findColour (juce::TextEditor::textColourId) == col::ink && same
+                    && name->findColour (juce::TextEditor::textColourId) == col::ink,
+                "night-chart: and it is drawn in the night palette, text that was typed included");
+
+        // The choice changed somewhere else (another program): a new window takes it up, and the
+        // one already open goes along with it.
+        CnoidalEditor::setNightChart (false);
+        a.settle();
+        settings::setNightChart (true);
+        {
+            UiDriver b (host);
+            expect (isNightPalette(), "night-chart: a window opened after the choice changed elsewhere is in the night palette");
+            expect (a.editor->getLookAndFeel().findColour (juce::TextEditor::textColourId) == col::ink,
+                    "night-chart: and the window that was already open is repainted in it, not left half in the day palette");
+        }
+        CnoidalEditor::setNightChart (false);
+    }
+
+    // ---- 5.3: the browser's pictures come from one frame of each table, quickly, and still right
+    if (wanted ("browser-shapes"))
+    {
+        UiDriver d (host);
+        const int builtBefore = Library::instance().factoryTablesBuilt();
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        d.cnoidal().showBrowser (true);
+        auto* browser = d.find ("presetBrowser");
+        const auto pending = [browser] { return browser == nullptr ? -1 : (int) browser->getProperties().getWithDefault ("shapesPending", 0); };
+        const bool done = browser != nullptr && d.waitFor ([&] { return pending() == 0; }, 30000);
+        const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+        expect (done && took < 5000.0, "browser-shapes: the pictures of every sound's wave are ready soon after the browser first opens ("
+                                           + juce::String (took / 1000.0, 2) + " s)");
+        expect (done && Library::instance().factoryTablesBuilt() == builtBefore,
+                "browser-shapes: without building any wavetable whole, under the lock that loading a sound needs ("
+                    + juce::String (Library::instance().factoryTablesBuilt() - builtBefore) + " built)");
+
+        // each factory sound's picture is the frame of its table that the sound starts on, as the
+        // whole table holds it
+        std::map<int, cno::WavetablePtr> built;
+        const auto& all = proc.presets.presets();
+        int compared = 0;
+        float worst = 0.0f;
+        for (int i = 0; i < all.size(); ++i)
+        {
+            const auto& info = all.getReference (i);
+            juce::String error;
+            const juce::var data = proc.presets.load (info, error);
+            Patch patch;
+            std::vector<float> values ((size_t) cno::kNumParams);
+            if (! info.factory || error.isNotEmpty() || ! Patch::fromVar (data, patch, values.data(), error) || ! patch.osc[0].table.startsWith ("factory:"))
+                continue;
+            const auto shape = oscShape (patch, values.data(), 96);
+            const int index = cno::findFactoryTable (patch.osc[0].table.substring (8).toStdString());
+            if (shape.size() != 96 || index < 0)
+                continue;
+            auto& table = built[index];
+            if (table == nullptr)
+                table = cno::buildFactoryTable (index);
+            const auto& posInfo = cno::paramInfo (cno::oscParam (0, cno::OscP::Pos));
+            const float pos = juce::jlimit (0.0f, 1.0f, (values[(size_t) cno::oscParam (0, cno::OscP::Pos)] - posInfo.min) / (posInfo.max - posInfo.min));
+            const float* frame = table->sourceFrame (juce::roundToInt (pos * (float) (table->numFrames() - 1)));
+            float peak = 1.0e-6f;
+            for (int k = 0; k < 96; ++k) peak = juce::jmax (peak, std::abs (frame[k * cno::Wavetable::kFrameSize / 96]));
+            for (int k = 0; k < 96; ++k) worst = juce::jmax (worst, std::abs (shape[(size_t) k] - frame[k * cno::Wavetable::kFrameSize / 96] / peak));
+            ++compared;
+        }
+        expect (compared > 40 && worst < 1.0e-3f, "browser-shapes: each factory sound's picture matches the frame of its table (" + juce::String (compared)
+                                                     + " compared, off by " + juce::String (worst, 6) + " at most)");
+    }
+
+    // ---- 5.4: every change gesture the host hears begin also ends, whatever cuts the drag short
+    if (wanted ("open-gestures"))
+    {
+        proc.loadPreset (0);
+        GestureLog log (proc);
+
+        // Presses the control down, somewhere that starts a drag, and moves it a little. Where on
+        // it that is depends on the control (the corners of an envelope), so it tries a few places.
+        const auto grab = [&] (UiDriver& d, juce::Component& c) -> std::optional<juce::Point<float>>
+        {
+            for (float y : { 0.5f, 0.3f, 0.7f, 0.15f, 0.85f })
+                for (float x : { 0.5f, 0.1f, 0.2f, 0.3f, 0.4f, 0.6f, 0.7f, 0.8f, 0.9f })
+                {
+                    const auto p = d.at (c, x, y);
+                    const int before = log.begun;
+                    d.pointer (p, false);
+                    d.pointer (p, true);
+                    if (log.begun > before)
+                    {
+                        d.pointer (p + juce::Point<float> (7.0f, -5.0f), true);
+                        return p;
+                    }
+                    d.pointer (p, false);
+                    pump (40);
+                }
+            return std::nullopt;
+        };
+
+        // The window closes while each kind of control is being dragged.
+        struct Kind { const char* name; std::function<juce::Component* (UiDriver&)> find; };
+        const Kind kinds[] = {
+            { "a fader",                [] (UiDriver& d) -> juce::Component* { return d.first<Fader>(); } },
+            { "a number box",           [] (UiDriver& d) -> juce::Component* { return d.first<NumBox>(); } },
+            { "the oscillator picture", [] (UiDriver& d) -> juce::Component* { return d.first<OscDisplay>(); } },
+            { "the filter curve",       [] (UiDriver& d) -> juce::Component* { return d.first<FilterDisplay>(); } },
+            { "the envelope",           [] (UiDriver& d) -> juce::Component* { return d.first<EnvDisplay>(); } },
+        };
+        for (const auto& kind : kinds)
+        {
+            log.reset();
+            UiDriver d (host);
+            d.cnoidal().showTab (0);
+            d.settle();
+            auto* c = kind.find (d);
+            const bool held = c != nullptr && grab (d, *c).has_value();
+            d.close();
+            expect (held && log.begun > 0 && log.stillOpen() == 0 && log.twice == 0 && log.stray == 0,
+                    juce::String ("open-gestures: the window closing in the middle of a drag on ") + kind.name + " ends its gesture (" + log.text() + ")");
+        }
+
+        // The wheel turned over a number box that is being dragged is not a gesture of its own.
+        {
+            log.reset();
+            UiDriver d (host);
+            d.cnoidal().showTab (0);
+            d.settle();
+            auto* box = d.first<NumBox>();
+            if (const auto p = box != nullptr ? grab (d, *box) : std::nullopt)
+            {
+                d.wheel (*p, 0.5f);
+                d.pointer (*p + juce::Point<float> (14.0f, -10.0f), true);
+                d.pointer (*p + juce::Point<float> (14.0f, -10.0f), false);
+            }
+            d.settle();
+            expect (box != nullptr && log.begun == 1 && log.ended == 1 && log.twice == 0 && log.stray == 0,
+                    "open-gestures: the wheel turned during a drag on a number box does not split its gesture (" + log.text() + ")");
+        }
+
+        // A second pointer pressed on a control that is being dragged leaves the drag alone.
+        for (const char* name : { "a fader", "the filter curve" })
+        {
+            log.reset();
+            UiDriver d (host);
+            d.cnoidal().showTab (0);
+            d.settle();
+            juce::Component* c = juce::String (name) == "a fader" ? (juce::Component*) d.first<Fader>() : (juce::Component*) d.first<FilterDisplay>();
+            bool movedAfter = false;
+            if (const auto p = c != nullptr ? grab (d, *c) : std::nullopt)
+            {
+                const auto other = d.at (*c, 0.25f, 0.5f);
+                d.pointer (other, false, true);
+                d.pointer (other, true, true);
+                d.pointer (other, false, true);
+                // (one way and then the other: the control may already be at one end)
+                for (const auto move : { juce::Point<float> (40.0f, -12.0f), juce::Point<float> (-40.0f, 12.0f) })
+                {
+                    std::vector<float> before;
+                    for (auto* prm : proc.getParameters()) before.push_back (prm->getValue());
+                    d.pointer (*p + move, true);
+                    for (size_t i = 0; i < before.size(); ++i)
+                        movedAfter = movedAfter || ! juce::exactlyEqual (before[i], proc.getParameters()[(int) i]->getValue());
+                }
+                d.pointer (*p, false);
+            }
+            d.settle();
+            expect (c != nullptr && log.begun > 0 && log.stillOpen() == 0 && log.twice == 0 && log.stray == 0 && movedAfter,
+                    juce::String ("open-gestures: a pen pressed and let go on ") + name + " that the mouse is dragging leaves the drag going, as one gesture ("
+                        + log.text() + (movedAfter ? "" : ", and the mouse's move after it did nothing") + ")");
+        }
+
+        // A window closed with the button down does not leave undo joining every later change.
+        {
+            {
+                UiDriver d (host);
+                d.cnoidal().showTab (0);
+                d.settle();
+                const juce::Point<float> empty (6.0f, 70.0f);
+                d.pointer (empty, false);
+                d.pointer (empty, true);
+                d.close();
+            }
+            auto& volume = proc.param (cno::pid::MasterVolume);
+            const auto move = [&] (float realValue)
+            {
+                volume.beginChangeGesture();
+                volume.setValueNotifyingHost (volume.convertTo0to1 (realValue));
+                volume.endChangeGesture();
+            };
+            const auto& info = cno::paramInfo (cno::pid::MasterVolume);
+            const float a = info.min + 0.3f * (info.max - info.min), b = info.min + 0.6f * (info.max - info.min);
+            juce::uint32 now = juce::Time::getMillisecondCounter();
+            proc.setClockForTests ([&now] { return now; });
+            move (a);
+            now += 950;                                         // longer than undo's join window
+            move (b);
+            proc.undo();
+            expect (std::abs (proc.value (cno::pid::MasterVolume) - a) < 1.0e-3f,
+                    "open-gestures: after a window closed with the mouse held down, two changes a second apart are still two steps for undo");
+            proc.undo();
+            proc.setClockForTests ({});
+        }
+    }
+
+    // ---- 5.5: a sound saved while the browser is open joins its list, filtered as the list is
+    if (wanted ("browser-list"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showBrowser (true);
+        d.settle();
+        auto* browser = dynamic_cast<PresetBrowser*> (d.find ("presetBrowser"));
+        auto* index = dynamic_cast<juce::ListBox*> (d.find ("presetCategories"));
+        auto* list = dynamic_cast<juce::ListBox*> (d.find ("presetList"));
+        expect (browser != nullptr && index != nullptr && list != nullptr, "browser-list: the browser shows its categories and its list");
+        if (browser != nullptr && index != nullptr && list != nullptr)
+        {
+            const juce::String chosen = proc.presets.presets().getReference (0).category;
+            const auto inChosen = [&]
+            {
+                juce::Array<int> rows;
+                const auto& all = proc.presets.presets();
+                for (int i = 0; i < all.size(); ++i)
+                    if (all.getReference (i).category == chosen)
+                        rows.add (i);
+                return rows;
+            };
+            const auto shown = [&]
+            {
+                juce::Array<int> rows;
+                for (int r = 0; r < list->getListBoxModel()->getNumRows(); ++r)
+                    rows.add (browser->shownPreset (r));
+                return rows;
+            };
+            const auto row = index->getRowPosition (proc.presets.categories().indexOf (chosen) + 1, true);
+            d.click (d.root().getLocalPoint (index, row.getCentre().toFloat()));
+            expect (shown() == inChosen(), "browser-list: a click on the category " + chosen + " shows only its sounds");
+
+            const juce::String error = proc.saveUserPreset ("AAA Saved In The Browser", chosen, "Tester");
+            d.settle();
+            const auto now = inChosen();
+            const int current = proc.currentPresetIndex();
+            expect (error.isEmpty() && shown() == now && now.contains (current),
+                    "browser-list: a sound saved with the browser open is in its list, which still shows " + chosen + " and only that ("
+                        + juce::String (shown().size()) + " rows for " + juce::String (now.size()) + " sounds)");
+            expect (list->getSelectedRow() >= 0 && list->getSelectedRow() == now.indexOf (current),
+                    "browser-list: and the row lit is the sound just saved");
+
+            const auto& all = proc.presets.presets();
+            if (juce::isPositiveAndBelow (current, all.size()) && ! all.getReference (current).factory)
+                proc.presets.remove (all.getReference (current));
+        }
+    }
+
+    // ---- 5.5: the oscillator picture draws the sample it has now, never the one before it
+    if (wanted ("sample-picture"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showTab (0);
+        proc.setValue (cno::oscParam (0, cno::OscP::Type), (float) cno::OscType::Sample);
+        d.settle();
+        auto* display = d.first<OscDisplay>();
+        expect (display != nullptr, "sample-picture: VOICE shows the first oscillator's picture");
+        const juce::File dir = Library::sampleDir();
+        dir.createDirectory();
+
+        // a short sound that is silent but for one burst, at `where` (0 to 1) along it
+        const auto burst = [&] (const juce::String& name, float where)
+        {
+            std::vector<float> l ((size_t) (kRate / 5), 0.0f);
+            const size_t at = (size_t) (where * (float) (l.size() - 2000));
+            for (size_t i = 0; i < 2000; ++i)
+                l[at + i] = 0.8f * std::sin ((float) i * 0.05f);
+            const juce::File f = dir.getChildFile (name + ".wav");
+            writeWav (f, l, l);
+            return Library::sampleReference (f);
+        };
+        const auto picture = [&] { return display->createComponentSnapshot (display->getLocalBounds(), false, 1.0f); };
+        const auto differ = [] (const juce::Image& a, const juce::Image& b)
+        {
+            if (a.getBounds() != b.getBounds()) return true;
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt (x, y) != b.getPixelAt (x, y)) return true;
+            return false;
+        };
+        expect (cno::numFactorySamples() >= 4, "(there are four factory samples to step through)");
+
+        // The picture is worked out once per sample and kept with a note of which sample it is
+        // of. A note that only remembered where the sample was in memory would take a later
+        // sample made in the same place for the old one: the sample itself is kept instead.
+        constexpr int kTries = 12;
+        int tries = 0, stale = 0, kept = 0, letGo = 0;
+        for (int k = 0; display != nullptr && cno::numFactorySamples() >= 4 && k < kTries; ++k, ++tries)
+        {
+            // A is drawn. The sound steps on through four other samples, unseen (the library keeps
+            // the four most recent, so it lets go of A), and then to B.
+            if (proc.setOscSample (0, burst ("early " + juce::String (k), 0.05f), false).isNotEmpty())
+                break;
+            d.settle (20);
+            picture();
+            const std::weak_ptr<const cno::SampleData> drawn = proc.resources()->sample[0];
+            for (int f = 0; f < 4; ++f)
+            {
+                proc.setOscSample (0, "factory:" + juce::String (cno::factorySampleInfo (f).name), false);
+                d.settle (20);
+            }
+            kept += drawn.expired() ? 0 : 1;
+            proc.setOscSample (0, burst ("late " + juce::String (k), 0.9f), false);
+            d.settle (20);
+
+            const auto shown = picture();
+            letGo += drawn.expired() ? 1 : 0;
+            display->setSize (display->getWidth() + 1, display->getHeight());      // (a new size draws it all again)
+            display->setSize (display->getWidth() - 1, display->getHeight());
+            stale += differ (shown, picture()) ? 1 : 0;
+        }
+        expect (tries == kTries && kept == tries,
+                "sample-picture: the sample a picture was drawn from stays in memory until the picture is drawn again, so no later sample can be made in its place and taken for it ("
+                    + juce::String (kept) + " of " + juce::String (tries) + ")");
+        expect (tries == kTries && letGo == tries, "sample-picture: and is let go of once it has been ("
+                                                       + juce::String (letGo) + " of " + juce::String (tries) + ")");
+        expect (tries == kTries && stale == 0, "sample-picture: each time the sample changes, the picture is drawn from the new one ("
+                                                   + juce::String (stale) + " of " + juce::String (tries) + " drew an old one)");
+        proc.setValue (cno::oscParam (0, cno::OscP::Type), 0.0f);
+    }
+
+    // ---- 5.6: drawing the window again makes no fonts and measures no fixed text, and a move
+    // of the mouse over the drawn wave redraws the pen, not the whole wave
+    if (wanted ("paint-work"))
+    {
+        // a sound with modulation, so that faders carry the codes of their routes
+        int routed = -1;
+        for (int i = 0; i < proc.presets.presets().size() && routed < 0; ++i)
+        {
+            proc.loadPreset (i);
+            if (proc.patch().matrix.count >= 4)
+                routed = i;
+        }
+        expect (routed >= 0, "paint-work: a factory sound with four or more modulation routes");
+
+        UiDriver d (host);
+        d.cnoidal().showTab (0);
+        d.settle();
+        const auto paint = [&] { (void) d.root().createComponentSnapshot (d.root().getLocalBounds(), true, 1.0f); };
+        paint();
+        const int fonts = fontsMade(), texts = fixedTextsMeasured();
+        paint();
+        expect (fontsMade() == fonts, "paint-work: drawing VOICE a second time makes no fonts (" + juce::String (fontsMade() - fonts) + " made)");
+        expect (fixedTextsMeasured() == texts, "paint-work: and measures no label or modulation code again ("
+                                                   + juce::String (fixedTextsMeasured() - texts) + " measured)");
+
+        d.cnoidal().showWavetableEditor (0, false);
+        d.settle();
+        auto* wave = d.find ("wavetableWave");
+        auto* window = dynamic_cast<NoWindow*> (d.peer);
+        expect (wave != nullptr && window != nullptr, "paint-work: the wavetable editor shows the wave to draw on");
+        if (wave != nullptr && window != nullptr)
+        {
+            const auto area = d.root().getLocalArea (wave, wave->getLocalBounds());
+            d.send (d.at (*wave, 0.2f, 0.5f), {});
+            juce::int64 most = 0, moves = 0;
+            for (float x = 0.25f; x < 0.85f; x += 0.05f, ++moves)
+            {
+                window->repainted.clear();
+                // (straight to the window, with no waiting: only what the move itself asks for)
+                d.peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, d.at (*wave, x, 0.5f), {}, 0.0f, 0.0f,
+                                          juce::Time::currentTimeMillis());
+                juce::int64 redrawn = 0;
+                for (const auto& r : window->repainted)
+                    redrawn += (juce::int64) r.getIntersection (area).getWidth() * r.getIntersection (area).getHeight();
+                most = juce::jmax (most, redrawn);
+            }
+            d.settle();
+            const juce::int64 whole = (juce::int64) area.getWidth() * area.getHeight();
+            expect (most > 0 && most * 8 < whole, "paint-work: each move of the mouse over the wave redraws the pen, not the whole wave (at most "
+                                                      + juce::String (100.0 * (double) most / (double) juce::jmax ((juce::int64) 1, whole), 1)
+                                                      + "% of it, over " + juce::String (moves) + " moves)");
+        }
+    }
+
+    // ---- 5.7: the About box closes on any click, as it says, the card itself included
+    if (wanted ("about-close"))
+    {
+        UiDriver d (host);
+        juce::Component* about = nullptr;
+        std::function<void (juce::Component&)> look = [&] (juce::Component& c)
+        {
+            if (about == nullptr && c.getComponentID() == "about") about = &c;
+            for (auto* child : c.getChildren()) look (*child);
+        };
+        look (d.root());
+        expect (about != nullptr, "about-close: the window has an About box");
+        if (about != nullptr)
+        {
+            // where the card is: its middle, and a line of its text; then outside it
+            for (const auto at : { juce::Point<float> (0.5f, 0.45f), juce::Point<float> (0.5f, 0.35f), juce::Point<float> (0.03f, 0.97f) })
+            {
+                about->setVisible (true);
+                about->toFront (true);
+                d.settle();
+                d.click (d.at (*about, at.x, at.y));
+                expect (! about->isVisible(), "about-close: a click at " + juce::String (at.x, 2) + ", " + juce::String (at.y, 2) + " of the window closes it");
+            }
+        }
+    }
+
+    // ---- 5.8: a screen reader finds each control's name, kind and value, and each button's name
+    if (wanted ("accessibility"))
+    {
+        UiDriver d (host);
+        int controls = 0, buttons = 0;
+        juce::StringArray badControls, badButtons;
+        const auto look = [&] (const juce::String& where)
+        {
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* control = dynamic_cast<ParamControl*> (&c))
+                {
+                    ++controls;
+                    const auto h = static_cast<juce::Component&> (*control).createAccessibilityHandler();
+                    const juce::String name = toJuce (cno::paramInfo (control->paramId()).name);
+                    bool ok = h != nullptr && h->getRole() != juce::AccessibilityRole::unspecified && h->getTitle() == name;
+                    if (ok && dynamic_cast<Toggle*> (control) != nullptr)
+                    {
+                        const auto state = h->getCurrentState();
+                        ok = h->getRole() == juce::AccessibilityRole::toggleButton && state.isCheckable()
+                          && state.isChecked() == dynamic_cast<Toggle*> (control)->isOn();
+                    }
+                    else if (ok)
+                        ok = h->getValueInterface() != nullptr && h->getValueInterface()->getCurrentValueAsString() == control->valueText();
+                    if (! ok && ! badControls.contains (name))
+                        badControls.add (name + " (" + where + ")");
+                }
+                else if (auto* button = dynamic_cast<juce::Button*> (&c))
+                {
+                    ++buttons;
+                    const auto h = static_cast<juce::Component&> (*button).createAccessibilityHandler();     // (protected in Button)
+                    if (h == nullptr || h->getTitle().trim().isEmpty())
+                    {
+                        const juce::String id = button->getComponentID().isNotEmpty() ? button->getComponentID() : button->getTooltip();
+                        badButtons.addIfNotAlreadyThere ((id.isNotEmpty() ? id : juce::String ("a button")) + " (" + where + ")");
+                    }
+                }
+            });
+        };
+        const char* pages[] = { "VOICE", "EFFECTS", "ROUTING" };
+        for (int tab = 0; tab < 3; ++tab)
+        {
+            d.cnoidal().showTab (tab);
+            d.settle();
+            look (pages[tab]);
+        }
+        d.cnoidal().showBrowser (true);
+        d.settle();
+        look ("browser");
+        d.cnoidal().showBrowser (false);
+        d.cnoidal().showWavetableEditor (0, false);
+        d.settle();
+        look ("wavetable editor");
+        d.cnoidal().showTab (0);
+        d.settle();
+
+        expect (controls > 100 && badControls.isEmpty(), "accessibility: every control gives its name, what kind of control it is and its value, as shown ("
+                                                            + juce::String (badControls.size()) + " of " + juce::String (controls) + " do not: "
+                                                            + badControls.joinIntoString (", ").substring (0, 300) + ")");
+        expect (buttons > 20 && badButtons.isEmpty(), "accessibility: every button has a name ("
+                                                         + juce::String (badButtons.size()) + " of " + juce::String (buttons) + " have none: "
+                                                         + badButtons.joinIntoString (", ").substring (0, 300) + ")");
+
+        // what a screen reader sets reaches the sound
+        const int cutoff = cno::filterParam (0, cno::FltP::Cutoff);
+        if (auto* fader = controlFor (d.root(), cutoff))
+        {
+            const auto h = static_cast<juce::Component&> (*fader).createAccessibilityHandler();
+            auto* value = h != nullptr ? h->getValueInterface() : nullptr;
+            if (value != nullptr)
+            {
+                const auto range = value->getRange();
+                const double target = range.isValid() ? range.getMinimumValue() + 0.25 * (range.getMaximumValue() - range.getMinimumValue()) : 0.25;
+                value->setValue (target);
+            }
+            d.settle();
+            expect (value != nullptr && std::abs (cno::paramInfo (cutoff).toNorm (proc.value (cutoff)) - 0.25f) < 1.0e-3f,
+                    "accessibility: a value set through the screen reader moves the parameter (Filter 1 Cutoff to a quarter of its fader)");
+            if (value != nullptr)
+                value->setValueAsString ("1000 Hz");
+            d.settle();
+            expect (value != nullptr && std::abs (proc.value (cutoff) - 1000.0f) < 1.0f,
+                    "accessibility: and so does a value typed as text (\"1000 Hz\": " + juce::String (proc.value (cutoff), 1) + ")");
+        }
+        Toggle* toggle = nullptr;
+        eachVisible (d.root(), [&] (juce::Component& c) { if (toggle == nullptr) toggle = dynamic_cast<Toggle*> (&c); });
+        if (toggle != nullptr)
+        {
+            const bool was = toggle->isOn();
+            const auto h = static_cast<juce::Component&> (*toggle).createAccessibilityHandler();
+            const bool invoked = h != nullptr && h->getActions().invoke (juce::AccessibilityActionType::toggle);
+            d.settle();
+            expect (invoked && toggle->isOn() != was, "accessibility: a switch can be switched by the screen reader (" + toggle->getLabel() + ")");
+            if (toggle->isOn() != was)
+                toggle->setValueNow (was ? 1.0f : 0.0f);
+        }
+    }
+
+    return ran;
+}
+
+int interfaceChecks (const juce::StringArray& args)
+{
+    const juce::String only = option (args, "--only");
     const juce::String rootPath = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {});
     if (rootPath.isEmpty() || Library::userRoot() != juce::File (rootPath))
     {
@@ -2069,6 +3357,16 @@ int interfaceChecks (const juce::StringArray&)
         std::cout << checks << " checks of the interface, " << problems << " failed." << std::endl;
         return problems == 0 ? 0 : 1;
     };
+
+    if (only.isNotEmpty())
+    {
+        if (interfaceCases (only, expect) == 0)
+        {
+            std::cout << "No case called " << only << std::endl;
+            return 2;
+        }
+        return finish();
+    }
 
     const int command = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
     const juce::KeyPress undoKey ('z', command, 0), redoKey ('z', command | shift, 0);
@@ -2464,14 +3762,18 @@ int interfaceChecks (const juce::StringArray&)
             const auto barred = heardNow();
             click (at (*wtUndo));
             expect (waitFor ([&] { return fingerprint (heard()) == sine; }) && wtRedo->isEnabled(), "which is one step as well");
-            if (auto* sineButton = buttonSaying (*wt, "SINE"))
+            auto* sineButton = buttonSaying (*wt, "SINE");
+            expect (sineButton != nullptr, "the editor has a SINE button");
+            if (sineButton != nullptr)
             {
                 click (at (*sineButton));
                 expect (wtRedo->isEnabled() && ! wtUndo->isEnabled(), "a button that changes nothing leaves no step, and does not take away what can be redone");
             }
             click (at (*wtRedo));
             expect (waitFor ([&] { return fingerprint (heard()) == barred; }), "so it can still be redone");
-            if (auto* saw = buttonSaying (*wt, "SAW"))
+            auto* saw = buttonSaying (*wt, "SAW");
+            expect (saw != nullptr, "and a SAW button");
+            if (saw != nullptr)
             {
                 click (at (*saw));
                 expect (waitFor ([&] { const auto h = fingerprint (heard()); return h != barred && h != sine; }) && ! wtRedo->isEnabled(), "a shape button replaces the frame");
@@ -2529,7 +3831,8 @@ int interfaceChecks (const juce::StringArray&)
         {
             return stage.getLocalPoint (&c, juce::Point<float> ((float) c.getWidth() * x01, (float) c.getHeight() * y01));
         };
-        const auto waitFor = [&] (const std::function<bool()>& done, int timeoutMs = 20000)
+        // (A request takes a second or two here, and well over twenty under the thread sanitizer.)
+        const auto waitFor = [&] (const std::function<bool()>& done, int timeoutMs = 90000)
         {
             for (int waited = 0; waited < timeoutMs; waited += 20)
             {
@@ -2568,25 +3871,41 @@ int interfaceChecks (const juce::StringArray&)
         if (page == nullptr || box == nullptr || mode == nullptr)
             return finish();
         const auto shows = [page] (const char* what) { return page->getProperties()[what]; };
+        const auto state = [&shows]                                     // what the page shows, for a check that fails
+        {
+            return juce::String (" (busy ") + ((bool) shows ("busy") ? "yes" : "no") + ", held " + ((bool) shows ("held") ? "yes" : "no")
+                     + ", last line of kind " + shows ("lastKind").toString() + ": \"" + shows ("lastText").toString().substring (0, 120) + "\")";
+        };
 
         // ---- the model: stopped, started, stopped again (a stand-in that never answers)
-        expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }),
-                "with the model's program in place and not running, the page says it is stopped and offers START");
-        if (auto* start = buttonSaying (stage, "START"))
+        if (! assist::ModelServer::canStart())
         {
-            click (at (*start));
-            expect (waitFor ([&] { return (int) shows ("model") == (int) State::loading && buttonSaying (stage, "STOP") != nullptr; }),
-                    "START runs it: the page says it is loading and offers STOP");
-            if (auto* stop = buttonSaying (stage, "STOP"))
-                click (at (*stop));
-            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }), "STOP ends it");
+            // Windows: the plug-in cannot start the model's program there, so it offers no START
+            std::cout << "SKIP  START and STOP: this system cannot start the model's program" << std::endl;
+            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped; }) && buttonSaying (stage, "START") == nullptr
+                        && buttonSaying (stage, "STOP") == nullptr,
+                    "where the model's program cannot be started, the page offers neither START nor STOP");
+        }
+        else
+        {
+            expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }),
+                    "with the model's program in place and not running, the page says it is stopped and offers START");
+            if (auto* start = buttonSaying (stage, "START"))
+            {
+                click (at (*start));
+                expect (waitFor ([&] { return (int) shows ("model") == (int) State::loading && buttonSaying (stage, "STOP") != nullptr; }),
+                        "START runs it: the page says it is loading and offers STOP");
+                if (auto* stop = buttonSaying (stage, "STOP"))
+                    click (at (*stop));
+                expect (waitFor ([&] { return (int) shows ("model") == (int) State::stopped && buttonSaying (stage, "START") != nullptr; }), "STOP ends it");
+            }
         }
 
         // ---- a new sound
         const assist::Sound before = sound();
         expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
         expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
-        expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth");
+        expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth" + state());
         settle (120);
         const assist::Sound made = sound();
         expect (proc.undoName() == "Ask: warm pad that opens slowly" && proc.isModified() && proc.currentPresetIndex() < 0,
@@ -2596,12 +3915,16 @@ int interfaceChecks (const juce::StringArray&)
         expect (mode->getSelected() == 1, "and the switch has moved to CHANGE");
 
         // ---- undo and redo
-        if (auto* undo = buttonSaying (stage, "UNDO"))
+        auto* pageUndo = buttonSaying (stage, "UNDO");
+        auto* topRedo = dynamic_cast<juce::Button*> (withId (stage, "redo"));
+        auto* topUndo = dynamic_cast<juce::Button*> (withId (stage, "undo"));
+        expect (pageUndo != nullptr && topRedo != nullptr && topUndo != nullptr, "the page has UNDO, and the top bar undo and redo");
+        if (auto* undo = pageUndo)
         {
             click (at (*undo));
             expect (same (sound(), before) && proc.currentPatchName() == "Init", "UNDO on the page puts back the sound that was there before");
         }
-        if (auto* redo = dynamic_cast<juce::Button*> (withId (stage, "redo")))
+        if (auto* redo = topRedo)
         {
             click (at (*redo));
             expect (same (sound(), made), "and redo in the top bar brings the new sound back");
@@ -2614,14 +3937,14 @@ int interfaceChecks (const juce::StringArray&)
         proc.endUndoGroup();
         settle (120);
         ask (*box, "brighter");
-        expect (waitFor ([&] { return near (proc.value (cutoff2), 3200.0f, 1.0f) && ! (bool) shows ("busy"); }), "a second request changes the sound that is loaded");
+        expect (waitFor ([&] { return near (proc.value (cutoff2), 3200.0f, 1.0f) && ! (bool) shows ("busy"); }), "a second request changes the sound that is loaded" + state());
         settle (120);
         expect (near (proc.value (reverbMix), 0.12f, 1.0e-3f), "starting from it as it is now: what was moved by hand in between is kept");
         expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
                     && replies->seen.back().messages.back().text.contains ("\"reverb_mix\": 0.12"),
                 "and the model was shown that sound, and told what was asked for before");
         expect (proc.undoName() == "Ask: brighter", "it is a step of its own");
-        if (auto* undo = dynamic_cast<juce::Button*> (withId (stage, "undo")))
+        if (auto* undo = topUndo)
             click (at (*undo));
         settle (120);
         expect (near (proc.value (cutoff2), 1600.0f, 1.0f) && near (proc.value (reverbMix), 0.12f, 1.0e-3f) && proc.currentPatchName() == "Slow Harbour",
@@ -2647,6 +3970,43 @@ int interfaceChecks (const juce::StringArray&)
         expect (waitFor ([&] { return ! (bool) shows ("busy") && (int) shows ("lastKind") == (int) Kind::error; }) && same (sound(), kept),
                 "a request that fails says why in the conversation and changes nothing");
 
+        // ---- a fader moved while a request is on its way: the answer waits for the player's word
+        {
+            const int release = cno::envParam (0, cno::EnvP::Release);
+            const auto askAndTouch = [&] (const char* request, float mix)
+            {
+                replies->replies = { prepared::longerTail };
+                replies->seen.clear();
+                replies->delayMs = 700;
+                ask (*box, request);
+                const bool under = waitFor ([&] { return (bool) shows ("busy"); });
+                proc.endUndoGroup();
+                proc.setValue (reverbMix, mix);                          // by hand, after the request was sent
+                proc.endUndoGroup();
+                return under;
+            };
+
+            expect (askAndTouch ("longer tail", 0.2f), "(a request under way, and a fader moved)");
+            const assist::Sound mine = sound();
+            const bool settled = waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); });
+            expect (settled && same (sound(), mine) && buttonSaying (stage, "LOAD IT") != nullptr && buttonSaying (stage, "KEEP MINE") != nullptr
+                        && (int) shows ("lastKind") == (int) Kind::note,
+                    "a sound that arrives after the synth's own was changed by hand is not loaded: the page says so and offers LOAD IT and KEEP MINE" + state());
+            if (auto* keep = buttonSaying (stage, "KEEP MINE"))
+                click (at (*keep));
+            expect (! (bool) shows ("held") && same (sound(), mine) && buttonSaying (stage, "LOAD IT") == nullptr && buttonSaying (stage, "KEEP MINE") == nullptr,
+                    "KEEP MINE leaves the synth as it is, and the two buttons go");
+
+            expect (askAndTouch ("longer tail after all", 0.25f), "(and once more)");
+            expect (waitFor ([&] { return ! (bool) shows ("busy") && (bool) shows ("held"); }) && ! near (proc.value (release), 3.5f, 0.01f), "(held again)" + state());
+            if (auto* load = buttonSaying (stage, "LOAD IT"))
+                click (at (*load));
+            settle (120);
+            expect (! (bool) shows ("held") && near (proc.value (release), 3.5f, 0.01f) && proc.undoName() == "Ask: longer tail after all" && buttonSaying (stage, "LOAD IT") == nullptr,
+                    "LOAD IT puts the new sound in the synth, as a step for undo" + state() + ", undo step \"" + proc.undoName() + "\"");
+            replies->delayMs = 0;
+        }
+
         // ---- the conversation belongs to the synth: it is still there in a new window
         const int entries = (int) shows ("entries");
         cnoidal->showTab (0);
@@ -2656,6 +4016,19 @@ int interfaceChecks (const juce::StringArray&)
         settle();
         expect (withId (stage, "askPage") != nullptr && (int) withId (stage, "askPage")->getProperties()["entries"] == entries && entries >= 6,
                 "coming back to the page finds the whole conversation (" + juce::String (entries) + " lines)");
+
+        // ---- a server Cnoidal did not start, on the usual port (shown as the session would see it)
+        {
+            assist::ModelServer::Status stranger;
+            stranger.state = State::stranger;
+            stranger.port = 8090;
+            proc.assistSession().pinModelForTests (stranger);
+            const bool canStart = assist::ModelServer::canStart();          // (START only where the program can be started)
+            expect (waitFor ([&] { return buttonSaying (stage, "USE IT") != nullptr && (buttonSaying (stage, "START") != nullptr) == canStart
+                                              && buttonSaying (stage, "STOP") == nullptr; }, 5000),
+                    canStart ? "a server on the usual port that Cnoidal did not start is shown with USE IT and START, and no STOP"
+                             : "a server on the usual port that Cnoidal did not start is shown with USE IT, and no START or STOP");
+        }
     }
     {
         std::unique_ptr<juce::AudioProcessorEditor> again (proc.createEditor());
@@ -2666,6 +4039,7 @@ int interfaceChecks (const juce::StringArray&)
         expect (page != nullptr && (int) page->getProperties()["entries"] >= 6, "and so does a window opened afresh, on the page it was closed on");
     }
 
+    interfaceCases ({}, expect);
     return finish();
 }
 
@@ -2732,9 +4106,20 @@ void playDemo (Host& host, const juce::String& category, std::vector<float>& l, 
 struct Studio
 {
     explicit Studio (const juce::StringArray& args)
-        : client (option (args, "--server", assist::LocalServerClient::defaultUrl())),
+        : client (assist::LocalServerClient::portFromUrl (option (args, "--server", "http://127.0.0.1:" + juce::String (assist::LocalServerClient::defaultPort())))),
           designer (client, factoryCatalog (host.proc), [this] (assist::Sound& s) { return hear (host, s); })
     {
+        // the server scripts/ai-server.sh or START began, on its port and with its key
+        if (option (args, "--server").isEmpty())
+        {
+            assist::ModelServer server;
+            const auto status = server.check();
+            if (status.port > 0)
+                client.setEndpoint (status.port, server.key());
+            if (status.state == assist::ModelServer::State::stranger)
+                std::cout << "(The server on port " << status.port << " was not started by Cnoidal or its script.)" << std::endl;
+        }
+
         const juce::String out = option (args, "--out");
         folder = out.isNotEmpty() ? juce::File::getCurrentWorkingDirectory().getChildFile (out)
                                   : Library::userRoot().getChildFile ("AI Sessions").getChildFile (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S"));
@@ -3189,7 +4574,9 @@ int askBatch (const juce::StringArray& args)
 // CnoidalTool ask-score <descriptions file> <folder of an earlier ask-batch>
 // Plays the sounds an earlier batch wrote and holds them to the expectations in the descriptions
 // file, with the measurements as they are now: for scoring a batch that was run before the
-// expectations, or the measurements, were what they are. Needs no model.
+// expectations, or the measurements, were what they are. Needs no model. Like ask-batch, it fails
+// (exit status 1) when a request has no sound to play, or the file holds no request; expectations
+// that are not met are the score, and do not fail it.
 int askScore (const juce::StringArray& args)
 {
     if (args.size() < 3)
@@ -3207,7 +4594,7 @@ int askScore (const juce::StringArray& args)
 
     Host host;
     assist::Heard last;
-    int number = 0, expected = 0, met = 0;
+    int number = 0, expected = 0, met = 0, missing = 0;
     for (const auto& raw : juce::StringArray::fromLines (list.loadFileAsString()))
     {
         juce::String line = raw.trim();
@@ -3226,6 +4613,7 @@ int askScore (const juce::StringArray& args)
         {
             std::cout << "[" << number << "] " << line << ": no sound was written for it" << std::endl;
             last = {};
+            ++missing;
             continue;
         }
 
@@ -3244,7 +4632,9 @@ int askScore (const juce::StringArray& args)
             std::cout << "     expected: " << text << std::endl;
     }
     std::cout << std::endl << "Expectations met: " << met << " of " << expected << "." << std::endl;
-    return 0;
+    if (number == 0)  std::cout << "The descriptions file holds no request." << std::endl;
+    if (missing > 0)  std::cout << missing << " of " << number << " requests have no sound to play." << std::endl;
+    return number > 0 && missing == 0 ? 0 : 1;
 }
 
 // CnoidalTool assist-show reference|grammar|system|describe "<preset>"
@@ -3276,6 +4666,7 @@ int assistLive (const juce::StringArray& args)
             case State::ready:          return "ready";
             case State::asleep:         return "asleep";
             case State::failed:         return "failed";
+            case State::stranger:       return "not started by Cnoidal";
         }
         return {};
     };
@@ -3945,10 +5336,11 @@ int assistCheck (const juce::StringArray& args)
             assist::ScriptedClient script;
             assist::SoundDesigner designer (script, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
             designer.startFrom (roomy);
+            const double ringsFor = designer.heard().tailSeconds;                 // (heard as the request starts, before any repair)
+            expect (ringsFor > 1.5, "the sound these checks start from rings on after the key (" + juce::String (ringsFor, 1) + " s)");
             script.replies = { reply ("\"env1_release\": 0.1"),                       // the reverb rings on
                                reply ("\"reverb_on\": false", 9.0) };                  // and the repair moves its aim, which is ignored
             const assist::Turn shorter = designer.ask ("much shorter release");
-            expect (designer.heard().tailSeconds > 1.5 || shorter.repairs == 1, "the sound these checks start from rings on after the key");
             expect (shorter.ok && shorter.calls == 2 && shorter.repairs == 1 && shorter.missed.isEmpty() && shorter.problems.isEmpty()
                         && near ((float) shorter.aim.tailSeconds, 0.2f, 0.001f) && shorter.heard.tailSeconds < 0.6
                         && designer.sound().values[cno::pid::ReverbOn] < 0.5f,
@@ -3962,6 +5354,27 @@ int assistCheck (const juce::StringArray& args)
                 expect (script.seen[1].messages.back().text.contains ("tail_s measures") && script.seen[1].messages.back().text.contains ("the reverb is on")
                             && script.seen[1].messages.back().text.contains ("Repeat the aim you gave"),
                         "the repair request gives the measured figure, the aim, and where the settings behind it stand");
+
+            // a request has one time limit, for its calls and its listening together
+            {
+                assist::ScriptedClient slow;
+                assist::SoundDesigner patient (slow, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                patient.timeLimitSeconds = 1.0;
+                patient.startFrom (roomy);
+                slow.delayMs = 700;
+                slow.replies = { reply ("\"env1_release\": 0.1"), reply ("\"reverb_on\": false") };
+                const double begun = juce::Time::getMillisecondCounterHiRes();
+                const assist::Turn late = patient.ask ("much shorter release");
+                const double took = juce::Time::getMillisecondCounterHiRes() - begun;
+                // (no limit on how long it took here: a listening under way is finished first, and under the
+                // thread sanitizer that alone takes seconds)
+                expect (! late.ok && late.error.contains ("took longer than 1 second") && late.error.contains ("left as it is")
+                            && slow.seen.size() <= 2 && (slow.seen.size() < 2 || slow.seen[1].timeLimitMs < 1000),
+                        "a request that runs past its time limit is given up on, and its last call gets only what time is left ("
+                            + late.error + ", " + juce::String (juce::roundToInt (took)) + " ms, " + juce::String ((int) slow.seen.size()) + " calls)");
+                expect (near (patient.sound().values[cno::envParam (0, cno::EnvP::Release)], roomy.values[cno::envParam (0, cno::EnvP::Release)], 1.0e-6f),
+                        "... and nothing of it is kept");
+            }
 
             // still off after the one repair: reported, not sent back again
             // (the script hands out its replies by the number of requests it has seen, so each scene starts a new one)
@@ -4092,7 +5505,8 @@ int assistCheck (const juce::StringArray& args)
         expect (compared >= 15 && master <= 0.1001f && level < 0.1f && peak < 0.1f && centre < 0.01 && speak < 1.0,
                 juce::String (compared) + " factory sounds are levelled and measured the same by both: master volume within " + juce::String (master, 2)
                     + " dB, level within " + juce::String (level, 3) + " dB, peaks within " + juce::String (peak, 3) + " dB");
-        expect (difference < 1.0e-3f, "and a note comes out the same from both (largest difference " + juce::String (juce::Decibels::gainToDecibels (difference, -200.0f), 0) + " dB)");
+        expect (difference == 0.0f, "and a note comes out of both the same, sample for sample (largest difference "
+                                        + juce::String (juce::Decibels::gainToDecibels (difference, -200.0f), 0) + " dB)");
     }
 
     // ---- the model's program: how it is started, and which state it is said to be in
@@ -4106,24 +5520,29 @@ int assistCheck (const juce::StringArray& args)
             assist::ModelServer::Config config;
             config.program = juce::File ("/somewhere/llama-server");
             config.model = juce::File ("/somewhere/model.gguf");
-            config.idleSeconds = 0;
+            config.pidFile = juce::File ("/somewhere/run/cnoidal-ai-server.pid");
             const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
             const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
                                             .replace ("\\\n", " ").replace ("\"$MODEL\"", "/somewhere/model.gguf")
-                                            .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context));
+                                            .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context))
+                                            .replace ("\"$SLEEP_AFTER\"", juce::String (config.idleSeconds))
+                                            .replace ("\"$KEYFILE\"", config.keyFile().getFullPathName());
             juce::StringArray words;
             words.addTokens (line, " \t\n", {});
             words.removeEmptyStrings();
             words.insert (0, "/somewhere/llama-server");
             expect (script.isNotEmpty() && words.size() > 10 && words == config.command(), "START runs the model's program with the options scripts/ai-server.sh uses");
-            expect (script.contains ("CNOIDAL_AI_PORT:-" + juce::String (config.port) + "}") && script.contains ("CNOIDAL_AI_CONTEXT:-" + juce::String (config.context) + "}"),
-                    "on the same port and with the same room for text");
-            config.idleSeconds = 900;
-            const juce::StringArray withIdle = config.command();
-            expect (withIdle.size() == words.size() + 2 && withIdle[withIdle.size() - 2] == "--sleep-idle-seconds" && withIdle[withIdle.size() - 1] == "900",
-                    "and adds only that the model is let go of after a quarter of an hour without a request");
+            expect (script.contains ("CNOIDAL_AI_PORT:-" + juce::String (config.port) + "}") && script.contains ("CNOIDAL_AI_CONTEXT:-" + juce::String (config.context) + "}")
+                        && script.contains ("CNOIDAL_AI_IDLE_SECONDS:-" + juce::String (config.idleSeconds) + "}"),
+                    "on the same port, with the same room for text, letting go of the model after the same time without a request");
+            config.idleSeconds = 0;
+            const juce::StringArray never = config.command();
+            expect (never.size() == words.size() - 2 && ! never.contains ("--sleep-idle-seconds"), "told never to let go of the model, START leaves that option out");
+            expect (words.contains ("--api-key-file") && words[words.indexOf ("--api-key-file") + 1] == "/somewhere/run/cnoidal-ai-server.key",
+                    "and both give it a key in a file beside the process file");
         }
 
+        if (! assist::ModelServer::canStart()) std::cout << "SKIP  START with a stand-in model: this system cannot start the model's program" << std::endl;
         if (assist::ModelServer::canStart())
         {
             auto config = standInModel (folder);
@@ -4192,7 +5611,7 @@ int assistCheck (const juce::StringArray& args)
         auto view = session.view();
         expect (steps.size() == 1 && steps[0] == "Ask: warm pad that opens slowly" && got.has_value() && got->patch.name == "Slow Harbour",
                 "the finished sound is handed over once, on the message thread, with a name for the undo step");
-        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Solina"
+        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Ensemble Strings"
                     && view.log[1].text.startsWith ("Slowed the attack") && view.log[1].repairs == 0 && view.log[1].problems.isEmpty() && ! view.busy,
                 "the conversation holds the request and the reply: where it began and what the model says it did");
         bool levelListed = false, attackListed = false, routeListed = false;
@@ -4249,7 +5668,257 @@ int assistCheck (const juce::StringArray& args)
             replies->seen.clear();
             session.ask ("and again", assist::Session::Mode::changeSound, *got);
             expect (waitUntilIdle (session) && steps.size() == 3 && session.view().log.back().kind == Kind::error, "a request that fails hands nothing over and says why");
+
+            // a model whose sound cannot be heard, however often it is asked to put that right
+            {
+                const char* const silence = "{\"plan\": \"Switched every source off.\", "
+                                            "\"set\": {\"oscA_on\": false, \"oscB_on\": false, \"oscC_on\": false, \"sub_on\": false, \"noise_on\": false}}";
+                replies->replies = { silence, silence, silence, silence, silence };
+                replies->seen.clear();
+                session.ask ("take everything out", assist::Session::Mode::changeSound, *got);
+                const bool idle = waitUntilIdle (session);
+                const auto last = session.view().log.back();
+                expect (idle && steps.size() == 3 && last.kind == Kind::error && last.text.contains ("was not loaded") && last.text.contains ("silent"),
+                        "a sound that plays as silence is not handed over, and the conversation says why (" + last.text + ")");
+                expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("silent"),
+                        "... after the model was asked twice to put it right (" + juce::String ((int) replies->seen.size()) + " replies were used)");
+
+                replies->replies = { prepared::longerTail };
+                replies->seen.clear();
+                session.ask ("longer tail", assist::Session::Mode::changeSound, *got);
+                expect (waitUntilIdle (session) && steps.size() == 4 && got->patch.name == "Slow Harbour" && ! replies->seen.back().messages.back().text.contains ("take everything out"),
+                        "... and the next request goes on from the sound in the synth, not from the silent one");
+            }
+
+            // the sound in the synth is changed while a request is on its way
+            {
+                using Mode = assist::Session::Mode;
+                juce::int64 revision = 7;
+                session.soundRevision = [&revision] { return revision; };
+                const int before = steps.size();
+                const auto askSlowly = [&] (const char* request)
+                {
+                    replies->replies = { prepared::longerTail };
+                    replies->seen.clear();
+                    replies->delayMs = 300;
+                    const bool taken = session.ask (request, Mode::changeSound, *got);
+                    pump (100);
+                    return taken;
+                };
+
+                askSlowly ("more hall");
+                expect (waitUntilIdle (session) && steps.size() == before + 1 && ! session.view().held, "with the synth's sound as it was, the finished sound is loaded at once");
+
+                askSlowly ("more hall still");
+                ++revision;                                             // a knob is turned, a preset chosen, a project's state comes back
+                bool idle = waitUntilIdle (session);
+                auto now = session.view();
+                expect (idle && steps.size() == before + 1 && now.held && now.heldName == "Slow Harbour" && now.log.back().kind == Kind::note
+                            && now.log.back().text.contains ("LOAD IT") && now.log[now.log.size() - 2].kind == Kind::reply,
+                        "with the synth's sound changed meanwhile, the finished sound is held: not loaded, and the conversation says so");
+                session.loadHeld();
+                expect (steps.size() == before + 2 && steps[steps.size() - 1] == "Ask: more hall still" && ! session.view().held, "LOAD IT puts it in the synth, as one step to undo");
+                session.loadHeld();
+                expect (steps.size() == before + 2, "... once");
+
+                askSlowly ("and more");
+                ++revision;
+                idle = waitUntilIdle (session);
+                expect (idle && session.view().held, "(held again)");
+                session.keepMine();
+                now = session.view();
+                expect (steps.size() == before + 2 && ! now.held && now.log.back().kind == Kind::note && now.log.back().text.startsWith ("Kept"),
+                        "KEEP MINE drops it and leaves the synth alone");
+                session.loadHeld();
+                expect (steps.size() == before + 2, "... for good");
+
+                askSlowly ("and more");
+                ++revision;
+                idle = waitUntilIdle (session);
+                expect (idle && session.view().held, "(held a third time)");
+                const bool taken = askSlowly ("something else");
+                expect (taken && ! session.view().held, "asking for something else leaves a held sound behind");
+                expect (waitUntilIdle (session) && steps.size() == before + 3 && ! session.view().held, "... and that request's own sound is loaded as usual");
+                replies->delayMs = 0;
+                session.soundRevision = nullptr;                        // (`revision` is about to go)
+            }
+
+            // a long conversation about one sound: the model is told the most recent requests, not all of them
+            {
+                for (int i = 1; i <= 14; ++i)
+                {
+                    replies->replies = { prepared::brighter };
+                    replies->seen.clear();
+                    session.ask ("brighter, step " + juce::String (i), assist::Session::Mode::changeSound, *got);
+                    waitUntilIdle (session);
+                }
+                const juce::String last = replies->seen.empty() ? juce::String() : replies->seen.back().messages.back().text;
+                const juce::String earlier = last.fromFirstOccurrenceOf ("earlier in this conversation", false, false);
+                int listed = 0;
+                for (const auto& line : juce::StringArray::fromLines (earlier))
+                    listed += line.startsWith ("- ") ? 1 : 0;
+                expect (listed == assist::SoundDesigner::kMaxEarlier && earlier.contains ("- brighter, step 13\n") && ! earlier.contains ("- brighter, step 1\n"),
+                        "after many requests about one sound the model is told the last " + juce::String (assist::SoundDesigner::kMaxEarlier) + " of them ("
+                            + juce::String (listed) + " were listed)");
+            }
         }
+        folder.deleteRecursively();
+    }
+
+    // ---- STOP while another Cnoidal is using the model too
+    if (! assist::ModelServer::canStart()) std::cout << "SKIP  STOP while another Cnoidal uses the model: this system cannot start the model's program" << std::endl;
+    if (assist::ModelServer::canStart())
+    {
+        using Kind = assist::Session::Entry::Kind;
+        using State = assist::ModelServer::State;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-stop-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        const auto config = standInModel (folder, "exec sleep 300");
+        assist::Session session (host.proc.presets);
+        session.useForTests (std::make_unique<assist::ScriptedClient>(), config);
+        session.watchModel (true);
+        session.startModel();
+        const auto until = [&] (const std::function<bool (const assist::Session::View&)>& done)
+        {
+            for (int waited = 0; waited < 10000; waited += 20)
+            {
+                if (done (session.view())) return true;
+                pump (20);
+            }
+            return false;
+        };
+        expect (until ([] (const auto& v) { return v.modelKnown && v.model.state == State::loading; }), "(START runs a stand-in that never answers)");
+
+        assist::ModelServer elsewhere (config);                         // another window, using the same model
+        elsewhere.holdLease();
+        session.stopModel();
+        pump (300);
+        auto view = session.view();
+        expect (view.stopNeedsConfirm && view.log.back().kind == Kind::note && view.log.back().text.contains ("STOP FOR ALL") && elsewhere.check().state == State::loading,
+                "STOP while another Cnoidal is using the model says so, and stops nothing yet");
+        session.stopModel (true);
+        expect (waitUntilIdle (session) && elsewhere.check().state == State::stopped && ! session.view().stopNeedsConfirm, "STOP FOR ALL stops it");
+        elsewhere.leave();
+        folder.deleteRecursively();
+    }
+
+    // ---- CANCEL reaches a request wherever it is: waiting behind START, or being played and measured
+    if (! assist::ModelServer::canStart()) std::cout << "SKIP  CANCEL behind START: this system cannot start the model's program" << std::endl;
+    if (assist::ModelServer::canStart())
+    {
+        using Kind = assist::Session::Entry::Kind;
+        using State = assist::ModelServer::State;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-cancel-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        auto script = std::make_unique<assist::ScriptedClient>();
+        auto* replies = script.get();
+        assist::Session session (host.proc.presets);
+        session.useForTests (std::move (script), standInModel (folder, "exec sleep 300"));
+        session.watchModel (true);
+        const auto until = [&] (const std::function<bool (const assist::Session::View&)>& done, int ms = 10000)
+        {
+            for (int waited = 0; waited < ms; waited += 10)
+            {
+                if (done (session.view())) return true;
+                pump (10);
+            }
+            return false;
+        };
+
+        // waiting behind a START that is still loading the model
+        session.startModel();
+        expect (until ([] (const auto& v) { return v.modelKnown && v.model.state == State::loading && v.modelBusy; }), "(START is loading a stand-in that never answers)");
+        session.ask ("warm pad", assist::Session::Mode::newSound, catalog.front().sound);
+        pump (100);
+        const double cancelledAt = juce::Time::getMillisecondCounterHiRes();
+        session.cancel();
+        const bool gone = until ([] (const auto& v) { return ! v.busy; }, 1000);
+        const double took = juce::Time::getMillisecondCounterHiRes() - cancelledAt;
+        auto view = session.view();
+        expect (gone && took < 500.0 && view.log.back().kind == Kind::note && view.log.back().text.startsWith ("Cancelled") && view.modelBusy,
+                "CANCEL on a request waiting behind START takes it back at once (" + juce::String (juce::roundToInt (took)) + " ms), and the start goes on");
+        session.stopModel();
+        expect (waitUntilIdle (session) && session.view().model.state == State::stopped, "(STOP)");
+
+        // being played and measured: a sound that rings for a long time takes a while to measure
+        const juce::String endless = "{\"plan\": \"Very long.\", \"name\": \"Endless\", \"category\": \"Pad\", \"notes\": \"A test.\", "
+                                     "\"set\": {\"env1_attack\": 10.0, \"env1_release\": 20.0, \"reverb_on\": true, \"reverb_decay\": 30.0, \"reverb_mix\": 0.5, "
+                                     "\"delay_on\": true, \"delay_feedback\": 0.95, \"oversample\": \"4x\", "
+                                     "\"oscA_uni_voices\": 16, \"oscB_on\": true, \"oscB_uni_voices\": 16, \"oscC_on\": true, \"oscC_uni_voices\": 16}}";
+        // how long measuring it takes in full, here and now
+        double fullMs = 0.0;
+        {
+            assist::Sound sound = catalog.front().sound;
+            assist::ApplyReport report;
+            juce::String error;
+            assist::applyReply (endless, sound, report, error);
+            assist::EnginePlayer player;
+            const double start = juce::Time::getMillisecondCounterHiRes();
+            assist::hear (player, sound);
+            fullMs = juce::Time::getMillisecondCounterHiRes() - start;
+        }
+        replies->replies = { prepared::start, endless, endless, endless };
+        session.ask ("a pad that never ends", assist::Session::Mode::newSound, catalog.front().sound);
+        expect (until ([] (const auto& v) { return v.stage == "listen"; }) , "(the request reaches the listening)");
+        juce::Thread::sleep (30);
+        const double cancelledAt2 = juce::Time::getMillisecondCounterHiRes();
+        session.cancel();
+        const bool stopped = until ([] (const auto& v) { return ! v.busy; }, 30000);
+        const double took2 = juce::Time::getMillisecondCounterHiRes() - cancelledAt2;
+        view = session.view();
+        expect (stopped && took2 < 0.25 * fullMs && fullMs > 200.0 && view.log.back().text.startsWith ("Cancelled"),
+                "CANCEL while a sound is being played and measured ends it at once (" + juce::String (juce::roundToInt (took2)) + " ms, where measuring it takes "
+                    + juce::String (juce::roundToInt (fullMs)) + " ms)");
+        folder.deleteRecursively();
+    }
+
+    // ---- a server on the usual port that Cnoidal did not start: told nothing until USE IT
+    {
+        using Kind = assist::Session::Entry::Kind;
+        const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("cnoidal-assist-stranger-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
+        std::mutex scriptLock;
+        std::vector<juce::String> script { prepared::start, prepared::pad };
+        size_t next = 0;
+        test::FakeServer stranger ([&] (const test::FakeServer::Request& r, test::FakeServer::Conn& c)
+        {
+            if (r.path == "/health") { c.respond (200, "{\"status\":\"ok\"}"); return; }
+            if (r.path == "/props")  { c.respond (200, "{\"model_path\":\"/models/Something-Else.gguf\",\"is_sleeping\":false}"); return; }
+            if (r.body.contains ("Reply with the single word")) { test::streamReply (c, "ready"); return; }
+            juce::String text = "{}";
+            {
+                const std::lock_guard<std::mutex> g (scriptLock);
+                if (next < script.size()) text = script[next++];
+            }
+            test::streamReply (c, text);
+        });
+
+        auto config = standInModel (folder);
+        config.port = stranger.port();
+        assist::Session session (host.proc.presets);
+        session.useForTests (nullptr, config);                          // the real client, against whatever answers on the port
+        std::optional<assist::Sound> got;
+        session.onSound = [&] (const assist::Sound& sound, const juce::String&) { got = sound; };
+        const assist::Sound init = catalog.front().sound;
+        const auto posted = [&stranger]
+        {
+            int n = 0;
+            for (const auto& r : stranger.requests()) n += r.method == "POST" ? 1 : 0;
+            return n;
+        };
+
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init);
+        expect (waitUntilIdle (session) && ! got.has_value() && session.view().log.back().kind == Kind::error
+                    && session.view().log.back().text.contains ("not started by Cnoidal") && session.view().log.back().text.contains ("USE IT") && posted() == 0,
+                "a request finds a server on the usual port that Cnoidal did not start, sends it nothing, and says what USE IT would do");
+
+        session.useStranger();
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init);
+        bool keyless = true;
+        const bool idle = waitUntilIdle (session);
+        for (const auto& r : stranger.requests()) keyless = keyless && ! r.headers.containsKey ("authorization");
+        expect (idle && got.has_value() && got->patch.name == "Slow Harbour" && posted() >= 2 && keyless && session.view().model.trusted,
+                "after USE IT the request goes to it, without a key of Cnoidal's, and its sound comes back (" + juce::String (posted()) + " requests)");
         folder.deleteRecursively();
     }
 
@@ -4259,26 +5928,46 @@ int assistCheck (const juce::StringArray& args)
 
 } // namespace
 
-int main (int argc, char* argv[])
+// Every command works in a scratch user folder of its own, so that no test and no picture reads or
+// writes the real ~/Music/Cnoidal and its settings. CNOIDAL_USER_DIR names another folder (the
+// tests that write set it); --real-user-folder asks for the real one.
+static juce::File scratchUserFolder (juce::StringArray& args)
 {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    juce::StringArray args;
-    for (int i = 1; i < argc; ++i)
-        args.add (juce::String::fromUTF8 (argv[i]));
+    const bool real = args.contains ("--real-user-folder");
+    args.removeString ("--real-user-folder");
+    if (real || juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {}).isNotEmpty())
+        return {};
 
+    const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                  .getChildFile ("CnoidalTool-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
+    if (! folder.createDirectory())
+        return {};
+   #if JUCE_WINDOWS
+    _putenv_s ("CNOIDAL_USER_DIR", folder.getFullPathName().toRawUTF8());
+   #else
+    ::setenv ("CNOIDAL_USER_DIR", folder.getFullPathName().toRawUTF8(), 1);
+   #endif
+    return folder;
+}
+
+static int run (const juce::StringArray& args)
+{
     const juce::String command = args[0];
     if (command == "snapshot") return snapshot (args);
     if (command == "menu")     return menuSample (args);
     if (command == "render")   return render (args);
     if (command == "presets")  return writePresets (args);
+    if (command == "bank")     return bankMatchesFiles (args);
     if (command == "check")    return check (args);
     if (command == "state")    return stateRoundTrip (args);
     if (command == "user")     return userPresets (args);
     if (command == "edits")    return edits (args);
     if (command == "ui")       return interfaceChecks (args);
+    if (command == "processor") return cnoidal::processorTests (args);
     if (command == "sample")   return sampleInfo (args);
     if (command == "repeat")   return repeatable (args);
     if (command == "survey")   return survey (args);
+    if (command == "fingerprint") return fingerprint (args);
     if (command == "icon")     return appIcon (args);
     if (command == "ask")          return ask (args);
     if (command == "chat")         return chat (args);
@@ -4287,7 +5976,25 @@ int main (int argc, char* argv[])
     if (command == "assist-check") return assistCheck (args);
     if (command == "assist-show")  return assistShow (args);
     if (command == "assist-live")  return assistLive (args);
+    if (command == "assist-server") return assistServerTests (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|check|state|user|edits|ui|repeat|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-show|assist-live ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|bank|check|state|user|edits|ui|processor|repeat|fingerprint|survey|icon|ask|chat|ask-batch|ask-score|assist-check|assist-server|assist-show|assist-live ..." << std::endl;
     return 2;
+}
+
+int main (int argc, char* argv[])
+{
+    juce::StringArray args;
+    for (int i = 1; i < argc; ++i)
+        args.add (juce::String::fromUTF8 (argv[i]));
+
+    const juce::File scratch = scratchUserFolder (args);          // before anything looks for the user folder
+    int result = 2;
+    {
+        const juce::ScopedJuceInitialiser_GUI gui;
+        result = run (args);
+    }
+    if (scratch != juce::File())
+        scratch.deleteRecursively();
+    return result;
 }

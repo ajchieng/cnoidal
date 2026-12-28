@@ -25,13 +25,15 @@ struct ModelRequest
     juce::String grammar;           // GBNF the reply must follow; empty for free text
     int maxTokens = 2000;
     double temperature = 0.7;
+    int timeLimitMs = 0;            // the most this request may take; 0: what the client allows
 };
 
 struct ModelReply
 {
-    bool ok = false;
+    bool ok = false;                // a whole reply came: the server said it had finished
     bool cutOff = false;            // stopped at maxTokens, so the text is incomplete
     bool cancelled = false;         // given up on with cancel(); `error` says so too
+    bool timedOut = false;          // the server stopped answering, or the time limit ran out; `error` says which
     juce::String text, error;
     int promptTokens = 0;           // read for this request (after what the server had cached)
     int cachedTokens = 0;           // reused from the previous request
@@ -51,6 +53,9 @@ public:
 
     virtual juce::String name() const = 0;
 
+    // Where the server is, and the key it asks for (empty: none). From any thread.
+    virtual void setEndpoint (int /*port*/, const juce::String& /*key*/) {}
+
     // From any thread: gives up on the reply being waited for, and on every one asked for until
     // resume(). complete() then comes back promptly with `cancelled` set.
     virtual void cancel()                                               { stopped.store (true); }
@@ -61,25 +66,46 @@ protected:
     std::atomic<bool> stopped { false };
 };
 
-// A llama.cpp server (or anything else that speaks the same chat API) on this computer.
+// A llama.cpp server (or anything else that speaks the same chat API) on this computer. It is
+// reached at 127.0.0.1 and nowhere else (see LocalHttp).
+class LocalHttp;
+
 class LocalServerClient final : public ModelClient
 {
 public:
-    explicit LocalServerClient (juce::String baseUrl);
+    explicit LocalServerClient (int port = defaultPort(), juce::String key = {});
 
-    static juce::String defaultUrl()                                    { return "http://127.0.0.1:8090"; }
+    static int defaultPort() noexcept                                   { return 8090; }
+
+    // The port in "http://127.0.0.1:8090", or -1 for an address that is not this computer's.
+    static int portFromUrl (const juce::String& url);
+
+    void setEndpoint (int port, const juce::String& key) override;
+
+    // How long to wait. A long prompt takes a while to read before any text comes back.
+    struct Timing
+    {
+        int connectMs = 3000;
+        int quietMs = 5 * 60 * 1000;    // the longest silence in the middle of a request
+        int totalMs = 15 * 60 * 1000;   // for one request from start to end
+    };
+    void setTiming (Timing);
 
     // Whether the server answers and has its model loaded; `detail` says what was found.
     bool isReady (juce::String& detail);
 
     ModelReply complete (const ModelRequest& request, const OnText& onText = {}) override;
-    juce::String name() const override                                  { return model.isEmpty() ? base : model + " at " + base; }
+    juce::String name() const override;
     void cancel() override;
 
 private:
-    juce::String base, model;
+    juce::String address() const;
+
     juce::CriticalSection streamLock;
-    juce::WebInputStream* reading = nullptr;                            // the reply being read, so cancel() can end it
+    int port;
+    juce::String key, model;
+    Timing timing;
+    LocalHttp* reading = nullptr;                                       // the request under way, so cancel() can end it
 };
 
 // Hands out prepared replies in order and remembers what it was asked. For tests.

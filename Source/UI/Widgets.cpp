@@ -60,7 +60,7 @@ namespace
 
     float labelWidth (const juce::String& text)
     {
-        return juce::GlyphArrangement::getStringWidth (uiFont (10.0f, Weight::Medium, 0.09f), text.toUpperCase());
+        return fixedTextWidth (false, 10.0f, Weight::Medium, 0.09f, text.toUpperCase());
     }
 
     // the dashed line under a choice, a number or a switch
@@ -239,15 +239,54 @@ ParamControl::ParamControl (UiContext& c, int paramId, juce::String labelOverrid
                       valueChanged();
                       repaint();
                       if (onValueChange) onValueChange();
+                      if (isShowing())
+                          if (auto* handler = getAccessibilityHandler())
+                              handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
                   })
 {
+    setTitle (toJuce (info.name));
     current = c.proc.value (paramId);
     attachment.sendInitialUpdate();
     ctx.addListener (this);
 }
 
+// A continuous value moves along the control's own scale, 0 to 1 as the fader does, so that a
+// step is the same distance anywhere on a frequency or a time; a stepped value moves a step.
+struct ParamControl::AccessibleValue final : public juce::AccessibilityValueInterface
+{
+    explicit AccessibleValue (ParamControl& c) : control (c) {}
+
+    bool continuous() const                                   { return control.info.type == cno::PType::Float; }
+    bool isReadOnly() const override                          { return false; }
+    double getCurrentValue() const override                   { return continuous() ? control.norm() : control.current; }
+    juce::String getCurrentValueAsString() const override     { return control.valueText(); }
+    void setValue (double v) override
+    {
+        control.setValueNow (continuous() ? control.info.toValue ((float) juce::jlimit (0.0, 1.0, v)) : (float) v);
+    }
+    void setValueAsString (const juce::String& text) override
+    {
+        float v = 0.0f;
+        if (control.info.parse (text.toStdString(), v))
+            control.setValueNow (v);
+    }
+    AccessibleValueRange getRange() const override
+    {
+        return continuous() ? AccessibleValueRange ({ 0.0, 1.0 }, 0.01) : AccessibleValueRange ({ control.info.min, control.info.max }, 1.0);
+    }
+
+    ParamControl& control;
+};
+
+std::unique_ptr<juce::AccessibilityHandler> ParamControl::createAccessibilityHandler()
+{
+    return std::make_unique<juce::AccessibilityHandler> (*this, accessibleRole(), accessibleActions(),
+                                                         juce::AccessibilityHandler::Interfaces { std::make_unique<AccessibleValue> (*this) });
+}
+
 ParamControl::~ParamControl()
 {
+    endEdit();                      // the window closed in the middle of a drag: the host hears it end
     ctx.removeListener (this);
     closing = true;
     entry.reset();
@@ -255,7 +294,13 @@ ParamControl::~ParamControl()
 
 void ParamControl::setValueNow (float realValue)
 {
-    attachment.setValueAsCompleteGesture (juce::jlimit (info.min, info.max, realValue));
+    if (! std::isfinite (realValue))
+        return;
+    const float v = juce::jlimit (info.min, info.max, realValue);
+    if (editing)
+        attachment.setValueAsPartOfGesture (v);     // a drag is going on: one gesture, not one inside another
+    else
+        attachment.setValueAsCompleteGesture (v);
 }
 
 void ParamControl::beginEdit()
@@ -431,11 +476,11 @@ juce::Rectangle<float> Fader::valueArea() const    { return frameFor (look, getL
 juce::Rectangle<float> Fader::tagBox (int index) const
 {
     const auto la = labelArea();
-    const auto f = monoFont (8.0f, Weight::SemiBold);
+    const auto codeWidth = [this] (int i) { return fixedTextWidth (true, 8.0f, Weight::SemiBold, 0.0f, modCode (routes[(size_t) i].source)); };
     float x = la.getX() + (look == Look::Vertical ? 0.0f : labelWidth (label) + 5.0f);
     for (int i = 0; i < index && i < (int) routes.size(); ++i)
-        x += juce::GlyphArrangement::getStringWidth (f, modCode (routes[(size_t) i].source)) + 9.0f;
-    const float w = index < (int) routes.size() ? juce::GlyphArrangement::getStringWidth (f, modCode (routes[(size_t) index].source)) + 6.0f : 0.0f;
+        x += codeWidth (i) + 9.0f;
+    const float w = index < (int) routes.size() ? codeWidth (index) + 6.0f : 0.0f;
     if (look == Look::Vertical)
         return juce::Rectangle<float> (w, 11.0f).withCentre ({ (float) getWidth() * 0.5f, track().getY() - 6.0f });
     return { x, la.getCentreY() - 5.5f, w, 11.0f };
@@ -673,6 +718,9 @@ void Fader::mouseMove (const juce::MouseEvent& e)
 
 void Fader::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.hold (e);
     if (e.mods.isPopupMenu())
     {
         showMenu();
@@ -709,6 +757,8 @@ void Fader::mouseDown (const juce::MouseEvent& e)
 
 void Fader::mouseDrag (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
     const float dx = e.position.x - lastPos.x, dy = lastPos.y - e.position.y;
     lastPos = e.position;
     const bool fine = e.mods.isShiftDown();
@@ -731,8 +781,11 @@ void Fader::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void Fader::mouseUp (const juce::MouseEvent&)
+void Fader::mouseUp (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.release();
     if (dragging)
         endEdit();
     dragging = false;
@@ -742,7 +795,7 @@ void Fader::mouseUp (const juce::MouseEvent&)
 
 void Fader::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu())
+    if (e.mods.isPopupMenu() || pointer.isOther (e))
         return;
     const int h = tagAt (e.position);
     if (h >= 0)
@@ -835,6 +888,9 @@ void NumBox::paint (juce::Graphics& g)
 
 void NumBox::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.hold (e);
     if (e.mods.isPopupMenu())
     {
         juce::PopupMenu m;
@@ -860,14 +916,17 @@ void NumBox::mouseDown (const juce::MouseEvent& e)
 
 void NumBox::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! dragging)
+    if (! dragging || pointer.isOther (e))
         return;
     const float steps = std::round ((float) (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / 7.0f);
     setNormDuringEdit (info.toNorm (juce::jlimit (info.min, info.max, startValue + steps)));
 }
 
-void NumBox::mouseUp (const juce::MouseEvent&)
+void NumBox::mouseUp (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.release();
     if (dragging)
         endEdit();
     dragging = false;
@@ -876,12 +935,14 @@ void NumBox::mouseUp (const juce::MouseEvent&)
 
 void NumBox::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu())
+    if (! e.mods.isPopupMenu() && ! pointer.isOther (e))
         resetToDefault();
 }
 
 void NumBox::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
+    if (dragging)                   // the drag has the value
+        return;
     wheelAccum += wheel.deltaY * (wheel.isReversed ? -1.0f : 1.0f) * 8.0f;
     const int steps = (int) wheelAccum;
     if (steps != 0)
@@ -916,14 +977,24 @@ void ChoiceBox::paint (juce::Graphics& g)
 
 void ChoiceBox::mouseDown (const juce::MouseEvent& e)
 {
-    juce::PopupMenu m;
     if (e.mods.isPopupMenu())
     {
+        juce::PopupMenu m;
         addBasicMenuItems (m);
         m.showMenuAsync (menuOptions (this));
         return;
     }
+    showChoices();
+}
 
+juce::AccessibilityActions ChoiceBox::accessibleActions()
+{
+    return juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [this] { showChoices(); });
+}
+
+void ChoiceBox::showChoices()
+{
+    juce::PopupMenu m;
     const int selected = juce::roundToInt (current);
     for (int i = 0; i < (int) info.choices.size(); ++i)
         m.addItem (i + 1, toJuce (info.choices[(size_t) i]), true, i == selected);
@@ -1005,7 +1076,30 @@ void Toggle::mouseDown (const juce::MouseEvent& e)
         m.showMenuAsync (menuOptions (this));
         return;
     }
-    setValueNow (isOn() ? 0.0f : 1.0f);
+    flip();
+}
+
+std::unique_ptr<juce::AccessibilityHandler> Toggle::createAccessibilityHandler()
+{
+    struct Switch final : public juce::AccessibilityHandler
+    {
+        explicit Switch (Toggle& t)
+            : juce::AccessibilityHandler (t, juce::AccessibilityRole::toggleButton,
+                                          juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [&t] { t.flip(); })
+                                                                      .addAction (juce::AccessibilityActionType::toggle, [&t] { t.flip(); })),
+              toggle (t)
+        {
+        }
+
+        juce::AccessibleState getCurrentState() const override
+        {
+            const auto state = juce::AccessibilityHandler::getCurrentState().withCheckable();
+            return toggle.isOn() ? state.withChecked() : state;
+        }
+
+        Toggle& toggle;
+    };
+    return std::make_unique<Switch> (*this);
 }
 
 // =============================================================================================
@@ -1061,7 +1155,7 @@ void Segmented::paint (juce::Graphics& g)
             g.drawText (text, seg, juce::Justification::centred, false);
             if (on)
             {
-                g.setColour (colour);
+                g.setColour (col::accent);
                 g.fillRect (juce::Rectangle<float> (tw, 2.0f).withCentre ({ seg.getCentreX(), seg.getBottom() - 1.0f }));
             }
         }
@@ -1107,6 +1201,7 @@ ChoiceTabs::ChoiceTabs (UiContext& c, int paramId, juce::StringArray shortNames)
     : ParamControl (c, paramId), tabs (std::move (shortNames))
 {
     addAndMakeVisible (tabs);
+    tabs.setAccessible (false);         // the control itself gives the choice to a screen reader
     tabs.setSelected (juce::roundToInt (current));
     tabs.onSelect = [this] (int i) { setValueNow ((float) i); };
 }
@@ -1137,7 +1232,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
             g.setColour (col::ink.withAlpha (down ? 0.1f : 0.05f));
             g.fillRect (b);
         }
-        g.setColour (lit ? litColour : (enabled ? col::ink : col::rule (0.35f)));
+        g.setColour (lit ? col::accent : (enabled ? col::ink : col::rule (0.35f)));
         g.drawRect (b, lit ? 1.5f : 1.0f);
         if (lit) c = col::buoyText;
     }

@@ -11,13 +11,13 @@ namespace
 
     constexpr const char* kAudioFiles = "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3";
 
-    // "factory:Saw" -> "Saw", "file:/Users/me/Pad C3.wav" -> "Pad C3"
+    // "factory:Saw" -> "Saw", "sample:Pads/Pad C3.wav" (or an old "file:/Users/me/Pad C3.wav") -> "Pad C3"
     juce::String referenceName (const juce::String& reference)
     {
-        if (reference.startsWith ("file:"))
+        if (reference.startsWith ("file:") || reference.startsWith ("sample:"))
         {
-            const juce::String path = reference.substring (5);
-            return juce::File::isAbsolutePath (path) ? juce::File (path).getFileNameWithoutExtension() : path;
+            const juce::String name = reference.fromFirstOccurrenceOf (":", false, false).fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+            return name.upToLastOccurrenceOf (".", false, false).isNotEmpty() ? name.upToLastOccurrenceOf (".", false, false) : name;
         }
         return reference.fromFirstOccurrenceOf (":", false, false);
     }
@@ -259,6 +259,8 @@ OscPanel::OscPanel (UiContext& c, int oscIndex)
     };
     previous.setTooltip (isWavetable() ? "Previous wavetable" : "Previous sample");
     next.setTooltip (isWavetable() ? "Next wavetable" : "Next sample");
+    previous.setTitle (previous.getTooltip());
+    next.setTitle (next.getTooltip());
     previous.onClick = [this] { stepSource (-1); };
     next.onClick = [this] { stepSource (1); };
     more.onClick = [this] { if (onMore) onMore(); };
@@ -327,6 +329,7 @@ void OscPanel::updateVisibility()
     next.setVisible (open);
     edit.setVisible (open && isWavetable());
     more.setTooltip (open ? "Show fewer controls" : "Show all the controls of Osc " + juce::String::charToString ((juce::juce_wchar) ('A' + osc)));
+    more.setTitle (open ? "Fewer controls" : "More controls");
 }
 
 juce::Rectangle<int> OscPanel::letterArea() const
@@ -397,6 +400,8 @@ void OscPanel::typeChanged()
     patchChanged();
     previous.setTooltip (isWavetable() ? "Previous wavetable" : "Previous sample");
     next.setTooltip (isWavetable() ? "Next wavetable" : "Next sample");
+    previous.setTitle (previous.getTooltip());
+    next.setTitle (next.getTooltip());
 }
 
 // which frame of the table is playing: "14 / 64"
@@ -438,8 +443,9 @@ void OscPanel::patchChanged()
         source.repaint();
         repaint (kLeftWidth - 74, 10, 74, 22);
     }
-    source.setTooltip (gone ? "The file for this sample was not found: " + name
+    source.setTooltip (gone ? "This sample is not in your samples folder: " + name + ". Click to find it."
                             : (wavetable ? "Choose a wavetable" : "Choose a sample"));
+    source.setTitle ((wavetable ? "Wavetable: " : "Sample: ") + (name.isNotEmpty() ? name : juce::String ("none")));
 }
 
 void OscPanel::report (const juce::String& error)
@@ -533,7 +539,21 @@ void OscPanel::showSourceMenu()
         }
     }
 
-    auto files = (wavetable ? Library::wavetableDir() : Library::sampleDir()).findChildFiles (juce::File::findFiles, true, kAudioFiles);
+    // (a folder of thousands of files, or one on a slow volume, is read only so far; a link back to
+    // a folder already being read is not followed)
+    juce::Array<juce::File> files;
+    {
+        const juce::File folder = wavetable ? Library::wavetableDir() : Library::sampleDir();
+        int looked = 0;
+        if (folder.isDirectory())
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, kAudioFiles, juce::File::findFiles,
+                                                                    juce::File::FollowSymlinks::noCycles))
+            {
+                if (++looked > 2000)
+                    break;
+                files.add (entry.getFile());
+            }
+    }
     files.sort();
     int listed = 0;
     for (const auto& file : files)
@@ -548,7 +568,7 @@ void OscPanel::showSourceMenu()
         }
         else
         {
-            const bool ticked = current == "file:" + file.getFullPathName();
+            const bool ticked = current == Library::sampleReference (file) || current == "file:" + file.getFullPathName();
             userHoldsCurrent = userHoldsCurrent || ticked;
             user.addItem (file.getFileNameWithoutExtension(), true, ticked,
                           [self, file] { if (self != nullptr) self->report (self->ctx.proc.importSample (self->osc, file)); });
@@ -565,6 +585,9 @@ void OscPanel::showSourceMenu()
         m.addItem ("Edit this wavetable...", [self] { if (self != nullptr && self->ctx.openWavetableEditor) self->ctx.openWavetableEditor (self->osc, false); });
         m.addItem ("Draw a new wavetable...", [self] { if (self != nullptr && self->ctx.openWavetableEditor) self->ctx.openWavetableEditor (self->osc, true); });
     }
+    // a sample that was not found (moved, or from a sound made elsewhere): found again here, and kept in the samples folder
+    if (! wavetable && ctx.proc.missingSample (osc).isNotEmpty())
+        m.addItem ("Find " + ctx.proc.missingSample (osc) + "...", [self] { if (self != nullptr) self->chooseFile (false); });
     m.addItem (wavetable ? "Import wavetable..." : "Load sample...", [self, wavetable] { if (self != nullptr) self->chooseFile (wavetable); });
     m.addItem (wavetable ? "Open wavetable folder" : "Open sample folder", [wavetable]
     {

@@ -1,0 +1,1852 @@
+// Cnoidal - what the plug-in does with input it did not write: damaged and hostile saved states
+// and presets, audio files whose headers lie, a host clock that is not a number, a process file
+// left behind by something else. Built into CnoidalTool, because it needs the whole plug-in:
+//
+//   CnoidalTool processor                 a short pass (what ctest runs)
+//   CnoidalTool processor --long          5,000 damaged states and 2,000 damaged binary states
+//   CnoidalTool processor --seed 0x1234   another sequence of damaged states
+//   CnoidalTool processor --only <case>   one named case (the table is at the end of this file)
+//
+// Nothing here opens a window. Worth running under the sanitizers too (-DCNOIDAL_SANITIZE=address).
+
+#include "Assist/ModelServer.h"
+#include "Assist/SoundSpec.h"
+#include "Engine/WavetableFactory.h"
+#include "Plugin/Controllers.h"
+#include "Plugin/Library.h"
+#include "Plugin/PluginProcessor.h"
+#include "Plugin/SafeJson.h"
+#include "Plugin/Settings.h"
+#include "UI/Theme.h"
+
+#include <functional>
+#include <thread>
+#include <iostream>
+
+#if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+ #include <signal.h>
+ #include <sys/resource.h>
+ #include <spawn.h>
+ #include <sys/stat.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+ extern char** environ;
+#endif
+
+namespace cnoidal
+{
+int processorTests (const juce::StringArray& args);             // called from Tools/CnoidalTool.cpp
+
+namespace
+{
+constexpr double kRate = 48000.0;
+constexpr int kBlock = 512;
+
+// Faults that are known and not fixed yet. The commit that fixes one sets its line to false, and
+// the checks it guards run from then on.
+constexpr bool kPendingNonFinite = false;       // (fixed in step 1.2 of the audit fix plan: numbers that are not numbers)
+constexpr bool kPendingDeepJson  = false;       // (fixed in step 1.8: deeply nested or huge JSON)
+
+int failures = 0, checks = 0;
+
+void expect (bool ok, const juce::String& what)
+{
+    ++checks;
+    if (! ok)
+    {
+        ++failures;
+        std::cout << "FAIL  " << what << std::endl;
+    }
+}
+
+// A case that never returns ends the run here and not at ctest's time limit.
+void deadline (unsigned seconds)
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    alarm (seconds);
+   #else
+    juce::ignoreUnused (seconds);
+   #endif
+}
+
+struct Random
+{
+    uint32_t s;
+    explicit Random (uint32_t seed) : s (seed ? seed : 1u) {}
+    uint32_t u32() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+    float uni() { return (float) (u32() >> 8) * (1.0f / 16777216.0f); }
+    int below (int n) { return n <= 1 ? 0 : std::min (n - 1, (int) (uni() * (float) n)); }
+    bool chance (float p) { return uni() < p; }
+};
+
+// A host's clock, as the test sets it.
+struct Clock : public juce::AudioPlayHead
+{
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setIsPlaying (playing);
+        info.setBpm (bpm);
+        info.setPpqPosition (ppq);
+        return info;
+    }
+
+    bool playing = false;
+    double ppq = 0.0, bpm = 120.0;
+};
+
+struct Rig
+{
+    Rig()
+    {
+        proc.setPlayConfigDetails (0, 2, kRate, kBlock);
+        proc.prepareToPlay (kRate, kBlock);
+        buffer.setSize (2, kBlock);
+    }
+    ~Rig() { proc.releaseResources(); }
+
+    // One block. Returns its peak, or -1 if a sample was not finite.
+    float block (juce::MidiBuffer& midi)
+    {
+        buffer.clear();
+        proc.processBlock (buffer, midi);
+        midi.clear();
+        if (clock.playing && std::isfinite (clock.ppq) && std::isfinite (clock.bpm))
+            clock.ppq += kBlock * clock.bpm / (60.0 * kRate);
+
+        float peak = 0.0f;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < kBlock; ++i)
+            {
+                const float v = buffer.getReadPointer (c)[i];
+                if (! std::isfinite (v)) return -1.0f;
+                peak = std::max (peak, std::abs (v));
+            }
+        return peak;
+    }
+
+    // `blocks` blocks with nothing new in them. Returns the highest peak, or -1.
+    float run (int blocks)
+    {
+        juce::MidiBuffer midi;
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b)
+        {
+            const float p = block (midi);
+            if (p < 0.0f) return -1.0f;
+            peak = std::max (peak, p);
+        }
+        return peak;
+    }
+
+    // Plays two notes for a few blocks. Returns what went wrong, or nothing.
+    juce::String play()
+    {
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+        midi.addEvent (juce::MidiMessage::noteOn (1, 31, 1.0f), 7);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 9);
+        lastPeak = 0.0f;
+        for (int b = 0; b < 8; ++b)
+        {
+            const float p = block (midi);
+            if (p < 0.0f) return "output is not finite (block " + juce::String (b) + ")";
+            lastPeak = std::max (lastPeak, p);
+            if (b == 5) midi.addEvent (juce::MidiMessage::noteOff (1, 60), 3);
+        }
+        juce::MidiBuffer off;
+        off.addEvent (juce::MidiMessage::noteOff (1, 31), 0);
+        if (block (off) < 0.0f) return "output is not finite";
+
+        // the values the host and the panel would read
+        for (int i = 0; i < cno::kNumParams; ++i)
+            if (! std::isfinite (proc.value (i)) || ! std::isfinite (proc.param (i).getValue()))
+                return "parameter " + juce::String (cno::paramInfo (i).id) + " is not finite";
+        if (! std::isfinite (proc.uiScale.load())) return "the window scale is not finite";
+        if (lastPeak > 8.0f) return "output peak " + juce::String (lastPeak);
+
+        if (! kPendingNonFinite)
+        {
+            const Patch patch = proc.patch();
+            for (int i = 0; i < patch.matrix.count; ++i)
+                if (! std::isfinite (patch.matrix.c[i].amount)) return "a modulation amount is not finite";
+            for (const auto& shape : patch.lfos.shape)
+                for (int i = 0; i < shape.numPoints; ++i)
+                    if (! std::isfinite (shape.x[i]) || ! std::isfinite (shape.y[i]) || ! std::isfinite (shape.curve[i]))
+                        return "an LFO point is not finite";
+        }
+        return {};
+    }
+
+    CnoidalProcessor proc;
+    juce::AudioBuffer<float> buffer;
+    Clock clock;
+    float lastPeak = 0.0f;
+};
+
+juce::var object() { return juce::var (new juce::DynamicObject()); }
+
+juce::String goodJson (Rig& rig, int preset)
+{
+    if (preset >= 0 && preset < rig.proc.presets.presets().size())
+        rig.proc.loadPreset (preset);
+    return juce::JSON::toString (rig.proc.stateToVar (true), true);
+}
+
+// The text as a session state, then what the plug-in saves from it loaded again, then as a preset.
+void feedText (Rig& rig, const juce::String& what, const juce::String& json, bool alsoAsPreset)
+{
+    const auto failed = [&] (const juce::String& how, const juce::String& problem)
+    {
+        expect (false, what + " (" + how + "): " + problem + "\n      input: " + json.substring (0, 300));
+    };
+
+    rig.proc.setStateInformation (json.toRawUTF8(), (int) json.getNumBytesAsUTF8());
+    juce::String problem = rig.play();
+    if (problem.isNotEmpty()) { failed ("as session state", problem); rig.proc.reset(); }
+
+    juce::MemoryBlock again;
+    rig.proc.getStateInformation (again);
+    rig.proc.setStateInformation (again.getData(), (int) again.getSize());
+    problem = rig.play();
+    if (problem.isNotEmpty()) failed ("saved and loaded again", problem);
+
+    if (alsoAsPreset)
+    {
+        juce::var parsed;
+        if (juce::JSON::parse (json, parsed).wasOk())
+        {
+            rig.proc.applyState (parsed, true);
+            problem = rig.play();
+            if (problem.isNotEmpty()) failed ("as preset", problem);
+        }
+    }
+    ++checks;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A fixed list of hand-made bad states.
+void damagedStates()
+{
+    Rig rig;
+    const juce::String base = goodJson (rig, 3);
+
+    const auto withEdit = [&] (const juce::String& what, const std::function<void (juce::var&)>& edit)
+    {
+        juce::var v;
+        juce::JSON::parse (base, v);
+        edit (v);
+        feedText (rig, what, juce::JSON::toString (v, true), true);
+    };
+    const auto obj = [] (juce::var& v) { return v.getDynamicObject(); };
+    const auto routesToEverything = [&] (const juce::var& amount, bool fromLfos)
+    {
+        juce::Array<juce::var> mods;
+        for (int i = 0; i < cno::kNumParams && mods.size() < 30; ++i)
+            if (cno::paramInfo (i).isModulatable())
+            {
+                juce::var m = object();
+                obj (m)->setProperty ("src", fromLfos ? "lfo" + juce::String (1 + i % 4) : juce::String (i % 2 ? "env1" : "velocity"));
+                obj (m)->setProperty ("dst", juce::String (cno::paramInfo (i).id));
+                obj (m)->setProperty ("amt", amount);
+                mods.add (m);
+            }
+        return mods;
+    };
+
+    // numbers given as text: "nan" and "inf" read as numbers when a string is converted
+    if (! kPendingNonFinite)
+        for (const char* bad : { "nan", "inf", "-inf", "1e999", "-nan" })
+        {
+            const juce::String b (bad);
+            withEdit ("modulation amounts \"" + b + "\"", [&] (juce::var& v) { obj (v)->setProperty ("mod", routesToEverything (b, false)); });
+            withEdit ("LFO point heights \"" + b + "\"", [&] (juce::var& v)
+            {
+                juce::Array<juce::var> lfos;
+                for (int l = 0; l < cno::kNumLfos; ++l)
+                {
+                    juce::Array<juce::var> points;
+                    for (double x : { 0.0, 0.5, 1.0 }) { juce::Array<juce::var> p; p.add (x); p.add (b); p.add (b); points.add (p); }
+                    lfos.add (points);
+                }
+                obj (v)->setProperty ("lfo", lfos);
+                obj (v)->setProperty ("mod", routesToEverything (1.0, true));
+            });
+            withEdit ("LFO point positions \"" + b + "\"", [&] (juce::var& v)
+            {
+                juce::Array<juce::var> lfos;
+                for (int l = 0; l < cno::kNumLfos; ++l)
+                {
+                    juce::Array<juce::var> points;
+                    for (int k = 0; k < 4; ++k) { juce::Array<juce::var> p; p.add (b); p.add (0.5 * k); p.add (0.0); points.add (p); }
+                    lfos.add (points);
+                }
+                obj (v)->setProperty ("lfo", lfos);
+                obj (v)->setProperty ("mod", routesToEverything (1.0, true));
+            });
+            withEdit ("every parameter \"" + b + "\"", [&] (juce::var& v)
+            {
+                auto* params = v["params"].getDynamicObject();
+                for (auto& p : params->getProperties()) params->setProperty (p.name, b);
+            });
+            withEdit ("session numbers \"" + b + "\"", [&] (juce::var& v)
+            {
+                if (auto* s = v["session"].getDynamicObject()) { s->setProperty ("uiScale", b); s->setProperty ("uiTab", b); s->setProperty ("uiOpenOsc", b); }
+            });
+        }
+
+    // numbers far out of range
+    for (double bad : { 1.0e39, -1.0e39, 1.0e308, -1.0e308, 2147483648.0, -2147483649.0, 1.0e-320 })
+    {
+        const juce::String name (bad);
+        withEdit ("every parameter " + name, [&] (juce::var& v)
+        {
+            auto* params = v["params"].getDynamicObject();
+            for (auto& p : params->getProperties()) params->setProperty (p.name, bad);
+        });
+        withEdit ("modulation amounts " + name, [&] (juce::var& v) { obj (v)->setProperty ("mod", routesToEverything (bad, false)); });
+        withEdit ("format version " + name, [&] (juce::var& v) { obj (v)->setProperty ("cnoidal", bad); });
+        withEdit ("session numbers " + name, [&] (juce::var& v)
+        {
+            if (auto* s = v["session"].getDynamicObject()) { s->setProperty ("uiScale", bad); s->setProperty ("uiTab", bad); s->setProperty ("uiOpenOsc", bad); }
+        });
+    }
+
+    // wavetables carried inside the patch
+    const auto tableCase = [&] (const juce::String& what, const juce::var& frames, const juce::String& data)
+    {
+        withEdit (what, [&] (juce::var& v)
+        {
+            juce::var tables = object(), t = object();
+            obj (t)->setProperty ("frames", frames);
+            obj (t)->setProperty ("data", data);
+            obj (tables)->setProperty ("mine", t);
+            obj (v)->setProperty ("tables", tables);
+            juce::Array<juce::var> oscs;
+            for (int o = 0; o < cno::kNumOscs; ++o)
+            {
+                juce::var e = object();
+                obj (e)->setProperty ("table", "user:mine");
+                obj (e)->setProperty ("sample", "factory:Felt Piano");
+                oscs.add (e);
+            }
+            obj (v)->setProperty ("osc", oscs);
+        });
+    };
+    juce::MemoryBlock oneFrame ((size_t) cno::Wavetable::kFrameSize * 2, true);
+    juce::MemoryBlock loud ((size_t) cno::Wavetable::kFrameSize * 2);
+    loud.fillWith (0x80);                                             // every sample far negative: pure DC
+    const juce::String okData = juce::Base64::toBase64 (oneFrame.getData(), oneFrame.getSize());
+    tableCase ("user table, silent frame", 1, okData);
+    tableCase ("user table, DC frame", 1, juce::Base64::toBase64 (loud.getData(), loud.getSize()));
+    tableCase ("user table, frames = 2^31-1", 2147483647, okData);
+    tableCase ("user table, frames = -5", -5, okData);
+    tableCase ("user table, frames = 0", 0, okData);
+    tableCase ("user table, frames \"nan\"", "nan", okData);
+    tableCase ("user table, data too short", 4, okData);
+    tableCase ("user table, data not base64", 1, "!!!! not base64 !!!!");
+    tableCase ("user table, data empty", 1, "");
+
+    // references to things that are not there
+    for (const char* ref : { "", "factory:", "factory:No Such Table", "user:", "user:missing", "file:", "file:relative/path.wav",
+                             "file:/nonexistent/folder/x.wav", "file:/dev/null", "file:/etc/hosts", "file:/", "garbage", "factory:../../x" })
+        withEdit (juce::String ("oscillator sources \"") + ref + "\"", [&] (juce::var& v)
+        {
+            juce::Array<juce::var> oscs;
+            for (int o = 0; o < cno::kNumOscs; ++o)
+            {
+                juce::var e = object();
+                obj (e)->setProperty ("table", ref);
+                obj (e)->setProperty ("sample", ref);
+                oscs.add (e);
+            }
+            obj (v)->setProperty ("osc", oscs);
+            for (int o = 0; o < cno::kNumOscs; ++o)
+            {
+                v["params"].getDynamicObject()->setProperty (juce::Identifier (cno::paramInfo (cno::oscParam (o, cno::OscP::Type)).id), "Sample");
+                v["params"].getDynamicObject()->setProperty (juce::Identifier (cno::paramInfo (cno::oscParam (o, cno::OscP::On)).id), true);
+            }
+        });
+
+    // wrong shapes
+    for (const char* key : { "params", "mod", "lfo", "fx", "osc", "macros", "tables", "session", "name", "cnoidal" })
+        for (int kind = 0; kind < 6; ++kind)
+            withEdit (juce::String ("\"") + key + "\" replaced, kind " + juce::String (kind), [&] (juce::var& v)
+            {
+                juce::var r;
+                switch (kind)
+                {
+                    case 0:  r = juce::var(); break;
+                    case 1:  r = 12345; break;
+                    case 2:  r = "text"; break;
+                    case 3:  r = juce::Array<juce::var>(); break;
+                    case 4:  r = object(); break;
+                    default:
+                    {
+                        juce::Array<juce::var> a;
+                        for (int i = 0; i < 5000; ++i) a.add (juce::var (juce::Array<juce::var> { juce::var ("x"), juce::var (i), juce::var() }));
+                        r = a;
+                        break;
+                    }
+                }
+                obj (v)->setProperty (key, r);
+            });
+
+    withEdit ("5000 modulation routes", [&] (juce::var& v)
+    {
+        juce::Array<juce::var> mods;
+        for (int i = 0; i < 5000; ++i)
+        {
+            juce::var m = object();
+            obj (m)->setProperty ("src", juce::String (cno::modSourceId (1 + i % (cno::ModSrc::Count - 1))));
+            obj (m)->setProperty ("dst", juce::String (cno::paramInfo (i % cno::kNumParams).id));
+            obj (m)->setProperty ("amt", (i % 3) - 1.0);
+            obj (m)->setProperty ("via", juce::String (cno::modSourceId (i % cno::ModSrc::Count)));
+            mods.add (m);
+        }
+        obj (v)->setProperty ("mod", mods);
+    });
+    withEdit ("LFOs with 5000 points", [&] (juce::var& v)
+    {
+        juce::Array<juce::var> lfos;
+        for (int l = 0; l < 9; ++l)
+        {
+            juce::Array<juce::var> points;
+            for (int k = 0; k < 5000; ++k) { juce::Array<juce::var> p; p.add (k / 5000.0); p.add ((k % 2) * 1.0); p.add ((k % 3) - 1.0); points.add (p); }
+            lfos.add (points);
+        }
+        obj (v)->setProperty ("lfo", lfos);
+    });
+    withEdit ("LFO points all at x = 1", [&] (juce::var& v)
+    {
+        juce::Array<juce::var> lfos;
+        for (int l = 0; l < cno::kNumLfos; ++l)
+        {
+            juce::Array<juce::var> points;
+            for (int k = 0; k < 6; ++k) { juce::Array<juce::var> p; p.add (1.0); p.add ((k % 2) * 1.0); p.add (0.0); points.add (p); }
+            lfos.add (points);
+        }
+        obj (v)->setProperty ("lfo", lfos);
+    });
+    withEdit ("names 200,000 characters long", [&] (juce::var& v)
+    {
+        const juce::String big = juce::String::repeatedString ("A/../", 40000);
+        for (const char* key : { "name", "author", "category", "notes" }) obj (v)->setProperty (key, big);
+        juce::Array<juce::var> macros;
+        for (int i = 0; i < 9; ++i) macros.add (big);
+        obj (v)->setProperty ("macros", macros);
+    });
+
+    // not JSON at all, or not ours
+    for (const char* text : { "", " ", "{", "[]", "null", "42", "\"x\"", "{\"cnoidal\":1}", "{\"soliton\":1}", "{\"cnoidal\":2}", "{\"cnoidal\":\"nan\"}",
+                              "{\"cnoidal\":1,\"params\":{\"master.volume\":{\"a\":[1,2,3]}}}" })
+        feedText (rig, juce::String ("raw text ") + juce::String (text).quoted(), text, true);
+
+    if (! kPendingDeepJson)
+    {
+        feedText (rig, "100,000 nested lists", juce::String::repeatedString ("[", 100000), false);
+        feedText (rig, "100,000 nested objects", juce::String::repeatedString ("{\"a\":", 100000), false);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+void collect (juce::var& v, std::vector<juce::var*>& out)
+{
+    out.push_back (&v);
+    if (auto* a = v.getArray())
+        for (auto& e : *a) collect (e, out);
+    else if (auto* o = v.getDynamicObject())
+        for (auto& p : o->getProperties()) collect (const_cast<juce::var&> (p.value), out);
+}
+
+juce::var nasty (Random& rnd)
+{
+    switch (rnd.below (kPendingNonFinite ? 18 : 22))
+    {
+        case 0:  return 1.0e39;
+        case 1:  return -1.0e39;
+        case 2:  return 1.0e308;
+        case 3:  return 2147483648.0;
+        case 4:  return -1;
+        case 5:  return 0;
+        case 6:  return juce::var();
+        case 7:  return true;
+        case 8:  return juce::String::repeatedString ("x", 1 + rnd.below (5000));
+        case 9:  return "";
+        case 10: return juce::Array<juce::var>();
+        case 11: return object();
+        case 12: return "file:/nonexistent/a.wav";
+        case 13: return "user:nothing";
+        case 14: return (juce::int64) 9007199254740993LL;
+        case 15: return 1.0e-320;
+        case 16: return "Sample";
+        case 17: return (double) rnd.uni() * 2000.0 - 1000.0;
+        case 18: return "nan";
+        case 19: return "inf";
+        case 20: return "-inf";
+        default: return "1e999";
+    }
+}
+
+// Good states with a few values, lists or whole branches replaced at random.
+void randomStates (int count, uint32_t seed)
+{
+    Rig rig;
+    Random rnd (seed);
+    const int numPresets = rig.proc.presets.presets().size();
+    std::vector<juce::String> bases;
+    for (int i = 0; i < 12; ++i) bases.push_back (goodJson (rig, rnd.below (std::max (1, numPresets))));
+
+    const int before = failures;
+    for (int n = 0; n < count && failures - before < 20; ++n)
+    {
+        const uint32_t caseSeed = rnd.s;
+        juce::var v;
+        juce::JSON::parse (bases[(size_t) rnd.below ((int) bases.size())], v);
+        const int edits = 1 + rnd.below (rnd.chance (0.2f) ? 60 : 6);
+        for (int e = 0; e < edits; ++e)
+        {
+            std::vector<juce::var*> nodes;                      // found afresh each time: replacing a container frees its children
+            collect (v, nodes);
+            if (nodes.size() < 2) break;
+            *nodes[(size_t) (1 + rnd.below ((int) nodes.size() - 1))] = nasty (rnd);
+        }
+        feedText (rig, "damaged state, seed 0x" + juce::String::toHexString ((int) caseSeed), juce::JSON::toString (v, true), rnd.chance (0.5f));
+    }
+}
+
+// The binary (compressed) state a host stores, cut short, with bits flipped, or as noise.
+void randomBytes (int count, uint32_t seed)
+{
+    Rig rig;
+    Random rnd (seed);
+    rig.proc.loadPreset (5);
+    juce::MemoryBlock good;
+    rig.proc.getStateInformation (good);
+
+    for (int n = 0; n < count; ++n)
+    {
+        juce::MemoryBlock bad (good);
+        auto* bytes = static_cast<juce::uint8*> (bad.getData());
+        size_t size = bad.getSize();
+        switch (rnd.below (5))
+        {
+            case 0:  size = (size_t) rnd.below ((int) size); break;                                              // cut short
+            case 1:  for (int k = 0; k < 1 + rnd.below (20); ++k) bytes[rnd.below ((int) size)] ^= (juce::uint8) (1u << rnd.below (8)); break;
+            case 2:  for (size_t i = 8; i < size; ++i) bytes[i] = (juce::uint8) rnd.u32(); break;               // right header, noise after it
+            case 3:  for (int k = 0; k < 40; ++k) bytes[8 + rnd.below ((int) size - 8)] = (juce::uint8) rnd.u32(); break;
+            default: for (size_t i = 0; i < size; ++i) bytes[i] = (juce::uint8) rnd.u32(); break;
+        }
+        rig.proc.setStateInformation (bytes, (int) size);
+        const juce::String problem = rig.play();
+        expect (problem.isEmpty(), "damaged binary state " + juce::String (n) + " (seed 0x" + juce::String::toHexString ((int) seed) + "): " + problem);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// One route at a time with the amount given as the text "nan", to every destination: the route
+// must not arrive as a number that is not one, and the sound must still be there.
+void nonFiniteRoutes()
+{
+    Rig rig;
+    const juce::String base = goodJson (rig, -1);
+    expect (rig.play().isEmpty() && rig.lastPeak > 1.0e-3f, "the sound used to test routes is audible");
+    const float reference = rig.lastPeak;
+
+    int reported = 0;
+    for (int i = 0; i < cno::kNumParams && reported < 10; ++i)
+    {
+        const auto& info = cno::paramInfo (i);
+        if (! info.isModulatable()) continue;
+
+        juce::var v;
+        juce::JSON::parse (base, v);
+        juce::Array<juce::var> mods;
+        juce::var m = object();
+        m.getDynamicObject()->setProperty ("src", "velocity");
+        m.getDynamicObject()->setProperty ("dst", juce::String (info.id));
+        m.getDynamicObject()->setProperty ("amt", "nan");
+        mods.add (m);
+        v.getDynamicObject()->setProperty ("mod", mods);
+
+        const juce::String json = juce::JSON::toString (v, true);
+        rig.proc.setStateInformation (json.toRawUTF8(), (int) json.getNumBytesAsUTF8());
+        const juce::String problem = rig.play();
+        ++checks;
+        if (problem.isNotEmpty() || rig.lastPeak < 0.25f * reference)
+        {
+            ++failures; ++reported;
+            std::cout << "FAIL  a route to " << info.id << " with the amount \"nan\": "
+                      << (problem.isNotEmpty() ? problem : "the sound is gone (peak " + juce::String (rig.lastPeak) + ")") << std::endl;
+            rig.proc.reset();
+        }
+    }
+}
+
+// What the value box on a control does with the text "nan" (Source/UI/Widgets.cpp), and what a
+// host could do by handing the parameter such a value directly.
+void typedNotANumber()
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (int id : { (int) cno::pid::MasterVolume, cno::oscParam (0, cno::OscP::Level), cno::filterParam (0, cno::FltP::Cutoff), (int) cno::pid::AmpLevel })
+    {
+        Rig rig;
+        const auto& info = cno::paramInfo (id);
+        juce::ParameterAttachment attachment (rig.proc.param (id), [] (float) {});
+        expect (rig.play().isEmpty() && rig.lastPeak > 1.0e-3f, juce::String (info.id) + ": the Init sound is audible");
+        const float before = rig.lastPeak;
+
+        float typed = rig.proc.value (id);
+        expect (! info.parse ("nan", typed), juce::String (info.id) + ": the text \"nan\" is refused");
+
+        attachment.setValueAsCompleteGesture (nan);                             // a host, or a control that did not refuse
+        expect (std::isfinite (rig.proc.value (id)), juce::String (info.id) + ": the parameter never holds a value that is not a number");
+        const juce::String during = rig.play();
+
+        attachment.setValueAsCompleteGesture (info.def);                        // a real number again
+        rig.play();
+        const juce::String after = rig.play();
+        expect (during.isEmpty() && after.isEmpty() && rig.lastPeak > 0.3f * before,
+                juce::String (info.id) + ": the sound is back once a real value follows one that was not a number (peak "
+                    + juce::String (rig.lastPeak) + " against " + juce::String (before) + ")");
+    }
+}
+
+// The host's own clock handing over a position or tempo that is not a number, arpeggiator on.
+void nonFiniteTransport()
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN(), inf = std::numeric_limits<double>::infinity();
+    struct Broken { double ppq, bpm; const char* what; };
+    for (const Broken c : { Broken { nan, 120.0, "position NaN" }, Broken { inf, 120.0, "position infinite" },
+                            Broken { 8.0, nan, "tempo NaN" }, Broken { 8.0, inf, "tempo infinite" } })
+    {
+        deadline (30);
+        Rig rig;
+        rig.proc.setPlayHead (&rig.clock);
+        rig.proc.setValue (cno::pid::ArpOn, 1.0f);
+        rig.clock.playing = true;
+
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+        float good = rig.block (midi);
+        good = std::max (good, rig.run (60));
+
+        const double ppq = rig.clock.ppq;
+        rig.clock.ppq = c.ppq;
+        rig.clock.bpm = c.bpm;
+        const float during = rig.run (20);                                      // a frozen callback never gets past this line
+
+        rig.clock.ppq = ppq;
+        rig.clock.bpm = 120.0;
+        const float after = rig.run (60);
+        expect (good > 1.0e-3f && during >= 0.0f && after > 0.3f * good,
+                juce::String ("the arpeggio survives a host clock with the ") + c.what + " (peaks " + juce::String (good) + ", " + juce::String (during) + ", " + juce::String (after) + ")");
+        rig.proc.setPlayHead (nullptr);
+        deadline (0);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+void writeWav (const juce::File& f, juce::uint32 rate, juce::uint16 channels, juce::uint16 bits, juce::uint32 dataLength, int realBytes)
+{
+    juce::MemoryOutputStream out;
+    const juce::uint16 frame = (juce::uint16) (channels * bits / 8);
+    out.write ("RIFF", 4); out.writeInt ((int) (36 + dataLength)); out.write ("WAVE", 4);
+    out.write ("fmt ", 4); out.writeInt (16); out.writeShort (1); out.writeShort ((short) channels);
+    out.writeInt ((int) rate); out.writeInt ((int) (rate * frame)); out.writeShort ((short) frame); out.writeShort ((short) bits);
+    out.write ("data", 4); out.writeInt ((int) dataLength);
+    for (int i = 0; i < realBytes; ++i) out.writeByte ((char) (i * 37));
+    f.replaceWithData (out.getData(), out.getDataSize());
+}
+
+// WAV files whose headers claim far more audio than the file holds, or an impossible sample rate.
+// None may make the synth reserve memory for audio that is not there.
+void lyingWavHeaders()
+{
+    const juce::File folder = Library::userRoot().getChildFile ("Lying headers");
+    folder.createDirectory();
+    struct Wav { const char* name; juce::uint32 rate; juce::uint16 channels, bits; juce::uint32 length; int real; bool mustLoad; };
+    const Wav cases[] = {
+        { "honest.wav",                  48000u,      1, 16, 2000u,       2000, true },
+        { "claims 2 GB at 48 kHz.wav",   48000u,      1, 8,  0x7fffffffu, 64,   false },
+        { "claims 3 GB at 48 kHz.wav",   48000u,      1, 8,  0xc0000000u, 64,   false },
+        { "rate 1 Hz.wav",               1u,          1, 16, 2000u,       2000, false },
+        { "rate max, small.wav",         0xffffffffu, 1, 8,  4000u,       4000, false },
+        { "rate max, claims 300 MB.wav", 0xffffffffu, 1, 8,  300000000u,  64,   false },
+        { "rate max, claims 2 GB.wav",   0xffffffffu, 1, 8,  0x7fffffffu, 64,   false },
+        { "rate max, claims 4 GB.wav",   0xffffffffu, 1, 8,  0xffffffffu, 64,   false },
+        // (a frame larger than JUCE's reader takes at a time: the read used never to return)
+        { "claims 3000 channels.wav",    48000u,      3000, 16, 12000u,   12000, false },
+        { "claims 65 channels.wav",      48000u,      65, 16, 2600u,      2600, false },
+    };
+    for (const auto& c : cases)
+    {
+        const juce::File f = folder.getChildFile (c.name);
+        writeWav (f, c.rate, c.channels, c.bits, c.length, c.real);
+
+        juce::String error;
+        deadline (30);
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        const auto sample = Library::instance().sampleFromFile (f, error);
+        const double ms = juce::Time::getMillisecondCounterHiRes() - start;
+        if (c.channels > 64)
+        {
+            juce::String tableError;
+            expect (sample == nullptr && Library::instance().tableFromFile (f, tableError) == nullptr && tableError.isNotEmpty(),
+                    juce::String (c.name) + " is refused as a sample and as a wavetable");
+        }
+        deadline (0);
+
+        const juce::int64 canHold = f.getSize() / juce::jmax (1, c.channels * c.bits / 8);
+        const juce::String loaded = sample != nullptr ? juce::String (sample->numFrames) + " frames at " + juce::String (sample->sampleRate) + " Hz"
+                                                      : "refused (" + error + ")";
+        if (c.mustLoad)
+            expect (sample != nullptr && sample->numFrames == c.real / (c.channels * c.bits / 8), juce::String (c.name) + " loads whole: " + loaded);
+        else
+            expect (sample == nullptr || ((juce::int64) sample->numFrames <= canHold && sample->sampleRate >= 1000.0 && sample->sampleRate <= 768000.0),
+                    juce::String (c.name) + " is refused, or loads no more than the file holds: " + loaded);
+        expect (ms < 2000.0, juce::String (c.name) + " is dealt with quickly (" + juce::String (ms, 0) + " ms)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text nested without end, or far longer than any sound could be, at every place the plug-in reads
+// text it did not write: a project's state, a preset file, a reply from the model. JUCE's JSON
+// reader has no limit of its own on either, so each is turned away before it gets that far.
+void untrustedJson()
+{
+    const auto repeated = [] (const char* text, int times) { return juce::String::repeatedString (text, times); };
+    const auto timed = [] (const juce::String& what, const std::function<void()>& work)
+    {
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        work();
+        const double ms = juce::Time::getMillisecondCounterHiRes() - start;
+        expect (ms < 5000.0, what + " is dealt with quickly (" + juce::String (ms, 0) + " ms)");
+    };
+
+    // ---- the reader itself
+    juce::var v;
+    expect (parseJson (repeated ("[", kMaxJsonDepth) + repeated ("]", kMaxJsonDepth), v, kMaxPresetBytes).wasOk(), juce::String (kMaxJsonDepth) + " levels of nesting are read");
+    expect (parseJson (repeated ("[", kMaxJsonDepth + 1) + repeated ("]", kMaxJsonDepth + 1), v, kMaxPresetBytes).failed(), "one level more is refused");
+    expect (parseJson ("{\"name\":\"" + repeated ("[{", 500) + "\"}", v, kMaxPresetBytes).wasOk() && v["name"].toString().length() == 1000,
+            "brackets inside a name are not nesting");
+    expect (parseJson ("[\"a\\\"" + repeated ("[", 500) + "\"]", v, kMaxPresetBytes).wasOk() && v[0].toString().length() == 502,
+            "a quote after a backslash does not end a name");
+    expect (parseJson ("['\"'," + repeated ("[", 100000), v, kMaxPresetBytes).failed(), "nesting after a text in single quotes that holds a double quote is still counted");
+    expect (parseJson ("[\"\\\\\"," + repeated ("[", 100000), v, kMaxPresetBytes).failed(), "nesting after a name that ends in a backslash is still counted");
+    expect (parseJson ("[1, 2, 3]" + repeated (" ", 2000), v, 1000).failed() && parseJson ("[1, 2, 3]" + repeated (" ", 900), v, 1000).wasOk(),
+            "a text longer than its limit is refused, a shorter one is read");
+
+    // ---- a project's state
+    Rig rig;
+    const int knob = cno::pid::MasterVolume;
+    const float low = cno::paramInfo (knob).toValue (0.2f), high = cno::paramInfo (knob).toValue (0.8f);
+    rig.proc.setValue (knob, low);
+    const juce::String lowState = juce::JSON::toString (rig.proc.stateToVar (true), true);
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+
+    const auto packed = [&saved] (const juce::String& text)             // as the plug-in packs its own state
+    {
+        juce::MemoryOutputStream out;
+        out.write (saved.getData(), 8);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (text.toRawUTF8(), text.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const auto feed = [&rig] (const juce::MemoryBlock& state) { rig.proc.setStateInformation (state.getData(), (int) state.getSize()); };
+    const auto isAt = [&rig] (float value) { return std::abs (rig.proc.value (knob) - value) < 1.0e-4f; };
+
+    rig.proc.setValue (knob, high);
+    feed (packed (lowState));
+    expect (isAt (low), "a packed state made here is read (so the next checks can tell a state that was refused)");
+
+    for (const char* opening : { "[", "{\"a\":" })
+    {
+        const juce::String deep = repeated (opening, 100000);
+        timed (juce::String ("a packed state of 100,000 nested ") + (opening[0] == '[' ? "lists" : "objects"), [&] { feed (packed (deep)); });
+        const juce::String problem = rig.play();
+        expect (problem.isEmpty(), "the synth plays on after it: " + problem);
+    }
+
+    // far more text than any state has: 70 MB that packs into 70 KB
+    {
+        const juce::String padded = repeated (" ", 70 * 1024 * 1024) + lowState;
+        const juce::MemoryBlock small = packed (padded);
+        expect (small.getSize() < 1024 * 1024, "70 MB of state packs into " + juce::String ((int) small.getSize() / 1024) + " KB");
+
+        rig.proc.setValue (knob, high);
+        timed ("a packed state that unpacks to 70 MB", [&] { feed (small); });
+        expect (isAt (high), "... and it is refused: nothing in the synth changes");
+
+        timed ("a plain-text state of 70 MB", [&] { rig.proc.setStateInformation (padded.toRawUTF8(), (int) padded.getNumBytesAsUTF8()); });
+        expect (isAt (high), "... and it is refused too");
+    }
+
+    // ---- preset files
+    const juce::File folder = Library::userRoot().getChildFile ("Untrusted text");
+    folder.createDirectory();
+    const juce::File deepFile = folder.getChildFile ("Deep" + PresetManager::fileExtension()), longFile = folder.getChildFile ("Long" + PresetManager::fileExtension());
+    deepFile.replaceWithText (repeated ("[", 100000));
+    longFile.replaceWithText (repeated (" ", 33 * 1024 * 1024) + lowState);
+
+    rig.proc.setValue (knob, high);
+    juce::String error;
+    timed ("a preset file of 100,000 nested lists", [&] { error = rig.proc.loadPresetFile (deepFile); });
+    expect (error.isNotEmpty() && isAt (high), "... and it is refused with a message (" + error + ")");
+    timed ("a preset file of 33 MB", [&] { error = rig.proc.loadPresetFile (longFile); });
+    expect (error.containsIgnoreCase ("too large") && isAt (high), "... and it is refused with a message (" + error + ")");
+
+    for (const juce::File& f : { deepFile, longFile })                  // ... and the same two found in the preset folder
+    {
+        PresetInfo info;
+        info.name = f.getFileNameWithoutExtension();
+        info.factory = false;
+        info.file = f;
+        error.clear();
+        const juce::var loaded = rig.proc.presets.load (info, error);
+        expect (loaded.isVoid() && error.isNotEmpty(), "the preset list refuses " + f.getFileName() + " (" + error + ")");
+    }
+    longFile.deleteFile();
+
+    // ---- a reply from the model
+    {
+        const juce::String deep = "{\"plan\":" + repeated ("[", 100000);
+        assist::Sound sound;
+        assist::ApplyReport report;
+        bool applied = true;
+        timed ("a reply of 100,000 nested lists", [&] { applied = assist::applyReply (deep, sound, report, error); });
+        expect (! applied, "... and it is not taken for a sound");
+        expect (assist::parseChoice (deep).isEmpty(), "... nor for the choice of a starting point");
+    }
+
+    // ---- wavetables nobody plays: a file can carry hundreds, and none is unpacked
+    {
+        Patch patch;
+        cno::ParamValues values;
+        patch.userTables["Played"] = cno::buildFactoryTable (0);
+        patch.osc[0].table = "user:Played";
+        juce::var state = patch.toVar (values.v);
+        const juce::var one = state["tables"]["Played"];
+        expect (one.isObject(), "a patch saves the wavetable it plays");
+        if (auto* tables = state["tables"].getDynamicObject())
+            for (int i = 0; i < 300; ++i)
+                tables->setProperty ("Spare " + juce::String (i), one);
+
+        Patch read;
+        cno::ParamValues readValues;
+        bool ok = false;
+        timed ("a patch with 300 wavetables nothing plays", [&] { ok = Patch::fromVar (state, read, readValues.v, error); });
+        expect (ok && read.userTables.size() == 1 && read.userTables.count ("Played") == 1,
+                "... and only the one an oscillator plays is unpacked (" + juce::String ((int) read.userTables.size()) + " were)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The model's server is a separate program, known by a small file that names its process. These
+// cases are about telling that process from any other.
+#if JUCE_MAC || JUCE_LINUX
+struct Bystander                                        // some other program of the user's: /bin/sleep
+{
+    explicit Bystander (const char* secondsText = "300")
+    {
+        char program[] = "/bin/sleep";
+        juce::String text (secondsText);
+        char* arguments[] = { program, const_cast<char*> (text.toRawUTF8()), nullptr };
+        if (posix_spawn (&pid, program, nullptr, nullptr, arguments, environ) != 0)
+            pid = 0;
+    }
+    ~Bystander()
+    {
+        if (pid > 1 && alive()) { ::kill (pid, SIGKILL); int result = 0; ::waitpid (pid, &result, 0); }
+    }
+    bool alive()                                        // (collects it, if it has ended)
+    {
+        int result = 0;
+        if (pid > 1 && ! ended && ::waitpid (pid, &result, WNOHANG) != 0) ended = true;
+        return pid > 1 && ! ended;
+    }
+    pid_t pid = 0;
+    bool ended = false;
+};
+
+assist::ModelServer::Config serverIn (const juce::File& folder, const juce::String& program = "exec sleep 300")
+{
+    folder.createDirectory();
+    assist::ModelServer::Config config;
+    config.program = folder.getChildFile ("llama-server");          // found under this name by the script too
+    config.program.replaceWithText ("#!/bin/sh\ncase \"$1\" in --version) echo \"version: 1.2.0 (build 13368, commit 0)\"; exit 0 ;; esac\n" + program + "\n", false, false, "\n");
+    config.program.setExecutePermission (true);
+    config.model = folder.getChildFile ("model.gguf");
+    config.model.replaceWithText ("not a model");
+    config.pidFile = folder.getChildFile ("Run").getChildFile ("cnoidal-ai-server.pid");
+    config.logFile = folder.getChildFile ("Run").getChildFile ("cnoidal-ai-server.log");
+    config.port = 47641;                                            // nothing listens here
+    return config;
+}
+
+int permissions (const juce::File& f)
+{
+    struct stat info;
+    return ::lstat (f.getFullPathName().toRawUTF8(), &info) == 0 ? (int) (info.st_mode & 0777) : -1;
+}
+#endif
+
+// A process file left behind whose number now belongs to some other program: STOP must leave that
+// program alone, and the model must not be shown as "loading".
+void stalePidFile()
+{
+    if (! assist::ModelServer::canStart())
+    {
+        std::cout << "SKIP  stale-pid-file: this system cannot start the model's program" << std::endl;
+        return;
+    }
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Stale process file");
+    const auto config = serverIn (folder);
+    config.pidFile.getParentDirectory().createDirectory();
+
+    Bystander bystander;
+    if (bystander.pid <= 1)
+    {
+        expect (false, "a bystander process could be started for the test");
+        return;
+    }
+    const juce::String number ((int) bystander.pid);
+    const juce::String truth = assist::ModelServer::recordFor ((int) bystander.pid, 900);
+    const juce::int64 began = truth.fromFirstOccurrenceOf ("started ", false, false).upToFirstOccurrenceOf ("\n", false, false).getLargeIntValue();
+    expect (truth.startsWith (number + "\n") && began > 1700000000, "the record of a running process holds its number and when it began");
+
+    struct Left { const char* what; juce::String text; };
+    const Left files[] = {
+        { "the number alone (as older versions wrote it)", number + "\n" },
+        { "the number and another start time", number + "\nstarted " + juce::String (began - 3600) + "\nidle 900\n" },
+        { "the number and a start time that is not a number", number + "\nstarted yesterday\n" },
+        { "the number twice over and nothing else", number + " " + number + "\n" },
+        { "a number that is not one", "-" + number + "\nstarted " + juce::String (began) + "\n" },
+    };
+    for (const auto& f : files)
+    {
+        config.pidFile.replaceWithText (f.text, false, false, "\n");
+        assist::ModelServer server (config);
+        const auto status = server.check();
+        expect (status.state == State::stopped && ! status.canStop && status.pid == 0,
+                juce::String ("a process file with ") + f.what + ", naming another program, is not taken for the model (state " + juce::String ((int) status.state) + ")");
+        expect (! config.pidFile.existsAsFile(), "... and the file is cleared away");
+
+        config.pidFile.replaceWithText (f.text, false, false, "\n");
+        const juce::String error = server.stop();
+        juce::Thread::sleep (150);
+        expect (bystander.alive(), "... and STOP leaves that program alone" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+    }
+
+    // the one record that does describe it is believed: this is what tells the cases above apart
+    {
+        config.pidFile.replaceWithText (truth, false, false, "\n");
+        assist::ModelServer server (config);
+        const auto status = server.check();
+        expect (status.state == State::loading && status.canStop && status.pid == (int) bystander.pid && status.idleSeconds == 900,
+                "a process file with the number and the right start time is believed");
+        config.pidFile.deleteFile();
+    }
+
+    // A server that has ended but has not been collected by the program that started it still
+    // has its number and its start time. It is not running, and must not count as loading.
+    {
+        const juce::File note = folder.getChildFile ("child.txt");
+        note.deleteFile();
+        pid_t parent = 0;
+        const juce::String line = "sleep 1 & echo $! > '" + note.getFullPathName() + "'; exec sleep 300";
+        char shell[] = "/bin/sh", flag[] = "-c";
+        char* arguments[] = { shell, flag, const_cast<char*> (line.toRawUTF8()), nullptr };
+        if (posix_spawn (&parent, shell, nullptr, nullptr, arguments, environ) == 0 && parent > 1)
+        {
+            for (int waited = 0; waited < 2000 && note.getSize() < 2; waited += 20) juce::Thread::sleep (20);
+            const int child = note.loadFileAsString().trim().getIntValue();
+            const juce::String record = assist::ModelServer::recordFor (child, 900);
+            expect (child > 1 && record.isNotEmpty(), "a short-lived process could be started under another program");
+            config.pidFile.replaceWithText (record, false, false, "\n");
+
+            assist::ModelServer server (config);
+            expect (server.check().state == State::loading, "while it runs it is taken for the model");
+            juce::Thread::sleep (1500);                                 // it has ended; its parent never collects it
+            config.pidFile.replaceWithText (record, false, false, "\n");
+            const auto status = server.check();
+            expect (status.state != State::loading && ! status.canStop, "once it has ended, waiting to be collected, it no longer is (state " + juce::String ((int) status.state) + ")");
+            expect (assist::ModelServer::recordFor (child, 900).isEmpty(), "... and no record can be made of it");
+
+            int result = 0;
+            ::kill (parent, SIGKILL);
+            ::waitpid (parent, &result, 0);
+        }
+        else
+            expect (false, "a program could be started for the test");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
+// START keeps the process file and the log where only this user can reach them, writes down which
+// process the server is, and agrees with scripts/ai-server.sh about all of it.
+void serverFiles()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    if (! assist::ModelServer::canStart())
+        return;
+    const juce::File folder = Library::userRoot().getChildFile ("Server files");
+    folder.deleteRecursively();
+    const auto config = serverIn (folder);
+    const juce::File run = config.pidFile.getParentDirectory();
+
+    // what the script says and does, given the same folder, port and stand-in program
+    const auto script = [&] (const char* verb, juce::ChildProcess* keep = nullptr)
+    {
+        juce::StringArray line { "/usr/bin/env", "CNOIDAL_AI_RUN_DIR=" + run.getFullPathName(), "CNOIDAL_AI_PORT=" + juce::String (config.port),
+                                 "CNOIDAL_AI_MODEL=" + config.model.getFullPathName(), "PATH=" + folder.getFullPathName() + ":/usr/bin:/bin",
+                                 "/bin/bash", juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").getFullPathName(), verb };
+        juce::ChildProcess own;
+        juce::ChildProcess& process = keep != nullptr ? *keep : own;
+        if (! process.start (line))
+            return juce::String ("(the script could not be run)");
+        return keep != nullptr ? juce::String() : process.readAllProcessOutput().trim();
+    };
+
+    // ---- START from the plug-in
+    {
+        run.createDirectory();
+        ::chmod (run.getFullPathName().toRawUTF8(), 0755);              // as a folder made by anything else would be
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        const auto status = server.check();
+        expect (error.isEmpty() && status.state == State::loading && status.canStop && status.pid > 1 && status.idleSeconds == config.idleSeconds,
+                "START runs the stand-in" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+        expect (permissions (run) == 0700, "the folder with the process file is closed to everybody else (mode " + juce::String::toHexString (permissions (run)) + " hex)");
+        expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600, "... and so are the process file and the log");
+        expect (config.pidFile.loadFileAsString() == assist::ModelServer::recordFor (status.pid, config.idleSeconds, status.port, "cnoidal") && status.port == config.port,
+                "the process file says which process it is, when it began and where it listens");
+        expect (permissions (config.keyFile()) == 0600 && config.keyFile().loadFileAsString().trim().length() == 48,
+                "beside it is the key the server asks for, closed to everybody else");
+
+        const juce::String said = script ("status");
+        expect (said.contains ("Running (process " + juce::String (status.pid) + ")"), "the script takes the server START began for the server (it says: " + said + ")");
+        const juce::String stopped = script ("stop");
+        expect (stopped.contains ("Stopped (process " + juce::String (status.pid) + ")") && ! config.pidFile.existsAsFile(), "... and stops it (it says: " + stopped + ")");
+        expect (server.check().state == State::stopped, "... after which the plug-in sees it as stopped");
+    }
+
+    // ---- started by the script, stopped from the plug-in
+    {
+        juce::ChildProcess starting;
+        script ("start", &starting);
+        for (int waited = 0; waited < 5000 && ! config.pidFile.existsAsFile(); waited += 50) juce::Thread::sleep (50);
+        assist::ModelServer server (config);
+        const auto status = server.check();
+        expect (status.state == State::loading && status.canStop && status.pid > 1 && status.idleSeconds == 900,
+                "the plug-in takes a server the script began for the server (state " + juce::String ((int) status.state) + ")");
+        expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600, "the script keeps its files closed to everybody else too");
+        const juce::String error = server.stop();
+        expect (error.isEmpty() && server.check().state == State::stopped && ! config.pidFile.existsAsFile(), "... and STOP ends it" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
+        starting.waitForProcessToFinish (5000);
+        const juce::String said = starting.readAllProcessOutput();
+        expect (! starting.isRunning() && said.contains ("failed") && ! said.contains ("ready"), "... which the script, still waiting for it, reports as a failure and not as ready");
+        starting.kill();
+    }
+
+    // ---- a process file naming another program: the script leaves it alone as well
+    {
+        Bystander bystander;
+        config.pidFile.replaceWithText (juce::String ((int) bystander.pid) + "\n", false, false, "\n");
+        juce::String said = script ("status");
+        expect (said.contains ("Not running"), "the script does not take another program for the server (it says: " + said + ")");
+        said = script ("stop");
+        juce::Thread::sleep (150);
+        expect (bystander.alive() && said.contains ("Not running"), "... and its stop leaves that program alone (it says: " + said + ")");
+
+        const juce::String truth = assist::ModelServer::recordFor ((int) bystander.pid, 900);
+        const juce::int64 began = truth.fromFirstOccurrenceOf ("started ", false, false).upToFirstOccurrenceOf ("\n", false, false).getLargeIntValue();
+        config.pidFile.replaceWithText (juce::String ((int) bystander.pid) + "\nstarted " + juce::String (began + 86400) + "\n", false, false, "\n");
+        said = script ("stop");
+        juce::Thread::sleep (150);
+        expect (bystander.alive() && said.contains ("Not running"), "... also when the file gives a start time that is not its own (it says: " + said + ")");
+    }
+
+    // ---- the log is not written through a link somebody put in its place
+    {
+        const juce::File precious = folder.getChildFile ("precious.txt");
+        precious.replaceWithText ("do not overwrite");
+        config.logFile.deleteFile();
+        const bool linked = ::symlink (precious.getFullPathName().toRawUTF8(), config.logFile.getFullPathName().toRawUTF8()) == 0;
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        juce::Thread::sleep (200);
+        expect (linked && precious.loadFileAsString() == "do not overwrite", "START does not write the log through a link to another file");
+       #if JUCE_MAC
+        expect (error.isNotEmpty() && server.check().state != State::loading, "... it refuses to start (" + error + ")");
+       #endif
+        server.stop();
+        ::unlink (config.logFile.getFullPathName().toRawUTF8());
+    }
+
+    // ---- nor is anything started when the folder is not one that can be made private
+    {
+        auto elsewhere = config;
+        const juce::File target = folder.getChildFile ("Real folder");
+        target.createDirectory();
+        const juce::File link = folder.getChildFile ("Linked folder");
+        const bool linked = ::symlink (target.getFullPathName().toRawUTF8(), link.getFullPathName().toRawUTF8()) == 0;
+        elsewhere.pidFile = link.getChildFile ("cnoidal-ai-server.pid");
+        elsewhere.logFile = link.getChildFile ("cnoidal-ai-server.log");
+        assist::ModelServer server (elsewhere);
+        const juce::String error = server.start();
+        expect (linked && error.isNotEmpty() && target.getNumberOfChildFiles (juce::File::findFiles) == 0, "START refuses a folder that is a link to somewhere else (" + error + ")");
+        server.stop();
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
+// A session saved with the window at some size opens at that size (or at the largest that fits
+// the screen), and opening it does not change what was saved. The editor is made but never put
+// on the desktop, so nothing shows.
+void editorOpensAtSavedSize()
+{
+    float fits = 2.0f;
+    if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        fits = juce::jmax (0.7f, juce::jmin ((float) display->userBounds.getWidth() / (float) kEditorWidth,
+                                             (float) display->userBounds.getHeight() / (float) kEditorHeight));
+
+    for (float saved : { 0.7f, 1.0f, 1.25f, 2.0f })
+    {
+        Rig rig;
+        rig.proc.uiScale.store (saved);
+        std::unique_ptr<juce::AudioProcessorEditor> editor (rig.proc.createEditor());
+        const float wanted = juce::jmin (saved, fits);
+        expect (editor != nullptr && std::abs (editor->getWidth() - juce::roundToInt ((float) kEditorWidth * wanted)) <= 2,
+                "a window saved at " + juce::String (saved, 2) + "x opens at " + juce::String (wanted, 2) + "x (it is "
+                    + juce::String (editor != nullptr ? editor->getWidth() : 0) + " wide)");
+        expect (std::abs (rig.proc.uiScale.load() - saved) < 0.005f,
+                "opening the window leaves the saved size of " + juce::String (saved, 2) + "x alone (now " + juce::String (rig.proc.uiScale.load(), 2) + "x)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the host hears about: gestures, and changes to the sound that are not parameters.
+struct HostEar : public juce::AudioProcessorListener
+{
+    explicit HostEar (juce::AudioProcessor& p) : proc (p)   { proc.addListener (this); }
+    ~HostEar() override                                    { proc.removeListener (this); }
+
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& d) override
+    {
+        if (d.nonParameterStateChanged) ++stateChanges;
+        if (d.programChanged) ++programChanges;
+    }
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override   { ++begins; }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override     { ++ends; }
+
+    juce::AudioProcessor& proc;
+    int begins = 0, ends = 0, stateChanges = 0, programChanges = 0;
+};
+
+// A learned controller while the song plays is most likely recorded data being played back: it
+// moves its parameter, and adds no undo steps, opens no gestures and does not make the sound
+// "modified". Stopped, it is someone's hand. Host automation never counts as editing.
+void controllersAndAutomation()
+{
+    Rig rig;
+    rig.proc.setPlayHead (&rig.clock);
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 22;
+    juce::MidiBuffer midi;
+    const auto turn = [&] (int value)
+    {
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, value), 0);
+        rig.block (midi);
+        rig.proc.serviceControllers();
+    };
+    rig.proc.learnController (id);
+    turn (64);
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+    rig.proc.endUndoGroup();
+    juce::Thread::sleep (450);                                  // (any gesture from the learning has come to rest)
+    rig.proc.serviceControllers();
+
+    // played back: the song is running
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    HostEar ear (rig.proc);
+    const int historyBefore = rig.proc.historyVersion();
+    rig.clock.playing = true;
+    for (int v = 0; v < 120; v += 10)
+        turn (v);
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();
+    expect (std::abs (rig.proc.param (id).getValue() - rig.proc.param (id).convertTo0to1 (cno::paramInfo (id).toValue (110.0f / 127.0f))) < 0.01f,
+            "a learned controller moves its parameter while the song plays");
+    expect (ear.begins == 0 && ear.ends == 0 && rig.proc.historyVersion() == historyBefore && ! rig.proc.isModified(),
+            "... and adds no undo step, opens no gesture for the host to record, and does not count as editing the sound ("
+                + juce::String (ear.begins) + " gestures, " + juce::String (rig.proc.historyVersion() - historyBefore) + " history changes)");
+
+    // by hand: the song is stopped
+    rig.clock.playing = false;
+    turn (20);
+    turn (30);
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();
+    expect (ear.begins == 1 && ear.ends == 1 && rig.proc.historyVersion() > historyBefore && rig.proc.isModified(),
+            "with the song stopped, the same move is one gesture and one undo step, and the sound counts as edited");
+
+    // the panel holds the parameter's gesture while the controller moves it: one gesture, not two nested
+    rig.proc.endUndoGroup();
+    const int begins = ear.begins, ends = ear.ends;
+    rig.proc.param (id).beginChangeGesture();
+    turn (90);
+    rig.proc.param (id).endChangeGesture();
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();
+    expect (ear.begins == begins + 1 && ear.ends == ends + 1, "a controller moving a parameter whose gesture the panel holds opens no second gesture ("
+                + juce::String (ear.begins - begins) + " begun, " + juce::String (ear.ends - ends) + " ended)");
+
+    // automation: the host moves a parameter, with no gesture
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int level = (int) cno::pid::AmpLevel;
+    for (float x : { 0.2f, 0.5f, 0.8f })
+        rig.proc.param (level).setValueNotifyingHost (x);
+    rig.block (midi);
+    expect (! rig.proc.isModified(), "host automation does not count as editing the sound");
+    ControllerMap::shared().forget (id);
+}
+
+// Where nothing services the controllers (an offline render, a host with no window), the value a
+// learned controller set is held: until automation or a restored state moves the parameter.
+void controllerHoldLetsGo()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 23;
+    juce::MidiBuffer midi;
+    rig.proc.learnController (id);
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 64), 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+
+    const float top = cno::paramInfo (id).max;
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 127), 0);
+    rig.block (midi);
+    rig.run (20);                                                       // nothing services the controllers
+    expect (std::abs (rig.proc.engine().params().v[id] - top) < 1.0f, "with nothing servicing the controllers, the controller's value holds");
+
+    const float low = cno::paramInfo (id).toValue (0.2f);
+    rig.proc.param (id).setValueNotifyingHost (rig.proc.param (id).convertTo0to1 (low));     // automation
+    rig.run (2);
+    expect (std::abs (rig.proc.engine().params().v[id] - low) < 1.0f, "until automation moves the parameter: then the automation is heard ("
+                + juce::String (rig.proc.engine().params().v[id], 1) + " Hz, automation says " + juce::String (low, 1) + ")");
+    ControllerMap::shared().forget (id);
+}
+
+// A block of no samples (a host's flush) that carries a note-off: the note stops.
+void emptyBlockMidi()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    const float playing = juce::jmax (rig.block (midi), rig.run (10));
+
+    juce::AudioBuffer<float> nothing (2, 0);
+    juce::MidiBuffer off;
+    off.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+    rig.proc.processBlock (nothing, off);
+
+    rig.run (200);                                                      // two seconds
+    const float after = rig.run (5);
+    expect (playing > 1.0e-3f && after < 1.0e-4f, "a note-off in a block of no samples stops the note (level " + juce::String (after) + " two seconds later)");
+}
+
+// The on-screen keyboard: its notes are played, the host's notes are shown on it and not played a
+// second time, and the audio thread never waits for it.
+void onScreenKeyboard()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::MidiBuffer midi;
+
+    rig.proc.keyboardState.noteOn (1, 60, 0.8f);                       // a click on the keyboard
+    const float clicked = juce::jmax (rig.block (midi), rig.run (5));
+    rig.proc.keyboardState.noteOff (1, 60, 0.0f);
+    rig.run (200);
+    expect (clicked > 1.0e-3f && rig.run (5) < 1.0e-4f, "a note clicked on the keyboard plays, and stops when it is let go");
+
+    midi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.8f), 0);         // a note the host plays
+    rig.block (midi);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (150);    // (the keyboard is shown it on the message thread)
+    rig.run (5);
+    expect (rig.proc.keyboardState.isNoteOn (1, 64) && rig.proc.engine().display().activeVoices.load() == 1,
+            "a note the host plays is shown on the keyboard, and is not played a second time ("
+                + juce::String (rig.proc.engine().display().activeVoices.load()) + " voices)");
+    midi.addEvent (juce::MidiMessage::noteOff (1, 64), 0);
+    rig.block (midi);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+    expect (! rig.proc.keyboardState.isNoteOn (1, 64), "... and taken off it when it ends");
+
+    // something holds the keyboard for a third of a second (it does while it hands out a click)
+    struct Slow : public juce::MidiKeyboardState::Listener
+    {
+        void handleNoteOn (juce::MidiKeyboardState*, int, int, float) override   { juce::Thread::sleep (300); }
+        void handleNoteOff (juce::MidiKeyboardState*, int, int, float) override  {}
+    } slow;
+    rig.proc.keyboardState.addListener (&slow);
+    std::thread clicker ([&rig] { rig.proc.keyboardState.noteOn (1, 67, 0.5f); });
+    juce::Thread::sleep (50);
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    rig.block (midi);
+    const double took = juce::Time::getMillisecondCounterHiRes() - start;
+    clicker.join();
+    rig.proc.keyboardState.removeListener (&slow);
+    rig.proc.keyboardState.allNotesOff (1);
+    expect (took < 100.0, "the audio thread does not wait while the keyboard is busy (a block took " + juce::String (juce::roundToInt (took)) + " ms)");
+}
+
+// A host that lets go of the plug-in on a thread of its own, while the message thread is busy
+// with the plug-in's timer and its controllers. (Run under the address sanitizer to see a member
+// used after it has gone.)
+void destroyedOffTheMessageThread()
+{
+    int ok = 0;
+    for (int round = 0; round < 12; ++round)
+    {
+        auto rig = std::make_unique<Rig>();
+        const int id = cno::filterParam (0, cno::FltP::Cutoff);
+        rig->proc.learnController (id);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 24, 10), 0);
+        rig->block (midi);
+        rig->proc.serviceControllers();
+        for (int b = 0; b < 4; ++b)                                     // controllers waiting for the timer
+        {
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 24, 20 + b * 20), 0);
+            rig->block (midi);
+        }
+        std::atomic<bool> gone { false };
+        std::thread host ([&] { juce::Thread::sleep (5 + round); rig.reset(); gone.store (true); });
+        for (int waited = 0; waited < 5000 && ! gone.load(); waited += 1)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1);      // the timer goes on firing meanwhile
+        host.join();
+        ok += gone.load() ? 1 : 0;
+    }
+    ControllerMap::shared().forget (cno::filterParam (0, cno::FltP::Cutoff));
+    expect (ok == 12, "a plug-in let go of on another thread, while its timer runs, goes cleanly (" + juce::String (ok) + " of 12)");
+}
+
+// A disk that fills up while a preset or the settings are written: the file that was there stays
+// whole, and a preset save that fails changes nothing. (The process's file size limit stands in
+// for the full disk: writing past it fails, as writing to a full disk does.)
+void fullDisk()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File folder = Library::presetDir().getChildFile ("Disk");
+    expect (rig.proc.saveUserPreset ("Disk Test", "Disk", "me").isEmpty(), "(a preset is saved)");
+    const juce::File preset = folder.getChildFile ("Disk Test" + PresetManager::fileExtension());
+    const juce::String good = preset.loadFileAsString();
+    settings::setWindowScale (1.25f);
+    const juce::String goodSettings = settings::file().loadFileAsString();
+
+    struct rlimit before {};
+    ::getrlimit (RLIMIT_FSIZE, &before);
+    const auto oldSignal = ::signal (SIGXFSZ, SIG_IGN);
+    struct rlimit small = before;
+    small.rlim_cur = 16;                                                // bytes: less than a preset or the settings file
+    ::setrlimit (RLIMIT_FSIZE, &small);
+
+    rig.proc.setValue (cno::pid::AmpLevel, 0.3f);
+    const juce::String sameName = rig.proc.saveUserPreset ("Disk Test", "Disk", "me");
+    const juce::String newName = rig.proc.saveUserPreset ("Disk Test Renamed", "Disk", "someone else");
+    settings::setWindowScale (1.5f);
+
+    ::setrlimit (RLIMIT_FSIZE, &before);
+    ::signal (SIGXFSZ, oldSignal);
+
+    expect (sameName.isNotEmpty() && preset.loadFileAsString() == good, "a preset written over a full disk fails, and the preset that was there is left whole ("
+                + juce::String ((int) preset.getSize()) + " of " + juce::String (good.length()) + " bytes)");
+    expect (newName.isNotEmpty() && rig.proc.currentPatchName() == "Disk Test" && rig.proc.patch().author == "me"
+                && ! folder.getChildFile ("Disk Test Renamed" + PresetManager::fileExtension()).existsAsFile(),
+            "a save under a new name that fails leaves the sound with its old name (" + rig.proc.currentPatchName() + ")");
+    expect (settings::file().loadFileAsString() == goodSettings && std::abs (settings::windowScale() - 1.25f) < 0.001f,
+            "the settings file written over a full disk is left as it was, every setting in it");
+    folder.deleteRecursively();
+   #endif
+}
+
+// Names and categories that would lead out of the preset folder, hide the file or are refused by
+// Windows: the preset is saved inside the preset folder all the same, or refused.
+void presetNamesStayInside()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File root = Library::presetDir();
+    struct Case { juce::String name, category; };
+    const Case cases[] = {
+        { "Home",          "~" },            { "Up",           ".." },          { "Up Twice",     "../.." },
+        { "Sideways",      "a/../../b" },    { "Hidden",       ".hidden" },     { "Control",      juce::String ("A") + juce::juce_wchar (1) + "B" },
+        { "~Tilde",        "Tests" },        { "..",           "Tests" },       { "CON",          "Tests" },
+        { "Trailing...",   "Tests. " },      { "Spaces   ",    "  Tests" },
+    };
+    int inside = 0, refusedCleanly = 0;
+    for (const auto& c : cases)
+    {
+        const juce::String error = rig.proc.saveUserPreset (c.name, c.category, "me");
+        if (error.isNotEmpty()) { ++refusedCleanly; continue; }
+        // where did it go?
+        bool found = false;
+        for (const auto& f : root.findChildFiles (juce::File::findFiles, true, "*" + PresetManager::fileExtension()))
+            if (f.getLastModificationTime() > juce::Time::getCurrentTime() - juce::RelativeTime::seconds (5)
+                 && f.getParentDirectory().getParentDirectory() == root && ! f.getFileName().startsWithChar ('.')
+                 && ! f.getParentDirectory().getFileName().startsWithChar ('.'))
+                found = true;
+        inside += found ? 1 : 0;
+        for (const auto& f : root.findChildFiles (juce::File::findFiles, true, "*" + PresetManager::fileExtension()))
+            f.deleteFile();
+    }
+    const bool nothingOutside = root.getParentDirectory().findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()).isEmpty()
+                             && ! juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Home" + PresetManager::fileExtension()).exists();
+    expect (inside + refusedCleanly == (int) std::size (cases) && nothingOutside,
+            "names and categories that would lead out of the preset folder or hide the file are saved inside it, one folder down, or refused ("
+                + juce::String (inside) + " saved inside, " + juce::String (refusedCleanly) + " refused)");
+    expect (PresetManager::legalName ("~/../x") == "x" && PresetManager::legalName ("COM1") == "COM1 Preset" && PresetManager::legalName ("a\tb\nc") == "abc",
+            "the name cleaner takes off what would lead elsewhere (\"" + PresetManager::legalName ("~/../x") + "\")");
+}
+
+// A host that saves on a thread of its own while presets are loading: every saved state holds one
+// sound, never the parameters of one with the patch of another.
+void saveDuringLoad()
+{
+    Rig rig;
+    const int a = rig.proc.presets.indexOf ("Init", {});
+    int b = -1;
+    juce::var stateA, stateB;
+    rig.proc.loadPreset (a);
+    stateA = rig.proc.stateToVar (false);
+    // a second preset whose parameters differ from Init's in many places
+    for (int i = 0; i < rig.proc.presets.presets().size() && b < 0; ++i)
+        if (i != a && rig.proc.presets.presets().getReference (i).category == "Pad")
+            b = i;
+    rig.proc.loadPreset (b);
+    stateB = rig.proc.stateToVar (false);
+    const juce::String nameA = stateA["name"].toString(), nameB = stateB["name"].toString();
+
+    const auto belongs = [&] (const juce::var& v)
+    {
+        const juce::var& want = v["name"].toString() == nameA ? stateA : stateB;
+        if (v["name"].toString() != nameA && v["name"].toString() != nameB) return false;
+        auto* got = v["params"].getDynamicObject();
+        auto* expected = want["params"].getDynamicObject();
+        if (got == nullptr || expected == nullptr) return false;
+        for (const auto& p : expected->getProperties())
+            if (got->getProperty (p.name) != p.value) return false;
+        return true;
+    };
+
+    std::atomic<bool> stop { false };
+    std::atomic<int> saved { 0 }, torn { 0 };
+    std::thread host ([&]
+    {
+        while (! stop.load())
+        {
+            juce::MemoryBlock block;
+            rig.proc.getStateInformation (block);
+            juce::MemoryInputStream in (static_cast<const char*> (block.getData()) + 8, block.getSize() - 8, false);
+            juce::GZIPDecompressorInputStream unzip (in);
+            const juce::var v = juce::JSON::parse (unzip.readEntireStreamAsString());
+            ++saved;
+            if (! belongs (v)) ++torn;
+        }
+    });
+    for (int i = 0; i < 60; ++i)
+        rig.proc.loadPreset (i % 2 == 0 ? a : b);
+    stop.store (true);
+    host.join();
+    expect (saved.load() > 20 && torn.load() == 0, "states saved on another thread while presets load each hold one whole sound ("
+                + juce::String (torn.load()) + " of " + juce::String (saved.load()) + " were mixed)");
+}
+
+// Loading a preset tells the host that the sound and its name changed. Restoring the host's own
+// saved state does not: VST3 and CLAP hosts would mark every project as changed the moment it opens.
+void hostToldOfLoads()
+{
+    Rig rig;
+    HostEar ear (rig.proc);
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    expect (ear.stateChanges >= 1 && ear.programChanges >= 1, "loading a preset tells the host that the sound and its name changed ("
+                + juce::String (ear.stateChanges) + " state changes, " + juce::String (ear.programChanges) + " program changes)");
+
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+    Rig other;
+    HostEar otherEar (other.proc);
+    other.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+    expect (other.proc.currentPatchName() == "Acid Arp" && otherEar.stateChanges == 0 && otherEar.programChanges == 0,
+            "restoring a saved project tells the host of no change of its own ("
+                + juce::String (otherEar.stateChanges) + " state changes, " + juce::String (otherEar.programChanges) + " program changes)");
+}
+
+// A project saved by a newer version: its sound is not replaced by whatever this version had,
+// saving hands it back unchanged, and only an edit here makes it this version's sound.
+void newerStateKept()
+{
+    const auto pack = [] (const juce::String& json, int headerVersion)
+    {
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (headerVersion);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+
+    for (int kind = 0; kind < 2; ++kind)
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        juce::var v = rig.proc.stateToVar (true);
+        v.getDynamicObject()->setProperty ("name", "From The Future");
+        if (kind == 0) v.getDynamicObject()->setProperty ("cnoidal", 7);              // a newer preset format
+        const juce::MemoryBlock future = pack (juce::JSON::toString (v, true), kind == 0 ? 1 : 9);
+        const juce::String what = kind == 0 ? "a state in a newer format" : "a state with a newer header";
+
+        rig.proc.setStateInformation (future.getData(), (int) future.getSize());
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        expect (saved == future && rig.proc.stateNotice().isNotEmpty(), what + " is saved back exactly as it came, and the window has a notice to show");
+
+        rig.proc.setValue (cno::pid::AmpLevel, 0.4f);                                 // an edit here
+        rig.proc.getStateInformation (saved);
+        expect (saved != future && rig.proc.stateNotice().isEmpty(), "... until something is changed here: then this version's sound is saved");
+    }
+}
+
+// The preset folder is read one category folder deep and no further: two links that loop back
+// (a -> ., b -> .) used to make the scan walk an ever-growing tree; a preset deeper down is not listed.
+void presetScanStaysShallow()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    Rig rig;
+    const juce::File root = Library::presetDir();
+    const juce::File loops = root.getChildFile ("Loops");
+    loops.createDirectory();
+    ::symlink (".", loops.getChildFile ("a").getFullPathName().toRawUTF8());
+    ::symlink (".", loops.getChildFile ("b").getFullPathName().toRawUTF8());
+    const juce::String text = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Assets/Presets/Templates - Init.cnopreset").loadFileAsString();
+    root.getChildFile ("Shallow/Shown.cnopreset").create();
+    root.getChildFile ("Shallow/Shown.cnopreset").replaceWithText (text);
+    root.getChildFile ("Shallow/Deeper/Hidden.cnopreset").create();
+    root.getChildFile ("Shallow/Deeper/Hidden.cnopreset").replaceWithText (text);
+
+    std::atomic<bool> finished { false };
+    std::thread scan ([&] { rig.proc.presets.rescan(); finished.store (true); });
+    for (int i = 0; i < 1000 && ! finished.load(); ++i)
+        juce::Thread::sleep (10);
+    if (! finished.load())
+    {
+        std::cout << "FAIL  the preset scan had not finished after 10 seconds (two links looping back in the preset folder)" << std::endl;
+        std::_Exit (1);                                                     // (the scan cannot be stopped)
+    }
+    scan.join();
+    expect (rig.proc.presets.indexOf ("Shown", "Shallow") >= 0 && rig.proc.presets.indexOf ("Hidden", "Deeper") < 0
+                && rig.proc.presets.indexOf ("Hidden", "Shallow") < 0,
+            "the preset folder is read one category folder deep, and two links looping back do not hold it up");
+    loops.getChildFile ("a").deleteFile();
+    loops.getChildFile ("b").deleteFile();
+    loops.deleteRecursively();
+    root.getChildFile ("Shallow").deleteRecursively();
+    rig.proc.presets.rescan();
+   #else
+    std::cout << "SKIP  preset-scan-shallow: needs symbolic links" << std::endl;
+   #endif
+}
+
+// The settings folder cannot be written (a full disk, a host that may not write there): a controller
+// learned or forgotten still takes effect for as long as the program runs, instead of the old file
+// being read straight back over it.
+void controllersWithoutSettingsFile()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    Rig rig;
+    auto& map = ControllerMap::shared();
+    const int a = cno::filterParam (0, cno::FltP::Cutoff), b = cno::filterParam (0, cno::FltP::Res);
+    map.forgetAll();
+    map.assign (40, a);                                                     // the file exists and holds 40
+    const juce::File folder = settings::file().getParentDirectory();
+    struct stat was {};
+    const bool canTry = settings::file().existsAsFile() && ::stat (folder.getFullPathName().toRawUTF8(), &was) == 0
+                        && ::chmod (folder.getFullPathName().toRawUTF8(), 0555) == 0;
+    map.assign (41, b);
+    const bool learned = map.paramFor (41) == b;
+    map.forget (a);
+    const bool forgotten = map.paramFor (40) < 0 && map.paramFor (41) == b;
+    if (canTry)
+        ::chmod (folder.getFullPathName().toRawUTF8(), was.st_mode & 07777);
+    expect (canTry && learned && forgotten, "with the settings folder not writable, a controller learned or forgotten still takes effect");
+    map.forgetAll();
+   #else
+    std::cout << "SKIP  controllers-without-file: needs POSIX file permissions" << std::endl;
+   #endif
+}
+
+// Two programs using the same settings file (a host and the standalone application): an assignment
+// made in one is not wiped out by the other's next one, and the other picks it up.
+void settingsFromTwoPrograms()
+{
+    Rig rig;
+    auto& map = ControllerMap::shared();
+    const int mine = cno::filterParam (0, cno::FltP::Res), theirs = cno::filterParam (1, cno::FltP::Cutoff);
+    map.forget (mine);
+    map.forget (theirs);
+
+    // the other program assigns controller 30, writing the file itself
+    {
+        juce::var all = juce::JSON::parse (settings::file().loadFileAsString());
+        if (! all.isObject()) all = juce::var (new juce::DynamicObject());
+        auto* controllers = all.getProperty ("controllers", {}).getDynamicObject();
+        juce::var fresh (controllers != nullptr ? controllers->clone().release() : new juce::DynamicObject());
+        fresh.getDynamicObject()->setProperty ("30", juce::String (cno::paramInfo (theirs).id));
+        all.getDynamicObject()->setProperty ("controllers", fresh);
+        juce::Thread::sleep (20);                                          // (a different modification time)
+        settings::file().replaceWithText (juce::JSON::toString (all, false));
+    }
+
+    // this one learns controller 31
+    rig.proc.learnController (mine);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, 31, 64), 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+
+    const auto file = settings::controllers();
+    expect (file.count (30) == 1 && file.count (31) == 1, "an assignment another program wrote is kept when this one learns another ("
+                + juce::String ((int) file.size()) + " in the file)");
+    juce::Thread::sleep (1100);
+    rig.proc.serviceControllers();                                          // (it looks at the file once a second)
+    expect (map.paramFor (30) == theirs && map.paramFor (31) == mine, "... and this program follows it too");
+    map.forget (mine);
+    map.forget (theirs);
+}
+
+// Samples come from the user's samples folder and nowhere else: a file imported from elsewhere is
+// copied there and named by where it is in it, and a sound naming any other place finds nothing.
+void samplePaths()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
+    const juce::File outside = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cnoidal-outside-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    outside.createDirectory();
+    const juce::File wav = outside.getChildFile ("Outside Pad C3.wav");
+    writeWav (wav, 48000u, 1, 16, 96000u, 96000);
+
+    // imported from elsewhere: copied in, and named by where it is in the samples folder
+    expect (rig.proc.importSample (0, wav).isEmpty(), "(a sample from outside the samples folder is imported)");
+    const juce::String reference = rig.proc.patch().osc[0].sample;
+    const juce::File kept = Library::sampleDir().getChildFile (wav.getFileName());
+    const juce::String saved = juce::JSON::toString (rig.proc.stateToVar (true), true);
+    expect (reference == "sample:" + wav.getFileName() && kept.hasIdenticalContentTo (wav) && ! saved.contains (outside.getFullPathName())
+                && ! saved.contains (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName()),
+            "a sample from elsewhere is copied into the samples folder, and the sound names it there, with no full path anywhere (" + reference + ")");
+    expect (rig.proc.importSample (0, wav).isEmpty() && Library::sampleDir().findChildFiles (juce::File::findFiles, false).size() == 1,
+            "importing the same file again uses the same copy");
+    outside.getChildFile ("other").createDirectory();
+    writeWav (outside.getChildFile ("other").getChildFile (wav.getFileName()), 48000u, 1, 16, 48000u, 48000);
+    expect (rig.proc.importSample (1, outside.getChildFile ("other").getChildFile (wav.getFileName())).isEmpty()
+                && rig.proc.patch().osc[1].sample == "sample:Outside Pad C3 2.wav",
+            "a different file of the same name gets a name of its own (" + rig.proc.patch().osc[1].sample + ")");
+
+    // a sound that names any other place
+    const auto named = [&] (const juce::String& ref)
+    {
+        juce::var v = rig.proc.stateToVar (false);
+        if (auto* oscs = v["osc"].getArray())
+            oscs->getReference (0).getDynamicObject()->setProperty ("sample", ref);
+        rig.proc.applyState (v, true);
+        return rig.proc.missingSample (0);
+    };
+    for (const juce::String& ref : { "file:" + wav.getFullPathName(), juce::String ("sample:../../x.wav"), juce::String ("sample:/etc/hosts"),
+                                     juce::String ("sample:~/x.wav"), juce::String ("sample:a/../../x.wav"), juce::String ("file:~/x.wav") })
+        expect (named (ref).isNotEmpty(), "a sound naming a sample outside the samples folder finds nothing there: " + ref);
+    expect (named ("file:" + kept.getFullPathName()).isEmpty(), "an older sound naming a file in the samples folder by its full path still finds it");
+    expect (named ("sample:" + wav.getFileName()).isEmpty(), "and a sound naming it by its place in the folder finds it");
+
+    // found again: the missing one is imported, and with it the sound is whole
+    named ("file:" + wav.getFullPathName());
+    expect (rig.proc.importSample (0, wav).isEmpty() && rig.proc.missingSample (0).isEmpty(), "a missing sample is found again by importing it");
+
+    outside.deleteRecursively();
+    Library::sampleDir().deleteRecursively();
+}
+
+// Presets and the files they name, without the window waiting: the user folder is read the first
+// time the list is wanted, not when the plug-in is made; only a category's folder is looked in;
+// and a preset loaded from the window has its sample files read on another thread first.
+void presetLoading()
+{
+    const juce::File root = Library::presetDir();
+    root.getChildFile ("Later").createDirectory();
+    {
+        CnoidalProcessor proc;                                          // made first ...
+        root.getChildFile ("Later").getChildFile ("Made Later" + PresetManager::fileExtension()).replaceWithText ("{}");
+        root.getChildFile ("Later").getChildFile ("Deeper").createDirectory();
+        root.getChildFile ("Later").getChildFile ("Deeper").getChildFile ("Too Deep" + PresetManager::fileExtension()).replaceWithText ("{}");
+        expect (proc.presets.indexOf ("Made Later", "Later", true) >= 0, "the user folder is read when the list is first wanted, not when the plug-in is made");
+        expect (proc.presets.indexOf ("Too Deep", {}, true) < 0, "only a category's own folder is looked in");
+    }
+    root.getChildFile ("Later").deleteRecursively();
+
+    // a preset with a long sample of the user's own
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
+    const juce::File wav = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cnoidal-long-sample.wav");
+    {
+        juce::AudioBuffer<float> audio (2, 48000 * 60);
+        for (int i = 0; i < audio.getNumSamples(); ++i) audio.setSample (0, i, std::sin ((float) i * 0.05f) * 0.5f), audio.setSample (1, i, audio.getSample (0, i));
+        juce::WavAudioFormat format;
+        wav.deleteFile();
+        std::unique_ptr<juce::OutputStream> out (wav.createOutputStream());
+        if (auto writer = format.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (16)))
+            writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+    }
+    expect (rig.proc.importSample (0, wav).isEmpty() && rig.proc.saveUserPreset ("Long Sample", "Loading", "").isEmpty(), "(a preset with a long sample of the user's own)");
+    const int index = rig.proc.presets.indexOf ("Long Sample", "Loading", true);
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+
+    // nothing holds the sample now: loading the preset reads it from disk
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    juce::String result = "(not yet)";
+    rig.proc.loadPresetSoon (index, [&result] (const juce::String& error) { result = error; });
+    const double asked = juce::Time::getMillisecondCounterHiRes() - start;
+    const bool notYet = rig.proc.currentPatchName() == "Init";
+    for (int waited = 0; waited < 10000 && result == "(not yet)"; waited += 10)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    const double done = juce::Time::getMillisecondCounterHiRes() - start;
+    expect (asked < 20.0 && notYet && result.isEmpty() && rig.proc.currentPatchName() == "Long Sample" && rig.proc.missingSample (0).isEmpty(),
+            "a preset loaded from the window reads its sample on another thread: the window waited " + juce::String (asked, 1) + " ms of the "
+                + juce::String (juce::roundToInt (done)) + " the load took");
+
+    juce::File (wav).deleteFile();
+    root.getChildFile ("Loading").deleteRecursively();
+    Library::sampleDir().deleteRecursively();
+}
+
+// Bypass that begins while a long reverb is ringing: when the bypass ends, the old tail is gone.
+void bypassClearsTails()
+{
+    Rig rig;
+    rig.proc.setValue (cno::pid::ReverbOn, 1.0f);
+    rig.proc.setValue (cno::pid::ReverbMix, cno::paramInfo (cno::pid::ReverbMix).max);
+    rig.proc.setValue (cno::pid::ReverbDecay, cno::paramInfo (cno::pid::ReverbDecay).max);
+
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    float playing = rig.block (midi);
+    playing = std::max (playing, rig.run (50));
+
+    for (int b = 0; b < 20; ++b)
+    {
+        rig.buffer.clear();
+        rig.proc.processBlockBypassed (rig.buffer, midi);
+    }
+    const float back = rig.run (47);                                            // the first half second after the bypass
+    expect (playing > 1.0e-3f && back >= 0.0f && back < 3.0e-3f, "after a bypass that began mid-note the old reverb tail is gone (peak " + juce::String (back) + ")");
+}
+
+// =============================================================================================
+// A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
+// not run. The commit that fixes the fault clears the field, and the case runs from then on.
+struct Case
+{
+    const char* name;
+    void (*run)();
+    const char* pending;
+};
+
+const Case cases[] = {
+    { "damaged-states",        damagedStates,          nullptr },
+    { "non-finite-routes",     nonFiniteRoutes,        nullptr },
+    { "typed-not-a-number",    typedNotANumber,        nullptr },
+    { "untrusted-json",        untrustedJson,          nullptr },
+    { "non-finite-transport",  nonFiniteTransport,     nullptr },
+    { "stale-pid-file",        stalePidFile,           nullptr },
+    { "server-files",          serverFiles,            nullptr },
+    { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
+    { "lying-wav-headers",     lyingWavHeaders,        nullptr },
+    { "bypass-clears-tails",   bypassClearsTails,      nullptr },
+    { "controllers-and-automation", controllersAndAutomation, nullptr },
+    { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
+    { "empty-block-midi",      emptyBlockMidi,         nullptr },
+    { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
+    { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
+    { "full-disk",             fullDisk,               nullptr },
+    { "preset-names-inside",   presetNamesStayInside,  nullptr },
+    { "save-during-load",      saveDuringLoad,         nullptr },
+    { "host-told-of-loads",    hostToldOfLoads,        nullptr },
+    { "newer-state-kept",      newerStateKept,         nullptr },
+    { "settings-two-programs", settingsFromTwoPrograms, nullptr },
+    { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
+    { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
+    { "sample-paths",          samplePaths,            nullptr },
+    { "preset-loading",        presetLoading,          nullptr },
+};
+} // namespace
+
+int processorTests (const juce::StringArray& args)
+{
+    const bool longRun = args.contains ("--long");
+    const int seedAt = args.indexOf ("--seed"), onlyAt = args.indexOf ("--only");
+    const uint32_t seed = seedAt >= 0 ? (uint32_t) args[seedAt + 1].getHexValue64() : 0x5EEDu;
+    const juce::String only = onlyAt >= 0 ? args[onlyAt + 1] : juce::String();
+
+    if (only.isEmpty())
+    {
+        const int states = longRun ? 5000 : 150, binary = longRun ? 2000 : 150;
+        randomStates (states, seed);
+        randomBytes (binary, seed ^ 0x9E3779B9u);
+        std::cout << states << " damaged states and " << binary << " damaged binary states" << std::endl;
+    }
+
+    int pending = 0;
+    bool found = only.isEmpty();
+    for (const auto& c : cases)
+    {
+        if (only.isNotEmpty() && only != c.name) continue;
+        found = true;
+        if (c.pending != nullptr && only.isEmpty())
+        {
+            ++pending;
+            std::cout << "PENDING  " << c.name << " (a known fault, fixed in " << c.pending << ")" << std::endl;
+            continue;
+        }
+        std::cout << c.name << std::endl;
+        c.run();
+    }
+    if (! found)
+    {
+        std::cout << "no case called " << only << std::endl;
+        return 2;
+    }
+
+    std::cout << checks << " checks, " << failures << " failed, " << pending << " cases pending" << std::endl;
+    return failures == 0 ? 0 : 1;
+}
+
+} // namespace cnoidal

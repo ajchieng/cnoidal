@@ -22,6 +22,17 @@ public:
         setComponentID ("cnoidalRoot");
         setOpaque (true);
 
+        // A click on anything that does not take typing (a fader, a toggle, empty space) gives the
+        // keyboard to the page around it, or to the window: keys meant for the host (space to play)
+        // reach it, and an open value box closes. Without this JUCE hands the keyboard to the first
+        // text box near the click, the Author box on ROUTING.
+        setWantsKeyboardFocus (true);
+        for (juce::Component* page : { (juce::Component*) &synth, (juce::Component*) &fx, (juce::Component*) &matrix })
+            page->setWantsKeyboardFocus (true);
+       #if CNOIDAL_ASSIST
+        ask.setWantsKeyboardFocus (true);
+       #endif
+
         addAndMakeVisible (header);
         addAndMakeVisible (synth);
         addChildComponent (fx);
@@ -36,6 +47,8 @@ public:
         addChildComponent (toast);
 
         ctx.showMessage = [this] (const juce::String& message) { toast.show (message); };
+        if (const juce::String notice = p.stateNotice(); notice.isNotEmpty())
+            toast.show (notice);
         ctx.openWavetableEditor = [this] (int osc, bool startBlank) { showWavetableEditor (osc, startBlank); };
         ctx.openSaveDialog = [this] (const juce::String& category) { showSaveDialog (true, category); };
 
@@ -53,7 +66,7 @@ public:
         };
         header.onNightChart = [] (bool night)
         {
-            // the windows are rebuilt, this header with them: not from inside its own menu
+            // every window repaints: after the menu has gone
             juce::MessageManager::callAsync ([night] { CnoidalEditor::setNightChart (night); });
         };
 
@@ -68,12 +81,14 @@ public:
 
     ~Content() override
     {
+        if (pressed)                                    // closed with the button down: undo stops holding the step open
+            ctx.proc.holdUndoGroup (false);
         if (keySource != nullptr)
             keySource->removeKeyListener (&keys_);
     }
 
-    void mouseDown (const juce::MouseEvent&) override   { ctx.proc.holdUndoGroup (true); }
-    void mouseUp (const juce::MouseEvent&) override     { ctx.proc.holdUndoGroup (false); }
+    void mouseDown (const juce::MouseEvent&) override   { pressed = true; ctx.proc.holdUndoGroup (true); }
+    void mouseUp (const juce::MouseEvent&) override     { pressed = false; ctx.proc.holdUndoGroup (false); }
 
     // As its own application there is no host to do the undoing, so the usual keys work on the
     // whole window. In a host they are the host's.
@@ -256,6 +271,7 @@ private:
     Toast toast;
     std::unique_ptr<WavetableEditor> tableEditor;
     std::vector<std::unique_ptr<WavetableEditor>> closedEditors;
+    bool pressed = false;                               // the mouse button is down somewhere in the window
 
     struct Keys : public juce::KeyListener
     {
@@ -280,9 +296,27 @@ namespace
 CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
     : juce::AudioProcessorEditor (p), proc (p)
 {
-    // the palette is shared by every window in the process; a new one follows the saved choice
+    // The size the window was last left at. It is read before anything below resizes the window
+    // (setting the resize limits does), because resized() writes the size back to the processor:
+    // read afterwards, it was always the smallest size, and the saved one was lost.
+    float scale = p.uiScale.load();
+    scale = std::isfinite (scale) ? juce::jlimit (0.7f, 2.0f, scale) : 1.0f;
+    if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        // ... and no larger than the screen can show
+        const auto screen = display->userBounds;
+        const float fits = juce::jmin ((float) screen.getWidth() / (float) kEditorWidth, (float) screen.getHeight() / (float) kEditorHeight);
+        scale = juce::jmax (0.7f, juce::jmin (scale, fits));
+    }
+
+    // The palette is shared by every window in the process; a new one follows the saved choice (it
+    // may have been changed in another program), and the windows already open follow it too.
     if (settings::nightChart() != isNightPalette())
+    {
         applyPalette (settings::nightChart());
+        for (auto* e : openEditors())
+            e->paletteChanged();
+    }
     look.paletteChanged();
     openEditors().add (this);
     setLookAndFeel (&look);
@@ -296,8 +330,8 @@ CnoidalEditor::CnoidalEditor (CnoidalProcessor& p)
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio ((double) kEditorWidth / (double) kEditorHeight);
 
-    const float scale = juce::jlimit (0.7f, 2.0f, p.uiScale.load());
     setSize (juce::roundToInt ((float) kEditorWidth * scale), juce::roundToInt ((float) kEditorHeight * scale));
+    built = true;                   // from here on a new size is the user's (or the host's) doing, and is remembered
 }
 
 CnoidalEditor::~CnoidalEditor()
@@ -320,26 +354,26 @@ void CnoidalEditor::resized()
     const float scale = juce::jmax (0.1f, (float) getWidth() / (float) kEditorWidth);
     content->setTransform (juce::AffineTransform::scale (scale));
     content->setBounds (0, 0, kEditorWidth, kEditorHeight);
-    proc.uiScale.store (scale);
+    if (built)
+        proc.uiScale.store (scale);
 }
 
+// Every window is repainted where it is: an open wavetable drawing, a half-typed name, a search
+// or a MIDI learn under way stay as they were (they used to be lost with a rebuilt window).
 void CnoidalEditor::setNightChart (bool night)
 {
     settings::setNightChart (night);
+    if (night == isNightPalette())
+        return;
     applyPalette (night);
     for (auto* e : openEditors())
-        e->rebuild();
+        e->paletteChanged();
 }
 
-void CnoidalEditor::rebuild()
+void CnoidalEditor::paletteChanged()
 {
     look.paletteChanged();
-    tooltips.reset();
-    content.reset();
-    content = std::make_unique<Content> (proc, *this);
-    addAndMakeVisible (*content);
-    tooltips = std::make_unique<juce::TooltipWindow> (content.get(), 700);
-    resized();
+    sendLookAndFeelChange();        // each part that keeps colours of its own sets them again (lookAndFeelChanged)
     repaint();
 }
 

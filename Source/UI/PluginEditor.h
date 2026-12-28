@@ -29,12 +29,13 @@ public:
 
 private:
     class Content;
-    void rebuild();                         // a new Content, in the palette that is current
+    void paletteChanged();                  // repaint everything in the palette that is current (nothing is rebuilt)
 
     CnoidalProcessor& proc;
     CnoidalLookAndFeel look;
     std::unique_ptr<Content> content;
     std::unique_ptr<juce::TooltipWindow> tooltips;
+    bool built = false;                     // the constructor has finished: resized() may record the size
 };
 
 } // namespace cnoidal

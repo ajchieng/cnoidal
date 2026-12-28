@@ -1,5 +1,7 @@
 #include "SoundSpec.h"
 
+#include "Plugin/SafeJson.h"
+
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -714,7 +716,7 @@ juce::String choiceGrammar (const juce::StringArray& names)
 juce::String parseChoice (const juce::String& reply)
 {
     juce::var r;
-    if (juce::JSON::parse (reply, r).failed() || ! r.isObject()) return {};
+    if (parseJson (reply, r, kMaxReplyBytes).failed() || ! r.isObject()) return {};
     return r.getProperty ("start", "").toString();
 }
 
@@ -947,7 +949,7 @@ std::vector<Change> differences (const Sound& before, const Sound& after)
 bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, juce::String& error)
 {
     juce::var r;
-    if (juce::JSON::parse (reply, r).failed() || ! r.isObject())
+    if (parseJson (reply, r, kMaxReplyBytes).failed() || ! r.isObject())
     {
         error = "The reply is not a JSON object.";
         return false;
@@ -1069,7 +1071,7 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                     report.dropped.add ("a route from " + src + " to " + dst + " is not possible");
                     continue;
                 }
-                const double amount = juce::jlimit (-1.0, 1.0, (double) m.getProperty ("amt", 0.0));
+                const double amount = numberFrom (m.getProperty ("amt", 0.0), 0.0, -1.0, 1.0);
 
                 int existing = -1;
                 for (int i = 0; i < list->size(); ++i)

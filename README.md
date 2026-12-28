@@ -9,9 +9,9 @@ A hybrid wavetable, sample and granular synthesizer plug-in.
 | CLAP | Bitwig Studio, Reaper, Studio One, FL Studio and others |
 | Standalone | runs on its own, with any audio and MIDI device |
 
-macOS 10.15 or later, Apple silicon and Intel. The code is portable and a Windows / Linux build
-is set up as a GitHub Actions workflow (started by hand), but only the macOS build has been run
-and tested so far.
+macOS 10.15 or later, Apple silicon and Intel. The code is portable, and the GitHub Actions
+workflow (`.github/workflows/build.yml`) also builds for Windows and Linux on every push, but
+only the macOS build has been run and tested so far.
 
 The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into the plug-in:
 `•••` > User manual opens it in the browser.
@@ -72,8 +72,9 @@ scripts/build.sh
 ```
 
 `bootstrap.sh` downloads JUCE 8.0.13 and clap-juce-extensions into the project folder (both are
-git-ignored). `build.sh` builds all four formats into `build/Cnoidal_artefacts/Release` and
-runs the tests.
+git-ignored), each at a pinned commit. Run again, it checks that both are still exactly those
+commits, with their submodules, and stops if not. `build.sh` builds all four formats into
+`build/Cnoidal_artefacts/Release` and runs the tests.
 
 To use the plug-ins in a host, install them for your user account:
 
@@ -82,7 +83,11 @@ scripts/install-local.sh
 ```
 
 That copies them into `~/Library/Audio/Plug-Ins` (no administrator password needed). Remove
-them again with `scripts/uninstall-macos.sh`.
+them again with `scripts/uninstall-macos.sh`; with `sudo` in front it also removes what the
+installer put in `/Library` and `/Applications`. It says what it could not remove (and then
+ends with status 1) and where your sounds and settings are, which it leaves alone. The scripts
+take the product's name and codes from the build folder (`build/cnoidal-identity.sh`, which
+CMake writes from the block at the top of `CMakeLists.txt`).
 
 `build.sh` builds for the processor of the Mac it runs on. macOS remembers which processors an
 Audio Unit supports from the moment it first sees it, so if you later install a universal build
@@ -100,22 +105,58 @@ runs, in order:
 
 1. `ctest`: the engine tests (parameter table, factory content, tuning at three sample rates,
    silence and tails, independence from the host's block size, voice limit, several hundred
-   random patches), the factory-bank checks (level, state round trip, repeatable renders), the
+   random patches), the factory-bank checks (level, repeatable renders, that the preset files are
+   the bank the code describes, and that a saved state brings back every setting and the same
+   sound, along with sessions and presets saved by 1.1.0 in `Tests/fixtures`), the
    user's side of things (saving, listing, stepping through, importing and restoring presets,
    loading your own samples and wavetables, the settings file), undo and redo, MIDI learn and
    the wavetable editor (first what is behind them, then the editor window itself, worked with
    a scripted mouse and keyboard without anything appearing on screen), text to sound on
    prepared replies (the reply format and the rules a sound is held to, starting and stopping
    the model's program with a stand-in for it, the conversation behind the ASK page, and the
-   page itself in the editor window), and a CLAP host that loads the built plug-in.
+   page itself in the editor window), and a CLAP host that loads the built plug-in, plays it and
+   carries a setting to a second instance through the saved state. A check that cannot run
+   (no Python for the manual page, no way to start the model's program) says SKIP.
 2. [pluginval](https://github.com/Tracktion/pluginval) at strictness 10 on the VST3 and the
    Audio Unit, if it is installed (`brew install --cask pluginval`).
-3. Apple's `auval` on the installed Audio Unit, which is the test Logic runs before it accepts
+3. Apple's `auval` on the build's Audio Unit, which is the test Logic runs before it accepts
    a plug-in.
+
+The Audio Unit checks need the build's Audio Unit to be the installed one, so the script first
+copies it to `~/Library/Audio/Plug-Ins/Components`, replacing what is there. It does not while
+Logic Pro, GarageBand or MainStage is running, or while a copy in `/Library` could be found
+instead, and skips those checks. The last line names anything that was skipped; the exit status
+is 0 when everything ran and passed, 1 when something failed and 2 when something was skipped.
 
 pluginval starts up as an application and opens the plug-in's window for some of its tests.
 If you are working at the machine and would rather not have that, `scripts/validate.sh
 --no-windows` leaves it out; everything else shows nothing on screen.
+
+Two more programs sit in `ctest` beside the engine tests. `CnoidalEngineStress` plays random
+patches from 8 to 384 kHz in blocks of 1 to 8192 samples, with values far outside their ranges
+and with wavetables and samples missing, and then runs one case for each fault that has been
+found and fixed. `CnoidalTool processor` hands the plug-in damaged saved states and presets,
+audio files whose headers lie and a host clock that is not a number. Both take `--long` for a
+much bigger run. On an Apple-silicon Mac the engine programs also run as Intel code through
+Rosetta (`engine-intel`, `engine-stress-intel`), because some faults only show there. To run
+every test as Intel code, configure a universal build with `-DCNOIDAL_UNIVERSAL=ON
+-DCNOIDAL_TEST_AS_INTEL=ON`; the `as-intel` test then checks that Rosetta really is in use.
+
+`presets-reference` plays every factory preset and compares its level, peak, attack, tail and
+spectrum in eight bands with the figures kept in `Tests/reference/presets.json`, so a change to
+the engine cannot alter existing sounds unnoticed. After a change that is meant to be heard,
+or after the presets themselves change, record the bank afresh with
+`CnoidalTool fingerprint --write` and say in the changelog which sounds moved and why.
+
+```bash
+scripts/sanitize.sh address    # memory errors and undefined behaviour, in ./build-asan
+scripts/sanitize.sh thread     # data races, in ./build-tsan
+```
+
+build everything with a sanitizer in a build folder of its own, run the same tests there and
+fail if any report comes from Cnoidal's own code. The tools need no window and read and write
+only a scratch folder: every `CnoidalTool` command leaves the real `~/Music/Cnoidal` and its
+settings alone unless it is given `--real-user-folder`.
 
 ## Text to sound
 
@@ -123,10 +164,15 @@ Type a description and a language model running on this computer writes a Cnoida
 Nothing is sent anywhere, and there is no account or key.
 
 It needs [llama.cpp](https://github.com/ggml-org/llama.cpp) (`brew install llama.cpp`) and a
-model file, neither of which is part of Cnoidal or downloaded by it. Cnoidal expects
-Qwen3.6-27B at 4-bit (about 17 GB, Apache 2.0 licence) in
-`~/Library/Application Support/Cnoidal/Models/Qwen3.6-27B-Q4_K_M.gguf`. A Mac with 32 GB of
-memory or more is a sensible minimum for that model.
+model file, neither of which is part of Cnoidal or downloaded by it. It was tried with
+llama.cpp 1.2.0 (build 13368); START refuses an older build, which may not know the options it
+is given. Cnoidal expects Qwen3.6-27B at 4-bit (Apache 2.0 licence): the file
+`Qwen3.6-27B-Q4_K_M.gguf` from [unsloth/Qwen3.6-27B-GGUF](https://huggingface.co/unsloth/Qwen3.6-27B-GGUF)
+on Hugging Face, 16,817,244,384 bytes, SHA-256
+`5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0`
+(`shasum -a 256` on the file prints it), in
+`~/Library/Application Support/Cnoidal/Models/`. A Mac with 32 GB of memory or more is a
+sensible minimum for that model.
 
 **In the plug-in: the ASK page.** The fourth page of the window holds the conversation, the
 list of what the last answer changed, the sound that is loaded with its measurements, and the
@@ -135,26 +181,42 @@ can be played at once. The manual describes the page under
 [Asking for a sound](docs/MANUAL.md#asking-for-a-sound).
 
 START runs `llama-server` as a process of its own, listening on this computer only
-(127.0.0.1, port 8090), with `--sleep-idle-seconds 900`: after 15 minutes without a request
-the model unloads itself and the next request loads it again. The process outlives the window
-and the host; STOP, or `scripts/ai-server.sh stop`, ends it. A request runs on a thread of its
+(127.0.0.1, port 8090, or a free port of its own when something else holds 8090), with
+`--sleep-idle-seconds 900`: after 15 minutes without a request
+the model unloads itself and the next request loads it again. The process outlives the window;
+STOP, or `scripts/ai-server.sh stop`, ends it. Every Cnoidal that uses it holds a shared lock
+on a file beside the process file (the system lets go of it even when a program crashes): STOP
+warns when someone else holds one, the last one to close stops a server that START began, and
+an asleep server that START began and nobody holds is stopped by the next ASK page that looks.
+A server the script began is left to whoever ran it. Which process that is, is written
+to a small file in `~/Library/Application Support/Cnoidal/Run`, a folder only you can read: the
+process number and the moment the process began. STOP and the script signal a process only if
+it has both, so a number left on file after a crash, which the system may since have given to
+another program, is never acted on. The file also gives the port, and beside it is a key that
+START makes for each launch and passes to the server with `--api-key-file`: the server refuses
+requests without it, and the plug-in takes what answers on that port for the model only if it
+accepts the key and holds the model that was started. Anything else answering on port 8090 is
+shown as "Not started here" and sent nothing unless you press USE IT. Requests go to
+127.0.0.1 alone and follow no redirect. The server's log is in the same folder. A request runs on a thread of its
 own with an engine of its own for listening, and touches the synth being played once, when the
 finished sound is handed over. These environment variables change where things are (the
-scripts read the model, port and context ones as well):
+scripts read all but the first as well):
 
 | Variable | What it sets | Default |
 | --- | --- | --- |
-| `CNOIDAL_AI_SERVER` | the `llama-server` program | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
+| `CNOIDAL_AI_SERVER` | the `llama-server` program (debug builds and the tools only) | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
 | `CNOIDAL_AI_MODEL` | the model file | the path above |
-| `CNOIDAL_AI_PORT` | the port | 8090 |
+| `CNOIDAL_AI_PORT` | the port tried first | 8090 |
 | `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
-| `CNOIDAL_AI_IDLE_SECONDS` | idle time before a model started with START unloads | 900 |
+| `CNOIDAL_AI_IDLE_SECONDS` | idle time before the model unloads (0: never) | 900 |
+| `CNOIDAL_AI_RUN_DIR` | the folder for the process file and the log | `~/Library/Application Support/Cnoidal/Run` |
 
 The page is compiled in by default. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in without it:
 no ASK tab, none of the code in `Source/Assist`, and no entry in the bundles' `Info.plist`
-(with the page, the bundles declare `NSAllowsLocalNetworking`, since the model is reached over
-plain HTTP on this computer). The built-in manual is the same either way and still describes
-the page.
+(with the page, the Audio Unit, VST3 and standalone bundles declare `NSAllowsLocalNetworking`,
+since the model is reached over plain HTTP on this computer; the CLAP bundle's `Info.plist`
+comes from clap-juce-extensions and has neither that nor the lowest macOS version). The
+built-in manual is the same either way and still describes the page.
 
 **In Terminal.**
 
@@ -165,7 +227,8 @@ scripts/ai-chat.sh
 starts the model if it is not running and opens the same conversation in the terminal. Each
 reply is written as a preset and a short audio file. `/play` plays the last one, `/save` files
 it in your own presets under AI, `/undo` takes back the last change, `/new` starts another
-sound. A model started this way keeps its memory until `scripts/ai-server.sh stop`.
+sound. A model started this way lets go of its memory after 15 minutes without a request, as
+one started with START does, and `scripts/ai-server.sh stop` ends it at once.
 
 **How it works.** The model never produces audio. It picks a factory sound to start from and
 replies with the settings to change, in a form generated from the parameter table, so it can
@@ -223,13 +286,19 @@ of `CnoidalTool ui`, both in `ctest`) run on prepared replies and need no model.
 scripts/package-macos.sh
 ```
 
-builds a universal binary and writes `dist/Cnoidal-<version>-macOS.pkg`, an installer that
-offers the Audio Unit, VST3, CLAP and standalone application.
+builds a universal binary, runs the tests on it and writes `dist/Cnoidal-<version>-macOS.pkg`,
+an installer that offers the Audio Unit, VST3, CLAP and standalone application and always adds
+the uninstaller (`/Library/Application Support/Cnoidal/Uninstall Cnoidal.command`). It packages
+only a clean working tree whose commit is tagged `v<version>`, with all four formats built and
+every test passing; `--not-a-release` packages whatever is there, as
+`Cnoidal-<version>-unreleased-macOS.pkg`, for trying the installer out. Run
+`scripts/validate.sh build-release` (pluginval and auval) before publishing.
 
 Without further settings the result is signed ad hoc, which is fine on your own machines. To
 give it to other people it has to be signed with an Apple Developer ID and notarized, or
 Gatekeeper will warn them; the script does both when you set `SIGN_APP`, `SIGN_INSTALLER` and
-`NOTARY_PROFILE` (see the comments at its top).
+`NOTARY_PROFILE` (see the comments at its top). It refuses to run with some of the three set
+and not all.
 
 Before the first public release, read [Licensing](#licensing).
 
@@ -269,8 +338,9 @@ have drifted apart. The script needs Python 3, which comes with the Command Line
 `CnoidalTool survey` prints measured attack time, tail length, balance, brightness and pitch
 for every preset, which helps when you cannot listen to all of them.
 
-Cnoidal keeps the user's presets, wavetables and samples in `~/Music/Cnoidal` and two settings
-in `~/Library/Application Support/Cnoidal`. Setting the environment variable
+Cnoidal keeps the user's presets, wavetables and samples in `~/Music/Cnoidal` and its settings
+(window size, Night chart, author name and MIDI controller assignments) in
+`~/Library/Application Support/Cnoidal/Settings.json`. Setting the environment variable
 `CNOIDAL_USER_DIR` to another folder moves both there; the tests use that to stay out of your
 real folders.
 
@@ -299,10 +369,11 @@ The parts it is built from:
 - **CLAP** and **clap-juce-extensions** are MIT-licensed.
 - The **VST3** format is built with the VST 3.8 SDK bundled in JUCE, which Steinberg publishes
   under the MIT licence.
-- Cnoidal's own notice and the AGPL, then the licence texts of these and of the smaller
-  libraries inside JUCE, are collected at build time (`cmake/Licences.cmake`) into a file that
-  is built into the plug-in and shown by `•••` > Licences, so every copy you give away carries
-  them.
+- The licence texts of these and of the smaller libraries inside JUCE, with Cnoidal's own, are
+  collected at build time (`cmake/Licences.cmake`) into a file that is built into the plug-in
+  and shown by `•••` > Licences, so every copy you give away carries them. A build stops if
+  one of the texts cannot be found, unless it is a Debug build made with Ninja or Make (Xcode
+  and Visual Studio choose Debug or Release only when building, so with them it always stops).
 - An **AAX** (Pro Tools) build is not included. It needs Avid's SDK and signing tools.
 
 See [THIRD-PARTY.md](THIRD-PARTY.md) for the full list. The wavetables, samples and presets

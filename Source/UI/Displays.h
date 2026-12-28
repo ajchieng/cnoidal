@@ -36,8 +36,6 @@ public:
     void fileDragExit (const juce::StringArray&) override              { fileOver = false; repaint(); }
     void filesDropped (const juce::StringArray& files, int, int) override;
 
-    juce::Colour colour = col::accent;
-
 private:
     struct State
     {
@@ -51,7 +49,8 @@ private:
     float p (int offset) const               { return ctx.value (cno::oscParam (osc, offset)); }
     float live (int offset) const;           // modulated value where there is modulation
     juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (0.0f, 3.0f); }
-    void buildOverview (const cno::SampleData&);
+    void endDrag();                          // ends the gesture of a drag, if one is going on
+    void buildOverview (const cno::SamplePtr&);
     void paintWavetable (juce::Graphics&, const State&);
     void paintSample (juce::Graphics&, const State&, bool granular);
 
@@ -61,10 +60,12 @@ private:
     cno::WavetablePtr table;
     cno::SamplePtr sample;
     juce::String missing;
-    const cno::SampleData* overviewFor = nullptr;
+    cno::SamplePtr overviewFor;              // the sample lo and hi were worked out from: kept, so that no later
+                                             // sample made in the same place in memory is taken for it
     std::vector<float> lo, hi;
     int dragHandle = -1;                     // 0 start / position, 1 loop start, 2 loop end
     float dragStart = 0.0f;
+    Pointer pointer;
     bool fileOver = false;
 };
 
@@ -83,18 +84,18 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
-    juce::Colour colour = col::accent;
-
 private:
     void tick() override;
     cno::MultiFilter::Settings settings() const;
     float live (int id) const;
+    void endDrag();
 
     UiContext& ctx;
     const FilterIds ids;
     cno::MultiFilter::Settings shown;
     bool shownOn = true, dragging = false;
     float startCutoffNorm = 0.0f, startRes = 0.0f;
+    Pointer pointer;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -125,12 +126,14 @@ private:
     float pn (int offset) const              { return cno::paramInfo (cno::envParam (env, offset)).toNorm (pv (offset)); }
     juce::Point<float> handlePos (const Geo&, int handle) const;
     int handleAt (juce::Point<float>) const;
+    void endDrag();
 
     UiContext& ctx;
     int env = 0, hover = -1, drag = -1;
     float shownValues[cno::EnvP::Count] {}, liveX = -1.0f, liveY = 0.0f;
     float startA = 0.0f, startB = 0.0f;
     juce::Point<float> downAt;
+    Pointer pointer;
 };
 
 // ---------------------------------------------------------------------------------------------

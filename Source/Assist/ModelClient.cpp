@@ -1,4 +1,6 @@
 #include "ModelClient.h"
+#include "LocalHttp.h"
+#include "Plugin/SafeJson.h"
 
 namespace cnoidal::assist
 {
@@ -8,69 +10,91 @@ namespace
     juce::var object()                                                   { return juce::var (new juce::DynamicObject()); }
     void set (juce::var& obj, const char* key, const juce::var& value)   { obj.getDynamicObject()->setProperty (key, value); }
 
-    // A generous limit: reading a long prompt for the first time takes a while before any text comes back.
-    constexpr int kTimeoutMs = 10 * 60 * 1000;
-
-    // Not connected yet: the caller connects, so that it can first make the stream known to cancel().
-    std::unique_ptr<juce::WebInputStream> prepare (const juce::URL& url, bool post, int timeoutMs)
-    {
-        auto stream = std::make_unique<juce::WebInputStream> (url, post);
-        stream->withConnectionTimeout (timeoutMs);
-        if (post)
-        {
-            stream->withExtraHeaders ("Content-Type: application/json");
-            stream->withCustomRequestCommand ("POST");
-        }
-        return stream;
-    }
-
-    std::unique_ptr<juce::WebInputStream> open (const juce::URL& url, bool post, int* status, int timeoutMs)
-    {
-        auto stream = prepare (url, post, timeoutMs);
-        const bool connected = stream->connect (nullptr);
-        if (status != nullptr)
-            *status = stream->getStatusCode();
-        if (! connected || stream->isError())
-            return nullptr;
-        return stream;
-    }
+    // Far more than any answer the reply format allows (a whole sound is a few kilobytes).
+    constexpr int kMaxReplyChars = 256 * 1024;
 
     juce::String errorIn (const juce::var& data)
     {
         if (! data.isObject() || ! data.hasProperty ("error")) return {};
         const juce::var& e = data["error"];
         const juce::String message = e.isObject() ? e.getProperty ("message", "").toString() : e.toString();
-        return message.isEmpty() ? juce::String ("The model server reported an error.") : message;
+        return message.isEmpty() ? juce::String ("The model server reported an error.") : message.substring (0, 300);
     }
 }
 
 // =============================================================================================
-LocalServerClient::LocalServerClient (juce::String baseUrl)
-    : base (baseUrl.isEmpty() ? defaultUrl() : baseUrl.trimCharactersAtEnd ("/"))
+LocalServerClient::LocalServerClient (int p, juce::String k) : port (p), key (std::move (k))
 {
+}
+
+int LocalServerClient::portFromUrl (const juce::String& url)
+{
+    // Only this computer: anything else is refused, since nothing here should leave it.
+    const juce::String rest = url.trim().fromFirstOccurrenceOf ("://", false, false);
+    const juce::String host = (rest.isEmpty() ? url.trim() : rest).upToFirstOccurrenceOf ("/", false, false);
+    const juce::String name = host.upToLastOccurrenceOf (":", false, false), number = host.fromLastOccurrenceOf (":", false, false);
+    if (! (name == "127.0.0.1" || name == "localhost") || ! number.containsOnly ("0123456789") || number.isEmpty())
+        return -1;
+    const int p = number.getIntValue();
+    return p > 0 && p <= 65535 ? p : -1;
+}
+
+void LocalServerClient::setEndpoint (int p, const juce::String& k)
+{
+    const juce::ScopedLock sl (streamLock);
+    port = p;
+    key = k;
+}
+
+juce::String LocalServerClient::address() const
+{
+    const juce::ScopedLock sl (streamLock);
+    return "127.0.0.1:" + juce::String (port);
+}
+
+juce::String LocalServerClient::name() const
+{
+    return model.isEmpty() ? address() : model + " at " + address();
+}
+
+void LocalServerClient::setTiming (Timing t)
+{
+    const juce::ScopedLock sl (streamLock);
+    timing = t;
 }
 
 bool LocalServerClient::isReady (juce::String& detail)
 {
-    int status = 0;
-    auto health = open (juce::URL (base + "/health"), false, &status, 5000);
-    if (health == nullptr)
+    int p = 0;
+    juce::String k;
     {
-        detail = "No model server answers at " + base + ". Start it with scripts/ai-server.sh start";
+        const juce::ScopedLock sl (streamLock);
+        p = port;
+        k = key;
+    }
+    LocalHttp::Limits limits;
+    limits.connectMs = 3000;
+    limits.quietMs = 5000;
+    limits.totalMs = 10000;
+
+    juce::String body;
+    const int status = localGet (p, "/health", k, &body, limits);
+    if (status == 0)
+    {
+        detail = "No model server answers at " + address() + ".";
         return false;
     }
-    const juce::String body = health->readEntireStreamAsString();
     if (status != 200)
     {
-        detail = "The model server at " + base + " is starting up or unwell (" + juce::String (status) + "): " + body.substring (0, 200);
+        detail = "The model server at " + address() + " is starting up or unwell (" + juce::String (status) + "): " + body.substring (0, 200);
         return false;
     }
 
-    status = 0;
-    if (auto models = open (juce::URL (base + "/v1/models"), false, &status, 5000))
+    body.clear();
+    if (localGet (p, "/v1/models", k, &body, limits) == 200)
     {
         juce::var list;
-        if (juce::JSON::parse (models->readEntireStreamAsString(), list).wasOk())
+        if (parseJson (body, list, kMaxReplyBytes).wasOk())
             if (auto* data = list["data"].getArray())
                 if (! data->isEmpty())
                     model = juce::File::createFileWithoutCheckingPath (data->getReference (0).getProperty ("id", "").toString()).getFileNameWithoutExtension();
@@ -116,48 +140,104 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         return reply;
     };
 
-    // The stream is made known before it connects, so that cancel() can end the wait at any point.
-    auto stream = prepare (juce::URL (base + "/v1/chat/completions").withPOSTData (juce::JSON::toString (body, true)), true, kTimeoutMs);
+    int p = 0;
+    juce::String k;
+    LocalHttp::Limits limits;
+    {
+        const juce::ScopedLock sl (streamLock);
+        p = port;
+        k = key;
+        limits.connectMs = timing.connectMs;
+        limits.quietMs = timing.quietMs;
+        limits.totalMs = timing.totalMs;
+    }
+    const juce::String where = "127.0.0.1:" + juce::String (p);
+    bool finished = false;                                              // the server said the reply is complete
+    if (request.timeLimitMs > 0)
+        limits.totalMs = limits.totalMs > 0 ? juce::jmin (limits.totalMs, request.timeLimitMs) : request.timeLimitMs;
+    const auto minutes = [] (int milliseconds)
+    {
+        const int m = juce::jmax (1, juce::roundToInt (milliseconds / 60000.0));
+        return milliseconds < 60000 ? juce::String (juce::jmax (1, milliseconds / 1000)) + " seconds" : juce::String (m) + (m == 1 ? " minute" : " minutes");
+    };
+    // What went wrong with the connection, in words. `begun`: some of the reply had come.
+    const auto failure = [&] (const LocalHttp& h, bool begun)
+    {
+        using P = LocalHttp::Problem;
+        switch (h.problem())
+        {
+            case P::noAnswer:
+                return "No model server answers at " + where + ".";
+            case P::timedOut:
+                reply.timedOut = true;
+                if (limits.totalMs > 0 && juce::Time::getMillisecondCounterHiRes() - started >= limits.totalMs - 100)
+                    return "The model took longer than " + minutes (limits.totalMs) + " over its reply, so it was given up on.";
+                return begun ? "The model stopped answering in the middle of its reply (nothing for " + minutes (limits.quietMs) + ")."
+                             : "The model did not begin its reply within " + minutes (limits.quietMs) + ".";
+            case P::cutOff:
+                return juce::String ("The connection to the model ended before its reply was complete. It may have been stopped, or ended by itself.");
+            case P::tooLong:
+                return juce::String ("The model's reply was far longer than any reply should be, so it was not read to the end.");
+            case P::malformed:
+                return "What came back from " + where + " was not understood.";
+            case P::cancelled:
+            case P::none:
+                break;
+        }
+        return juce::String ("Cancelled.");
+    };
+    limits.lineBytes = kMaxReplyBytes;
+
+    // The exchange is made known before it connects, so that cancel() can end the wait at any point.
+    LocalHttp http (p, limits);
     struct Reading
     {
-        Reading (LocalServerClient& c, juce::WebInputStream* s) : client (c)   { const juce::ScopedLock sl (client.streamLock); client.reading = s; }
-        ~Reading()                                                             { const juce::ScopedLock sl (client.streamLock); client.reading = nullptr; }
+        Reading (LocalServerClient& c, LocalHttp* h) : client (c)  { const juce::ScopedLock sl (client.streamLock); client.reading = h; }
+        ~Reading()                                                 { const juce::ScopedLock sl (client.streamLock); client.reading = nullptr; }
         LocalServerClient& client;
     };
-    const Reading known (*this, stream.get());
+    const Reading known (*this, &http);
     if (stopped.load())
         return gaveUp();
 
-    const bool connected = stream->connect (nullptr);
-    const int status = stream->getStatusCode();
-    if (stopped.load())
+    juce::StringArray headers { "Content-Type: application/json" };
+    if (k.isNotEmpty())
+        headers.add ("Authorization: Bearer " + k);
+    const bool answered = http.send ("POST", "/v1/chat/completions", headers, juce::JSON::toString (body, true));
+    if (stopped.load() || http.problem() == LocalHttp::Problem::cancelled)
         return gaveUp();
-    if (! connected || stream->isError())
+    if (! answered)
     {
-        reply.error = "No model server answers at " + base + ". Start it with scripts/ai-server.sh start";
+        reply.error = failure (http, false);
         return reply;
     }
-    if (status != 200)
+    if (http.status() != 200)
     {
-        const juce::String text = stream->readEntireStreamAsString();
+        // A redirect is not followed: what was asked goes to this server or nowhere.
+        juce::String text;
+        http.readAll (text);
         juce::var parsed;
-        const juce::String message = juce::JSON::parse (text, parsed).wasOk() ? errorIn (parsed) : juce::String();
-        reply.error = "The model server refused the request (" + juce::String (status) + "): " + (message.isNotEmpty() ? message : text.substring (0, 300));
+        const juce::String message = parseJson (text, parsed, kMaxReplyBytes).wasOk() ? errorIn (parsed) : juce::String();
+        reply.error = "The model server refused the request (" + juce::String (http.status()) + "): " + (message.isNotEmpty() ? message : text.substring (0, 300));
         return reply;
     }
 
     // The reply arrives as a stream of lines, each "data: {...}", ending with "data: [DONE]".
-    while (! stream->isExhausted())
+    juce::String line;
+    while (http.readLine (line))
     {
         if (stopped.load())
             return gaveUp();
-        const juce::String line = stream->readNextLine();
         if (! line.startsWith ("data:")) continue;
         const juce::String payload = line.substring (5).trim();
-        if (payload == "[DONE]") break;
+        if (payload == "[DONE]")
+        {
+            finished = true;
+            break;
+        }
 
         juce::var chunk;
-        if (juce::JSON::parse (payload, chunk).failed()) continue;
+        if (parseJson (payload, chunk, kMaxReplyBytes).failed()) continue;
         if (const juce::String problem = errorIn (chunk); problem.isNotEmpty())
         {
             reply.error = problem;
@@ -174,10 +254,19 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
                     if (reply.text.isEmpty())
                         reply.secondsToFirstText = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
                     reply.text << piece;
+                    if (reply.text.length() > kMaxReplyChars)
+                    {
+                        reply.text.clear();
+                        reply.error = "The model's reply was far longer than any reply should be, so it was not read to the end.";
+                        return reply;
+                    }
                     if (onText) onText (reply.text);
                 }
-                if (choice["finish_reason"].toString() == "length")
+                const juce::String reason = choice["finish_reason"].toString();
+                if (reason == "length")
                     reply.cutOff = true;
+                if (reason.isNotEmpty() && reason != "null")
+                    finished = true;
             }
 
         if (chunk["usage"].isObject())
@@ -194,10 +283,24 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         }
     }
 
-    if (stopped.load())
+    if (stopped.load() || http.problem() == LocalHttp::Problem::cancelled)
         return gaveUp();
-
     reply.seconds = (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0;
+    if (http.problem() != LocalHttp::Problem::none && ! finished)
+    {
+        reply.error = failure (http, reply.text.isNotEmpty());
+        reply.text.clear();
+        return reply;
+    }
+
+    // A stream that simply stops is not a reply, however much text came before: the server
+    // says when it has finished ("[DONE]", or a reason for stopping).
+    if (! finished)
+    {
+        reply.error = "The connection to the model ended before its reply was complete. It may have been stopped, or ended by itself.";
+        reply.text.clear();
+        return reply;
+    }
     reply.ok = reply.text.isNotEmpty();
     if (! reply.ok)
         reply.error = "The model server sent back an empty reply.";
@@ -218,7 +321,8 @@ ModelReply ScriptedClient::complete (const ModelRequest& request, const OnText& 
     ModelReply reply;
     const size_t index = seen.size();
     seen.push_back (request);
-    for (int waited = 0; waited < delayMs && ! stopped.load(); waited += 10)
+    const int wait = request.timeLimitMs > 0 ? juce::jmin (delayMs, request.timeLimitMs) : delayMs;
+    for (int waited = 0; waited < wait && ! stopped.load(); waited += 10)
         juce::Thread::sleep (10);
     if (stopped.load())
     {
@@ -229,6 +333,12 @@ ModelReply ScriptedClient::complete (const ModelRequest& request, const OnText& 
     if (index >= replies.size())
     {
         reply.error = "The script has no reply left.";
+        return reply;
+    }
+    if (request.timeLimitMs > 0 && delayMs > request.timeLimitMs)
+    {
+        reply.timedOut = true;
+        reply.error = "The model took longer than allowed over its reply, so it was given up on.";
         return reply;
     }
     reply.text = replies[index];

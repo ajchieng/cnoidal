@@ -9,7 +9,7 @@ namespace
     constexpr int kMaxDelivered = 40;
 
     double now()                                    { return juce::Time::getMillisecondCounterHiRes(); }
-    juce::String asData (const Sound& sound)        { return juce::JSON::toString (sound.toVar(), true); }
+    juce::int64 fingerprint (const Sound& sound)    { return juce::JSON::toString (sound.toVar(), true).hashCode64(); }
 
     // "Ask: warm pad that opens slowly", cut to a length that fits a menu
     juce::String stepNameFor (const juce::String& request)
@@ -31,19 +31,22 @@ namespace
 Session::Session (const PresetManager& p)
     : juce::Thread ("Cnoidal ask"), presets (p), server (std::make_unique<ModelServer>())
 {
-    client = std::make_unique<LocalServerClient> (server->config().url());
+    client = std::make_unique<LocalServerClient> (server->config().port);
     shown.modelName = server->modelName();
+    shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
 }
 
 Session::~Session()
 {
-    cancelPendingUpdate();
+    // The thread stops first: until it has, it may still finish a request and ask for the hand-over.
     cancelled.store (true);
     client->cancel();
     signalThreadShouldExit();
     notify();
     stopThread (30000);
+    cancelPendingUpdate();
+    server->leave();                        // the last Cnoidal to close takes a model that START began with it
 }
 
 void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelServer::Config& config)
@@ -54,10 +57,11 @@ void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelSer
     if (scripted != nullptr)
         client = std::move (scripted);
     else
-        client = std::make_unique<LocalServerClient> (config.url());
+        client = std::make_unique<LocalServerClient> (config.port);
 
     const juce::ScopedLock sl (lock);
     shown.modelName = server->modelName();
+    shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
     shown.modelKnown = false;
 }
@@ -95,15 +99,16 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
     job.kind = Job::Kind::ask;
     job.request = request;
     job.mode = mode;
+    job.revision = soundRevision ? soundRevision() : 0;
     for (const auto& info : presets.presets())
         if (info.factory)
             job.factory.add (info);
 
-    juce::String data;
+    juce::int64 print = 0;
     if (mode == Mode::changeSound)
     {
         job.sound = inTheSynth;
-        data = asData (inTheSynth);
+        print = fingerprint (inTheSynth);
     }
 
     {
@@ -117,12 +122,17 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
         {
             const Delivered* match = nullptr;
             for (auto it = delivered.rbegin(); it != delivered.rend() && match == nullptr; ++it)
-                if (it->data == data) match = &*it;
+                if (it->fingerprint == print) match = &*it;
             for (auto it = delivered.rbegin(); it != delivered.rend() && match == nullptr; ++it)
                 if (it->name == inTheSynth.patch.name) match = &*it;
             if (match != nullptr)
                 job.earlier = match->requests;
         }
+
+        held.reset();                       // asking for something else leaves a sound that was held behind
+        shown.stopNeedsConfirm = false;
+        shown.held = false;
+        shown.heldName.clear();
 
         shown.busy = true;
         shown.stage = "prepare";
@@ -130,11 +140,10 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
         shown.log.push_back (entry (Entry::Kind::request, request));
         while ((int) shown.log.size() > kMaxLogEntries)
             shown.log.erase (shown.log.begin());
+        cancelled.store (false);            // before the job can be seen, or an earlier CANCEL could be taken for this one's
         jobs.push_back (std::move (job));
     }
 
-    cancelled.store (false);
-    client->resume();
     touched();
     wake();
     return true;
@@ -146,9 +155,23 @@ void Session::cancel()
         const juce::ScopedLock sl (lock);
         if (! shown.busy)
             return;
+
+        // Still waiting behind START: it is taken out of the queue, and the start goes on.
+        for (auto it = jobs.begin(); it != jobs.end(); ++it)
+            if (it->kind == Job::Kind::ask)
+            {
+                jobs.erase (it);
+                shown.busy = false;
+                shown.stage.clear();
+                shown.log.push_back (entry (Entry::Kind::note, "Cancelled. The sound in the synth was left as it is."));
+                while ((int) shown.log.size() > kMaxLogEntries)
+                    shown.log.erase (shown.log.begin());
+                touched();
+                return;
+            }
+        cancelled.store (true);
     }
-    cancelled.store (true);
-    client->cancel();
+    client->cancel();                       // the request under way, whichever wait it is in
     notify();
 }
 
@@ -165,15 +188,35 @@ void Session::startModel()
             if (waiting.kind == Job::Kind::start)
                 return;
         shown.modelBusy = true;
+        stopAsked.store (false);            // (before the job can be seen)
         jobs.push_back (std::move (job));
     }
-    stopAsked.store (false);
     touched();
     wake();
 }
 
-void Session::stopModel()
+void Session::stopModel (bool forEveryone)
 {
+    // Somebody else is using the model too (another window, the standalone application): STOP
+    // would cut them off, so it asks first.
+    if (! forEveryone && server->othersUsing())
+    {
+        {
+            const juce::ScopedLock sl (lock);
+            shown.stopNeedsConfirm = true;
+            shown.log.push_back (entry (Entry::Kind::note, "Another Cnoidal is using the model too, and STOP would cut it off. "
+                                                           "STOP FOR ALL stops it for every one of them."));
+            while ((int) shown.log.size() > kMaxLogEntries)
+                shown.log.erase (shown.log.begin());
+        }
+        touched();
+        return;
+    }
+    {
+        const juce::ScopedLock sl (lock);
+        shown.stopNeedsConfirm = false;
+    }
+
     cancel();                               // a request that is under way has nothing left to talk to
     Job job;
     job.kind = Job::Kind::stop;
@@ -183,10 +226,18 @@ void Session::stopModel()
             if (waiting.kind == Job::Kind::stop)
                 return;
         shown.modelBusy = true;
+        shown.modelStopping = true;
+        stopAsked.store (true);
         jobs.push_back (std::move (job));
     }
-    stopAsked.store (true);
+    client->cancel();                       // the reference being read after START, too
     touched();
+    wake();
+}
+
+void Session::useStranger()
+{
+    trustAsked.store (true);
     wake();
 }
 
@@ -213,13 +264,66 @@ void Session::handleAsyncUpdate()
 {
     std::optional<Sound> sound;
     juce::String name;
+    juce::int64 revision = 0;
     {
         const juce::ScopedLock sl (lock);
         sound.swap (finished);
         name = finishedName;
+        revision = finishedRevision;
+    }
+
+    if (sound.has_value())
+    {
+        // The answer was a long time coming. If the sound in the synth is no longer the one the
+        // request was sent from, loading the answer would throw away whatever was done to it in
+        // the meantime (and undo cannot always bring that back): the player decides.
+        if (soundRevision && soundRevision() != revision)
+        {
+            const juce::ScopedLock sl (lock);
+            shown.held = true;
+            shown.heldName = sound->patch.name;
+            shown.log.push_back (entry (Entry::Kind::note, "The sound in the synth changed while this one was being made, so it has not been loaded. "
+                                                           "LOAD IT puts it in the synth, KEEP MINE leaves the synth as it is."));
+            while ((int) shown.log.size() > kMaxLogEntries)
+                shown.log.erase (shown.log.begin());
+            held = std::move (sound);
+            heldStep = name;
+        }
+        else if (onSound)
+            onSound (*sound, name);
+    }
+    touched();
+}
+
+void Session::loadHeld()
+{
+    std::optional<Sound> sound;
+    juce::String name;
+    {
+        const juce::ScopedLock sl (lock);
+        sound.swap (held);
+        name = heldStep;
+        shown.held = false;
+        shown.heldName.clear();
     }
     if (sound.has_value() && onSound)
         onSound (*sound, name);
+    touched();
+}
+
+void Session::keepMine()
+{
+    {
+        const juce::ScopedLock sl (lock);
+        if (! held.has_value())
+            return;
+        held.reset();
+        shown.held = false;
+        shown.heldName.clear();
+        shown.log.push_back (entry (Entry::Kind::note, "Kept the sound in the synth. The new one was not loaded."));
+        while ((int) shown.log.size() > kMaxLogEntries)
+            shown.log.erase (shown.log.begin());
+    }
     touched();
 }
 
@@ -289,7 +393,14 @@ void Session::lookAtModel()
 {
     if (pinned.load())
         return;
-    const ModelServer::Status status = server->check();
+    if (trustAsked.exchange (false))
+        server->trustStranger (true);
+    ModelServer::Status status = server->check();
+
+    // A model that START began, asleep, that nobody is using any more (whoever used it closed or
+    // crashed without stopping it): it goes, rather than hold its memory until someone finds it.
+    if (! testing && server->retireIfOrphaned (status))
+        status = server->check();
     const bool settled = status.state != ModelServer::State::loading;
     nextLook = now() + (settled ? 2500.0 : 700.0);
 
@@ -298,10 +409,15 @@ void Session::lookAtModel()
         if (shown.modelKnown && shown.model == status)
             return;
         if (! shown.modelKnown || shown.model.state != status.state)
+        {
             shown.modelSince = now();
+            shown.stopNeedsConfirm = false;
+        }
         shown.model = status;
         shown.modelKnown = true;
         shown.modelName = server->modelName();
+        shown.modelProgram = server->programPath();
+    shown.modelProgram = server->programPath();
         shown.modelGigabytes = server->modelGigabytes();
     }
     touched();
@@ -324,7 +440,7 @@ bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
         return false;
 
     player = std::make_unique<EnginePlayer>();
-    player->shouldStop = [this] { return threadShouldExit(); };
+    player->shouldStop = [this] { return threadShouldExit() || cancelled.load(); };
     designer = std::make_unique<SoundDesigner> (*client, std::move (catalog), [this] (Sound& sound)
     {
         setStage ("listen");
@@ -405,6 +521,11 @@ bool Session::waitForModel()
             case State::failed:
                 add (entry (Entry::Kind::error, "The model could not be started: " + status.detail));
                 return false;
+            case State::stranger:
+                add (entry (Entry::Kind::error, "Something answers on port " + juce::String (status.port) + " that was not started by Cnoidal or its script"
+                                                    + (status.detail.isNotEmpty() ? " (" + status.detail + ")" : juce::String())
+                                                    + ", so your request was not sent to it. USE IT sends requests to it anyway; START runs the model beside it."));
+                return false;
         }
     }
     add (entry (Entry::Kind::error, "The model is still loading after ten minutes."));
@@ -421,6 +542,10 @@ void Session::perform (Job& job)
 
     if (job.kind == Job::Kind::start)
     {
+        client->resume();                   // an earlier CANCEL must not call off this start's reading
+        if (stopAsked.load())
+            client->cancel();
+        server->holdLease();                // this Cnoidal uses the model from now on
         const juce::String error = server->start();
         lookAtModel();
         if (error.isNotEmpty())
@@ -445,6 +570,10 @@ void Session::perform (Job& job)
         {
             {
                 const juce::ScopedLock sl (lock);
+                client->setEndpoint (shown.model.port, server->key());
+            }
+            {
+                const juce::ScopedLock sl (lock);
                 shown.modelReading = true;
                 shown.modelSince = now();
             }
@@ -459,6 +588,7 @@ void Session::perform (Job& job)
         {
             const juce::ScopedLock sl (lock);
             shown.modelBusy = false;
+            shown.modelReading = false;
         }
         touched();
         return;
@@ -475,6 +605,7 @@ void Session::perform (Job& job)
         {
             const juce::ScopedLock sl (lock);
             shown.modelBusy = false;
+            shown.modelStopping = false;
         }
         touched();
     }
@@ -483,7 +614,8 @@ void Session::perform (Job& job)
 void Session::performAsk (Job& job)
 {
     const juce::String gaveUp = "Cancelled. The sound in the synth was left as it is.";
-    if (cancelled.load())
+    client->resume();
+    if (cancelled.load())                   // (looked at after resume(), so a CANCEL in between still reaches the client)
     {
         add (entry (Entry::Kind::note, gaveUp));
         finish();
@@ -500,6 +632,7 @@ void Session::performAsk (Job& job)
 
     if (! testing)
     {
+        server->holdLease();
         if (! waitForModel())
         {
             finish();
@@ -510,6 +643,7 @@ void Session::performAsk (Job& job)
             const juce::ScopedLock sl (lock);
             status = shown.model;
         }
+        client->setEndpoint (status.port, server->key());
         const bool asleep = status.state == ModelServer::State::asleep;
         if ((asleep || readFor != status.pid) && ! readReference (asleep))
         {
@@ -555,6 +689,9 @@ void Session::performAsk (Job& job)
 
         juce::StringArray requests = job.earlier;
         requests.add (job.request);
+        if (requests.size() > SoundDesigner::kMaxEarlier)
+            requests.removeRange (0, requests.size() - SoundDesigner::kMaxEarlier);
+        const juce::int64 print = fingerprint (sound);
 
         {
             const juce::ScopedLock sl (lock);
@@ -564,12 +701,13 @@ void Session::performAsk (Job& job)
             shown.heard = turn.heard;
             shown.heardName = sound.patch.name;
 
-            delivered.push_back ({ asData (sound), sound.patch.name, requests });
+            delivered.push_back ({ print, sound.patch.name, requests });
             while ((int) delivered.size() > kMaxDelivered)
                 delivered.pop_front();
 
             finished = sound;
             finishedName = stepNameFor (job.request);
+            finishedRevision = job.revision;
         }
         touched();
         triggerAsyncUpdate();

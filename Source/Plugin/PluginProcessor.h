@@ -25,6 +25,10 @@ inline juce::String toJuce (const std::string& s)   { return juce::String::fromU
 
 class CnoidalProcessor : public juce::AudioProcessor
 {
+    // Declared first, so it goes last: held while everything else is taken down (see the destructor).
+    std::unique_ptr<juce::MessageManagerLock> teardownLock;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);  // for work that ends after this has gone
+
 public:
     CnoidalProcessor();
     ~CnoidalProcessor() override;
@@ -77,7 +81,8 @@ public:
     void setMacroName (int macro, const juce::String& name);
     void setPatchInfo (const juce::String& author, const juce::String& notes);
 
-    // reference: "factory:<name>", "user:<name>" (tables) or "file:<path>" (samples).
+    // reference: "factory:<name>", "user:<name>" (tables) or "sample:<path in the samples folder>".
+    // importSample keeps a copy of a file from anywhere else in the samples folder.
     // All return an error message, or an empty string on success.
     juce::String setOscTable (int osc, const juce::String& reference);
     juce::String setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop);
@@ -99,6 +104,12 @@ public:
     int  currentPresetIndex() const;                         // -1 if the patch is not in the preset list
     juce::String loadPreset (int index);                     // returns an error message, or empty
     void stepPreset (int direction);
+
+    // The same for the window: the sample files a preset names are read on a thread of their own
+    // first, so the window does not stop while they load, and the sound changes once they have.
+    // `then` gets the error message, or empty, on the message thread. Message thread.
+    void loadPresetSoon (int index, std::function<void (const juce::String&)> then = {});
+    void stepPresetSoon (int direction);
     void initPatch();
     juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author);
     juce::String loadPresetFile (const juce::File& file);
@@ -145,14 +156,25 @@ public:
     // host and the panel). A timer calls this thirty times a second; the tests call it directly.
     void serviceControllers();
 
+    // Milliseconds for what is decided by time on the message thread: which edits are one step for
+    // undo, when a controller has come to rest, when learning gives up. A test gives a clock it
+    // steps forward itself, instead of waiting; an empty one is the system's clock.
+    void setClockForTests (std::function<juce::uint32()> clock);
+
     // ---- for the editor and the tools ----
     cno::Engine& engine() noexcept                           { return *synth; }
+    // The on-screen keyboard. Its notes reach the audio thread through a queue that takes no lock,
+    // and the notes the host plays reach its display the other way, on the message thread.
     juce::MidiKeyboardState keyboardState;
     void panic()                                             { synth->requestPanic(); }
     std::atomic<float> uiScale { 1.0f };
     std::atomic<int>   uiTab { 0 };
     std::atomic<int>   uiOpenOsc { -1 };       // the oscillator row opened to show all its controls, -1 for none
     std::atomic<float> cpuLoad { 0.0f };
+
+    // Not empty when the host handed over a state this version cannot read (one saved by a newer
+    // Cnoidal): what to tell the player. That state is saved back unchanged until something is edited.
+    juce::String stateNotice() const;
 
     // The whole sound as JSON (the preset format); with the session extras when asked.
     juce::var stateToVar (bool forSession) const;
@@ -173,6 +195,7 @@ private:
     void clearHistory();
     void restore (const Edit& edit, bool back);
     void gestureChanged (int parameterIndex, bool starting);
+    void valueMoved (int parameterIndex);
 
     // controllers
     bool controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept;
@@ -183,7 +206,7 @@ private:
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<std::atomic<float>*> raw;
 
-    juce::CriticalSection stateLock;                // held for the whole of any change to the patch
+    mutable juce::CriticalSection stateLock;        // held for the whole of any change to the patch, and to read it whole
     mutable juce::CriticalSection patchLock;        // held briefly, to read or swap the members below
     Patch current;
     bool userPreset = false;                        // the patch came from the user's folder, not from the factory bank
@@ -207,6 +230,8 @@ private:
     // ---- undo ----
     mutable juce::CriticalSection historyLock;
     EditHistory history;
+    std::function<juce::uint32()> clock;            // (see setClockForTests)
+    juce::uint32 millisecondsNow() const            { return clock ? clock() : juce::Time::getMillisecondCounter(); }
     std::atomic<int> historyChanges { 0 };
     std::atomic<bool> restoring { false };          // an undo or redo is being put back: nothing is recorded
     std::atomic<bool> editActive { false };         // a change is being collected into pendingEdit (message thread)
@@ -218,6 +243,7 @@ private:
     std::vector<char>  gestureOpen, gestureWasModified;
     std::vector<int>   gestureEpoch;
     bool controllerGesture = false;                 // the gesture being opened or closed belongs to a MIDI controller
+    std::atomic<bool> transportRunning { false };   // the host's song is playing (audio thread writes)
 
     // ---- MIDI learn ----
     struct ControllerValue
@@ -230,10 +256,12 @@ private:
     std::atomic<int> learnTarget { -1 }, heardController { -1 };
     std::atomic<int> learnEvents { 0 }, learnedCc { -1 }, learnedParam { -1 };
     juce::uint32 learnStarted = 0;
+    juce::uint32 lastSettingsLook = 0;
 
     // audio thread: parameters a controller has moved and the host has not been told about yet
     std::vector<int> heldIds;
     std::vector<float> heldValue;
+    std::vector<float> heldRaw;                     // the parameter's own value when its controller last moved
     std::vector<char> isHeld;
 
     // message thread: the gestures opened for controllers
@@ -244,11 +272,31 @@ private:
     struct ControllerTimer;
     std::unique_ptr<ControllerTimer> controllerTimer;
 
+    // ---- the on-screen keyboard ----
+    struct KeyNote { juce::uint8 note = 0; float velocity = 0.0f; bool on = false; };
+    static constexpr int kKeyQueue = 256;
+    struct KeyboardFeed;
+    std::unique_ptr<KeyboardFeed> keyboardFeed;
+    juce::AbstractFifo keysToAudio { kKeyQueue }, keysToDisplay { kKeyQueue };
+    KeyNote keysToAudioData[kKeyQueue], keysToDisplayData[kKeyQueue];
+    bool echoingKeys = false;                       // (message thread) the display is being told; not a note to play
+    void showPlayedKeys();                          // message thread: notes the host played, onto the keyboard
+
     static constexpr int kMaxEvents = 4096;
     std::vector<cno::Event> events;
     std::vector<float> scratch;
     int scratchSize = 0;
     double lastBpm = 120.0;
+
+    // preset loads from the window (message thread)
+    std::unique_ptr<juce::ThreadPool> loader;
+    int pendingPreset = -1;                         // the last one asked for and not loaded yet
+    juce::String loadPresetFrom (const PresetInfo& info, const juce::var& data);
+
+    // a state this version could not read, kept to be handed back as it was (stateLock)
+    juce::MemoryBlock unreadableState;
+    juce::String unreadableNotice;
+    int unreadableAt = 0;                           // historyChanges + stateEpoch when it came: any edit moves it
     double loadSmoothed = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CnoidalProcessor)

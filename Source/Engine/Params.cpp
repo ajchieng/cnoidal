@@ -9,8 +9,12 @@ namespace cno
 {
 
 // ---------------------------------------------------------------------------------------------
+// A position or a value that is not a number stands for nothing: the default takes its place.
+// Every modulated value passes through toValue(), so this also covers a route gone wrong.
 float ParamInfo::toValue (float n) const noexcept
 {
+    if (! std::isfinite (n))
+        return def;
     n = clamp01 (n);
     if (isDiscrete())
         return min + std::round (n * (max - min));
@@ -30,6 +34,8 @@ float ParamInfo::toNorm (float value) const noexcept
 {
     if (max <= min)
         return 0.0f;
+    if (! std::isfinite (value))
+        value = def;
     value = clamp (value, min, max);
     const float lin = (value - min) / (max - min);
     if (isDiscrete())
@@ -196,6 +202,8 @@ bool ParamInfo::parse (const std::string& text, float& out) const
         default: break;
     }
 
+    if (! std::isfinite (v))
+        return false;                                               // "nan", "inf", "1e999": text, not a value
     out = clamp ((float) v, min, max);
     if (isDiscrete())
         out = std::round (out);

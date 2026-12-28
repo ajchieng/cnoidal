@@ -185,7 +185,9 @@ void parameterTable()
         float parsed = 0.0f;
         const std::string text = p.format (p.def);
         expect (! text.empty(), "default formats to text", p.id);
-        if (p.parse (text, parsed))
+        const bool parses = p.parse (text, parsed);
+        expect (parses, "formatted default can be read back", p.id + " '" + text + "'");
+        if (parses)
             expect (std::abs (p.toNorm (parsed) - p.toNorm (p.def)) < 0.02f, "formatted default parses back", p.id + " '" + text + "'");
     }
 }

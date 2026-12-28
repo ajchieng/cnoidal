@@ -400,9 +400,10 @@ void ChorusFx::process (float* l, float* r, int n, const float* v) noexcept
         {
             const float in = ch[c][i];
             const float base = ph + 0.25f * (float) c;
-            const float t0 = line[c].readCubic (d + dep * sin01 (wrap01 (base)));
-            const float t1 = line[c].readCubic (d + dep * sin01 (wrap01 (base + 0.3333333f)));
-            const float t2 = line[c].readCubic (d + dep * sin01 (wrap01 (base + 0.6666667f)));
+            // (at least two samples back: nearer than that the cubic read reaches round to the oldest sample)
+            const float t0 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base))));
+            const float t1 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.3333333f))));
+            const float t2 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.6666667f))));
             line[c].write (in + fb * t0);
             ch[c][i] = in * dryG + (t0 + t1 + t2) * wetG;
         }
@@ -532,7 +533,7 @@ void PhaserFx::process (float* l, float* r, int n, const float* v) noexcept
 double DelayFx::timeSeconds (const float* v, double bpm) noexcept
 {
     double seconds = v[pid::DelaySync] > 0.5f
-                       ? divisionBeats ((int) std::lround (v[pid::DelayDiv])) * 60.0 / std::max (bpm, 20.0)
+                       ? divisionBeats ((int) std::lround (v[pid::DelayDiv])) * 60.0 / std::max (bpm, 1.0)
                        : (double) v[pid::DelayTime] * 0.001;
     while (seconds > (double) kMaxSeconds) seconds *= 0.5;      // stay in time with the tempo
     return std::max (seconds, 0.001);
@@ -547,12 +548,31 @@ void DelayFx::prepare (float sampleRate)
 
 void DelayFx::reset() noexcept
 {
-    for (int c = 0; c < 2; ++c) { line[c].clear(); lpState[c] = hpState[c] = 0.0f; }
+    // Two lines of four seconds are megabytes to clear: done a slice at a time while the delay is
+    // off (tidy), or all at once if it runs again before then.
+    for (int c = 0; c < 2; ++c) lpState[c] = hpState[c] = 0.0f;
+    clearFrom = 0;
     fresh = true;
+}
+
+void DelayFx::tidy() noexcept
+{
+    if (clearFrom < 0)
+        return;
+    const int size = line[0].size();
+    const int to = std::min (size, clearFrom + 16384);
+    for (int c = 0; c < 2; ++c)
+        line[c].clearRange (clearFrom, to);
+    clearFrom = to >= size ? -1 : to;
 }
 
 void DelayFx::process (float* l, float* r, int n, const float* v, double bpm) noexcept
 {
+    if (clearFrom >= 0)
+    {
+        for (int c = 0; c < 2; ++c) line[c].clearRange (clearFrom, line[c].size());
+        clearFrom = -1;
+    }
     const int mode = clampi ((int) std::lround (v[pid::DelayMode]), 0, DelayMode::Count - 1);
     const float samples = (float) (timeSeconds (v, bpm) * (double) sr);
     const float maxDelay = (float) line[0].capacity() - 2.0f;
@@ -647,6 +667,7 @@ namespace
     constexpr float kRevQuad[2][4]   = { { 0.479400866f, 0.876218494f, 0.976597590f, 0.997499256f },
                                          { 0.161758498f, 0.733028932f, 0.945349700f, 0.990599157f } };
     constexpr float kRevMaxScale     = 1.5f;
+    constexpr float kRevModSwing     = 0.0014f;   // the longest the modulation stretches a line, in seconds
     constexpr float kRevWet          = 0.63f;
     constexpr float kRevMonoBelowHz  = 150.0f;
 }
@@ -672,8 +693,8 @@ void ReverbFx::prepare (float sampleRate)
     {
         for (int k = 0; k < kDiffusers; ++k)
             diff[c][k].resize ((int) (sr * kRevDiffMs[c][k] * 0.001f) + 4);
-        for (int k = 0; k < kLines; ++k)
-            line[c][k].resize ((int) (sr * kRevLineMs[k] * 0.001f * kRevMaxScale) + 64);
+        for (int k = 0; k < kLines; ++k)   // room for the modulation's swing too
+            line[c][k].resize ((int) (sr * kRevLineMs[k] * 0.001f * kRevMaxScale) + (int) (kRevModSwing * sr) + 8);
         bassLp[c].set (kRevMonoBelowHz, sr, false);
         bassHp[c][0].set (kRevMonoBelowHz, sr, true);
         bassHp[c][1].set (kRevMonoBelowHz, sr, true);
@@ -713,7 +734,7 @@ void ReverbFx::process (float* l, float* r, int n, const float* v) noexcept
     const float highCoef = onePoleCoef (v[pid::ReverbHighCut], sr);
     // Twice the depth it once had: the network's resonances are sparse (about 0.4 per Hz), and moving
     // them evens out a held note's level and balance from one note to the next.
-    const float modDepth = clamp01 (v[pid::ReverbMod]) * 0.0014f * sr;
+    const float modDepth = clamp01 (v[pid::ReverbMod]) * kRevModSwing * sr;
     float dryG, wetG;
     equalPowerMix (v[pid::ReverbMix], dryG, wetG);
     wetG *= kRevWet;
@@ -1054,7 +1075,11 @@ void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder&
         const bool on = v[fxOnParam (fx)] > 0.5f;
         float a = active[fx];
 
-        if (! on && a <= 0.0f) continue;
+        if (! on && a <= 0.0f)
+        {
+            if (fx == Fx::Delay) delay.tidy();
+            continue;
+        }
         if (on && a >= 1.0f) { run (fx, l, r, n, v, bpm); continue; }
 
         // switching on or off: cross-fade against the unprocessed signal

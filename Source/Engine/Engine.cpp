@@ -75,7 +75,7 @@ void Engine::setOversample (int factor) noexcept
     const float rate = (float) (sr * os);
     ctx.engineRate = rate;
     for (int v = 0; v < kNumPhysicalVoices; ++v)
-        voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize);
+        voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize, os);
     for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
     monoVoice = -1;
     numActive = 0;
@@ -95,6 +95,7 @@ void Engine::reset() noexcept
     sustainDown = false;
     monoCount = 0; monoVoice = -1;
     numHeld = 0; numActive = 0; newest = nullptr;
+    std::memset (keyIsDown, 0, sizeof (keyIsDown));
     lastPitch = -1.0f;
     tickLeft = 0;
     masterFresh = true;
@@ -158,7 +159,9 @@ void Engine::updateParams() noexcept
 {
     for (int i = 0; i < kNumParams; ++i)
     {
-        const float t = target.v[i];
+        float t = target.v[i];
+        if (! std::isfinite (t))                                    // not a number: the last good value stays
+            t = std::isfinite (lastTarget[i]) ? lastTarget[i] : info[i].def;
         if (t == lastTarget[i] && ! paramsFresh)
             continue;
         lastTarget[i] = t;
@@ -190,6 +193,11 @@ void Engine::updateParams() noexcept
     const int mode = toInt (baseValue[pid::VoiceMode]);
     if (mode != lastVoiceMode)
     {
+        // What is sounding was started under the other mode's book-keeping, and a key-up in the new
+        // mode would not find it: it is let go here, as it is when the arpeggiator is switched on.
+        for (auto& v : voices)
+            if (v.isActive() && ! v.isReleased())
+                v.release();
         lastVoiceMode = mode;
         monoCount = 0;
         monoVoice = -1;
@@ -204,7 +212,7 @@ void Engine::beginTick() noexcept
     {
         const int i = movingList[k];
         const float d = targetNorm[i] - baseNorm[i];
-        if (std::abs (d) < 1.0e-4f)
+        if (! (std::abs (d) >= 1.0e-4f))                            // arrived (and a NaN would otherwise be carried along for good)
         {
             baseNorm[i] = targetNorm[i];
             moving[i] = false;
@@ -230,11 +238,20 @@ void Engine::beginTick() noexcept
     ctx.mpe = isOn (baseValue[pid::MpeOn]);
     ctx.mpeBendSemis = baseValue[pid::MpeBend];
 
-    // free-running LFOs; tempo-synced ones follow the song position while the transport runs
+    // free-running LFOs; tempo-synced ones follow the song position while the transport runs.
+    // A free LFO is one for all voices, so routes to its rate and smoothing are taken from the
+    // sources all of them share: the newest voice's, as for the effects (as of the last tick).
+    // With no voice last tick, or after a reset, they are the sources at rest as they are now (not
+    // what a voice of the sound before a reset left behind).
     const float dt = ctx.tickSeconds;
+    if (newest == nullptr)
+        restSources();
+    std::memcpy (freeLfoValues, baseValue, sizeof (freeLfoValues));
+    if (voicePlan.numEntries > 0)
+        voicePlan.apply (globalSrc, baseNorm, info, freeLfoValues);
     for (int l = 0; l < kNumLfos; ++l)
     {
-        const float* p = baseValue + lfoParam (l, 0);
+        const float* p = freeLfoValues + lfoParam (l, 0);
         const int type = toInt (p[LfoP::Type]);
         if (isOn (p[LfoP::Sync]))
         {
@@ -259,11 +276,12 @@ void Engine::beginTick() noexcept
             freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, p[LfoP::Rate], dt, 0.0f, 0.0f, p[LfoP::Smooth]);
     }
 
-    // free-running sequencers, the same way: locked to the song position while the transport runs
+    // free-running sequencers, the same way: locked to the song position while the transport runs,
+    // with routes to their rate, glide and swing taken from the shared sources as for the free LFOs
     ++tickCount;
     for (int q = 0; q < kNumSeqs; ++q)
     {
-        const float* p = baseValue + seqParam (q, 0);
+        const float* p = freeLfoValues + seqParam (q, 0);
         SeqSettings s;
         s.steps = toInt (p[SeqP::Steps]);
         s.mode  = SeqMode::Free;
@@ -303,22 +321,25 @@ void Engine::beginTick() noexcept
     if (newest != nullptr)
         globalSrc = newest->sources();
     else
-    {
-        for (int e = 0; e < kNumEnvs; ++e) globalSrc.set (ModSrc::Env1 + e, 0.0f);
-        for (int l = 0; l < kNumLfos; ++l) globalSrc.set (ModSrc::Lfo1 + l, freeLfo[l].out);
-        for (int m = 0; m < kNumMacros; ++m) globalSrc.set (ModSrc::Macro1 + m, ctx.macro[m]);
-        globalSrc.set (ModSrc::Velocity, 0.0f);
-        globalSrc.setBipolar (ModSrc::KeyTrack, 0.0f);
-        globalSrc.set (ModSrc::ModWheel, modWheel);
-        globalSrc.set (ModSrc::Aftertouch, global.pressure);
-        globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
-        globalSrc.set (ModSrc::Random, 0.0f);
-        globalSrc.set (ModSrc::Slide, global.slide);
-        for (int q = 0; q < kNumSeqs; ++q) globalSrc.setBipolar (ModSrc::Seq1 + q, freeSeq[q].out);
-    }
+        restSources();
 
     std::memcpy (globalVal, baseValue, sizeof (globalVal));
     globalPlan.apply (globalSrc, baseNorm, info, globalVal);
+}
+
+void Engine::restSources() noexcept
+{
+    for (int e = 0; e < kNumEnvs; ++e) globalSrc.set (ModSrc::Env1 + e, 0.0f);
+    for (int l = 0; l < kNumLfos; ++l) globalSrc.set (ModSrc::Lfo1 + l, freeLfo[l].out);
+    for (int m = 0; m < kNumMacros; ++m) globalSrc.set (ModSrc::Macro1 + m, ctx.macro[m]);
+    globalSrc.set (ModSrc::Velocity, 0.0f);
+    globalSrc.setBipolar (ModSrc::KeyTrack, 0.0f);
+    globalSrc.set (ModSrc::ModWheel, modWheel);
+    globalSrc.set (ModSrc::Aftertouch, global.pressure);
+    globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
+    globalSrc.set (ModSrc::Random, 0.0f);
+    globalSrc.set (ModSrc::Slide, global.slide);
+    for (int q = 0; q < kNumSeqs; ++q) globalSrc.setBipolar (ModSrc::Seq1 + q, freeSeq[q].out);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -365,7 +386,11 @@ void Engine::noteOn (int ch, int note, float velocity) noexcept
     const float glide = baseValue[pid::GlideTime];
     const bool glideLegatoOnly = isOn (baseValue[pid::GlideLegato]);
     const bool overlapping = numHeld > 0;
-    ++numHeld;
+    {
+        // a key pressed twice without letting go is still one key (a second note-on with no note-off between)
+        bool& down = keyIsDown[ch & 15][clampi (note, 0, 127)];
+        if (! down) { down = true; ++numHeld; }
+    }
     note = clampi (note, 0, 127);
 
     if (mode != VoiceMode::Poly)
@@ -433,10 +458,16 @@ void Engine::noteOn (int ch, int note, float velocity) noexcept
         monoVoice = (int) (v - voices);
 }
 
-void Engine::noteOff (int ch, int note) noexcept
+// `pedalHolds` is false for the arpeggiator's own notes: with the arpeggiator on the pedal latches
+// the keys, and the notes it plays keep their length.
+void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
 {
-    numHeld = std::max (0, numHeld - 1);
+    {
+        bool& down = keyIsDown[ch & 15][clampi (note, 0, 127)];
+        if (down) { down = false; numHeld = std::max (0, numHeld - 1); }       // (a note-off for a key not down changes nothing)
+    }
     const int mode = toInt (baseValue[pid::VoiceMode]);
+    const bool sustain = sustainDown && pedalHolds;
 
     if (mode != VoiceMode::Poly)
     {
@@ -458,8 +489,8 @@ void Engine::noteOff (int ch, int note) noexcept
             v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime]);
             lastPitch = tuning.pitch[k.note];
         }
-        else if (sustainDown) v->sustain();
-        else                  v->release();
+        else if (sustain) v->sustain();
+        else              v->release();
         return;
     }
 
@@ -467,8 +498,8 @@ void Engine::noteOff (int ch, int note) noexcept
     for (auto& v : voices)
         if (v.isActive() && v.isHeld() && v.note() == note && (! mpe || v.channel() == ch))
         {
-            if (sustainDown) v.sustain();
-            else             v.release();
+            if (sustain) v.sustain();
+            else         v.release();
         }
 }
 
@@ -482,10 +513,12 @@ void Engine::releaseAll (bool immediately) noexcept
     }
     monoCount = 0;
     numHeld = 0;
+    std::memset (keyIsDown, 0, sizeof (keyIsDown));
 }
 
 void Engine::keyDown (int ch, int note, float velocity) noexcept
 {
+    velocity = clamp (velocity, 0.0f, 1.0f);
     if (arpOn) arp.keyDown (note, velocity, ch);
     else       noteOn (ch, note, velocity);
 }
@@ -599,6 +632,7 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         int len = std::min (chunk - done, tickLeft);
         if (ev < numEvents) len = std::min (len, std::max (1, events[ev].offset - now));
         if (arpOn)          len = std::min (len, arp.samplesToNextEvent());
+        len = std::max (1, len);                           // whatever the above made of it, this loop moves on
 
         float* l = mixL + done * os;
         float* r = mixR + done * os;
@@ -654,8 +688,11 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
         sustainDown = false;
     }
 
-    bpm = clamp ((float) transport.bpm, 20.0f, 999.0f);
-    playing = transport.playing;
+    // A host can hand over a tempo or a position that is not a number, or one far beyond any
+    // song. Neither is used then: the tempo stays where it was and the transport counts as stopped.
+    const bool clockOk = std::isfinite (transport.bpm) && std::isfinite (transport.ppq) && std::abs (transport.ppq) < 1.0e12;
+    if (clockOk) bpm = clamp ((float) transport.bpm, 1.0f, 999.0f);         // (a very slow song is still that slow)
+    playing = transport.playing && clockOk;
     if (playing) ppq = transport.ppq;
 
     int pos = 0, ev = 0;
@@ -691,14 +728,20 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
         if (isOn (baseValue[pid::LimiterOn]))
             limiter.process (chunkL, chunkR, chunk);
 
-        // never let a broken number out of the plug-in
+        // Never let a broken number out of the plug-in. A sample that is not a number, or one so
+        // large that something has run away, silences this chunk and starts everything that could
+        // be carrying the fault afresh. A sample that is merely far too loud is a real one (the
+        // limiter is off and the gains are extreme): it is held to the ceiling and played.
+        constexpr float ceiling = 64.0f, runaway = 1.0e6f;
         bool bad = false;
         float pkL = 0.0f, pkR = 0.0f;
         for (int i = 0; i < chunk; ++i)
         {
             const float al = std::abs (chunkL[i]), ar = std::abs (chunkR[i]);
-            if (! (al < 64.0f) || ! (ar < 64.0f)) bad = true;
-            pkL = std::max (pkL, al); pkR = std::max (pkR, ar);
+            if (! (al < runaway) || ! (ar < runaway)) { bad = true; break; }
+            if (al > ceiling) chunkL[i] = chunkL[i] < 0.0f ? -ceiling : ceiling;
+            if (ar > ceiling) chunkR[i] = chunkR[i] < 0.0f ? -ceiling : ceiling;
+            pkL = std::max (pkL, std::min (al, ceiling)); pkR = std::max (pkR, std::min (ar, ceiling));
         }
         if (bad)
         {
@@ -710,6 +753,14 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
             dcIn[0] = dcIn[1] = dcOut[0] = dcOut[1] = 0.0f;
             pkL = pkR = 0.0f;
+
+            // whatever was gliding or smoothed may be carrying the fault too: every parameter is
+            // read again from its target, so the sound comes back as soon as the cause has gone
+            paramsFresh = masterFresh = true;
+            tickLeft = 0;
+            if (! std::isfinite (modWheel) || ! std::isfinite (modWheelTarget)) modWheel = modWheelTarget = 0.0f;
+            if (! std::isfinite (bendSmoothed)) bendSmoothed = 0.0f;
+            disp.guardTrips.fetch_add (1, std::memory_order_relaxed);
         }
 
         std::copy (chunkL, chunkL + chunk, outL + pos);
@@ -730,6 +781,11 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
 
     for (; ev < numEvents; ++ev)
         handleEvent (events[ev]);
+
+    // Events the block did not reach: a block of no samples at all (a host's flush) can still
+    // carry a note-off, which must not be lost or the note would sound on for good.
+    while (ev < numEvents)
+        handleEvent (events[ev++]);
 
     updateDisplay (numSamples);
 }

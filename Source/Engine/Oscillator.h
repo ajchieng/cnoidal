@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Params.h"
+#include "Halfband.h"
 #include "Wavetable.h"
 
 namespace cno
@@ -13,6 +14,7 @@ namespace cno
 struct SampleData
 {
     static constexpr int kPad = 8;      // silent samples before and after, so interpolation never reads out of range
+    static constexpr float kMaxLevel = 8.0f;    // 18 dB over full scale: no sample is stored beyond this
     static constexpr int kMaxMips = 6;  // full rate plus five octave-reduced, band-limited copies
 
     std::string name;                   // display name
@@ -37,8 +39,27 @@ struct SampleData
         return k;
     }
 
+    // The same, with the share of the next, darker copy to mix in. Within `margin` octaves below
+    // the point where that copy takes over, the two are mixed, so a note sliding across the point
+    // (a bend, vibrato, unison detune) does not lose its top octave all at once.
+    int mipForRate (double rate, double margin, float& nextShare) const noexcept
+    {
+        const int k = mipForRate (rate);
+        nextShare = 0.0f;
+        if (k >= numMips - 1 || margin <= 0.0)
+            return k;
+        const double toNext = (double) k - std::log2 (std::max (rate, 1.0e-9) / 1.1);   // octaves left before copy k + 1 is due
+        if (toNext < margin)
+            nextShare = (float) (1.0 - std::max (0.0, toNext) / margin);
+        return k;
+    }
+
+    // `seamless`: the audio is a loop whose end runs straight on into its start (the factory pads):
+    // the guard samples then hold the other end, the reduced copies are made round the seam, and a
+    // loop over the whole sample plays all of it, frame after frame.
     static std::shared_ptr<SampleData> create (std::string name, std::string source, double sampleRate,
-                                               const float* left, const float* right, int numFrames);
+                                               const float* left, const float* right, int numFrames, bool seamless = false);
+    bool seamless = false;
 };
 
 using SamplePtr = std::shared_ptr<const SampleData>;
@@ -102,6 +123,8 @@ private:
     float mipPos[kMaxUnison] {};            // which band-limited copy each voice last read: 2.25 is a quarter of the way from copy 2 to copy 3
     float spanPrev[kMaxUnison] {};          // share of the cycle each voice last spread a jump over
     float posPrev = 0.0f, warpPrev = 0.0f, xmodPrev = 0.0f;
+    float ringPrev = 0.0f;                  // AM / RM depth at the end of the last block
+    bool  inPiece = false;                  // render is playing one piece of a block (see render)
     UnisonLayout layout;
     int   layoutVoices = -1;
     float layoutDetune = -1.0f, layoutBlend = -1.0f;
@@ -136,6 +159,7 @@ private:
     double pos[kMaxUnison] {};
     float  dir[kMaxUnison] {};
     bool   done[kMaxUnison] {};
+    bool   looped[kMaxUnison] {};               // has gone round the loop once (see the crossfade borrowed from after the end)
     float gL[kMaxUnison] {}, gR[kMaxUnison] {};
     float shownPos = 0.0f;
     UnisonLayout layout;
@@ -163,7 +187,7 @@ public:
         float level = 1.0f, pan = 0.0f;
     };
 
-    void prepare (float engineRate) noexcept { sr = engineRate; }
+    void prepare (float engineRate) noexcept;   // (also builds the grain window, which is not then built on the audio thread)
     void noteOn (uint32_t seed) noexcept;
     void render (float* outL, float* outR, float* raw, int numSamples, const Settings& s) noexcept;
     float displayPosition() const noexcept { return shownPos; }
@@ -201,10 +225,19 @@ private:
 };
 
 // =============================================================================================
+// Noise is made at the host's rate whatever QUALITY is, and brought up to the engine's rate through
+// half-band filters: made at the engine's rate, its level and colour would change with QUALITY
+// (white 3 dB quieter at 2x, brown's corner an octave higher, crackle's clicks shorter).
 class NoiseOsc
 {
 public:
-    void prepare (float engineRate) noexcept { sr = engineRate; }
+    void prepare (float engineRate, int oversample = 1) noexcept
+    {
+        sr = engineRate;
+        os = oversample == 2 || oversample == 4 ? oversample : 1;
+        hostRate = sr / (float) os;
+        for (auto& channel : up) for (auto& u : channel) u.reset();
+    }
     void noteOn (uint32_t seed) noexcept;
     void render (float* outL, float* outR, float* raw, int numSamples, int type, float level, float pan,
                  float color, float width) noexcept;
@@ -218,8 +251,10 @@ private:
         float next (int type, float sr, float color) noexcept;
     };
 
-    float sr = 48000.0f;
+    float sr = 48000.0f, hostRate = 48000.0f;
+    int   os = 1;
     Channel chan[2];
+    HalfbandUp up[2][2];                    // per channel: 1 to 2, then 2 to 4
     float gLPrev = 0.0f, gRPrev = 0.0f;
     bool fresh = true;
 };

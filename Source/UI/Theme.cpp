@@ -2,6 +2,9 @@
 
 #include "CnoidalAssets.h"
 
+#include <map>
+#include <tuple>
+
 namespace cnoidal
 {
 
@@ -27,6 +30,14 @@ namespace
         }
 
         juce::Typeface::Ptr sans[4], mono[4];
+
+        // Fonts as uiFont and monoFont make them, and the widths of fixed texts in them, kept
+        // for as long as the typefaces are: made or measured once, not each time something is
+        // drawn (some of it is drawn thirty times a second).
+        using FontKey = std::tuple<bool, int, float, float>;           // mono, weight, size, tracking
+        std::map<FontKey, juce::Font> fonts;
+        std::map<std::tuple<bool, int, float, float, juce::String>, float> widths;
+        juce::SpinLock keptLock;
     };
 
     bool night = false;
@@ -83,8 +94,11 @@ namespace
 {
     // Sizes are given as on the web (the em size, CSS font-size), and so is the letter spacing
     // (a fraction of the em). JUCE's own height is the ascent plus the descent, about 1.3 em.
+    std::atomic<int> madeFonts { 0 }, measuredTexts { 0 };
+
     juce::Font sizedFont (const juce::Typeface::Ptr& face, float size, float tracking)
     {
+        ++madeFonts;
         juce::Font f (juce::FontOptions (face).withPointHeight (size));
         if (! juce::exactlyEqual (tracking, 0.0f))
             f = f.withExtraKerningFactor (tracking * size / juce::jmax (1.0f, f.getHeight()));
@@ -92,17 +106,49 @@ namespace
     }
 }
 
+namespace
+{
+    juce::Font keptFont (Typefaces& faces, bool mono, Weight weight, float size, float tracking)
+    {
+        const Typefaces::FontKey key { mono, (int) weight, size, tracking };
+        const juce::SpinLock::ScopedLockType sl (faces.keptLock);
+        auto it = faces.fonts.find (key);
+        if (it == faces.fonts.end())
+            it = faces.fonts.emplace (key, sizedFont ((mono ? faces.mono : faces.sans)[(int) weight], size, tracking)).first;
+        return it->second;
+    }
+}
+
 juce::Font uiFont (float size, Weight weight, float tracking)
 {
     const juce::SharedResourcePointer<Typefaces> faces;
-    return sizedFont (faces->sans[(int) weight], size, tracking);
+    return keptFont (*faces, false, weight, size, tracking);
 }
 
 juce::Font monoFont (float size, Weight weight, float tracking)
 {
     const juce::SharedResourcePointer<Typefaces> faces;
-    return sizedFont (faces->mono[(int) weight], size, tracking);
+    return keptFont (*faces, true, weight, size, tracking);
 }
+
+float fixedTextWidth (bool mono, float height, Weight weight, float tracking, const juce::String& text)
+{
+    const juce::SharedResourcePointer<Typefaces> faces;
+    const auto key = std::make_tuple (mono, (int) weight, height, tracking, text);
+    {
+        const juce::SpinLock::ScopedLockType sl (faces->keptLock);
+        if (const auto it = faces->widths.find (key); it != faces->widths.end())
+            return it->second;
+    }
+    ++measuredTexts;
+    const float w = juce::GlyphArrangement::getStringWidth (keptFont (*faces, mono, weight, height, tracking), text);
+    const juce::SpinLock::ScopedLockType sl (faces->keptLock);
+    faces->widths[key] = w;
+    return w;
+}
+
+int fontsMade() noexcept            { return madeFonts.load(); }
+int fixedTextsMeasured() noexcept   { return measuredTexts.load(); }
 
 // ---------------------------------------------------------------------------------------------
 void applyPalette (bool nightChart)
@@ -133,6 +179,15 @@ void applyPalette (bool nightChart)
 bool isNightPalette() noexcept
 {
     return night;
+}
+
+void colourTextBox (juce::TextEditor& box, juce::Colour outline, juce::Colour focusedOutline)
+{
+    box.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+    box.setColour (juce::TextEditor::outlineColourId, outline);
+    box.setColour (juce::TextEditor::focusedOutlineColourId, focusedOutline);
+    box.applyColourToAllText (col::ink);                // (and sets the colour for what is typed next)
+    box.setTextToShowWhenEmpty (box.getTextToShowWhenEmpty(), col::slate);
 }
 
 // On the chart every modulation source is the one signal colour; codes, not colours, tell them apart.

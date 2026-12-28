@@ -700,6 +700,23 @@ int findFactoryTable (const std::string& name) noexcept
     return -1;
 }
 
+namespace
+{
+    void renderFrame (const Def& d, Spectrum& sp, int f, float* out)
+    {
+        sp.clear();
+        const double t = d.frames > 1 ? (double) f / (d.frames - 1) : 0.0;
+        d.gen (sp, t, f);
+        if (d.align)
+            for (int h = 1; h <= H; ++h)
+            {
+                sp.s[(size_t) h] = alt (h) * sp.magnitude (h);
+                sp.c[(size_t) h] = 0.0;
+            }
+        sp.render (out);
+    }
+}
+
 std::shared_ptr<Wavetable> buildFactoryTable (int index)
 {
     const auto& d = defs[clampi (index, 0, kNumDefs - 1)];
@@ -707,20 +724,29 @@ std::shared_ptr<Wavetable> buildFactoryTable (int index)
     auto sp = std::make_unique<Spectrum>();
 
     for (int f = 0; f < d.frames; ++f)
-    {
-        sp->clear();
-        const double t = d.frames > 1 ? (double) f / (d.frames - 1) : 0.0;
-        d.gen (*sp, t, f);
-        if (d.align)
-            for (int h = 1; h <= H; ++h)
-            {
-                sp->s[(size_t) h] = alt (h) * sp->magnitude (h);
-                sp->c[(size_t) h] = 0.0;
-            }
-        sp->render (frames.data() + (size_t) f * Wavetable::kFrameSize);
-    }
+        renderFrame (d, *sp, f, frames.data() + (size_t) f * Wavetable::kFrameSize);
 
     return Wavetable::fromFrames (d.name, frames.data(), d.frames, d.norm);
+}
+
+bool renderFactoryFrame (int index, int frame, float* out)
+{
+    if (index < 0 || index >= kNumDefs || out == nullptr)
+        return false;
+    const auto& d = defs[index];
+    auto sp = std::make_unique<Spectrum>();
+    renderFrame (d, *sp, clampi (frame, 0, std::min (d.frames, Wavetable::kMaxFrames) - 1), out);
+
+    // as Wavetable::fromFrames leaves it, but for the level
+    double mean = 0.0;
+    for (int n = 0; n < Wavetable::kFrameSize; ++n) mean += out[n];
+    mean /= Wavetable::kFrameSize;
+    for (int n = 0; n < Wavetable::kFrameSize; ++n)
+    {
+        out[n] = (float) (out[n] - mean);
+        if (! std::isfinite (out[n])) out[n] = 0.0f;
+    }
+    return true;
 }
 
 } // namespace cno
