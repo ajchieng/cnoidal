@@ -113,6 +113,7 @@ void PresetManager::rescan()
 
     Sorter sorter;
     list.sort (sorter, true);
+    ++listRevision;
     scanned.store (true, std::memory_order_release);
 }
 

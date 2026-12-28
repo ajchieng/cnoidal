@@ -614,6 +614,8 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     setComponentID ("presetBrowser");
     categoryList = std::make_unique<List>();
     presetList = std::make_unique<List>();
+    categoryList->setComponentID ("presetCategories");
+    presetList->setComponentID ("presetList");
 
     categoryList->count = [this] { return categories.size(); };
     categoryList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
@@ -944,7 +946,10 @@ void PresetBrowser::patchChanged()
 {
     if (! isVisible())
         return;
-    syncSelection();
+    if (ctx.proc.presets.revision() != shownRevision)
+        rebuild();                          // a sound was saved or deleted: the rows index a list that is gone
+    else
+        syncSelection();
     updateButtons();
     repaint();
 }
@@ -952,7 +957,13 @@ void PresetBrowser::patchChanged()
 void PresetBrowser::refresh()
 {
     ctx.proc.presets.rescan();
+    rebuild();
+}
+
+void PresetBrowser::rebuild()
+{
     const auto& all = ctx.proc.presets.presets();
+    shownRevision = ctx.proc.presets.revision();
 
     // a user preset may have been saved again under the same name
     for (auto it = shapeCache().begin(); it != shapeCache().end();)

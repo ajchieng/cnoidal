@@ -88,6 +88,7 @@ public:
     void lookAndFeelChanged() override      { colourTextBox (search, col::ink, col::buoy); }
 
     std::function<void()> onSave;
+    int shownPreset (int row) const         { return shownPresets[row]; }      // the preset a row of the list stands for (-1: none)
 
     // A wave, as oscShape() gives it, drawn across `area`.
     static void drawShape (juce::Graphics&, const std::vector<float>&, juce::Rectangle<float>, juce::Colour, float thickness);
@@ -100,6 +101,7 @@ private:
 
     void patchChanged() override;
     void refresh();                         // read the preset folder again
+    void rebuild();                         // the categories and the list, from the preset list as it is
     void applyFilter();
     void syncSelection();
     void updateButtons();
@@ -115,6 +117,7 @@ private:
     juce::StringArray categories;           // [0] is "All"
     juce::Array<int> counts;
     juce::Array<int> shownPresets;          // indices into the preset list
+    int shownRevision = -1;                 // of the preset list they index
     int category = 0;
     bool confirmingDelete = false;
     std::unique_ptr<List> categoryList, presetList;

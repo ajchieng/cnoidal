@@ -2765,6 +2765,128 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         }
     }
 
+    // ---- 5.5: a sound saved while the browser is open joins its list, filtered as the list is
+    if (wanted ("browser-list"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showBrowser (true);
+        d.settle();
+        auto* browser = dynamic_cast<PresetBrowser*> (d.find ("presetBrowser"));
+        auto* index = dynamic_cast<juce::ListBox*> (d.find ("presetCategories"));
+        auto* list = dynamic_cast<juce::ListBox*> (d.find ("presetList"));
+        expect (browser != nullptr && index != nullptr && list != nullptr, "browser-list: the browser shows its categories and its list");
+        if (browser != nullptr && index != nullptr && list != nullptr)
+        {
+            const juce::String chosen = proc.presets.presets().getReference (0).category;
+            const auto inChosen = [&]
+            {
+                juce::Array<int> rows;
+                const auto& all = proc.presets.presets();
+                for (int i = 0; i < all.size(); ++i)
+                    if (all.getReference (i).category == chosen)
+                        rows.add (i);
+                return rows;
+            };
+            const auto shown = [&]
+            {
+                juce::Array<int> rows;
+                for (int r = 0; r < list->getListBoxModel()->getNumRows(); ++r)
+                    rows.add (browser->shownPreset (r));
+                return rows;
+            };
+            const auto row = index->getRowPosition (proc.presets.categories().indexOf (chosen) + 1, true);
+            d.click (d.root().getLocalPoint (index, row.getCentre().toFloat()));
+            expect (shown() == inChosen(), "browser-list: a click on the category " + chosen + " shows only its sounds");
+
+            const juce::String error = proc.saveUserPreset ("AAA Saved In The Browser", chosen, "Tester");
+            d.settle();
+            const auto now = inChosen();
+            const int current = proc.currentPresetIndex();
+            expect (error.isEmpty() && shown() == now && now.contains (current),
+                    "browser-list: a sound saved with the browser open is in its list, which still shows " + chosen + " and only that ("
+                        + juce::String (shown().size()) + " rows for " + juce::String (now.size()) + " sounds)");
+            expect (list->getSelectedRow() >= 0 && list->getSelectedRow() == now.indexOf (current),
+                    "browser-list: and the row lit is the sound just saved");
+
+            const auto& all = proc.presets.presets();
+            if (juce::isPositiveAndBelow (current, all.size()) && ! all.getReference (current).factory)
+                proc.presets.remove (all.getReference (current));
+        }
+    }
+
+    // ---- 5.5: the oscillator picture draws the sample it has now, never the one before it
+    if (wanted ("sample-picture"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showTab (0);
+        proc.setValue (cno::oscParam (0, cno::OscP::Type), (float) cno::OscType::Sample);
+        d.settle();
+        auto* display = d.first<OscDisplay>();
+        expect (display != nullptr, "sample-picture: VOICE shows the first oscillator's picture");
+        const juce::File dir = Library::sampleDir();
+        dir.createDirectory();
+
+        // a short sound that is silent but for one burst, at `where` (0 to 1) along it
+        const auto burst = [&] (const juce::String& name, float where)
+        {
+            std::vector<float> l ((size_t) (kRate / 5), 0.0f);
+            const size_t at = (size_t) (where * (float) (l.size() - 2000));
+            for (size_t i = 0; i < 2000; ++i)
+                l[at + i] = 0.8f * std::sin ((float) i * 0.05f);
+            const juce::File f = dir.getChildFile (name + ".wav");
+            writeWav (f, l, l);
+            return Library::sampleReference (f);
+        };
+        const auto picture = [&] { return display->createComponentSnapshot (display->getLocalBounds(), false, 1.0f); };
+        const auto differ = [] (const juce::Image& a, const juce::Image& b)
+        {
+            if (a.getBounds() != b.getBounds()) return true;
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt (x, y) != b.getPixelAt (x, y)) return true;
+            return false;
+        };
+        expect (cno::numFactorySamples() >= 4, "(there are four factory samples to step through)");
+
+        // The picture is worked out once per sample and kept with a note of which sample it is
+        // of. A note that only remembered where the sample was in memory would take a later
+        // sample made in the same place for the old one: the sample itself is kept instead.
+        constexpr int kTries = 12;
+        int tries = 0, stale = 0, kept = 0, letGo = 0;
+        for (int k = 0; display != nullptr && cno::numFactorySamples() >= 4 && k < kTries; ++k, ++tries)
+        {
+            // A is drawn. The sound steps on through four other samples, unseen (the library keeps
+            // the four most recent, so it lets go of A), and then to B.
+            if (proc.setOscSample (0, burst ("early " + juce::String (k), 0.05f), false).isNotEmpty())
+                break;
+            d.settle (20);
+            picture();
+            const std::weak_ptr<const cno::SampleData> drawn = proc.resources()->sample[0];
+            for (int f = 0; f < 4; ++f)
+            {
+                proc.setOscSample (0, "factory:" + juce::String (cno::factorySampleInfo (f).name), false);
+                d.settle (20);
+            }
+            kept += drawn.expired() ? 0 : 1;
+            proc.setOscSample (0, burst ("late " + juce::String (k), 0.9f), false);
+            d.settle (20);
+
+            const auto shown = picture();
+            letGo += drawn.expired() ? 1 : 0;
+            display->setSize (display->getWidth() + 1, display->getHeight());      // (a new size draws it all again)
+            display->setSize (display->getWidth() - 1, display->getHeight());
+            stale += differ (shown, picture()) ? 1 : 0;
+        }
+        expect (tries == kTries && kept == tries,
+                "sample-picture: the sample a picture was drawn from stays in memory until the picture is drawn again, so no later sample can be made in its place and taken for it ("
+                    + juce::String (kept) + " of " + juce::String (tries) + ")");
+        expect (tries == kTries && letGo == tries, "sample-picture: and is let go of once it has been ("
+                                                       + juce::String (letGo) + " of " + juce::String (tries) + ")");
+        expect (tries == kTries && stale == 0, "sample-picture: each time the sample changes, the picture is drawn from the new one ("
+                                                   + juce::String (stale) + " of " + juce::String (tries) + " drew an old one)");
+        proc.setValue (cno::oscParam (0, cno::OscP::Type), 0.0f);
+    }
+
     return ran;
 }
 

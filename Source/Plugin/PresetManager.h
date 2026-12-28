@@ -27,6 +27,7 @@ public:
     // scanning its plug-ins, or a project with many instances, does not wait for the user folder.
     void rescan();                                               // re-reads the user folder
     const juce::Array<PresetInfo>& presets() const              { scanOnce(); return list; }
+    int revision() const noexcept                               { return listRevision.load(); }    // goes up each time the list is made again
     juce::StringArray categories() const;
 
     // A user preset may carry the same name and category as a factory one; preferUser says which
@@ -55,6 +56,7 @@ private:
     mutable juce::Array<PresetInfo> list;
     mutable juce::CriticalSection scanLock;
     mutable std::atomic<bool> scanned { false };
+    std::atomic<int> listRevision { 0 };
 };
 
 } // namespace cnoidal

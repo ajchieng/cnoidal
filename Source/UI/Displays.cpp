@@ -114,9 +114,10 @@ void OscDisplay::tick()
     }
 }
 
-void OscDisplay::buildOverview (const cno::SampleData& smp)
+void OscDisplay::buildOverview (const cno::SamplePtr& from)
 {
-    overviewFor = &smp;
+    overviewFor = from;
+    const cno::SampleData& smp = *from;
     const int columns = juce::jmax (8, (int) plot().getWidth());
     lo.assign ((size_t) columns, 0.0f);
     hi.assign ((size_t) columns, 0.0f);
@@ -198,8 +199,8 @@ void OscDisplay::paintSample (juce::Graphics& g, const State& s, bool granular)
         return;
     }
 
-    if (overviewFor != sample.get())
-        buildOverview (*sample);
+    if (overviewFor != sample)
+        buildOverview (sample);
 
     auto xOf = [&] (float v01) { return pl.getX() + juce::jlimit (0.0f, 1.0f, v01) * pl.getWidth(); };
     const bool looped = ! granular && juce::roundToInt (s.v[5]) != cno::LoopMode::OneShot;
