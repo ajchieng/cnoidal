@@ -21,9 +21,11 @@ need cmake "Install it with: brew install cmake"
 # <folder> <commit> <name>: the folder is a clone at exactly that commit, with every submodule
 # fetched and at the commit the parent names.
 verify() {
-    local head="" top
-    top="$(git -C "$1" rev-parse --show-toplevel 2> /dev/null || true)"
-    if [ -n "$top" ] && [ "$top" = "$(cd "$1" && pwd -P)" ]; then      # (its own clone, not a folder inside another one)
+    local head="" prefix
+    # Its own clone, not a folder inside another one: then the folder's path inside the clone is
+    # empty. (Asked of git rather than compared as paths, which Git for Windows writes as D:/...
+    # where its bash writes /d/....)
+    if prefix="$(git -C "$1" rev-parse --show-prefix 2> /dev/null)" && [ -z "$prefix" ]; then
         head="$(git -C "$1" rev-parse HEAD 2> /dev/null || true)"
     fi
     if [ "$head" != "$2" ]; then
