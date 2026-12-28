@@ -81,7 +81,7 @@
         -76.55
       ]
     },
-    "Bass / 808 Long": {
+    "Bass / Boom Bass": {
       "level": -20.94,
       "peak": -10.74,
       "speak": 0.71,
@@ -385,7 +385,7 @@
         -75.92
       ]
     },
-    "Lead / Hoover Drive": {
+    "Lead / Rave Drive": {
       "level": -17.35,
       "peak": -7.82,
       "speak": 8.19,
@@ -993,7 +993,7 @@
         -41.0
       ]
     },
-    "Keys / Clavinet": {
+    "Keys / Funk Clav": {
       "level": -25.8,
       "peak": -2.98,
       "speak": 7.79,
@@ -1233,7 +1233,7 @@
         -50.48
       ]
     },
-    "Strings / Solina": {
+    "Strings / Ensemble Strings": {
       "level": -20.47,
       "peak": -6.87,
       "speak": 134.06,
@@ -2337,7 +2337,7 @@
         -0.64
       ]
     },
-    "Drums / Kick 808": {
+    "Drums / Kick Boom": {
       "level": -21.38,
       "peak": -9.66,
       "speak": 0.48,

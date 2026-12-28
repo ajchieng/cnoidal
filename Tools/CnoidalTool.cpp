@@ -282,7 +282,7 @@ using assist::kTargetLoudness, assist::kTargetPeak, assist::slowStart, assist::h
 // back for repair.
 namespace prepared
 {
-    const char* const start = "{\"start\": \"Solina\"}";
+    const char* const start = "{\"start\": \"Ensemble Strings\"}";
     const char* const pad =
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
@@ -5533,7 +5533,7 @@ int assistCheck (const juce::StringArray& args)
         auto view = session.view();
         expect (steps.size() == 1 && steps[0] == "Ask: warm pad that opens slowly" && got.has_value() && got->patch.name == "Slow Harbour",
                 "the finished sound is handed over once, on the message thread, with a name for the undo step");
-        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Solina"
+        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Ensemble Strings"
                     && view.log[1].text.startsWith ("Slowed the attack") && view.log[1].repairs == 0 && view.log[1].problems.isEmpty() && ! view.busy,
                 "the conversation holds the request and the reply: where it began and what the model says it did");
         bool levelListed = false, attackListed = false, routeListed = false;

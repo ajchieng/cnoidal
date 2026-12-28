@@ -154,7 +154,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "EMPHASIS").mod (M::Macro2, reso (0), 0.35f)
         .macro (2, "DRIVE").mod (M::Macro3, driveOf (0), 0.5f);
 
-    b.add ("Bass", "808 Long", "A sub kick-bass with a pitch drop at the front. M1 sets how long it rings, M2 adds distortion.")
+    b.add ("Bass", "Boom Bass", "A sub kick-bass with a pitch drop at the front. M1 sets how long it rings, M2 adds distortion.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .env (0, 0.001f, 1.4f, 0.0f, 0.3f).envShape (0, 0.0f, -0.3f, -0.45f)
         .env (1, 0.0005f, 0.07f, 0.0f, 0.05f).mod (M::Env2, pitch (A), st (18.0f))
@@ -297,7 +297,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "SPACE").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .autoVibrato (18.0f, 5.2f, 0.25f, 0.6f).wheelVibrato (35.0f, 5.5f);
 
-    b.add ("Lead", "Hoover Drive", "The rave hoover: wide pulse-width stacks that scoop up into each note. M1 width, M2 chorus, M3 drive.")
+    b.add ("Lead", "Rave Drive", "The rave lead: wide pulse-width stacks that scoop up into each note. M1 width, M2 chorus, M3 drive.")
         .wave (A, "Pulse Width", 0.35f).unison (A, 5, 0.5f, 0.8f, 1.0f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, -1).unison (B, 3, 0.45f)
         .wave (C, "Basic Shapes", 0.5f, 0.5f).tune (C, 1).unison (C, 3, 0.4f)
@@ -578,7 +578,7 @@ void addSynthSounds (Bank& b)
         .macro (2, "PERC", 0.6f)
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.5f);
 
-    b.add ("Keys", "Clavinet", "A funky, nasal clav. Play harder for more quack. M1 wah, M2 phaser, M3 mute.")
+    b.add ("Keys", "Funk Clav", "A funky, nasal clav. Play harder for more quack. M1 wah, M2 phaser, M3 mute.")
         .wave (A, "Pulse Width", 0.7f).phase (A, 0.0f, 0.0f)
         .filter (0, FT::BP12, 900.0f, 0.3f, 0.3f, 0.7f)
         .env (1, 0.001f, 0.25f, 0.1f, 0.1f).mod (M::Env2, cut (0), oct (2.2f))

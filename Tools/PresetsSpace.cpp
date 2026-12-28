@@ -232,7 +232,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "ENSEMBLE").mod (M::Macro3, pid::ChorusDepth, 0.4f)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Strings", "Solina", "Saws through a thick triple chorus: the seventies string ensemble. M1 tone, M2 ensemble, M3 phaser, M4 hall.")
+    b.add ("Strings", "Ensemble Strings", "Saws through a thick triple chorus: the seventies string ensemble. M1 tone, M2 ensemble, M3 phaser, M4 hall.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.2f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, 1).unison (B, 3, 0.2f)
         .filter (0, FT::HP12, 220.0f, 0.05f).filter (1, FT::LP12, 3800.0f, 0.08f)

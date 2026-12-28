@@ -54,6 +54,11 @@ The synth is now called Cnoidal. It was called Soliton before.
 - A host sees Cnoidal as a new plug-in, so a project that used Soliton does not pick it up by
   itself.
 
+Five factory presets have new names, so that none is named after another company's
+instrument: Solina is now Ensemble Strings, Clavinet is Funk Clav, 808 Long is Boom Bass, Kick
+808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
+saved with one of them loads unchanged and keeps the name it was saved under.
+
 For developers: `scripts/ai-chat.sh` opens the same conversation in the terminal and writes
 each reply as a preset and an audio file. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in
 without the ASK page (see the README).
@@ -196,8 +201,8 @@ in any part of the spectrum that matters.
 The window.
 
 - A click on ROUTING no longer sends typing into the Author box, where a press of the space
-  bar meant for the host used to end up. Author and Notes are saved as they are typed and when the window closes, and a
-  burst of typing is one step for undo.
+  bar meant for the host used to end up. Author and Notes are saved as they are typed and when
+  the window closes, and a burst of typing is one step for undo.
 - Night chart repaints the open windows in place, so the wavetable editor and a half-typed name
   stay as they were. The selected tab's underline and the browser's scroll bar no longer keep
   the day chart's look.
