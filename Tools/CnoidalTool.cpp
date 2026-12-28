@@ -1864,9 +1864,9 @@ int edits (const juce::StringArray&)
     // Undo and redo
     // =========================================================================================
     {
-        Host host;
-        auto& proc = host.proc;
         juce::uint32 now = 1000;                                // time, stepped on by hand where the checks need it to pass
+        Host host;                                              // (made after the time: the processor reads it as it is taken down)
+        auto& proc = host.proc;
         proc.setClockForTests ([&now] { return now; });
         expect (! proc.canUndo() && ! proc.canRedo() && proc.undoName().isEmpty(), "a new instance has nothing to undo");
         expect (! proc.undo() && ! proc.redo(), "and undo and redo then do nothing");
@@ -2174,9 +2174,9 @@ int edits (const juce::StringArray&)
                  && ControllerMap::canLearn (1) && ControllerMap::canLearn (7) && ControllerMap::canLearn (21) && ControllerMap::canLearn (74),
                 "the pedal, bank select, data entry and channel mode messages cannot be learned; the rest can");
 
+        juce::uint32 now = 1000;                                // (as above, made before the host)
         Host host;
         auto& proc = host.proc;
-        juce::uint32 now = 1000;                                // (as above)
         proc.setClockForTests ([&now] { return now; });
         proc.loadPreset (proc.presets.indexOf ("Basic Saw", "Templates"));
         host.run (4);
