@@ -890,10 +890,11 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
 
     patchChanged.sendChangeMessage();
 
-    // The host is told too: a sound that differs only in its routing, wavetables or name is
-    // still a change to the project, and its name is the program's name. (Hosts expect this on
-    // the message thread; a session restored on another thread changed nothing they don't know.)
-    if (onMessageThread())
+    // The host is told of a preset too: a sound that differs only in its routing, wavetables or
+    // name is still a change to the project, and its name is the program's name. (Hosts expect
+    // this on the message thread.) Not of a session it restores: that is the host's own state, and
+    // VST3 and CLAP hosts would mark the project as changed the moment it opens.
+    if (isPreset && onMessageThread())
         updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true).withProgramChanged (true));
     return {};
 }

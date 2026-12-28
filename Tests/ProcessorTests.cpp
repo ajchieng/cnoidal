@@ -1468,7 +1468,8 @@ void saveDuringLoad()
                 + juce::String (torn.load()) + " of " + juce::String (saved.load()) + " were mixed)");
 }
 
-// Loading a preset tells the host that the sound and its name changed.
+// Loading a preset tells the host that the sound and its name changed. Restoring the host's own
+// saved state does not: VST3 and CLAP hosts would mark every project as changed the moment it opens.
 void hostToldOfLoads()
 {
     Rig rig;
@@ -1476,6 +1477,16 @@ void hostToldOfLoads()
     rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
     expect (ear.stateChanges >= 1 && ear.programChanges >= 1, "loading a preset tells the host that the sound and its name changed ("
                 + juce::String (ear.stateChanges) + " state changes, " + juce::String (ear.programChanges) + " program changes)");
+
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+    Rig other;
+    HostEar otherEar (other.proc);
+    other.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+    expect (other.proc.currentPatchName() == "Acid Arp" && otherEar.stateChanges == 0 && otherEar.programChanges == 0,
+            "restoring a saved project tells the host of no change of its own ("
+                + juce::String (otherEar.stateChanges) + " state changes, " + juce::String (otherEar.programChanges) + " program changes)");
 }
 
 // A project saved by a newer version: its sound is not replaced by whatever this version had,
