@@ -193,6 +193,30 @@ in any part of the spectrum that matters.
 - Sounds with noise, and samples and wavetables near a switch point, need a little more
   processing: the whole factory bank takes about 2% longer to render.
 
+The window.
+
+- A click on ROUTING no longer sends typing into the Author box, where a press of the space
+  bar meant for the host used to end up. Author and Notes are saved as they are typed and when the window closes, and a
+  burst of typing is one step for undo.
+- Night chart repaints the open windows in place, so the wavetable editor and a half-typed name
+  stay as they were. The selected tab's underline and the browser's scroll bar no longer keep
+  the day chart's look.
+- The browser draws each sound's wave from one frame of its table, without building whole
+  wavetables or holding up a preset that is loading: the pictures are ready in a fraction of
+  the time.
+- A drag that the window closing, the mouse wheel or a second pointer cuts short always tells
+  the host the change has ended, so touch and latch automation no longer stay engaged. A window
+  closed with the mouse button down no longer joins later changes into one undo step.
+- A sound saved while the browser is open appears in its list straight away, under the chosen
+  category. The oscillator's picture can no longer show the waveform of a sample loaded
+  earlier.
+- Fonts are made and labels measured once rather than at every repaint, and a mouse move over
+  the wavetable editor's wave redraws only the pen, which lightens the work of an open window.
+- The About box closes on a click anywhere, its card included, as it says.
+- Screen readers (VoiceOver, Narrator) can read and set every control: its name, what kind of
+  control it is and its value. Buttons that show an icon have names. Moving through the
+  controls with the keyboard is not supported yet.
+
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
 
