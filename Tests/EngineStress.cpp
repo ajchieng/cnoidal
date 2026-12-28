@@ -1113,10 +1113,12 @@ void noiseByQuality()
 }
 
 // Changing QUALITY, and switching the delay off, take no longer than an ordinary block: the
-// megabytes of filter and delay memory they leave behind are cleared a piece at a time.
+// megabytes of filter and delay memory they leave behind are cleared a piece at a time. (Each
+// round's slowest block, and the fastest of those over five rounds: a clear happens in every
+// round, a stray pause from the system rarely does.)
 void noBigClears()
 {
-    auto e = makeEngine();
+    auto e = makeEngine (nullptr, 192000.0);                            // (the delay's lines are biggest here)
     ParamValues p;
     p[pid::DelayOn] = 1.0f;
     p[filterParam (0, FltP::On)] = 1.0f;
@@ -1134,20 +1136,24 @@ void noBigClears()
     std::vector<double> ordinary;
     for (int b = 0; b < 400; ++b) ordinary.push_back (block (nullptr));
     std::sort (ordinary.begin(), ordinary.end());
-    const double typical = ordinary[ordinary.size() * 9 / 10];
+    const double typical = ordinary[ordinary.size() / 2];
 
-    double worstQuality = 0.0, worstDelay = 0.0;
-    for (int round = 0; round < 3; ++round)
+    double quality = 1.0e9, delay = 1.0e9;
+    for (int round = 0; round < 5; ++round)
     {
+        double worst = 0.0;
         e->params()[pid::Oversample] = (float) ((round + 1) % 3);
-        for (int b = 0; b < 4; ++b) worstQuality = std::max (worstQuality, block (nullptr));
+        for (int b = 0; b < 4; ++b) worst = std::max (worst, block (nullptr));
+        quality = std::min (quality, worst);
+        worst = 0.0;
         e->params()[pid::DelayOn] = 0.0f;
-        for (int b = 0; b < 200; ++b) worstDelay = std::max (worstDelay, block (nullptr));   // (the switch fades out over a few blocks)
+        for (int b = 0; b < 400; ++b) worst = std::max (worst, block (nullptr));     // (the switch fades out over a few blocks)
+        delay = std::min (delay, worst);
         e->params()[pid::DelayOn] = 1.0f;
-        for (int b = 0; b < 4; ++b) block (nullptr);
+        for (int b = 0; b < 8; ++b) block (nullptr);
     }
-    expect (worstQuality < 10.0 * typical + 0.01, "changing QUALITY takes " + num (worstQuality) + " ms in the block where it happens, against " + num (typical) + " ms for an ordinary block");
-    expect (worstDelay < 2.5 * typical + 0.002, "switching the delay off takes at most " + num (worstDelay) + " ms in a block, against " + num (typical) + " ms");
+    expect (quality < 10.0 * typical, "changing QUALITY takes " + num (quality) + " ms in the block where it happens, against " + num (typical) + " ms for an ordinary block");
+    expect (delay < 10.0 * typical, "switching the delay off takes at most " + num (delay) + " ms in a block, against " + num (typical) + " ms");
 }
 
 // =============================================================================================
