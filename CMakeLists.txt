@@ -33,7 +33,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-project(Cnoidal VERSION 1.1.0 LANGUAGES C CXX)
+project(Cnoidal VERSION 1.2.0 LANGUAGES C CXX)
 
 # The product's identity, written into the build folder for the scripts (package, validate,
 # install, uninstall), so that the names and codes they use are always the ones this build used.

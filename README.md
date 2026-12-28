@@ -211,9 +211,10 @@ scripts read all but the first as well):
 
 The page is compiled in by default. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in without it:
 no ASK tab, none of the code in `Source/Assist`, and no entry in the bundles' `Info.plist`
-(with the page, the bundles declare `NSAllowsLocalNetworking`, since the model is reached over
-plain HTTP on this computer). The built-in manual is the same either way and still describes
-the page.
+(with the page, the Audio Unit, VST3 and standalone bundles declare `NSAllowsLocalNetworking`,
+since the model is reached over plain HTTP on this computer; the CLAP bundle's `Info.plist`
+comes from clap-juce-extensions and has neither that nor the lowest macOS version). The
+built-in manual is the same either way and still describes the page.
 
 **In Terminal.**
 
@@ -335,8 +336,9 @@ have drifted apart. The script needs Python 3, which comes with the Command Line
 `CnoidalTool survey` prints measured attack time, tail length, balance, brightness and pitch
 for every preset, which helps when you cannot listen to all of them.
 
-Cnoidal keeps the user's presets, wavetables and samples in `~/Music/Cnoidal` and two settings
-in `~/Library/Application Support/Cnoidal`. Setting the environment variable
+Cnoidal keeps the user's presets, wavetables and samples in `~/Music/Cnoidal` and its settings
+(window size, Night chart, author name and MIDI controller assignments) in
+`~/Library/Application Support/Cnoidal/Settings.json`. Setting the environment variable
 `CNOIDAL_USER_DIR` to another folder moves both there; the tests use that to stay out of your
 real folders.
 

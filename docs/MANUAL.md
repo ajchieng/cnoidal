@@ -869,7 +869,7 @@ cannot use the model. Use Logic, MainStage, another host or the standalone appli
 | Your presets | `~/Music/Cnoidal/Presets`, one folder per category |
 | Your wavetables | `~/Music/Cnoidal/Wavetables` |
 | Your samples | `~/Music/Cnoidal/Samples` |
-| Window size, author name and MIDI controller assignments | `~/Library/Application Support/Cnoidal/Settings.json` |
+| Window size, Night chart, author name and MIDI controller assignments | `~/Library/Application Support/Cnoidal/Settings.json` |
 | The language model the ASK page uses (you put it there) | `~/Library/Application Support/Cnoidal/Models` |
 
 The folders are made the first time they are needed. Anything you put into them by hand shows

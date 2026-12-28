@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (unreleased)
 
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
@@ -262,7 +262,7 @@ First release.
 - Arpeggiator, MPE, mono / legato with glide.
 - Eleven effects in any order, master limiter.
 - 63 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
-- Preset browser with search; your own presets are kept as files in `~/Music/Cnoidal/Presets`.
+- Preset browser with search; your own presets are kept as files in `~/Music/Soliton/Presets`.
 - Resizable window, 75 % to 200 %.
 - User manual and the licence texts of the third-party software built into the plug-in.
 - Audio Unit, VST3, CLAP and standalone application for macOS 10.15 and later (Apple silicon and Intel).
