@@ -244,12 +244,14 @@ void addMotionSounds (Bank& b)
     }
 
     // ---- the step sequencers, S1 and S2 ----
-    b.add ("Sequence", "Broken Gate", "Hold a chord: S1 gates the pad in sixteenths, and some steps only fire now and then, so the rhythm keeps changing. M1 how often, M2 cutoff, M3 echo, M4 space.")
+    b.add ("Sequence", "Broken Gate", "Hold a chord: S1 gates the pad in sixteenths, and some steps only fire now and then, so the rhythm keeps changing. M1 smooths the gate, M2 cutoff, M3 echo, M4 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.3f, 0.75f, 1.0f)
         .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, 1).unison (B, 3, 0.28f)
         .filter (0, FT::LP12, 2400.0f, 0.1f, 0.0f, 0.3f)
         .seq (0, { 1, -1, 1, 1,  -1, 1, 1, -1,  1, -1, 1, 1,  1, -1, 1, 1 }, Sixteenth)
         .seqChance (0, { 1, 1, 0.5f, 1,  1, 0.6f, 1, 1,  1, 1, 0.4f, 0.7f,  1, 1, 0.5f, 1 })
+        // every step slides, over no time at all until M1 ("STEADY") gives the slides a length
+        .seqSlides (0, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }, 0.0f)
         .amp (0.5f).modBi (M::Seq1, pid::AmpLevel, 0.5f)
         .env (0, 0.01f, 1.0f, 1.0f, 0.5f)
         .voices (8)

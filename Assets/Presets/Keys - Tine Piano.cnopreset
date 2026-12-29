@@ -5,7 +5,7 @@
   "category": "Keys",
   "notes": "An electric piano that barks when you dig in. M1 bark, M2 tremolo, M3 chorus, M4 room.",
   "params": {
-    "master_volume": 0.5,
+    "master_volume": 0.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
