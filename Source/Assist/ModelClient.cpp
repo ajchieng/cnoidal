@@ -97,7 +97,12 @@ bool LocalServerClient::isReady (juce::String& detail)
         if (parseJson (body, list, kMaxReplyBytes).wasOk())
             if (auto* data = list["data"].getArray())
                 if (! data->isEmpty())
-                    model = juce::File::createFileWithoutCheckingPath (data->getReference (0).getProperty ("id", "").toString()).getFileNameWithoutExtension();
+                {
+                    // the model file's name, from the path the server gives, whichever system's slashes it has
+                    const juce::String file = data->getReference (0).getProperty ("id", "").toString()
+                                                  .fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false);
+                    model = file.lastIndexOfChar ('.') > 0 ? file.upToLastOccurrenceOf (".", false, false) : file;
+                }
     }
     detail = "Model server ready: " + name();
     return true;

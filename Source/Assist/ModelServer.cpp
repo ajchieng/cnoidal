@@ -5,15 +5,23 @@
 // Starting the server needs a way to tell afterwards which process it is (see describeProcess).
 #if JUCE_MAC || JUCE_LINUX
  #include <climits>
+ #include <cstring>
  #include <fcntl.h>
  #include <signal.h>
+ #include <spawn.h>
  #include <sys/file.h>
  #include <sys/random.h>
  #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
- #ifndef CNOIDAL_CAN_START_PROGRAMS          // (a test build sets it to 0, to see the plug-in as on Windows)
-  #define CNOIDAL_CAN_START_PROGRAMS 1
+ // (A test build sets it to 0, to see the plug-in as on Windows.) On Linux the program is started
+ // without any of the host's open files, which takes glibc 2.34 or later (see start).
+ #ifndef CNOIDAL_CAN_START_PROGRAMS
+  #if JUCE_MAC || (defined (__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34)))
+   #define CNOIDAL_CAN_START_PROGRAMS 1
+  #else
+   #define CNOIDAL_CAN_START_PROGRAMS 0
+  #endif
  #endif
 #elif ! defined (CNOIDAL_CAN_START_PROGRAMS)
  #define CNOIDAL_CAN_START_PROGRAMS 0
@@ -21,10 +29,7 @@
 
 #if JUCE_MAC
  #include <crt_externs.h>
- #include <fcntl.h>
  #include <libproc.h>
- #include <spawn.h>
- #include <sys/random.h>
 #endif
 
 namespace cnoidal::assist
@@ -680,7 +685,6 @@ juce::String ModelServer::start()
         return true;
     };
 
-   #if JUCE_MAC
     // The server has to outlive this window and this host, and must not take any of the host's
     // open files or connections with it: it gets a session of its own and only the three
     // standard streams (nothing in, everything out to the log).
@@ -693,10 +697,17 @@ juce::String ModelServer::start()
     posix_spawn_file_actions_t files;
     posix_spawnattr_init (&attributes);
     posix_spawn_file_actions_init (&files);
+   #if JUCE_MAC
     posix_spawnattr_setflags (&attributes, (short) (POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSID));
+   #else
+    posix_spawnattr_setflags (&attributes, (short) POSIX_SPAWN_SETSID);
+   #endif
     posix_spawn_file_actions_addopen (&files, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_addopen (&files, 1, settings.logFile.getFullPathName().toRawUTF8(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     posix_spawn_file_actions_adddup2 (&files, 1, 2);
+   #if ! JUCE_MAC
+    posix_spawn_file_actions_addclosefrom_np (&files, 3);       // every other file the host has open (the Mac's flag above does this there)
+   #endif
 
     // Its own small environment, not the host's: nothing the host was started with is passed on.
     const juce::StringArray given = minimalEnvironment();
@@ -716,31 +727,6 @@ juce::String ModelServer::start()
         endChild (pid);                                         // nothing would know it as the server: it is not left running
         return "The model's process number could not be written to " + settings.pidFile.getFullPathName();
     }
-   #else
-    // A shell puts it in the background and writes down its process number, as the script does.
-    // It first closes every file the host had open, which it would otherwise hand on to a
-    // server that outlives the host (a child of the host gets them all, and juce::ChildProcess
-    // closes none).
-    juce::StringArray line { "/usr/bin/env", "-i" };
-    line.addArray (minimalEnvironment());
-    line.addArray ({ "/bin/sh", "-c",
-                             "for fd in $(ls /proc/$$/fd 2> /dev/null); do [ \"$fd\" -gt 2 ] 2> /dev/null && eval \"exec $fd>&-\" 2> /dev/null; done; "
-                             "umask 077; log=\"$1\"; pid=\"$2\"; shift 2; rm -f \"$log\"; nohup \"$@\" > \"$log\" 2>&1 < /dev/null & echo $! > \"$pid\"",
-                             "cnoidal-ai-server", settings.logFile.getFullPathName(), settings.pidFile.getFullPathName() });
-    line.addArray (command);
-    juce::ChildProcess shell;
-    if (! shell.start (line, 0) || ! shell.waitForProcessToFinish (10000) || ! settings.pidFile.existsAsFile())
-        return refused;
-
-    // ... and then, here, when that process began, so that it can be told from any other later on
-    const int pid = settings.pidFile.loadFileAsString().trim().getIntValue();
-    if (! written (pid))
-    {
-        if (pid > 1) ::kill ((pid_t) pid, SIGTERM);             // started a moment ago by the line above
-        settings.pidFile.deleteFile();
-        return "The model's process number could not be written to " + settings.pidFile.getFullPathName();
-    }
-   #endif
 
     startedHere = true;
     return {};

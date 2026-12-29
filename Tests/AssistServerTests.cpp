@@ -132,7 +132,19 @@ void streamedReply()
     auto client = clientFor (server.port());
 
     juce::String detail;
-    expect (client->isReady (detail) && client->name().startsWith ("Some-Model-Q4"), "the server is found ready, with the name of its model (" + detail + ")");
+    const bool ready = client->isReady (detail);                    // (before the message is put together, which reads `detail`)
+    expect (ready && client->name().startsWith ("Some-Model-Q4"), "the server is found ready, with the name of its model (" + detail + ")");
+    {
+        FakeServer windows ([] (const FakeServer::Request& r, FakeServer::Conn& c)
+        {
+            if (r.path == "/health") { c.respond (200, "{\"status\":\"ok\"}"); return; }
+            c.respond (200, "{\"data\":[{\"id\":\"C:\\\\Models\\\\Other.Model-Q8.gguf\"}]}");
+        });
+        auto other = clientFor (windows.port());
+        juce::String said;
+        const bool found = other->isReady (said);
+        expect (found && other->name().startsWith ("Other.Model-Q8 at "), "and from a path with backslashes, as a server on Windows gives it (" + said + ")");
+    }
 
     juce::StringArray seenSoFar;
     const auto reply = client->complete (question(), [&] (const juce::String& t) { seenSoFar.add (t); });

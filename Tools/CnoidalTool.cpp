@@ -74,6 +74,9 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
 #if ! JUCE_WINDOWS
  #include <signal.h>
 #endif
+#if JUCE_LINUX
+ #include <dlfcn.h>
+#endif
 
 using namespace cnoidal;
 
@@ -105,6 +108,21 @@ void ignoreTheRealMouse()
     ((void* (*) (void*, SEL, unsigned long long, Handler)) objc_msgSend) ((void*) objc_getClass ("NSEvent"),
                                                                           sel_registerName ("addLocalMonitorForEventsMatchingMask:handler:"),
                                                                           everything, withoutTheMouse);
+   #endif
+}
+
+// The window that is not there (NoWindow, below) has no X window behind it on Linux, and JUCE still
+// asks X to change things about it: which mouse pointer shows over it, for one. X answers that
+// there is no such window, and Xlib's own way with such an answer is to end the process. JUCE
+// hands Xlib a handler that lets them go only in an application of its own (Cnoidal's standalone
+// one, say); a plug-in has its host's. This program is neither, so it hands over one of its own.
+void letXComplaintsGo()
+{
+   #if JUCE_LINUX
+    using Handler = int (*) (void*, void*);                     // int (*) (Display*, XErrorEvent*)
+    if (void* x = ::dlopen ("libX11.so.6", RTLD_LAZY))           // (the library JUCE uses; not there, no X)
+        if (auto set = reinterpret_cast<Handler (*) (Handler)> (::dlsym (x, "XSetErrorHandler")))
+            set ([] (void*, void*) { return 0; });
    #endif
 }
 
@@ -1747,7 +1765,8 @@ int userPresets (const juce::StringArray& args)
         // Each part listed has its own section, headed by its name between two rules, and each
         // section holds that part's licence: a phrase of each is looked for in its own section,
         // which runs to the next part's heading (a licence text may hold a rule of its own).
-        const juce::String licences = settings::licencesPage().loadFileAsString();
+        // (Built on Windows, the page has Windows line ends.)
+        const juce::String licences = settings::licencesPage().loadFileAsString().replace ("\r\n", "\n");
         const juce::String rule = "================================================================================";
         const auto head = [&] (const juce::String& title) { return rule + "\n" + title + "\n" + rule + "\n"; };
         expect (licences.contains ("is free software: you can redistribute it") && licences.contains ("GNU Affero General Public License, version 3"),
@@ -5523,14 +5542,14 @@ int assistCheck (const juce::StringArray& args)
             config.pidFile = juce::File ("/somewhere/run/cnoidal-ai-server.pid");
             const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
             const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
-                                            .replace ("\\\n", " ").replace ("\"$MODEL\"", "/somewhere/model.gguf")
+                                            .replace ("\\\n", " ").replace ("\"$MODEL\"", config.model.getFullPathName())
                                             .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context))
                                             .replace ("\"$SLEEP_AFTER\"", juce::String (config.idleSeconds))
                                             .replace ("\"$KEYFILE\"", config.keyFile().getFullPathName());
             juce::StringArray words;
             words.addTokens (line, " \t\n", {});
             words.removeEmptyStrings();
-            words.insert (0, "/somewhere/llama-server");
+            words.insert (0, config.program.getFullPathName());      // (on Windows these paths start with a drive letter)
             expect (script.isNotEmpty() && words.size() > 10 && words == config.command(), "START runs the model's program with the options scripts/ai-server.sh uses");
             expect (script.contains ("CNOIDAL_AI_PORT:-" + juce::String (config.port) + "}") && script.contains ("CNOIDAL_AI_CONTEXT:-" + juce::String (config.context) + "}")
                         && script.contains ("CNOIDAL_AI_IDLE_SECONDS:-" + juce::String (config.idleSeconds) + "}"),
@@ -5538,7 +5557,7 @@ int assistCheck (const juce::StringArray& args)
             config.idleSeconds = 0;
             const juce::StringArray never = config.command();
             expect (never.size() == words.size() - 2 && ! never.contains ("--sleep-idle-seconds"), "told never to let go of the model, START leaves that option out");
-            expect (words.contains ("--api-key-file") && words[words.indexOf ("--api-key-file") + 1] == "/somewhere/run/cnoidal-ai-server.key",
+            expect (words.contains ("--api-key-file") && words[words.indexOf ("--api-key-file") + 1] == config.pidFile.getSiblingFile ("cnoidal-ai-server.key").getFullPathName(),
                     "and both give it a key in a file beside the process file");
         }
 
@@ -5992,6 +6011,7 @@ int main (int argc, char* argv[])
     int result = 2;
     {
         const juce::ScopedJuceInitialiser_GUI gui;
+        letXComplaintsGo();
         result = run (args);
     }
     if (scratch != juce::File())
