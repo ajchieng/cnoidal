@@ -33,6 +33,10 @@ public:
 
     // Runs `blocks` blocks; appends to the vectors when given. Returns the processing time in seconds.
     virtual double run (int blocks, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr) = 0;
+
+    // Whether it is handing back silence because it was told to stop (see EnginePlayer::shouldStop):
+    // what it plays then is not the sound.
+    virtual bool stopping() const                               { return false; }
 };
 
 // The engine alone: no host parameters, no timers, nothing that belongs to the message thread, so
@@ -49,6 +53,7 @@ public:
     void noteOn (int note, float velocity = 0.8f) override;
     void noteOff (int note) override;
     double run (int blocks, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr) override;
+    bool stopping() const override                              { return shouldStop != nullptr && shouldStop(); }
 
     // When this says so, run() stops playing and hands back silence at once: for giving up on a
     // measurement that nobody is waiting for any more.
@@ -69,7 +74,8 @@ Level measure (const std::vector<float>& l, const std::vector<float>& r);
 // treble (the K-weighting of ITU-R BS.1770: a high-pass that counts deep bass less and a shelf
 // that counts the upper range a little more). Returned as an RMS gain of the two channels'
 // average; in dB it is 2.3 dB under the same moment in LUFS. Unweighted RMS let a bright sound play
-// up to 6 dB louder than its reading, and a deep one about 3 dB quieter.
+// up to 6 dB louder than its reading, and a deep one about 3 dB quieter. A sound shorter than
+// 400 ms is measured with silence after it; samples that are not numbers count as silence.
 float loudness (const std::vector<float>& l, const std::vector<float>& r);
 
 // Level targets for the factory bank: the loudness() of a typical phrase sits at kTargetLoudness
@@ -102,6 +108,7 @@ struct Measured
     double hold = 1.0, speak = 0.0, tail = 0.0, balance = 0.0, dc = 0.0, centre = 0.0, offset = 0.0, clarity = 0.0, rms = 0.0;
     double fade = 0.0;                              // dB: the last quarter second under the key against the loudest one
     double centreStart = 0.0, centreEnd = 0.0;      // brightness as the note begins and as the key is let go
+    bool finite = true;                             // false: some of what it played, the tail included, was not a number
 };
 
 Measured measureNote (Player& player, const juce::String& category, int noteOption);

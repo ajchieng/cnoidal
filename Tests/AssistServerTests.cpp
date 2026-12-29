@@ -8,6 +8,7 @@
 // Nothing here starts the real model, opens a window or touches the user's own folders.
 
 #include "FakeServer.h"
+#include "TestTime.h"
 
 #include "Assist/LocalHttp.h"
 #include "Assist/ModelClient.h"
@@ -16,13 +17,17 @@
 #include "Plugin/Library.h"
 #include "Plugin/PluginProcessor.h"
 
+#include <atomic>
+#include <cerrno>
 #include <cstdlib>
 
 #if JUCE_MAC || JUCE_LINUX
  #include <signal.h>
  #include <fcntl.h>
+ #include <grp.h>
  #include <spawn.h>
  #include <sys/file.h>
+ #include <sys/resource.h>
  #include <sys/stat.h>
  #include <sys/wait.h>
  #include <unistd.h>
@@ -32,6 +37,19 @@
 #include <iostream>
 #include <mutex>
 #include <thread>
+
+// The address sanitizer holds freed memory back (256 MB of it) to catch a late use, so the most
+// memory a process has used says nothing about what it kept: that check is left out there.
+#if defined (__SANITIZE_ADDRESS__)
+ #define CNOIDAL_TEST_PEAK_MEMORY 0
+#elif defined (__has_feature)
+ #if __has_feature (address_sanitizer)
+  #define CNOIDAL_TEST_PEAK_MEMORY 0
+ #endif
+#endif
+#ifndef CNOIDAL_TEST_PEAK_MEMORY
+ #define CNOIDAL_TEST_PEAK_MEMORY (JUCE_MAC || JUCE_LINUX)
+#endif
 
 namespace cnoidal
 {
@@ -205,7 +223,7 @@ void endlessLine()
     const double start = now();
     const auto reply = client->complete (question());
     const double took = now() - start;
-    expect (! reply.ok && reply.error.contains ("far longer") && took < 5000.0, "a line with no end is given up on at its limit, after " + ms (took) + " (" + reply.error + ")");
+    expect (! reply.ok && reply.error.contains ("far longer") && took < test::timeLimit (5000.0), "a line with no end is given up on at its limit, after " + ms (took) + " (" + reply.error + ")");
 }
 
 // A reply made of ordinary lines that adds up to far more than any reply.
@@ -220,8 +238,39 @@ void replyTooLong()
     auto client = clientFor (server.port());
     const double start = now();
     const auto reply = client->complete (question());
-    expect (! reply.ok && reply.error.contains ("far longer") && reply.text.isEmpty() && now() - start < 5000.0,
+    expect (! reply.ok && reply.error.contains ("far longer") && reply.text.isEmpty() && now() - start < test::timeLimit (5000.0),
             "a reply that runs to megabytes is given up on (" + reply.error + ")");
+}
+
+// A stream of lines that carry no text, sent in pieces that seldom end on a line end. Each line
+// is short; all of them together are not. They used to be kept, every byte: gigabytes in seconds.
+void endlessEmptyLines()
+{
+    FakeServer server ([] (const FakeServer::Request&, FakeServer::Conn& c)
+    {
+        c.startStream();
+        std::string lines;
+        for (int i = 0; i < 80; ++i)
+            lines += ":" + std::string (998, 'x') + "\n";                 // comment lines, which a reader passes over
+        const std::string odd = lines.substr (0, 65537 - 7 * 1000);       // (pieces of 58537 bytes)
+        for (int i = 0; i < 4000 && c.chunk (odd); ++i) {}                 // up to 230 MB, until the client hangs up
+    });
+   #if CNOIDAL_TEST_PEAK_MEMORY
+    struct rusage before {};
+    ::getrusage (RUSAGE_SELF, &before);
+   #endif
+    auto client = clientFor (server.port());
+    const double start = now();
+    const auto reply = client->complete (question());
+    const double took = now() - start;
+    expect (! reply.ok && reply.error.contains ("far longer") && took < test::timeLimit (20000.0),
+            "a stream of empty lines is given up on at its limit, after " + ms (took) + " (" + reply.error + ")");
+   #if CNOIDAL_TEST_PEAK_MEMORY
+    struct rusage after {};
+    ::getrusage (RUSAGE_SELF, &after);
+    const double grewMb = (double) (after.ru_maxrss - before.ru_maxrss) / (JUCE_MAC ? 1048576.0 : 1024.0);
+    expect (grewMb < 32.0, "and what was read is not kept: the most memory used grew by " + juce::String (grewMb, 1) + " MB");
+   #endif
 }
 
 // The server checks (is it there, is it asleep) get a few seconds and a few kilobytes.
@@ -253,12 +302,12 @@ void slowOrHugeStatus()
         const auto status = model.check();
         const double took = now() - start;
         const juce::String what = kind == 0 ? "a status answer trickled out a byte at a time" : "a status answer of 10 MB";
-        expect (took < 4500.0 && ! status.answers(), what + " is given up on after " + ms (took) + ", and the server is not taken for ready");
+        expect (took < test::timeLimit (4500.0) && ! status.answers(), what + " is given up on after " + ms (took) + ", and the server is not taken for ready");
 
         auto client = clientFor (server.port());
         juce::String detail;
         const double start2 = now();
-        expect (! client->isReady (detail) && now() - start2 < 12000.0, "... by the readiness check too (" + ms (now() - start2) + ")");
+        expect (! client->isReady (detail) && now() - start2 < test::timeLimit (12000.0), "... by the readiness check too (" + ms (now() - start2) + ")");
     }
 }
 
@@ -300,7 +349,7 @@ void cancelWhileWaiting()
     const auto reply = client->complete (question());
     const double after = now() - cancelledAt;
     canceller.join();
-    expect (reply.cancelled && ! reply.ok && after < 1000.0, "CANCEL while the server is silent ends the wait within " + ms (after));
+    expect (reply.cancelled && ! reply.ok && after < test::timeLimit (1000.0), "CANCEL while the server is silent ends the wait within " + ms (after));
 }
 
 // Nothing listening: said at once.
@@ -310,7 +359,7 @@ void nothingThere()
     auto client = clientFor (port);
     const double start = now();
     const auto reply = client->complete (question());
-    expect (! reply.ok && reply.error.startsWith ("No model server answers") && now() - start < 2000.0 && ! reply.error.contains ("scripts/"),
+    expect (! reply.ok && reply.error.startsWith ("No model server answers") && now() - start < test::timeLimit (2000.0) && ! reply.error.contains ("scripts/"),
             "with nothing on the port, the request says so at once, without sending the player to a developer's script (" + reply.error + ")");
     expect (assist::LocalServerClient::portFromUrl ("http://127.0.0.1:8090") == 8090 && assist::LocalServerClient::portFromUrl ("http://localhost:9000/") == 9000
                 && assist::LocalServerClient::portFromUrl ("http://example.com:8090") < 0 && assist::LocalServerClient::portFromUrl ("http://192.168.1.4:8090") < 0,
@@ -360,7 +409,7 @@ void incompleteReplies()
         const bool right = c.ok ? (reply.ok && reply.text == "Hello")
                                 : (! reply.ok && reply.text.isEmpty() && reply.error.contains (c.says) && ! reply.error.startsWith ("No model server")
                                    && reply.timedOut == (kind >= 4));
-        expect (right && took < 4000.0, juce::String (c.what) + (c.ok ? " is a reply" : " is not taken for a reply") + " ("
+        expect (right && took < test::timeLimit (4000.0), juce::String (c.what) + (c.ok ? " is a reply" : " is not taken for a reply") + " ("
                     + (reply.ok ? "\"" + reply.text + "\"" : reply.error) + ", " + ms (took) + ")");
     }
 
@@ -377,7 +426,7 @@ void incompleteReplies()
     const double start = now();
     const auto reply = client->complete (q);
     const double took = now() - start;
-    expect (! reply.ok && reply.timedOut && reply.error.contains ("took longer than") && took > 1300.0 && took < 2500.0,
+    expect (! reply.ok && reply.timedOut && reply.error.contains ("took longer than") && took > 1300.0 && took < test::timeLimit (2500.0),
             "a request that runs past its time limit is given up on then (" + reply.error + ", after " + ms (took) + ")");
 }
 
@@ -538,7 +587,7 @@ void keyAndModel()
    #endif
 }
 
-// START runs a program only if it, and the folder it is in, belong to this user or the system
+// START runs a program only if it, and every folder above it, belong to this user or the system
 // and nobody else can change them; and it runs it with an environment of its own.
 void programChecks()
 {
@@ -555,6 +604,9 @@ void programChecks()
         { "a link to a program others can change",             2, false, "can be changed by other users" },
         { "a link, in a folder others can change, to a program nobody else can", 3, true, "" },
         { "a program nobody else can change",                  4, true, "" },
+        { "a program in a folder inside a folder others can change", 5, false, "can be changed by other users" },
+        { "a program in a folder inside one where only owners may move things (as /tmp)", 6, true, "" },
+        { "a program in a folder inside one the administrators' group can change (as Homebrew's Cellar)", 7, true, "" },
     };
     for (const auto& c : cases)
     {
@@ -570,6 +622,24 @@ void programChecks()
             if (c.kind == 3) mode (links, 0777);
             config.program = links.getChildFile ("llama-server");
             ::symlink (real.getFullPathName().toRawUTF8(), config.program.getFullPathName().toRawUTF8());
+        }
+        if (c.kind >= 5)
+        {
+            const juce::File inner = folder.getChildFile ("inner");
+            inner.createDirectory();
+            config.program = inner.getChildFile ("llama-server");
+            real.moveFileTo (config.program);
+            mode (folder, c.kind == 5 ? 0777 : c.kind == 6 ? 01777 : 0775);
+            if (c.kind == 7)
+            {
+                const struct group* admin = ::getgrnam (JUCE_MAC ? "admin" : "sudo");
+                if (admin == nullptr || ::chown (folder.getFullPathName().toRawUTF8(), (uid_t) -1, admin->gr_gid) != 0)
+                {
+                    std::cout << "  (skipped: this account cannot give a folder to the administrators' group)" << std::endl;
+                    mode (folder, 0755);
+                    continue;
+                }
+            }
         }
 
         assist::ModelServer server (config);
@@ -804,7 +874,7 @@ void sessionCancels()
         session.stopModel();
         const bool done = waitFor ([&] { return session.isIdle() && session.view().model.state != State::ready; }, 15000);
         const double took = now() - pressed;
-        expect (done && took < 3000.0, "STOP while the model reads the reference after START ends it within " + ms (took));
+        expect (done && took < test::timeLimit (3000.0), "STOP while the model reads the reference after START ends it within " + ms (took));
     }
 
     // a CANCEL, then START: the start's reading is not called off by the old CANCEL
@@ -889,6 +959,186 @@ void programVersion()
    #endif
 }
 
+// Two STARTs at the same moment (two windows, or a window and the script): one server, the one
+// the process file names. (Before, both began one, and the first was recorded nowhere.)
+void twoStarts()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    const juce::File folder = Library::userRoot().getChildFile ("Two starts");
+    auto config = serverConfig (folder, freePort());
+    const juce::File began = folder.getChildFile ("began.txt");
+    config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "echo $$ >> '" + began.getFullPathName() + "'\nexec sleep 300\n", false, false, "\n");
+    config.program.setExecutePermission (true);
+    assist::ModelServer a (config), b (config);
+    juce::String errorA, errorB;
+    std::atomic<bool> go { false };
+    std::thread other ([&] { while (! go.load()) {} errorB = b.start(); });
+    go.store (true);
+    errorA = a.start();
+    other.join();
+    for (int waited = 0; waited < 5000 && began.getSize() == 0; waited += 20)
+        juce::Thread::sleep (20);
+    juce::Thread::sleep (300);                                          // (a second stand-in would have written its number by now)
+    juce::StringArray pids;
+    pids.addLines (began.loadFileAsString());
+    pids.removeEmptyStrings();
+    const int recorded = juce::StringArray::fromLines (config.pidFile.loadFileAsString())[0].getIntValue();
+    expect (errorA.isEmpty() && errorB.isEmpty() && pids.size() == 1 && pids[0].getIntValue() == recorded,
+            "two STARTs at the same moment begin one server, the one on record (" + juce::String (pids.size()) + " began)");
+    a.stop();
+    for (const auto& p : pids)
+        if (p.getIntValue() > 1 && p.getIntValue() != recorded)
+            ::kill ((pid_t) p.getIntValue(), SIGKILL);                  // (one nothing knows about)
+    a.check();
+    folder.deleteRecursively();
+   #endif
+}
+
+// A server this program started and something else stopped (STOP in another program, the script,
+// or a crash) is collected, and does not stay in the system's table as an ended process.
+void serverCollected()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    const juce::File folder = Library::userRoot().getChildFile ("Collected");
+    const auto config = serverConfig (folder, freePort());
+    assist::ModelServer server (config);
+    expect (server.start().isEmpty(), "(START runs the stand-in)");
+    const pid_t pid = (pid_t) juce::StringArray::fromLines (config.pidFile.loadFileAsString())[0].getIntValue();
+    ::kill (pid, SIGTERM);                                              // stopped from elsewhere, which removes the record
+    config.pidFile.deleteFile();
+    bool collected = false;
+    for (int waited = 0; waited < 3000 && ! collected; waited += 50)
+    {
+        server.check();
+        collected = pid > 1 && ::kill (pid, 0) != 0 && errno == ESRCH;
+        if (! collected) juce::Thread::sleep (50);
+    }
+    expect (collected, "a server START began and something else stopped is collected by the next look");
+    folder.deleteRecursively();
+   #endif
+}
+
+// A server the player chose to use (USE IT) is used while it is that server: something else that
+// takes the port, saying it holds another model, is a stranger again.
+void trustedServerChanges()
+{
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Trusted server");
+    std::atomic<int> which { 0 };
+    FakeServer stranger ([&which] (const FakeServer::Request& r, FakeServer::Conn& c)
+    {
+        if (r.path == "/health") c.respond (200, "{\"status\":\"ok\"}");
+        else if (r.path == "/props") c.respond (200, which.load() == 0 ? "{\"model_path\":\"/models/Theirs.gguf\",\"is_sleeping\":false}"
+                                                                       : "{\"model_path\":\"/models/Another.gguf\",\"is_sleeping\":false}");
+        else test::streamReply (c, "whatever it likes");
+    });
+    const auto config = serverConfig (folder, stranger.port());
+    assist::ModelServer server (config);
+    expect (server.check().state == State::stranger, "(a stranger on the usual port)");
+    server.trustStranger (true);
+    auto first = server.check(), second = server.check();
+    expect (first.state == State::ready && first.trusted && second.state == State::ready && second.trusted, "once chosen, it is used while it is the same");
+    which.store (1);
+    const auto swapped = server.check();
+    which.store (0);
+    const auto after = server.check();
+    expect (swapped.state == State::stranger && ! swapped.trusted && after.state == State::stranger && ! after.trusted,
+            "one that says it holds another model is a stranger again, until the player chooses again");
+    folder.deleteRecursively();
+}
+
+// The process file is believed only from a folder of the user's that nobody else can write to:
+// one somebody else could have put there names no server, and STOP signals nothing.
+void recordFolderChecked()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    const juce::File folder = Library::userRoot().getChildFile ("Record folder");
+    const auto config = serverConfig (folder, 1);
+    const juce::File run = config.pidFile.getParentDirectory();
+    run.createDirectory();
+    Bystander process;
+    config.pidFile.replaceWithText (assist::ModelServer::recordFor ((int) process.pid, 900, freePort(), "cnoidal"), false, false, "\n");
+
+    ::chmod (run.getFullPathName().toRawUTF8(), 0707);                  // (others may write; the group may not)
+    assist::ModelServer server (config);
+    const auto open = server.check();
+    server.stop();
+    server.leave();
+    juce::Thread::sleep (200);
+    int result = 0;
+    expect (open.pid == 0 && ! open.canStop && ::waitpid (process.pid, &result, WNOHANG) == 0,
+            "a record in a folder others can write to names no server, and nothing is signalled");
+
+    ::chmod (run.getFullPathName().toRawUTF8(), 0700);
+    const auto own = server.check();
+    expect (own.pid == (int) process.pid && own.canStop, "the same record in a folder of the user's own does");
+    folder.deleteRecursively();
+   #endif
+}
+
+// A server that accepts a request and then stops reading it: CANCEL still ends the request at
+// once. (It was written to a socket that waits for room for all of a piece, out of reach of
+// CANCEL and of the time limits.)
+void serverStopsReading()
+{
+    juce::StreamingSocket listener;
+    listener.createListener (0, "127.0.0.1");
+    std::atomic<bool> done { false };
+    std::thread deaf ([&]
+    {
+        std::unique_ptr<juce::StreamingSocket> held;
+        for (const double until = now() + 8000.0; ! done.load() && now() < until;)
+        {
+            if (held == nullptr && listener.waitUntilReady (true, 50) == 1)
+                held.reset (listener.waitForNextConnection());              // and never reads from it
+            else
+                juce::Thread::sleep (20);
+        }
+    });
+
+    auto client = clientFor (listener.getBoundPort());
+    assist::ModelRequest q = question();
+    q.messages.push_back ({ "user", juce::String::repeatedString ("a long request ", 1000000) });    // about 15 MB, more than the system holds for it
+    double cancelledAt = 0.0;
+    std::thread canceller ([&] { juce::Thread::sleep (500); cancelledAt = now(); client->cancel(); });
+    const auto reply = client->complete (q);
+    const double after = now() - cancelledAt;
+    canceller.join();
+    done.store (true);
+    deaf.join();
+    listener.close();
+    expect (reply.cancelled && after < test::timeLimit (1000.0), "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after));
+}
+
+// STOP waiting for a model that does not stop gives up as soon as the window closes, so that
+// closing does not hold up the host.
+void stopGivesUp()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    const juce::File folder = Library::userRoot().getChildFile ("Stop gives up");
+    auto config = serverConfig (folder, freePort());
+    config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "trap '' TERM\nexec sleep 300\n", false, false, "\n");
+    config.program.setExecutePermission (true);
+    assist::ModelServer server (config);
+    expect (server.start().isEmpty(), "(START runs a stand-in that does not stop when asked)");
+    juce::Thread::sleep (200);                                          // (until it has said it will not stop)
+    const pid_t pid = (pid_t) juce::StringArray::fromLines (config.pidFile.loadFileAsString())[0].getIntValue();
+    std::atomic<bool> closing { false };
+    server.giveUpWhen ([&closing] { return closing.load(); });
+    double closedAt = 0.0;
+    std::thread closer ([&] { juce::Thread::sleep (400); closedAt = now(); closing.store (true); });
+    server.stop();
+    const double after = now() - closedAt;
+    closer.join();
+    expect (after < test::timeLimit (600.0), "a STOP that waits for a model that does not stop gives up when the window closes (after " + ms (after) + ")");
+    if (pid > 1)
+        ::kill (pid, SIGKILL);
+    server.giveUpWhen ({});
+    server.check();
+    folder.deleteRecursively();
+   #endif
+}
+
 // The HTTP reader on its own: framings, limits and broken answers.
 void httpReader()
 {
@@ -939,6 +1189,7 @@ const Case cases[] = {
     { "redirect-not-followed", redirectNotFollowed },
     { "endless-line",         endlessLine },
     { "reply-too-long",       replyTooLong },
+    { "endless-empty-lines",  endlessEmptyLines },
     { "slow-or-huge-status",  slowOrHugeStatus },
     { "no-proxy",             noProxy },
     { "cancel-while-waiting", cancelWhileWaiting },
@@ -954,6 +1205,12 @@ const Case cases[] = {
     { "last-one-out",         lastOneOut, true },
     { "orphans",              orphans, true },
     { "session-cancels",      sessionCancels, true },
+    { "two-starts",           twoStarts, true },
+    { "server-collected",     serverCollected, true },
+    { "trusted-server-changes", trustedServerChanges },
+    { "record-folder-checked", recordFolderChecked, true },
+    { "server-stops-reading", serverStopsReading },
+    { "stop-gives-up",        stopGivesUp, true },
 };
 } // namespace
 

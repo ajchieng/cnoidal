@@ -36,6 +36,7 @@ struct Heard
     double startHz = 0.0, endHz = 0.0;      // the same as the note begins, and as the key is let go
     double pitchOffset = 0.0;       // semitones away from the key played
     double clarity = 0.0;           // 0..1, how clearly pitched it is
+    bool stopped = false;           // the listen was called off part of the way (CANCEL): the figures are not the sound's
 
     juce::String asText() const;
 };

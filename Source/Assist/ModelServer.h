@@ -26,6 +26,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include <functional>
+
 namespace cnoidal::assist
 {
 
@@ -48,6 +50,7 @@ public:
 
         juce::File keyFile() const                  { return pidFile.withFileExtension ("key"); }
         juce::File leaseFile() const                { return pidFile.withFileExtension ("users"); }
+        juce::File startLockFile() const            { return pidFile.withFileExtension ("start"); }     // held while a START (here or the script's) begins a server
         juce::StringArray command() const;          // the program and its options, as START runs them (on `port`)
     };
 
@@ -102,8 +105,13 @@ public:
     static juce::String recordFor (int pid, int idleSeconds, int port = 0, const juce::String& begun = {});
 
     // A server that answers on the usual port and was not started by Cnoidal or its script is
-    // used once this is set, until it stops answering.
-    void trustStranger (bool trust) noexcept        { trusting = trust; }
+    // used once this is set, until it stops answering or says it holds another model than it did
+    // when it was first looked at.
+    void trustStranger (bool trust)                 { trusting = trust; trustedModel.clear(); trustedSeen = false; }
+
+    // Asked during every wait that check(), start() and stop() make: once it says true, they give
+    // up and return (as when the window that uses them is closing). From the thread that calls them.
+    void giveUpWhen (std::function<bool()> predicate) { shouldGiveUp = std::move (predicate); }
 
     // The key that requests to the server must carry, as of the last check(); empty for none.
     juce::String key() const                        { return currentKey; }
@@ -135,23 +143,29 @@ private:
         int idleSeconds = -1;
         int port = 0;
         juce::String begun;             // "cnoidal" for START, "script" for scripts/ai-server.sh
+        juce::int64 ticks = 0;          // Linux: when it began, in clock ticks since the system came up (0: not written)
     };
 
     Record readRecord() const;
     bool isStill (const Record&) const;         // whether the process the record names is running, and is that process
     int livePid (Record& record) const;         // reads the record: its process number if isStill, else 0
     void removeRecord (const Record&) const;    // ... unless somebody has written a new one since it was read
-    juce::String logTail() const;
+    juce::String logTail() const;                                       // the last line of the log that says anything
+    bool givingUp() const                       { return shouldGiveUp != nullptr && shouldGiveUp(); }
     juce::String readKey() const;
-    juce::String programProblem() const;        // why the program may not be run; empty if it may
-    int programBuild() const;                   // the llama.cpp build it says it is; 0 if it does not say
+    juce::String programProblem (juce::File* checked = nullptr) const;  // why the program may not be run; empty if it may,
+                                                                        // and `checked` is then the file to run
+    int programBuild (const juce::File& program) const;                 // the llama.cpp build it says it is; 0 if it does not say
     bool sameModel (const juce::String& path) const;
 
     bool anyoneElse();                          // (with leaseLock held)
 
     Config settings;
     bool trusting = false;
+    bool trustedSeen = false;                   // whether the trusted server has been asked which model it holds
+    juce::String trustedModel;                  // what it said then (empty: it did not say)
     juce::String currentKey;
+    std::function<bool()> shouldGiveUp;
 
     mutable juce::CriticalSection leaseLock;
     int leaseHandle = -1;                       // the lock file, open and locked shared while this object uses the model

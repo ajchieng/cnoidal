@@ -13,6 +13,7 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <functional>
 #include <string>
 
 namespace cnoidal::assist
@@ -40,6 +41,8 @@ public:
         size_t headerBytes = 64 * 1024;     // the status line and the headers together
         size_t lineBytes = 1024 * 1024;     // one line of a body read line by line
         size_t bodyBytes = 64 * 1024;       // a body read whole
+        size_t streamBytes = 0;             // a body read line by line, all of it; 0: no limit
+        std::function<bool()> giveUp;       // asked with every wait, as cancel() is: true ends it (as Problem::cancelled)
     };
 
     LocalHttp (int port, Limits limits);
@@ -67,6 +70,7 @@ public:
 
 private:
     bool fail (Problem p);
+    bool stopping() const                           { return cancelled.load() || (limits.giveUp != nullptr && limits.giveUp()); }
     bool fill();                                    // more raw bytes from the socket; false at its end or on a problem
     bool rawLine (std::string& line, size_t limit); // one line of the raw stream (headers, chunk sizes)
     bool moreBody();                                // more of the body, decoded; false at its end or on a problem
@@ -89,6 +93,7 @@ private:
 
     std::string body;                               // decoded and not yet handed out
     size_t bodyPos = 0;
+    juce::int64 bodyReceived = 0;                   // all of the body so far, for limits.streamBytes
 
     Problem trouble = Problem::none;
 };

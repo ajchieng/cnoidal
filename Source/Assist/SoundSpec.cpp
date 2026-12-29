@@ -994,6 +994,13 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                 report.dropped.add ("there is no setting called " + id);
                 continue;
             }
+            if (! isOffered (id.toStdString()))
+            {
+                // the level, the player's own setup and the macro knobs: never offered (a reply not
+                // held to the grammar, from a server that does not read it, can still name them)
+                report.dropped.add (id + " is not the sound's to set");
+                continue;
+            }
             const auto& info = table[(size_t) index];
             const juce::var& v = prop.value;
 

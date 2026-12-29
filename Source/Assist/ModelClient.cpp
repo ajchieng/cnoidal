@@ -12,6 +12,7 @@ namespace
 
     // Far more than any answer the reply format allows (a whole sound is a few kilobytes).
     constexpr int kMaxReplyChars = 256 * 1024;
+    constexpr size_t kMaxStreamBytes = 64u * 1024u * 1024u;     // all the lines of a reply: a token comes with about 500 bytes of JSON
 
     juce::String errorIn (const juce::var& data)
     {
@@ -192,6 +193,7 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
         return juce::String ("Cancelled.");
     };
     limits.lineBytes = kMaxReplyBytes;
+    limits.streamBytes = kMaxStreamBytes;
 
     // The exchange is made known before it connects, so that cancel() can end the wait at any point.
     LocalHttp http (p, limits);

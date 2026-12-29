@@ -168,6 +168,7 @@ void SoundDesigner::startFrom (const Sound& sound)
     startNew();
     current = sound;
     if (listen) lastHeard = listen (*current);
+    if (lastHeard.stopped) lastHeard = {};          // (called off: the next request listens again)
 }
 
 void SoundDesigner::startFrom (const Sound& sound, const juce::StringArray& earlier)
@@ -184,6 +185,7 @@ void SoundDesigner::startFrom (const Sound& sound, const juce::StringArray& earl
         lastHeard = known;
     else if (listen)
         lastHeard = listen (*current);
+    if (lastHeard.stopped) lastHeard = {};          // a listen that was called off says nothing about the sound
 }
 
 bool SoundDesigner::undo()
@@ -269,6 +271,11 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         turn.startedFrom = entry->name;
         working = entry->sound;
         heardNow = listen ? listen (working) : Heard();
+        if (heardNow.stopped)
+        {
+            turn.cancelled = true;
+            return done (false, "Cancelled.");
+        }
     }
     else
     {
@@ -380,6 +387,12 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         if (listen)
         {
             heardNow = listen (working);
+            if (heardNow.stopped)
+            {
+                // CANCEL while it was played: nothing is kept, as when the model's reply is cancelled
+                turn.cancelled = true;
+                return done (false, "Cancelled.");
+            }
             if (! heardNow.played || ! heardNow.finite || heardNow.silent)
                 rulesBroken.add (heardNow.asText());
             else

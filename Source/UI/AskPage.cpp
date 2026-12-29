@@ -300,6 +300,7 @@ AskPage::AskPage (UiContext& c)
     addAndMakeVisible (input);
 
     mode.setComponentID ("askMode");
+    mode.setTitle ("Request");
     mode.onSelect = [this] (int) { updateButtons(); repaint(); };
     addAndMakeVisible (mode);
 
@@ -371,6 +372,7 @@ void AskPage::lookAndFeelChanged()
 {
     colourBox (input);
     updateButtons();                                    // (the hint in the box is set there)
+    refresh();                                          // the conversation's text is laid out in the chart's colours
 }
 
 void AskPage::resized()
@@ -433,14 +435,20 @@ void AskPage::refresh()
         mode.setSelected (1);
     repliesSeen = replies;
 
-    // the conversation, kept at its end
+    // the conversation: taken to its end when it was there or has grown, otherwise left where the
+    // player has scrolled to (a request under way updates it at every stage)
     const int talkWidth = talkView.getWidth() - talkView.getScrollBarThickness();
     if (talkWidth > 0)
     {
+        const int was = talkView.getViewPositionY();
+        const bool atEnd = was >= conversation->getHeight() - talkView.getHeight() - 2;
+        const bool grown = view.log.size() > logSeen;
         const int needed = conversation->setContent (view, talkWidth);
         conversation->setSize (talkWidth, juce::jmax (needed, talkView.getHeight()));
-        talkView.setViewPosition (0, juce::jmax (0, conversation->getHeight() - talkView.getHeight()));
+        const int end = juce::jmax (0, conversation->getHeight() - talkView.getHeight());
+        talkView.setViewPosition (0, atEnd || grown ? end : juce::jmin (was, end));
         conversation->repaint();
+        logSeen = view.log.size();
     }
     const int changesWidth = changesView.getWidth() - changesView.getScrollBarThickness();
     if (changesWidth > 0)
@@ -482,9 +490,12 @@ void AskPage::updateButtons()
     const State state = view.model.state;
     const bool known = view.modelKnown && ModelServer::canStart();
     const bool running = state == State::ready || state == State::asleep || state == State::loading;
-    startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed || state == State::stranger));
-    useButton.setVisible (view.modelKnown && ! view.modelBusy && state == State::stranger);
-    stopButton.setVisible (known && running && view.model.canStop);
+    // A server on record that holds another model, or another key, is Cnoidal's own: STOP is what
+    // helps there (START and USE IT did nothing, and were offered all the same).
+    const bool ownOther = state == State::stranger && view.model.canStop;
+    startButton.setVisible (known && ! view.modelBusy && (state == State::stopped || state == State::failed || (state == State::stranger && ! ownOther)));
+    useButton.setVisible (view.modelKnown && ! view.modelBusy && state == State::stranger && ! ownOther);
+    stopButton.setVisible (known && (running || ownOther) && view.model.canStop);
     stopButton.setButtonText (view.stopNeedsConfirm ? "STOP FOR ALL" : "STOP");
     stopButton.setSize (view.stopNeedsConfirm ? 112 : 76, stopButton.getHeight());
     stopButton.setEnabled (! view.modelStopping);                // (also while the model reads the reference after START)
@@ -697,6 +708,13 @@ void AskPage::paintModel (juce::Graphics& g)
             detail = view.model.detail;
             break;
         case State::stranger:
+            if (view.model.canStop)
+            {
+                title = "Started with other settings";
+                detail = "The model server on port " + juce::String (view.model.port) + " was started by Cnoidal or its script with other settings"
+                       + (view.model.detail.isNotEmpty() ? " (" + view.model.detail + ")" : juce::String()) + ". STOP it, then START runs the model this window is set up for.";
+                break;
+            }
             title = "Not started here";
             detail = "Something answers on port " + juce::String (view.model.port) + " that Cnoidal and its script did not start"
                    + (view.model.detail.isNotEmpty() ? " (" + view.model.detail + ")" : juce::String()) + ". Nothing is sent to it unless you press USE IT."

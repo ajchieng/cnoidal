@@ -32,6 +32,7 @@ Session::Session (const PresetManager& p)
     : juce::Thread ("Cnoidal ask"), presets (p), server (std::make_unique<ModelServer>())
 {
     client = std::make_unique<LocalServerClient> (server->config().port);
+    server->giveUpWhen ([this] { return threadShouldExit(); });       // (so closing the window does not wait for a STOP or a slow look)
     shown.modelName = server->modelName();
     shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
@@ -54,6 +55,7 @@ void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelSer
     jassert (! isThreadRunning());
     testing = scripted != nullptr;
     server = std::make_unique<ModelServer> (config);
+    server->giveUpWhen ([this] { return threadShouldExit(); });
     if (scripted != nullptr)
         client = std::move (scripted);
     else
@@ -522,9 +524,15 @@ bool Session::waitForModel()
                 add (entry (Entry::Kind::error, "The model could not be started: " + status.detail));
                 return false;
             case State::stranger:
-                add (entry (Entry::Kind::error, "Something answers on port " + juce::String (status.port) + " that was not started by Cnoidal or its script"
-                                                    + (status.detail.isNotEmpty() ? " (" + status.detail + ")" : juce::String())
-                                                    + ", so your request was not sent to it. USE IT sends requests to it anyway; START runs the model beside it."));
+                if (status.canStop)                             // Cnoidal's own, started with another model or key
+                    add (entry (Entry::Kind::error, "The model server on port " + juce::String (status.port) + " was started by Cnoidal or its script with other settings"
+                                                        + (status.detail.isNotEmpty() ? " (" + status.detail + ")" : juce::String())
+                                                        + ", so your request was not sent to it. STOP it, then START runs the model this window is set up for."));
+                else
+                    add (entry (Entry::Kind::error, "Something answers on port " + juce::String (status.port) + " that was not started by Cnoidal or its script"
+                                                        + (status.detail.isNotEmpty() ? " (" + status.detail + ")" : juce::String())
+                                                        + ", so your request was not sent to it. USE IT sends requests to it anyway"
+                                                        + (ModelServer::canStart() ? "; START runs the model beside it." : ".")));
                 return false;
         }
     }

@@ -169,6 +169,13 @@ float loudness (const std::vector<float>& l, const std::vector<float>& r)
 
     const size_t window = (size_t) (0.4 * kRate);
     double best = 0.0;
+    if (n < window)         // shorter than the window: measured as the window hears it, silence after it
+    {
+        double sum = 0.0;
+        for (size_t i = 0; i < n; ++i)
+            sum += power[i];
+        return (float) std::sqrt (sum / (double) window);
+    }
     for (size_t start = 0; start + window <= n; start += window / 4)
     {
         double sum = 0.0;
@@ -361,6 +368,7 @@ Measured measureNote (Player& player, const juce::String& c, int noteOption)
     }
 
     Measured m;
+    m.finite = measure (l, r).finite;                   // the held note and all of its tail
     m.root = root; m.hold = hold; m.speak = speak; m.tail = tail; m.balance = balance; m.dc = dc;
     m.centre = centre; m.offset = offset; m.clarity = clarity; m.rms = rms;
     m.fade = fade; m.centreStart = centreStart; m.centreEnd = centreEnd;
@@ -396,7 +404,8 @@ Heard hear (Player& player, Sound& sound)
     const Audition a = audition (player, sound.patch.category, slowStart (sound));
     h.finite = a.finite;
     h.silent = ! a.finite || a.loud < 1.0e-4f;
-    if (h.silent)
+    h.stopped = player.stopping();
+    if (h.silent || h.stopped)
         return h;
 
     const float targetLoud = juce::Decibels::decibelsToGain (kTargetLoudness);
@@ -413,6 +422,15 @@ Heard hear (Player& player, Sound& sound)
         return h;
     }
     const Measured m = measureNote (player, sound.patch.category, -1);
+    h.stopped = player.stopping();
+    if (! m.finite)
+    {
+        // It breaks later than the levelling pass reached (late in a long tail, say): it fails as
+        // a sound that breaks at once does, and none of its figures are given.
+        h.finite = false;
+        h.silent = true;
+        return h;
+    }
     h.speakMs = m.speak * 1000.0;
     h.tailSeconds = m.tail;
     h.centreHz = m.centre;

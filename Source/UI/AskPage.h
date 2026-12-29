@@ -50,6 +50,7 @@ private:
     assist::Session& session;
     assist::Session::View view;
     int seen = -1, ticks = 0, repliesSeen = 0, historySeen = -1;
+    size_t logSeen = 0;                         // entries in the conversation when it was last laid out
     bool watching = false;
 
     std::unique_ptr<Conversation> conversation;

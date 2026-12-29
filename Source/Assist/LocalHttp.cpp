@@ -1,8 +1,10 @@
 #include "LocalHttp.h"
 
+#include <cerrno>
 #include <cstring>
 
 #if JUCE_MAC || JUCE_LINUX
+ #include <fcntl.h>
  #include <sys/socket.h>
 #endif
 
@@ -60,6 +62,60 @@ int sendQuietly (juce::StreamingSocket& socket, const char* data, int size) noex
    #endif
 }
 
+namespace
+{
+    // While the request is written the socket does not block (a connected socket does, and a
+    // blocking write waits until there is room for all it was given: a request larger than the
+    // system's buffers, to a server that has stopped reading, waited there for good, out of reach
+    // of CANCEL and of the time limits). macOS does not take MSG_DONTWAIT for this, so the socket
+    // itself is told, and put back as it was for the reading.
+    struct NotBlocking
+    {
+        explicit NotBlocking (juce::StreamingSocket& socket) noexcept
+        {
+           #if JUCE_MAC || JUCE_LINUX
+            handle = socket.getRawSocketHandle();
+            flags = handle >= 0 ? ::fcntl (handle, F_GETFL, 0) : -1;
+            if (flags >= 0)
+                ::fcntl (handle, F_SETFL, flags | O_NONBLOCK);
+           #else
+            juce::ignoreUnused (socket);
+           #endif
+        }
+        ~NotBlocking()
+        {
+           #if JUCE_MAC || JUCE_LINUX
+            if (flags >= 0)
+                ::fcntl (handle, F_SETFL, flags);
+           #endif
+        }
+        int handle = -1, flags = -1;
+    };
+
+    // Writes what the socket takes now, without waiting for room: the bytes written, 0 when it
+    // takes nothing yet, -1 when the connection has failed.
+    int sendWithoutWaiting (juce::StreamingSocket& socket, const char* data, int size) noexcept
+    {
+       #if JUCE_MAC || JUCE_LINUX
+        for (;;)
+        {
+           #if JUCE_LINUX
+            const auto n = ::send (socket.getRawSocketHandle(), data, (size_t) size, MSG_DONTWAIT | MSG_NOSIGNAL);
+           #else
+            const auto n = ::send (socket.getRawSocketHandle(), data, (size_t) size, MSG_DONTWAIT);     // (SIGPIPE: see quietWhenClosed)
+           #endif
+            if (n >= 0)
+                return (int) n;
+            if (errno == EINTR)
+                continue;
+            return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
+        }
+       #else
+        return socket.write (data, juce::jmin (size, 4096));     // small pieces, each of which a socket ready for writing takes at once
+       #endif
+    }
+}
+
 LocalHttp::LocalHttp (int p, Limits l) : port (p), limits (l)
 {
 }
@@ -100,7 +156,7 @@ juce::String LocalHttp::header (const juce::String& name) const
 bool LocalHttp::send (const juce::String& method, const juce::String& path, const juce::StringArray& extra, const juce::String& content)
 {
     deadline = limits.totalMs > 0 ? now() + limits.totalMs : 0.0;
-    if (cancelled.load())
+    if (stopping())
         return fail (Problem::cancelled);
     if (port <= 0 || port > 65535)
         return fail (Problem::noAnswer);
@@ -124,21 +180,24 @@ bool LocalHttp::send (const juce::String& method, const juce::String& path, cons
     head << "\r\n";
 
     const std::string request = head.toStdString() + payload;
-    for (size_t sent = 0; sent < request.size();)
     {
-        if (cancelled.load())
-            return fail (Problem::cancelled);
-        if (deadline > 0.0 && now() > deadline)
-            return fail (Problem::timedOut);
-        const int ready = socket.waitUntilReady (false, kSliceMs);
-        if (ready < 0)
-            return fail (Problem::cutOff);
-        if (ready == 0)
-            continue;
-        const int n = sendQuietly (socket, request.data() + sent, (int) juce::jmin<size_t> (request.size() - sent, 65536));
-        if (n <= 0)
-            return fail (Problem::cutOff);
-        sent += (size_t) n;
+        const NotBlocking writing (socket);              // (until the request is written)
+        for (size_t sent = 0; sent < request.size();)
+        {
+            if (stopping())
+                return fail (Problem::cancelled);
+            if (deadline > 0.0 && now() > deadline)
+                return fail (Problem::timedOut);
+            const int ready = socket.waitUntilReady (false, kSliceMs);
+            if (ready < 0)
+                return fail (Problem::cutOff);
+            if (ready == 0)
+                continue;
+            const int n = sendWithoutWaiting (socket, request.data() + sent, (int) juce::jmin<size_t> (request.size() - sent, 65536));
+            if (n < 0)
+                return fail (Problem::cutOff);
+            sent += (size_t) n;                                 // (0: it took nothing after all; the next wait says when it will)
+        }
     }
 
     // ---- the status line and the headers
@@ -191,6 +250,18 @@ bool LocalHttp::send (const juce::String& method, const juce::String& path, cons
 }
 
 // ---------------------------------------------------------------------------------------------
+// What has been used of a buffer is let go of: all of it once it is all used, and the front of it
+// once that is more than a little. (Kept until it was all used, a stream whose reads never ended
+// on a line end kept every byte the server sent: gigabytes in seconds.)
+static void dropUsed (std::string& buffer, size_t& used)
+{
+    if (used > 0 && (used == buffer.size() || used >= 64 * 1024))
+    {
+        buffer.erase (0, used);
+        used = 0;
+    }
+}
+
 bool LocalHttp::fill()
 {
     if (closed)
@@ -198,7 +269,7 @@ bool LocalHttp::fill()
     const double quietUntil = now() + juce::jmax (1, limits.quietMs);
     for (;;)
     {
-        if (cancelled.load())
+        if (stopping())
             return fail (Problem::cancelled);
         const double t = now();
         if (t > quietUntil || (deadline > 0.0 && t > deadline))
@@ -220,11 +291,7 @@ bool LocalHttp::fill()
             closed = true;                          // ready to read, and nothing there: the other end has closed
             return false;
         }
-        if (rawPos > 0 && rawPos == raw.size())
-        {
-            raw.clear();
-            rawPos = 0;
-        }
+        dropUsed (raw, rawPos);
         raw.append (piece, (size_t) n);
         return true;
     }
@@ -265,15 +332,14 @@ bool LocalHttp::moreBody()
             return false;
         const juce::int64 most = counted ? left : std::numeric_limits<juce::int64>::max();
         const size_t n = (size_t) juce::jmin<juce::int64> (most, (juce::int64) (raw.size() - rawPos));
-        if (bodyPos > 0 && bodyPos == body.size())
-        {
-            body.clear();
-            bodyPos = 0;
-        }
+        dropUsed (body, bodyPos);
         body.append (raw, rawPos, n);
         rawPos += n;
         if (counted)
             left -= (juce::int64) n;
+        bodyReceived += (juce::int64) n;
+        if (limits.streamBytes > 0 && bodyReceived > (juce::int64) limits.streamBytes)
+            return fail (Problem::tooLong);
         return true;
     };
 
