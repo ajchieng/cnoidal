@@ -39,11 +39,12 @@ project(Cnoidal VERSION 1.2.0 LANGUAGES C CXX)
 # The product's identity, written into the build folder for the scripts (package, validate,
 # install, uninstall), so that the names and codes they use are always the ones this build used.
 set(CNOIDAL_IDENTITY "# Written by CMake from CMakeLists.txt: what this build folder makes. Read by the scripts in scripts/.\n")
-foreach(key PRODUCT_NAME COMPANY_NAME BUNDLE_ID MANUFACTURER_CODE PLUGIN_CODE)
+foreach(key PRODUCT_NAME COMPANY_NAME BUNDLE_ID MANUFACTURER_CODE PLUGIN_CODE SOURCE_URL)
     string(REPLACE "'" "'\\''" value "${CNOIDAL_${key}}")
     string(APPEND CNOIDAL_IDENTITY "CNOIDAL_${key}='${value}'\n")
 endforeach()
 string(APPEND CNOIDAL_IDENTITY "CNOIDAL_VERSION='${PROJECT_VERSION}'\n")
+string(APPEND CNOIDAL_IDENTITY "CNOIDAL_MACOS_MIN='${CMAKE_OSX_DEPLOYMENT_TARGET}'\n")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/cnoidal-identity.sh" CONTENT "${CNOIDAL_IDENTITY}" @ONLY)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -180,7 +181,8 @@ target_compile_definitions(Cnoidal PUBLIC
     CNOIDAL_DEVELOPMENT=$<CONFIG:Debug>
     CNOIDAL_VERSION_STRING="${PROJECT_VERSION}"
     CNOIDAL_PRODUCT_NAME="${CNOIDAL_PRODUCT_NAME}"
-    CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}")
+    CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}"
+    CNOIDAL_SOURCE_URL="${CNOIDAL_SOURCE_URL}")
 
 target_link_libraries(Cnoidal
     PRIVATE

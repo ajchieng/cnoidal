@@ -1,14 +1,25 @@
 #!/bin/bash
 # Fetches the two source dependencies into the project folder and checks the build tools.
 # Safe to run again: what is already present is kept, and checked to be exactly the pinned commit
-# (with its submodules), so a half-finished fetch or another version is never used unnoticed.
+# (with its submodules) with no local changes, so a half-finished fetch, another version or a
+# patched copy is never used unnoticed.
 #
 #   scripts/bootstrap.sh
+#   scripts/bootstrap.sh --check     fetch nothing: only check what is there (scripts/package-macos.sh
+#                                    runs this, so that a release is built from the published source)
 #
 # With JUCE_PATH set (the JUCE folder when it is not ./JUCE, as CMake's -DJUCE_PATH), that JUCE
 # is checked instead of fetched.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+CHECK_ONLY=0
+for arg in "$@"; do
+    case "$arg" in
+        --check) CHECK_ONLY=1 ;;
+        *) echo "Unknown option: $arg"; exit 2 ;;
+    esac
+done
 
 JUCE_TAG=8.0.13
 JUCE_COMMIT=7c9d3783b127263d72bb65fe0a7e2dc8a02a7ac2       # what the tag named when it was pinned
@@ -41,9 +52,27 @@ verify() {
         echo "Run: git -C \"$1\" submodule update --init --recursive (or delete the folder and run this again)."
         exit 1
     fi
+    # Edited, added or deleted files, its submodules' included: a build from them would not be the
+    # source anyone can fetch, which is what the AGPL's source offer for a release rests on.
+    local changes
+    changes="$(git -C "$1" status --porcelain --ignore-submodules=none 2> /dev/null | head -20)"
+    if [ -n "$changes" ]; then
+        echo "$3 in $1 has local changes:"
+        echo "$changes"
+        echo "Undo them (git -C \"$1\" stash -u, or delete the folder and run this again)."
+        exit 1
+    fi
 }
 
 JUCE_DIR="${JUCE_PATH:-JUCE}"
+if [ "$CHECK_ONLY" = 1 ]; then
+    [ -f "$JUCE_DIR/CMakeLists.txt" ] || { echo "There is no JUCE in $JUCE_DIR: run scripts/bootstrap.sh."; exit 1; }
+    verify "$JUCE_DIR" "$JUCE_COMMIT" "JUCE"
+    [ -e clap-juce-extensions ] || { echo "There is no ./clap-juce-extensions: run scripts/bootstrap.sh."; exit 1; }
+    verify clap-juce-extensions "$CLAP_JUCE_COMMIT" "clap-juce-extensions"
+    echo "JUCE $JUCE_TAG and clap-juce-extensions are the pinned commits, with no local changes."
+    exit 0
+fi
 if [ ! -f "$JUCE_DIR/CMakeLists.txt" ]; then
     [ -z "${JUCE_PATH:-}" ] || { echo "JUCE_PATH names $JUCE_PATH, and there is no JUCE there."; exit 1; }
     [ ! -e JUCE ] || { echo "./JUCE is there but holds no JUCE (an earlier fetch stopped half-way?). Delete it and run this again."; exit 1; }

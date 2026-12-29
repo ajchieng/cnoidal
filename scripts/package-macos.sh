@@ -28,9 +28,18 @@
 #   scripts/package-macos.sh --not-a-release --skip-build
 #                                     package what is already in ./build-release (tested again);
 #                                     a release is always built from its tagged commit
+#   scripts/package-macos.sh --not-a-release --skip-build --skip-tests --build build
+#                                     package another folder's universal build without testing it
+#                                     again (what CI does, right after its own tests)
+#
+# A release is built from JUCE and clap-juce-extensions exactly as scripts/bootstrap.sh pins them,
+# with no local changes (scripts/bootstrap.sh --check), and with the names, codes and minimum macOS
+# as CMakeLists.txt gives them now, whatever the build folder was configured with before.
 #
 # The names, codes and version come from the build (build-release/cnoidal-identity.sh, written by
-# CMake from the block at the top of CMakeLists.txt).
+# CMake from the block at the top of CMakeLists.txt). The installer is checked once it is written:
+# what each package holds and where it goes, and the uninstaller it carries
+# (Tests/package-test.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,13 +51,19 @@ SIGN_APP="${SIGN_APP:-}"
 SIGN_INSTALLER="${SIGN_INSTALLER:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 SKIP_BUILD=0
+SKIP_TESTS=0
 RELEASE=1
-for arg in "$@"; do
-    case "$arg" in
+OTHER_BUILD=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         --skip-build)     SKIP_BUILD=1 ;;
+        --skip-tests)     SKIP_TESTS=1 ;;
         --not-a-release)  RELEASE=0 ;;
-        *) echo "Unknown option: $arg"; exit 2 ;;
+        --build)          [ $# -gt 1 ] || { echo "--build needs a folder"; exit 2; }
+                          OTHER_BUILD="$2"; shift ;;
+        *) echo "Unknown option: $1"; exit 2 ;;
     esac
+    shift
 done
 
 stop() { echo "Not packaged: $1"; exit 1; }
@@ -64,18 +79,48 @@ done
 if [ "$RELEASE" = 1 ] && [ "$SKIP_BUILD" = 1 ]; then
     stop "--skip-build packages what was built before, perhaps from another commit: use it only with --not-a-release."
 fi
+if [ "$RELEASE" = 1 ] && [ "$SKIP_TESTS" = 1 ]; then
+    stop "a release is packaged only once every test has passed on it: use --skip-tests only with --not-a-release."
+fi
+if [ -n "$OTHER_BUILD" ]; then
+    [ "$RELEASE" = 0 ] && [ "$SKIP_BUILD" = 1 ] || stop "--build packages a folder built some other way: use it only with --not-a-release --skip-build."
+    BUILD="$OTHER_BUILD"
+    ART="$BUILD/Cnoidal_artefacts/Release"
+    STAGE="$BUILD/package"
+fi
 if [ "$RELEASE" = 1 ] && [ -n "$(git status --porcelain)" ]; then
     git status --short | head -20
     stop "the working tree has changes (above). Commit them, or use --not-a-release."
 fi
+
+# ./JUCE and ./clap-juce-extensions are fetched by scripts/bootstrap.sh and are not part of this
+# repository, so the check above cannot see them. A release is built from exactly the commits it
+# pins, unchanged: the source anyone can fetch from the tag, which the AGPL's source offer rests on.
+if [ "$RELEASE" = 1 ]; then
+    env -u JUCE_PATH scripts/bootstrap.sh --check || stop "JUCE or clap-juce-extensions is not the pinned, unchanged source (above)."
+elif ! env -u JUCE_PATH scripts/bootstrap.sh --check > /dev/null 2>&1; then
+    echo "Note: JUCE or clap-juce-extensions is not the pinned, unchanged source (scripts/bootstrap.sh --check says how); a release would stop here."
+fi
+
+# Without Ninja, CMake drives make, and a bare --parallel is then make -j with no limit: every
+# file of JUCE, the plug-in and the tools compiled at once, more than a Mac's memory holds.
+JOBS=()
+if ! command -v ninja > /dev/null 2>&1; then JOBS=("$(sysctl -n hw.ncpu)"); fi
 
 if [ "$SKIP_BUILD" = 0 ]; then
     GENERATOR=()
     if command -v ninja > /dev/null 2>&1; then GENERATOR=(-G Ninja); fi
     # Every option is given here, because a build folder remembers the options it was last
     # configured with: one that was once set up without the tests, or without the ASK page,
-    # would otherwise be packaged that way.
-    cmake -S . -B "$BUILD" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=ON -DCNOIDAL_COPY_AFTER_BUILD=OFF \
+    # or with another JUCE, would otherwise be packaged that way. The product's identity and the
+    # minimum macOS are cleared from the folder's memory (-U), so that they are read afresh from
+    # CMakeLists.txt: a new copyright year or a raised minimum then reaches the bundles.
+    IDENTITY=()
+    for key in PRODUCT_NAME COMPANY_NAME BUNDLE_ID MANUFACTURER_CODE PLUGIN_CODE COPYRIGHT SOURCE_URL; do
+        IDENTITY+=(-U "CNOIDAL_$key")
+    done
+    cmake -S . -B "$BUILD" ${GENERATOR[@]+"${GENERATOR[@]}"} "${IDENTITY[@]}" -U CMAKE_OSX_DEPLOYMENT_TARGET \
+        -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=ON -DCNOIDAL_COPY_AFTER_BUILD=OFF -DJUCE_PATH="$PWD/JUCE" \
         -DCNOIDAL_BUILD_TESTS=ON -DCNOIDAL_ASSIST=ON -DCNOIDAL_BUILD_CLAP=ON -DCNOIDAL_SANITIZE= -DCNOIDAL_TEST_AS_INTEL=OFF
 fi
 # (and with --skip-build nothing is configured, so what the folder holds is read back)
@@ -89,20 +134,35 @@ done
 NAME="$CNOIDAL_PRODUCT_NAME"
 ID="$CNOIDAL_BUNDLE_ID"
 VERSION="$CNOIDAL_VERSION"
+MACOS_MIN="${CNOIDAL_MACOS_MIN:-$(cached CMAKE_OSX_DEPLOYMENT_TARGET)}"      # (a folder configured before CNOIDAL_MACOS_MIN was written)
+[ -n "$MACOS_MIN" ] || stop "$BUILD does not say which macOS it was built for: build it again, without --skip-build."
+[ -n "${CNOIDAL_SOURCE_URL:-}" ] || stop "$BUILD does not say where the source is published: build it again, without --skip-build."
 
 if [ "$RELEASE" = 1 ] && ! git tag --points-at HEAD | grep -qx "v$VERSION"; then
     stop "this commit is not tagged v$VERSION. Tag it (git tag v$VERSION), or use --not-a-release."
 fi
+# The installer says the source is at CNOIDAL_SOURCE_URL: the same commit has to be there, under
+# the same tag, or the source it points to is not the source of what it installs.
+if [ "$RELEASE" = 1 ]; then
+    PUBLISHED="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$CNOIDAL_SOURCE_URL" "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}" 2> /dev/null)" \
+        || stop "could not reach $CNOIDAL_SOURCE_URL to see that v$VERSION is published there."
+    printf '%s\n' "$PUBLISHED" | awk '{ print $1 }' | grep -qx "$(git rev-parse HEAD)" \
+        || stop "v$VERSION at $CNOIDAL_SOURCE_URL is not this commit (or is not there): push the tag (git push origin v$VERSION) first."
+fi
 
 if [ "$SKIP_BUILD" = 0 ]; then
-    cmake --build "$BUILD" --config Release --parallel
+    cmake --build "$BUILD" --config Release --parallel ${JOBS[@]+"${JOBS[@]}"}
 fi
 for b in "AU/$NAME.component" "VST3/$NAME.vst3" "CLAP/$NAME.clap" "Standalone/$NAME.app"; do
     [ -e "$ART/$b" ] || stop "$ART/$b was not built (a CLAP build needs ./clap-juce-extensions: scripts/bootstrap.sh)."
 done
 
-echo "Testing the build ..."
-(cd "$BUILD" && ctest --output-on-failure --no-tests=error -C Release) || stop "a test failed, or there were no tests to run (above)."
+if [ "$SKIP_TESTS" = 1 ]; then
+    echo "Not testing the build (--skip-tests)."
+else
+    echo "Testing the build ..."
+    (cd "$BUILD" && ctest --output-on-failure --no-tests=error -C Release) || stop "a test failed, or there were no tests to run (above)."
+fi
 
 OUT_NAME="$NAME-$VERSION-macOS.pkg"
 [ "$RELEASE" = 1 ] || OUT_NAME="$NAME-$VERSION-unreleased-macOS.pkg"
@@ -180,7 +240,10 @@ This installer adds the plug-in formats you choose on the next page:
 It also adds an uninstaller, which removes them again:
 /Library/Application Support/$NAME/Uninstall $NAME.command
 
-Requires macOS 10.15 or later, on Apple silicon or Intel.
+Requires macOS $MACOS_MIN or later, on Apple silicon or Intel.
+
+$NAME is free software under the GNU Affero General Public License, version 3.
+Its source code is at $CNOIDAL_SOURCE_URL
 TXT
 
 cat > "$STAGE/distribution.xml" <<XML
@@ -191,7 +254,7 @@ cat > "$STAGE/distribution.xml" <<XML
     <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <volume-check>
         <allowed-os-versions>
-            <os-version min="10.15"/>
+            <os-version min="$MACOS_MIN"/>
         </allowed-os-versions>
     </volume-check>
     <domains enable_localSystem="true"/>
@@ -225,6 +288,12 @@ productbuild --quiet --distribution "$STAGE/distribution.xml" --package-path "$S
 # macOS's own installer tool has to accept what was just written
 installer -dominfo -pkg "$OUT" 2> /dev/null | grep -q LocalSystem \
     || stop "the macOS installer does not accept $OUT: check distribution.xml in $STAGE"
+# and it has to hold what it should, with an uninstaller that works
+echo "Checking the installer ..."
+if ! bash Tests/package-test.sh "$OUT" "$BUILD" "$STAGE/test"; then
+    rm -f "$OUT"
+    stop "the installer is not as it should be (above)."
+fi
 
 # ---- notarize ----------------------------------------------------------------------------------
 if [ "$SIGNING_SET" = 3 ]; then

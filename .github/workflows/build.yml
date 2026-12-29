@@ -1,11 +1,13 @@
-# Builds and checks Cnoidal on every push and pull request, and when started by hand
+# Builds and checks Cnoidal on every pull request, on pushes to main, and when started by hand
 # (on GitHub: Actions > build > Run workflow).
 #
 #   macOS          universal build of every format; ctest on Apple silicon, then the whole of ctest
 #                  again as Intel code through Rosetta; pluginval at strictness 10 on the VST3 and
-#                  the Audio Unit; auval on the Audio Unit; the bundles kept as a tar file
-#   macOS, no ASK  the plug-in formats built with -DCNOIDAL_ASSIST=OFF, so the build without the
-#                  ASK page keeps compiling
+#                  the Audio Unit; auval on the Audio Unit; the installer made from the bundles as
+#                  for a release (not signed) and checked; the bundles kept as a tar file
+#   macOS, no ASK  the plug-in formats built with -DCNOIDAL_ASSIST=OFF, then loaded in a small CLAP
+#                  host (clap-smoke) and checked by pluginval on the VST3, so the build without the
+#                  ASK page keeps compiling and working
 #   sanitizers     scripts/sanitize.sh with the address and the thread sanitizer
 #   Windows, Linux the VST3, CLAP and standalone builds and ctest. They have never been seen to pass,
 #                  so a failure there is shown but does not fail the run. Cnoidal does not claim
@@ -15,16 +17,23 @@
 # by commit, and pluginval by version and checksum.
 name: build
 
+# A push to a branch with a pull request is checked once, as the pull request: a push run as well
+# made eight macOS jobs per commit, more than GitHub gives an account at once, and the sanitizer
+# jobs then never got a machine. Other branches are checked by hand (Run workflow) or by opening
+# a pull request.
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One run per branch or pull request at a time: a newer push stops the older run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -92,6 +101,12 @@ jobs:
           . build/cnoidal-identity.sh
           auval -v aumu "$CNOIDAL_PLUGIN_CODE" "$CNOIDAL_MANUFACTURER_CODE"
 
+      - name: Installer
+        # What only a release otherwise runs (the component lists, distribution.xml, productbuild,
+        # the uninstaller as the installer carries it), made from these bundles, which the steps
+        # above have tested. The script checks what it wrote (Tests/package-test.sh).
+        run: scripts/package-macos.sh --not-a-release --skip-build --skip-tests --build build
+
       - name: Pack the bundles
         # A tar file keeps the executable bits that the artifact's zip would lose.
         run: tar -C build/Cnoidal_artefacts/Release --exclude '*.a' -czf Cnoidal-macOS.tar.gz AU VST3 CLAP Standalone
@@ -115,10 +130,24 @@ jobs:
         run: scripts/bootstrap.sh
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_ASSIST=OFF -DCNOIDAL_BUILD_TESTS=OFF
+        # (tests on for the CLAP host below; the tests' own tools are not built here)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_ASSIST=OFF -DCNOIDAL_BUILD_TESTS=ON
 
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel --target Cnoidal_All CnoidalClapSmoke
+
+      - name: Load it
+        run: ctest --test-dir build -R '^clap-smoke$' --output-on-failure --no-tests=error
+
+      - name: pluginval
+        run: |
+          . build/cnoidal-identity.sh
+          curl -fsSL -o pluginval.zip \
+            "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_macOS.zip"
+          echo "$PLUGINVAL_SHA256  pluginval.zip" | shasum -a 256 -c -
+          mkdir pluginval && unzip -q pluginval.zip -d pluginval
+          pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --timeout-ms 900000 \
+            --validate "build/Cnoidal_artefacts/Release/VST3/$CNOIDAL_PRODUCT_NAME.vst3"
 
   sanitizers:
     name: sanitizer (${{ matrix.kind }})
@@ -181,6 +210,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure -C Release
           else ctest --output-on-failure -C Release; fi
+
+      - name: Installer
+        # What only a release otherwise runs (the component lists, distribution.xml, productbuild,
+        # the uninstaller as the installer carries it), made from these bundles, which the steps
+        # above have tested. The script checks what it wrote (Tests/package-test.sh).
+        run: scripts/package-macos.sh --not-a-release --skip-build --skip-tests --build build
 
       - name: Pack the bundles
         shell: bash

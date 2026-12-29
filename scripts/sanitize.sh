@@ -6,9 +6,10 @@
 #   scripts/sanitize.sh address -R engine     only the tests whose names match (passed on to ctest)
 #
 # Nothing appears on screen. A test can pass while a sanitizer printed a report, so the test log
-# is searched afterwards: any report from Cnoidal's own code fails the run. Reports from inside
-# the third-party code that JUCE carries (its FLAC and Ogg sources, for instance) are counted and
-# shown, and do not fail it.
+# is searched afterwards: any report fails the run, except one raised inside the third-party code
+# that JUCE carries (FLAC, Ogg Vorbis, libpng, libjpeg, zlib, HarfBuzz, SheenBidi), which is
+# counted and shown. A report in JUCE's own code counts: it is most often Cnoidal handing JUCE a
+# bad value.
 #
 # JUCE_PATH names the JUCE folder when it is not ./JUCE.
 set -euo pipefail
@@ -23,11 +24,16 @@ esac
 shift
 
 GENERATOR=()
-if command -v ninja > /dev/null 2>&1; then GENERATOR=(-G Ninja); fi
+JOBS=()
+if command -v ninja > /dev/null 2>&1; then
+    GENERATOR=(-G Ninja)
+else
+    JOBS=("$(getconf _NPROCESSORS_ONLN)")      # (a bare --parallel under make has no limit)
+fi
 
 cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCNOIDAL_SANITIZE="$KIND" \
       ${JUCE_PATH:+-DJUCE_PATH="$JUCE_PATH"}
-cmake --build "$DIR" --parallel
+cmake --build "$DIR" --parallel ${JOBS[@]+"${JOBS[@]}"}
 
 # A report must not be lost because a test went on afterwards: the address sanitizer stops at the
 # first error anyway, and the others are told to print a stack so the report can be placed.
@@ -45,8 +51,9 @@ if [ -f "$LOG" ]; then
     # one line per report: where it happened and what it was
     REPORTS="$(grep -E 'runtime error:|ERROR: AddressSanitizer|WARNING: ThreadSanitizer|ERROR: ThreadSanitizer' "$LOG" || true)"
     if [ -n "$REPORTS" ]; then
-        THEIRS="$(printf '%s\n' "$REPORTS" | grep -c '/JUCE/modules/' || true)"
-        OURS="$(printf '%s\n' "$REPORTS" | grep -vc '/JUCE/modules/' || true)"
+        THIRD_PARTY='/JUCE/modules/.*/(codecs/flac|codecs/oggvorbis|pnglib|jpglib|zip/zlib|fonts/harfbuzz|unicode/sheenbidi)/'
+        THEIRS="$(printf '%s\n' "$REPORTS" | grep -Ec "$THIRD_PARTY" || true)"
+        OURS="$(printf '%s\n' "$REPORTS" | grep -Evc "$THIRD_PARTY" || true)"
         echo
         echo "Sanitizer reports in $LOG:"
         printf '%s\n' "$REPORTS" | sort | uniq -c | sort -rn | head -40 | sed 's/^/    /'
@@ -54,5 +61,5 @@ if [ -f "$LOG" ]; then
 fi
 
 echo
-echo "ctest exit status $STATUS; sanitizer reports: $OURS in Cnoidal's code, $THEIRS inside JUCE's own sources"
+echo "ctest exit status $STATUS; sanitizer reports: $OURS in Cnoidal's or JUCE's own code, $THEIRS inside the third-party code JUCE carries"
 if [ "$STATUS" != 0 ] || [ "$OURS" != 0 ]; then exit 1; fi

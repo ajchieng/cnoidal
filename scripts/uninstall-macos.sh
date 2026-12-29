@@ -90,7 +90,12 @@ fi
 
 echo
 if [ ${#FAILED[@]} -gt 0 ]; then
-    echo "${#FAILED[@]} item(s) could not be removed. Those in /Library and /Applications need an administrator: sudo \"$0\""
+    if [ -z "${CNOIDAL_IDENTITY_KNOWN:-}" ]; then
+        AGAIN="sudo \"$0\" \"$BUILD_DIR\""                    # (the same build folder: it says which names to remove)
+    else
+        AGAIN="sudo \"$0\""
+    fi
+    echo "${#FAILED[@]} item(s) could not be removed. Those in /Library and /Applications need an administrator: $AGAIN"
     exit 1
 fi
 echo "Done."

@@ -26,7 +26,10 @@ target_compile_definitions(CnoidalTool PRIVATE
     CNOIDAL_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     CNOIDAL_VERSION_STRING="${PROJECT_VERSION}"
     CNOIDAL_PRODUCT_NAME="${CNOIDAL_PRODUCT_NAME}"
-    CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}")
+    CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}"
+    CNOIDAL_SOURCE_URL="${CNOIDAL_SOURCE_URL}"
+    # whether the CLAP format, and so its licences, are in this build (the test in Licences.cmake)
+    CNOIDAL_HAS_CLAP=$<TARGET_EXISTS:Cnoidal_CLAP>)
 target_link_libraries(CnoidalTool
     PRIVATE
         cnoidal_engine
@@ -192,4 +195,26 @@ endif()
 if(CNOIDAL_SANITIZE)
     set_tests_properties(engine engine-stress presets-level presets-state presets-repeat presets-reference
                          presets-user edits ui processor assist assist-server PROPERTIES TIMEOUT 3600)
+endif()
+
+# How much longer than on the plain build a test may take for what it times (Tests/TestTime.h):
+# the thread sanitizer runs about ten times slower, the address sanitizer and Intel code through
+# Rosetta about three. -DCNOIDAL_TEST_TIME_SCALE=<n> sets it for a slow machine.
+set(CNOIDAL_TEST_TIME_SCALE "" CACHE STRING "Multiplies the tests' time limits (empty: from the kind of build)")
+if(CNOIDAL_TEST_TIME_SCALE)
+    set(CNOIDAL_TIME_SCALE ${CNOIDAL_TEST_TIME_SCALE})
+elseif(CNOIDAL_SANITIZE STREQUAL "thread")
+    set(CNOIDAL_TIME_SCALE 10)
+elseif(CNOIDAL_SANITIZE STREQUAL "address" OR CNOIDAL_TEST_AS_INTEL)
+    set(CNOIDAL_TIME_SCALE 3)
+else()
+    set(CNOIDAL_TIME_SCALE 1)
+endif()
+get_property(CNOIDAL_ALL_TESTS DIRECTORY PROPERTY TESTS)
+if(CNOIDAL_ALL_TESTS)
+    set_property(TEST ${CNOIDAL_ALL_TESTS} APPEND PROPERTY ENVIRONMENT "CNOIDAL_TEST_TIME_SCALE=${CNOIDAL_TIME_SCALE}")
+endif()
+# the engine's own Intel run, through Rosetta in any build
+if(TEST engine-stress-intel AND CNOIDAL_TIME_SCALE LESS 3)
+    set_property(TEST engine-intel engine-stress-intel APPEND PROPERTY ENVIRONMENT "CNOIDAL_TEST_TIME_SCALE=3")
 endif()

@@ -25,8 +25,16 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 NO_WINDOWS=0
-if [ "${1:-}" = "--no-windows" ]; then NO_WINDOWS=1; shift; fi
-DIR="${1:-build}"
+DIR=""
+for arg in "$@"; do
+    case "$arg" in
+        --no-windows) NO_WINDOWS=1 ;;
+        -*) echo "Unknown option: $arg"; exit 2 ;;
+        *)  [ -z "$DIR" ] || { echo "One build folder only (got $DIR and $arg)."; exit 2; }
+            DIR="$arg" ;;
+    esac
+done
+DIR="${DIR:-build}"
 ART="$DIR/Cnoidal_artefacts/Release"
 [ -f "$DIR/cnoidal-identity.sh" ] || { echo "No $DIR/cnoidal-identity.sh: configure and build first (scripts/build.sh)."; exit 1; }
 . "$DIR/cnoidal-identity.sh"
@@ -48,7 +56,8 @@ result() { if [ "$1" = 0 ]; then echo "   PASS  $2"; else echo "   FAIL  $2"; FA
 skip()   { echo "   SKIP  $1"; SKIPPED+=("$1"); }
 
 step "Project tests"
-(cd "$DIR" && ctest --output-on-failure -C Release); result $? "ctest"
+# (--no-tests=error: a folder configured without the tests has none, and ctest would pass it)
+(cd "$DIR" && ctest --output-on-failure --no-tests=error -C Release); result $? "ctest"
 
 step "The build's Audio Unit, installed for this user"
 AU_READY=0

@@ -29,8 +29,8 @@ licence:
 
 `cmake/Licences.cmake` reads the licence texts from the copies of these libraries that are
 actually compiled and collects them into `Cnoidal Licences.txt`, which is built into the
-plug-in; `•••` > Licences in the plug-in's window opens it. If you change the JUCE version,
-check the configure output for a warning that a text was not found.
+plug-in; `•••` > Licences in the plug-in's window opens it. If you change the JUCE version and a
+text is no longer where it was, the configure step stops and says which (a Debug build only warns).
 
 VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units and Logic Pro
 are trademarks of Apple Inc. Other product names in the documentation belong to their owners
