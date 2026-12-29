@@ -268,7 +268,12 @@ void endlessEmptyLines()
    #if CNOIDAL_TEST_PEAK_MEMORY
     struct rusage after {};
     ::getrusage (RUSAGE_SELF, &after);
-    const double grewMb = (double) (after.ru_maxrss - before.ru_maxrss) / (JUCE_MAC ? 1048576.0 : 1024.0);
+   #if JUCE_MAC                                                 // (JUCE_MAC is not defined at all elsewhere, so it cannot be tested in code)
+    constexpr double perMb = 1048576.0;                         // ru_maxrss is in bytes on the Mac, in kilobytes on Linux
+   #else
+    constexpr double perMb = 1024.0;
+   #endif
+    const double grewMb = (double) (after.ru_maxrss - before.ru_maxrss) / perMb;
     expect (grewMb < 32.0, "and what was read is not kept: the most memory used grew by " + juce::String (grewMb, 1) + " MB");
    #endif
 }
@@ -632,7 +637,11 @@ void programChecks()
             mode (folder, c.kind == 5 ? 0777 : c.kind == 6 ? 01777 : 0775);
             if (c.kind == 7)
             {
-                const struct group* admin = ::getgrnam (JUCE_MAC ? "admin" : "sudo");
+               #if JUCE_MAC
+                const struct group* admin = ::getgrnam ("admin");
+               #else
+                const struct group* admin = ::getgrnam ("sudo");
+               #endif
                 if (admin == nullptr || ::chown (folder.getFullPathName().toRawUTF8(), (uid_t) -1, admin->gr_gid) != 0)
                 {
                     std::cout << "  (skipped: this account cannot give a folder to the administrators' group)" << std::endl;
