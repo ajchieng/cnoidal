@@ -23,8 +23,9 @@ namespace
     }
 
     // Several programs can use the file at once (hosts, the standalone application). A change
-    // reads it, changes it and writes it holding a lock on a file beside it, so no other
-    // program's change can fall between the reading and the writing and be lost.
+    // reads it, changes it and writes it holding a lock on a file beside it (on Windows, a lock
+    // known to the system by name), so no other program's change can fall between the reading and
+    // the writing and be lost.
     struct OtherPrograms
     {
         OtherPrograms()
@@ -35,6 +36,8 @@ namespace
                 handle = ::open (f.getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
             if (handle >= 0)
                 ::flock (handle, LOCK_EX);
+           #else
+            held = named.enter (5000);
            #endif
         }
         ~OtherPrograms()
@@ -42,9 +45,17 @@ namespace
            #if JUCE_MAC || JUCE_LINUX
             if (handle >= 0)
                 ::close (handle);
+           #else
+            if (held)
+                named.exit();
            #endif
         }
+       #if JUCE_MAC || JUCE_LINUX
         int handle = -1;
+       #else
+        juce::InterProcessLock named { "Cnoidal Settings " + juce::String::toHexString (file().getFullPathName().hashCode64()) };
+        bool held = false;
+       #endif
     };
 
     // The file is tiny and rarely touched, so it is read afresh every time: that keeps several
@@ -58,6 +69,24 @@ namespace
         return juce::var (new juce::DynamicObject());
     }
 
+    // The file as it is, to be changed and written back. One that is there and cannot be read (a
+    // comma missing after a change by hand, a write cut short) is moved aside first, as
+    // Settings.damaged.json: writing over it used to leave only the one setting being changed,
+    // every MIDI controller assignment gone.
+    juce::var readToChange()
+    {
+        const juce::File f = file();
+        juce::var parsed;
+        if (f.existsAsFile() && f.getSize() > 0
+             && ! (parseJsonFile (f, parsed, kMaxSettingsBytes).wasOk() && parsed.isObject()))
+        {
+            const juce::File aside = f.getSiblingFile ("Settings.damaged.json");
+            aside.deleteFile();
+            f.moveFileTo (aside);
+        }
+        return read();
+    }
+
     bool writeAll (const juce::var& all)                    // (false: not written. A host that may not write here keeps no settings)
     {
         const juce::File f = file();
@@ -68,7 +97,7 @@ namespace
     {
         const juce::ScopedLock sl (lock());
         const OtherPrograms others;
-        juce::var all = read();
+        juce::var all = readToChange();
         if (all.getProperty (key, {}) == value)
             return;
         all.getDynamicObject()->setProperty (key, value);
@@ -163,7 +192,7 @@ bool updateControllers (const std::function<void (std::map<int, juce::String>&)>
 {
     const juce::ScopedLock sl (lock());
     const OtherPrograms others;
-    juce::var all = read();
+    juce::var all = readToChange();
     auto map = controllersIn (all);
     const auto before = map;
     change (map);

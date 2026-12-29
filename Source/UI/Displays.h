@@ -154,6 +154,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    juce::String spoken() const;                         // the shape in words, for a screen reader
 
 private:
     void patchChanged() override;
@@ -197,6 +199,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    juce::String spoken() const;                         // the steps in words, for a screen reader
 
 private:
     enum class Drag { None, Bars, Slides };
@@ -216,8 +220,10 @@ private:
     UiContext& ctx;
     int seq = 0;
     cno::SeqPattern pat;
+    cno::SeqPattern sent;                    // the pattern last given to the sound
     bool chanceMode = false;
     Drag drag = Drag::None;
+    Pointer pointer;
     bool slideState = false;
     int hoverStep = -1, lastStep = -1, liveStep = -1, shownSteps = 16;
     float lastLevel = 0.0f;

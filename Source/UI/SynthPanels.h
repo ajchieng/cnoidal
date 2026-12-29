@@ -260,12 +260,14 @@ class KeyboardStrip : public juce::Component
 {
 public:
     explicit KeyboardStrip (UiContext&);
+    ~KeyboardStrip() override;
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void setNumber (int n)                  { number = n; repaint(); }
 
 private:
+    UiContext& ctx;
     GridPanel voice;
     ChartKeyboard keyboard;
     int number = 5;

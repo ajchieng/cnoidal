@@ -9,7 +9,7 @@ namespace
 {
     enum : int { kWave = 1, kSample = 2, kGrain = 4 };
 
-    constexpr const char* kAudioFiles = "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3";
+    constexpr const char* kAudioExtensions = "wav;aif;aiff;flac;ogg;mp3";
 
     // "factory:Saw" -> "Saw", "sample:Pads/Pad C3.wav" (or an old "file:/Users/me/Pad C3.wav") -> "Pad C3"
     juce::String referenceName (const juce::String& reference)
@@ -539,19 +539,21 @@ void OscPanel::showSourceMenu()
         }
     }
 
-    // (a folder of thousands of files, or one on a slow volume, is read only so far; a link back to
-    // a folder already being read is not followed)
+    // (a folder of thousands of files, or one on a slow volume, is read only so far: every entry
+    // counts, folders and other files too, which the limit used to pass over; a link back to a
+    // folder already being read is not followed)
     juce::Array<juce::File> files;
     {
         const juce::File folder = wavetable ? Library::wavetableDir() : Library::sampleDir();
         int looked = 0;
         if (folder.isDirectory())
-            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, kAudioFiles, juce::File::findFiles,
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFilesAndDirectories,
                                                                     juce::File::FollowSymlinks::noCycles))
             {
-                if (++looked > 2000)
+                if (++looked > 4000 || files.size() >= 2000)
                     break;
-                files.add (entry.getFile());
+                if (! entry.isDirectory() && entry.getFile().hasFileExtension (kAudioExtensions))
+                    files.add (entry.getFile());
             }
     }
     files.sort();
@@ -1364,7 +1366,8 @@ void ChartKeyboard::drawBlackNote (int, juce::Graphics& g, juce::Rectangle<float
 
 // =============================================================================================
 KeyboardStrip::KeyboardStrip (UiContext& c)
-    : voice (c, {}),
+    : ctx (c),
+      voice (c, {}),
       keyboard (c.proc.keyboardState)
 {
     using namespace cno;
@@ -1385,6 +1388,13 @@ KeyboardStrip::KeyboardStrip (UiContext& c)
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setMouseClickGrabsKeyboardFocus (false);
     addAndMakeVisible (keyboard);
+}
+
+// A key still held with the mouse when the window closes is let go: the keyboard itself does not,
+// and the note went on sounding with nothing left to release it.
+KeyboardStrip::~KeyboardStrip()
+{
+    ctx.proc.releaseClickedKeys();
 }
 
 void KeyboardStrip::paint (juce::Graphics& g)

@@ -43,15 +43,19 @@ public:
     // and `why` says what is wrong. An old reference by full path ("file:/...") is taken if the
     // path is in that folder.
     // keepSample: the file in that folder to use for `source`: source itself if it is already
-    // there, otherwise a copy (an identical copy already there is used again). Invalid on failure.
+    // there, otherwise a copy (an identical copy already there is used again). A file bigger than
+    // kMaxCopyBytes is not copied: `used`, what was read of it, is written as a WAV file instead.
+    // Invalid on failure.
     static juce::String sampleReference (const juce::File& file);
     static juce::File   sampleFile (const juce::String& reference, juce::String& why);
-    static juce::File   keepSample (const juce::File& source, juce::String& error);
+    static juce::File   keepSample (const juce::File& source, juce::String& error, const cno::SampleData* used = nullptr);
+    static constexpr juce::int64 kMaxCopyBytes = 32 * 1024 * 1024;
 
     // What a sound file may be: its header is not believed beyond these.
     static constexpr double kMaxSampleSeconds = 90.0;
     static constexpr double kMinSampleRate = 1000.0, kMaxSampleRate = 768000.0;
     static constexpr juce::int64 kMaxSampleFrames = (juce::int64) (kMaxSampleSeconds * 192000.0);
+    static constexpr int kMaxFramesPerPackedByte = 4096;          // a FLAC, Ogg or MP3 file is read no further than this many frames a byte
 
 private:
     Library();

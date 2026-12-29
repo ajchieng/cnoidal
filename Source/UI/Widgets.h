@@ -4,10 +4,19 @@
 #include "Plugin/PluginProcessor.h"
 #include "Theme.h"
 
+#include <cmath>
 #include <optional>
 
 namespace cnoidal
 {
+
+// How far a wheel turned, up positive. macOS hands a mouse wheel turned with Shift held on as a
+// sideways scroll, so with Shift (fine steps) a sideways movement counts too: it used to do nothing.
+inline float wheelTurn (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    const bool sideways = e.mods.isShiftDown() && std::abs (wheel.deltaY) < 1.0e-4f;
+    return (sideways ? wheel.deltaX : wheel.deltaY) * (wheel.isReversed ? -1.0f : 1.0f);
+}
 
 // The mouse, pen or finger dragging a control. Another one pressed on the control meanwhile is
 // ignored, so that one drag stays one gesture for the host and one step for undo.
@@ -267,14 +276,18 @@ class Segmented : public juce::Component
 {
 public:
     explicit Segmented (juce::StringArray options);
+    ~Segmented() override;
     void paint (juce::Graphics&) override;
+    void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override    { hoverIndex = -1; repaint(); }
-    void setSelected (int index)                         { if (index != selected) { selected = index; repaint(); } }
+    void setSelected (int index);
     int  getSelected() const noexcept                    { return selected; }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;     // a group of radio buttons
 
     std::function<void (int)> onSelect;
+    std::function<void()> onMenu;       // a right-click (or Ctrl-click): this instead of choosing the option under it
     bool underline = false;             // tab look: text with an orange line under the selection
     bool packed = false;                // with underline: the options at their own width from the left, not spread out
     float gap = 12.0f;                  // between packed options
@@ -283,6 +296,11 @@ public:
 private:
     juce::Rectangle<float> optionArea (int index) const;
     int optionAt (juce::Point<float>) const;
+    void choose (int index);
+
+    // one per option, for a screen reader only: they take no clicks and draw nothing
+    struct Option;
+    std::vector<std::unique_ptr<Option>> optionParts;
 
     juce::StringArray options;
     int selected = 0, hoverIndex = -1;
@@ -330,6 +348,7 @@ public:
     void mouseExit (const juce::MouseEvent&) override    { hover = false; repaint(); }
 
     static int sourceFromDescription (const juce::var& description);     // 0 if it is not a mod source
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     void setText (const juce::String& newText)           { if (text != newText) { text = newText; repaint(); } }
     const juce::String& getText() const noexcept         { return text; }
     float idealWidth() const;                             // of the pill look

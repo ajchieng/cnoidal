@@ -478,8 +478,8 @@ private:
 };
 
 // =============================================================================================
-WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
-    : ctx (c), osc (juce::jlimit (0, cno::kNumOscs - 1, oscIndex))
+WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank, std::unique_ptr<TableEditorState> restored)
+    : ctx (c), osc (juce::jlimit (0, cno::kNumOscs - 1, restored != nullptr ? restored->osc : oscIndex))
 {
     scrim = 1.0f;
     tableAtOpen = ctx.patch().osc[osc].table;
@@ -500,13 +500,35 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     {
         draft = TableDraft (*current);
         const juce::String shown = tableAtOpen.fromFirstOccurrenceOf (":", false, false);
-        name = tableAtOpen.startsWith ("user:") ? shown : shown + " (edited)";
+        if (tableAtOpen.startsWith ("user:"))
+            name = shown;
+        else
+        {
+            // a name no table of this sound has yet, so that APPLY adds a table and replaces none
+            const juce::String base = shown.substring (0, 36).trim() + " (edited)";
+            name = base;
+            for (int n = 2; ctx.patch().userTables.count (name) > 0 && n < 100; ++n)
+                name = base + " " + juce::String (n);
+        }
 
         // open on the frame the oscillator is set to
         const float position = ctx.value (cno::oscParam (osc, cno::OscP::Pos));
         frame = juce::jlimit (0, draft.numFrames() - 1, juce::roundToInt (position * (float) (draft.numFrames() - 1)));
     }
     original = draft;
+
+    // or go on where an editor in a window that has since closed left off
+    if (restored != nullptr)
+    {
+        tableAtOpen = restored->tableAtOpen;
+        draft = std::move (restored->draft);
+        original = std::move (restored->original);
+        frame = juce::jlimit (0, draft.numFrames() - 1, restored->frame);
+        undoSteps = std::move (restored->undo);
+        redoSteps = std::move (restored->redo);
+        name = restored->name;
+        hear.setSelected (restored->hear);
+    }
 
     wave = std::make_unique<WaveView> (*this);
     bars = std::make_unique<BarView> (*this);
@@ -523,6 +545,7 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     strip->setComponentID ("wavetableFrames");
     nameBox.setComponentID ("wavetableName");
     hear.setComponentID ("wavetableHear");
+    hear.setTitle ("Hear");
     undoButton.setComponentID ("wavetableUndo");
     redoButton.setComponentID ("wavetableRedo");
     closeButton.setComponentID ("wavetableClose");
@@ -538,10 +561,12 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
     nameBox.onEscapeKey = [this] { grabKeyboardFocus(); };
     nameBox.onTextChange = [this]
     {
-        confirmingReplace = false;
+        confirmingReplace = confirmingApply = false;
         saveButton.setButtonText ("SAVE AS FILE");
         saveButton.lit = false;
         saveButton.repaint();
+        applyButton.setButtonText ("APPLY");
+        applyButton.repaint();
     };
     addAndMakeVisible (nameBox);
 
@@ -641,6 +666,8 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank)
 
     ctx.addListener (this);
     refresh();
+    if (restored != nullptr && ctx.patch().osc[osc].table != tableAtOpen)
+        soundChangedUnderneath();               // (a preset was loaded while the window was closed)
 }
 
 WavetableEditor::~WavetableEditor()
@@ -648,11 +675,36 @@ WavetableEditor::~WavetableEditor()
     ctx.removeListener (this);
     builder.reset();                            // (waits for a table that is being built)
     ctx.proc.previewTable (osc, {});            // the oscillator goes back to its own table (the new one, if it was applied)
+
+    // Taken down with the window, with a drawing that was neither applied nor thrown away: the
+    // processor keeps it, and the next window opens the editor on it again.
+    if (! finished && isDirty())
+    {
+        auto keep = std::make_unique<TableEditorState>();
+        keep->osc = osc;
+        keep->frame = frame;
+        keep->hear = hear.getSelected();
+        keep->tableAtOpen = tableAtOpen;
+        keep->name = nameBox.getText();
+        keep->draft = std::move (draft);
+        keep->original = std::move (original);
+        keep->undo = std::move (undoSteps);
+        keep->redo = std::move (redoSteps);
+        ctx.proc.keepTableEditor (std::move (keep));
+    }
 }
 
 void WavetableEditor::visibilityChanged()
 {
     if (isVisible())
+        grabKeyboardFocus();
+}
+
+// An editor opened again on a kept drawing is made with the window, before the window is on the
+// screen, so it cannot take the keyboard then: it does once the window is there.
+void WavetableEditor::parentHierarchyChanged()
+{
+    if (isShowing() && ! hasKeyboardFocus (true))
         grabKeyboardFocus();
 }
 
@@ -703,9 +755,9 @@ void WavetableEditor::resized()
     morph.setBounds (395, 460, 58, 26);
     strip->setBounds (x, 494, w, 44);
 
-    applyButton.setBounds (right - 55, 577, 55, 26);
-    cancelButton.setBounds (right - 55 - 8 - 61, 577, 61, 26);
-    saveButton.setBounds (right - 55 - 8 - 61 - 8 - 92, 577, 92, 26);
+    applyButton.setBounds (right - 64, 577, 64, 26);           // (wide enough for REPLACE?)
+    cancelButton.setBounds (right - 64 - 8 - 61, 577, 61, 26);
+    saveButton.setBounds (right - 64 - 8 - 61 - 8 - 92, 577, 92, 26);
     strip->show (frame);
 }
 
@@ -882,11 +934,12 @@ void WavetableEditor::refresh()
     frame = juce::jlimit (0, draft.numFrames() - 1, frame);
     listenAgain();
 
-    confirmingDiscard = confirmingReplace = false;
+    confirmingDiscard = confirmingReplace = confirmingApply = false;
     cancelButton.setButtonText ("CANCEL");
     cancelButton.lit = false;
     saveButton.setButtonText ("SAVE AS FILE");
     saveButton.lit = false;
+    applyButton.setButtonText ("APPLY");
 
     undoButton.setEnabled (! undoSteps.empty());
     redoButton.setEnabled (! redoSteps.empty());
@@ -925,15 +978,27 @@ void WavetableEditor::tick()
 
 void WavetableEditor::patchChanged()
 {
-    // the sound was changed from somewhere else (a preset, an undo): this drawing no longer belongs to it
+    // The sound was changed from somewhere else: a preset, an undo, a file dropped on the window,
+    // an ASK answer. An editor with nothing drawn in it shows a table the oscillator no longer
+    // plays, and goes. A drawing is kept, and APPLY gives it to the oscillator of the new sound.
     if (ctx.patch().osc[osc].table != tableAtOpen)
     {
-        if (ctx.showMessage && isDirty())
-            ctx.showMessage ("The wavetable editor was closed because the sound changed");
-        close();
-        return;
+        if (! isDirty())
+        {
+            finish();
+            return;
+        }
+        soundChangedUnderneath();
     }
     listenAgain();                              // (a sound that was loaded underneath stops the listening: start it again)
+}
+
+void WavetableEditor::soundChangedUnderneath()
+{
+    tableAtOpen = ctx.patch().osc[osc].table;
+    if (ctx.showMessage)
+        ctx.showMessage ("The sound changed. Your drawing is kept: APPLY gives it to Osc "
+                         + juce::String::charToString ((juce::juce_wchar) ('A' + osc)) + ", CANCEL throws it away");
 }
 
 // The drawing has changed, or what should be heard of it: the oscillator is given it again at the
@@ -944,9 +1009,31 @@ void WavetableEditor::listenAgain()
     getProperties().set (kListeningIsCurrent, false);
 }
 
+// The other oscillators that play a table of this sound by this name: APPLY changes what they play too.
+juce::String WavetableEditor::othersPlaying (const juce::String& name) const
+{
+    const juce::String reference = "user:" + name.trim().substring (0, 48).trim();
+    juce::StringArray others;
+    for (int o = 0; o < cno::kNumOscs; ++o)
+        if (o != osc && ctx.patch().osc[o].table == reference)
+            others.add ("Osc " + juce::String::charToString ((juce::juce_wchar) ('A' + o)));
+    return others.joinIntoString (" and ");
+}
+
 void WavetableEditor::apply()
 {
     const juce::String name = tableName();
+    const juce::String others = othersPlaying (name);
+    if (others.isNotEmpty() && ! confirmingApply)
+    {
+        confirmingApply = true;
+        applyButton.setButtonText ("REPLACE?");
+        applyButton.repaint();
+        if (ctx.showMessage)
+            ctx.showMessage (others + " also plays \"" + name + "\": APPLY again to change it there too, or give this one another name");
+        return;
+    }
+    confirmingApply = false;
     const juce::String error = ctx.proc.applyUserTable (osc, name, draft.build (name));
     if (error.isNotEmpty())
     {
@@ -956,7 +1043,7 @@ void WavetableEditor::apply()
     tableAtOpen = ctx.proc.patch().osc[osc].table;          // the change it has just made is not a reason to close it again
     if (ctx.showMessage)
         ctx.showMessage ("Osc " + juce::String::charToString ((juce::juce_wchar) ('A' + osc)) + " now plays \"" + name + "\"");
-    close();
+    finish();
 }
 
 void WavetableEditor::saveFile()
@@ -997,7 +1084,7 @@ void WavetableEditor::cancel()
         cancelButton.repaint();
         return;
     }
-    close();
+    finish();
 }
 
 void WavetableEditor::showMorphMenu()

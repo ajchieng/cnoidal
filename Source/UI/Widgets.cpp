@@ -267,7 +267,7 @@ struct ParamControl::AccessibleValue final : public juce::AccessibilityValueInte
     void setValueAsString (const juce::String& text) override
     {
         float v = 0.0f;
-        if (control.info.parse (text.toStdString(), v))
+        if (control.info.parse (text.toStdString(), v, true))
             control.setValueNow (v);
     }
     AccessibleValueRange getRange() const override
@@ -421,8 +421,16 @@ void ParamControl::startTextEntry()
     entry->onReturnKey = [this]
     {
         float v = current;
-        if (info.parse (entry->getText().toStdString(), v))
-            setValueNow (v);
+        if (! info.parse (entry->getText().toStdString(), v, true))
+        {
+            // left open to be put right: text that was not a value used to be read as far as it
+            // could be and taken, without a word ("440 bananas" gave 440)
+            if (ctx.showMessage)
+                ctx.showMessage ("\"" + entry->getText().trim() + "\" is not a value for " + toJuce (info.name));
+            entry->selectAll();
+            return;
+        }
+        setValueNow (v);
         closeTextEntry();
     };
     entry->onEscapeKey = [this] { closeTextEntry(); };
@@ -806,9 +814,10 @@ void Fader::mouseDoubleClick (const juce::MouseEvent& e)
 
 void Fader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (dragging || std::abs (wheel.deltaY) < 1.0e-4f)
+    const float turn = wheelTurn (e, wheel);
+    if (dragging || std::abs (turn) < 1.0e-4f)
         return;
-    const float step = wheel.deltaY * (wheel.isReversed ? -1.0f : 1.0f) * (e.mods.isShiftDown() ? 0.02f : 0.12f);
+    const float step = turn * (e.mods.isShiftDown() ? 0.02f : 0.12f);
     setValueNow (info.toValue (juce::jlimit (0.0f, 1.0f, norm() + step)));
 }
 
@@ -1103,8 +1112,80 @@ std::unique_ptr<juce::AccessibilityHandler> Toggle::createAccessibilityHandler()
 }
 
 // =============================================================================================
+struct Segmented::Option final : public juce::Component
+{
+    Option (Segmented& o, int i) : owner (o), index (i)
+    {
+        setInterceptsMouseClicks (false, false);
+        setTitle (owner.options[i]);
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        struct Radio final : public juce::AccessibilityHandler
+        {
+            explicit Radio (Option& o)
+                : juce::AccessibilityHandler (o, juce::AccessibilityRole::radioButton,
+                                              juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press,
+                                                                                      [&o] { o.owner.choose (o.index); })),
+                  option (o)
+            {
+            }
+
+            juce::AccessibleState getCurrentState() const override
+            {
+                const auto state = juce::AccessibilityHandler::getCurrentState().withCheckable();
+                return option.owner.selected == option.index ? state.withChecked() : state;
+            }
+
+            Option& option;
+        };
+        return std::make_unique<Radio> (*this);
+    }
+
+    Segmented& owner;
+    const int index;
+};
+
 Segmented::Segmented (juce::StringArray names) : options (std::move (names))
 {
+    for (int i = 0; i < options.size(); ++i)
+    {
+        optionParts.push_back (std::make_unique<Option> (*this, i));
+        addAndMakeVisible (*optionParts.back());
+    }
+}
+
+Segmented::~Segmented() = default;
+
+void Segmented::resized()
+{
+    for (size_t i = 0; i < optionParts.size(); ++i)
+        optionParts[i]->setBounds (optionArea ((int) i).getSmallestIntegerContainer());
+}
+
+void Segmented::setSelected (int index)
+{
+    if (index == selected)
+        return;
+    selected = index;
+    repaint();
+    for (auto& part : optionParts)
+        if (auto* handler = part->getAccessibilityHandler())
+            handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+}
+
+void Segmented::choose (int index)
+{
+    if (! juce::isPositiveAndBelow (index, options.size()))
+        return;
+    setSelected (index);
+    if (onSelect) onSelect (index);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> Segmented::createAccessibilityHandler()
+{
+    return std::make_unique<juce::AccessibilityHandler> (*this, juce::AccessibilityRole::group);
 }
 
 juce::Rectangle<float> Segmented::optionArea (int index) const
@@ -1190,11 +1271,15 @@ void Segmented::mouseMove (const juce::MouseEvent& e)
 
 void Segmented::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu() && onMenu)
+    {
+        onMenu();
+        return;
+    }
     const int i = optionAt (e.position);
     if (i < 0)
         return;
-    setSelected (i);
-    if (onSelect) onSelect (i);
+    choose (i);
 }
 
 ChoiceTabs::ChoiceTabs (UiContext& c, int paramId, juce::StringArray shortNames)
@@ -1204,6 +1289,13 @@ ChoiceTabs::ChoiceTabs (UiContext& c, int paramId, juce::StringArray shortNames)
     tabs.setAccessible (false);         // the control itself gives the choice to a screen reader
     tabs.setSelected (juce::roundToInt (current));
     tabs.onSelect = [this] (int i) { setValueNow ((float) i); };
+    // A right-click gives the menu every control has (it used to switch the oscillator's type)
+    tabs.onMenu = [this]
+    {
+        juce::PopupMenu m;
+        addBasicMenuItems (m);
+        m.showMenuAsync (menuOptions (this));
+    };
 }
 
 // =============================================================================================
@@ -1317,6 +1409,39 @@ void ModChip::paint (juce::Graphics& g)
     g.setColour (lit ? col::buoyText : col::ink);
     g.setFont (monoFont (10.0f, Weight::SemiBold));
     g.drawFittedText (text, box.getSmallestIntegerContainer().reduced (3, 0), juce::Justification::centred, 1, 0.7f);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> ModChip::createAccessibilityHandler()
+{
+    // A chip with a click (the tabs of the envelope and LFO panels) is a button, selected when its
+    // panel shows; the others can only be dragged, which a screen reader cannot do, but they are
+    // still named, so that what modulates what can be read.
+    struct Chip final : public juce::AccessibilityHandler
+    {
+        explicit Chip (ModChip& c)
+            : juce::AccessibilityHandler (c, c.onClick ? juce::AccessibilityRole::button : juce::AccessibilityRole::staticText,
+                                          c.onClick ? juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press,
+                                                                                              [&c] { if (c.onClick) c.onClick(); })
+                                                    : juce::AccessibilityActions()),
+              chip (c)
+        {
+        }
+
+        juce::String getTitle() const override     { return chip.plainLook ? chip.text : juce::String (cno::modSourceName (chip.source)); }
+
+        juce::String getHelp() const override       { return chip.getTooltip(); }
+
+        juce::AccessibleState getCurrentState() const override
+        {
+            const auto state = juce::AccessibilityHandler::getCurrentState();
+            if (! chip.tabLook)
+                return state;
+            return chip.selected ? state.withCheckable().withChecked() : state.withCheckable();
+        }
+
+        ModChip& chip;
+    };
+    return std::make_unique<Chip> (*this);
 }
 
 void ModChip::mouseDown (const juce::MouseEvent&)

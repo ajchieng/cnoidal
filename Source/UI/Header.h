@@ -173,8 +173,10 @@ public:
     Toast();
     void show (const juce::String& message);
     void paint (juce::Graphics&) override;
+    void parentSizeChanged() override                       { place(); }    // (shown before the window had its size)
 
 private:
+    void place();
     void timerCallback() override;
     juce::String text;
 };

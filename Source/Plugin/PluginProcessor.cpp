@@ -9,6 +9,10 @@
  #include "Assist/Session.h"
 #endif
 
+#include <algorithm>
+#include <array>
+#include <condition_variable>
+#include <mutex>
 #include <optional>
 
 namespace cnoidal
@@ -124,7 +128,7 @@ struct CnoidalProcessor::ControllerTimer : public juce::Timer
 {
     explicit ControllerTimer (CnoidalProcessor& p) : owner (p)   { startTimerHz (30); }
     ~ControllerTimer() override                                  { stopTimer(); }
-    void timerCallback() override                                { owner.serviceControllers(); owner.showPlayedKeys(); }
+    void timerCallback() override                                { owner.serviceControllers(); owner.showPlayedKeys(); owner.tellAudioUnitHost(); }
 
     CnoidalProcessor& owner;
 };
@@ -137,19 +141,30 @@ struct CnoidalProcessor::KeyboardFeed : public juce::MidiKeyboardState::Listener
     explicit KeyboardFeed (CnoidalProcessor& p) : owner (p)    { owner.keyboardState.addListener (this); }
     ~KeyboardFeed() override                                   { owner.keyboardState.removeListener (this); }
 
-    void handleNoteOn (juce::MidiKeyboardState*, int, int note, float velocity) override   { send (note, velocity, true); }
-    void handleNoteOff (juce::MidiKeyboardState*, int, int note, float velocity) override  { send (note, velocity, false); }
+    void handleNoteOn (juce::MidiKeyboardState*, int channel, int note, float velocity) override   { send (channel, note, velocity, true); }
+    void handleNoteOff (juce::MidiKeyboardState*, int channel, int note, float velocity) override  { send (channel, note, velocity, false); }
 
-    void send (int note, float velocity, bool on)
+    void send (int channel, int note, float velocity, bool on)
     {
-        if (owner.echoingKeys)                                  // a note the host played, being shown: not to be played again
+        if (owner.echoingKeys || channel != kClickChannel)      // a note the host played, being shown: not to be played again
+            return;
+        note = juce::jlimit (0, 127, note);
+        // A note-off is never lost: a note-on goes in only while there is room for it and for the
+        // note-off of every note sent and not yet let go. (A full queue used to drop whatever came
+        // next, a note-off as well, and that note then sounded until the key was clicked again.)
+        if (on ? (down[(size_t) note] || owner.keysToAudio.getFreeSpace() < held + 2) : ! down[(size_t) note])
             return;
         const auto scope = owner.keysToAudio.write (1);
-        if (scope.blockSize1 > 0)
-            owner.keysToAudioData[scope.startIndex1] = { (juce::uint8) juce::jlimit (0, 127, note), velocity, on };
+        if (scope.blockSize1 <= 0)
+            return;
+        owner.keysToAudioData[scope.startIndex1] = { (juce::uint8) note, velocity, on, juce::Time::getMillisecondCounter() };
+        down[(size_t) note] = on;
+        held += on ? 1 : -1;
     }
 
     CnoidalProcessor& owner;
+    std::array<bool, 128> down {};                              // sent on, and not off yet
+    int held = 0;
 };
 
 // Collects everything one action changes into a single undo step. Made right after stateLock
@@ -245,17 +260,67 @@ CnoidalProcessor::CnoidalProcessor()
     controllerTimer = std::make_unique<ControllerTimer> (*this);
 }
 
+// ---------------------------------------------------------------------------------------------
+struct MessageThreadHold::Shared
+{
+    std::mutex lock;
+    std::condition_variable changed;
+    bool arrived = false, givenUp = false, released = false;
+};
+
+bool MessageThreadHold::holdWithin (int milliseconds)
+{
+    release();
+    auto shared = std::make_shared<Shared>();
+    const bool posted = juce::MessageManager::callAsync ([shared]
+    {
+        std::unique_lock<std::mutex> l (shared->lock);
+        if (shared->givenUp)
+            return;                                 // (it came too late: nobody is waiting for it)
+        shared->arrived = true;
+        shared->changed.notify_all();
+        shared->changed.wait (l, [&] { return shared->released; });
+    });
+    if (! posted)
+        return false;
+
+    std::unique_lock<std::mutex> l (shared->lock);
+    if (! shared->changed.wait_for (l, std::chrono::milliseconds (milliseconds), [&] { return shared->arrived; }))
+    {
+        shared->givenUp = true;
+        return false;
+    }
+    held = std::move (shared);
+    return true;
+}
+
+void MessageThreadHold::release()
+{
+    if (held == nullptr)
+        return;
+    {
+        const std::lock_guard<std::mutex> l (held->lock);
+        held->released = true;
+    }
+    held->changed.notify_all();
+    held.reset();
+}
+
 CnoidalProcessor::~CnoidalProcessor()
 {
     // A host may let go of the plug-in on a thread of its own. The controller timer, the
     // conversation's hand-over, the change broadcaster and the parameter tree all call back on the
     // message thread, and one of them could be in the middle of doing so as the members it uses
     // go. With the message thread held until the last member has gone, none of them is.
+    //
+    // The message thread is waited for two seconds at most. One that does not come is not handling
+    // messages at all (its host is waiting for this thread, or has no message loop), so none of
+    // those calls can come either while this goes on without it.
     alive->store (false);                           // (a preset still loading in the background is let go of)
     if (loader != nullptr)
         loader->removeAllJobs (true, 10000);
     if (! juce::MessageManager::existsAndIsCurrentThread() && juce::MessageManager::getInstanceWithoutCreating() != nullptr)
-        teardownLock = std::make_unique<juce::MessageManagerLock>();
+        teardownHold.holdWithin (2000);
 
    #if CNOIDAL_ASSIST
     assist.reset();                                 // its thread reads the preset list and hands sounds to this object
@@ -268,6 +333,21 @@ CnoidalProcessor::~CnoidalProcessor()
 
 void CnoidalProcessor::showPlayedKeys()
 {
+    // JUCE keeps every note the keyboard is given in a list that only this empties (it dropped
+    // the old ones by the clock alone, and that stops working once a machine has been up for 24.8
+    // days: the list then grew with every note, and took longer with each).
+    {
+        juce::MidiBuffer none;
+        keyboardState.processNextMidiBuffer (none, 0, 1, false);
+    }
+    // more notes came than there was room to show: what is shown starts again from nothing (keys
+    // shown down whose note-off was lost would otherwise stay down)
+    if (displayKeysLost.exchange (false, std::memory_order_relaxed))
+    {
+        echoingKeys = true;
+        keyboardState.allNotesOff (kEchoChannel);
+        echoingKeys = false;
+    }
     const auto scope = keysToDisplay.read (keysToDisplay.getNumReady());
     const auto show = [this] (int start, int size)
     {
@@ -275,8 +355,8 @@ void CnoidalProcessor::showPlayedKeys()
         {
             const KeyNote& k = keysToDisplayData[i];
             echoingKeys = true;
-            if (k.on) keyboardState.noteOn (1, k.note, juce::jmax (0.01f, k.velocity));
-            else      keyboardState.noteOff (1, k.note, k.velocity);
+            if (k.on) keyboardState.noteOn (kEchoChannel, k.note, juce::jmax (0.01f, k.velocity));
+            else      keyboardState.noteOff (kEchoChannel, k.note, k.velocity);
             echoingKeys = false;
         }
     };
@@ -292,6 +372,7 @@ void CnoidalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     scratch.assign ((size_t) scratchSize * 2, 0.0f);
     loadSmoothed = 0.0;
     cpuLoad.store (0.0f);
+    keysToAudio.read (keysToAudio.getNumReady());               // clicks from before are not played now
     sendPatchToEngine();
 }
 
@@ -366,14 +447,18 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         e.value = v;
     };
 
-    // notes clicked on the on-screen keyboard, at the start of the block
+    // notes clicked on the on-screen keyboard, at the start of the block (but not the clicks of a
+    // while when nothing was played: they used to come out all at once when the host started again)
     {
         const auto scope = keysToAudio.read (keysToAudio.getNumReady());
+        const juce::uint32 now = juce::Time::getMillisecondCounter();
         const auto take = [&] (int start, int size)
         {
             for (int i = start; i < start + size; ++i)
             {
                 const KeyNote& k = keysToAudioData[i];
+                if (k.on && now - k.when > kStaleClickMs)
+                    continue;
                 push (0, k.on ? cno::Event::NoteOn : cno::Event::NoteOff, 0, k.note, k.velocity, ! k.on);
             }
         };
@@ -386,7 +471,9 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     {
         const auto scope = keysToDisplay.write (1);
         if (scope.blockSize1 > 0)
-            keysToDisplayData[scope.startIndex1] = { (juce::uint8) juce::jlimit (0, 127, note), velocity, on };
+            keysToDisplayData[scope.startIndex1] = { (juce::uint8) juce::jlimit (0, 127, note), velocity, on, 0 };
+        else
+            displayKeysLost.store (true, std::memory_order_relaxed);
     };
 
     for (const auto meta : midi)
@@ -511,7 +598,27 @@ void CnoidalProcessor::setValue (int id, float realValue)
         return;
     p.beginChangeGesture();
     p.setValueNotifyingHost (norm);
+    keepExactly (id, realValue);
     p.endChangeGesture();
+}
+
+// The host is given a parameter as a position from 0 to 1, and the value read back from that
+// position can differ from the value by a hair (2000 Hz came back as 2000.00012, and again
+// differently after the next save and load). The value itself is what the sound holds.
+void CnoidalProcessor::putValue (int id, float realValue)
+{
+    auto& prm = param (id);
+    const float norm = prm.convertTo0to1 (realValue);
+    if (! juce::exactlyEqual (norm, prm.getValue()))
+        prm.setValueNotifyingHost (norm);
+    keepExactly (id, realValue);
+}
+
+void CnoidalProcessor::keepExactly (int id, float realValue)
+{
+    const auto& info = cno::paramInfo (id);
+    if (info.type == cno::PType::Float && std::isfinite (realValue))
+        raw[(size_t) id]->store (juce::jlimit (info.min, info.max, realValue), std::memory_order_relaxed);
 }
 
 Patch CnoidalProcessor::patch() const
@@ -543,7 +650,30 @@ void CnoidalProcessor::markModified()
     modified.store (true);
     patchChanged.sendChangeMessage();
     if (onMessageThread())
-        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+        tellHostStateChanged();
+}
+
+// A change to the sound that is not a parameter: a route, a shape, a wavetable, a name. VST3 and
+// CLAP hosts are told by the "state changed" notice. JUCE's Audio Unit wrapper passes that notice
+// to nobody (it acts only on latency, parameter-list and program changes), so an AU host such as
+// Logic would not know the project had changed. There it goes as a program change, which the
+// wrapper sends on as the ClassInfo and PresentPreset notices; at most twice a second, as a drag
+// can change the sound at every move.
+void CnoidalProcessor::tellHostStateChanged()
+{
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    if (wrapperType == wrapperType_AudioUnit)
+        audioUnitHostToTell = true;
+}
+
+void CnoidalProcessor::tellAudioUnitHost()
+{
+    const juce::uint32 now = juce::Time::getMillisecondCounter();
+    if (! audioUnitHostToTell || now - audioUnitHostToldAt < 500)
+        return;
+    audioUnitHostToTell = false;
+    audioUnitHostToldAt = now;
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true).withProgramChanged (true));
 }
 
 void CnoidalProcessor::sendPatchToEngine()
@@ -598,12 +728,20 @@ void CnoidalProcessor::setSeqPattern (int seq, const cno::SeqPattern& pattern)
 {
     if (! juce::isPositiveAndBelow (seq, cno::kNumSeqs))
         return;
+    // Held to what a saved pattern may hold (values -1..1, chances 0..1), as one read from a
+    // file is: a value that is not a number would otherwise reach the engine.
+    cno::SeqPattern safe = pattern;
+    for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+    {
+        safe.value[i] = std::isfinite (safe.value[i]) ? juce::jlimit (-1.0f, 1.0f, safe.value[i]) : 0.0f;
+        safe.chance[i] = std::isfinite (safe.chance[i]) ? juce::jlimit (0.0f, 1.0f, safe.chance[i]) : 1.0f;
+    }
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Seq " + juce::String (seq + 1) + " Pattern", "seq" + juce::String (seq));
     cno::LfoShapes shapes;
     {
         const juce::ScopedLock sl (patchLock);
-        current.lfos.seq[seq] = pattern;
+        current.lfos.seq[seq] = safe;
         shapes = current.lfos;
     }
     synth->setLfoShapes (shapes);
@@ -786,9 +924,10 @@ juce::String CnoidalProcessor::importSample (int osc, const juce::File& file)
 {
     // read first, then keep a copy in the samples folder, which is where the sound names it from
     juce::String error;
-    if (Library::instance().sampleFromFile (file, error) == nullptr)
+    const auto sample = Library::instance().sampleFromFile (file, error);
+    if (sample == nullptr)
         return error.isEmpty() ? "Could not read " + file.getFileName() : error;
-    const juce::File kept = Library::keepSample (file, error);
+    const juce::File kept = Library::keepSample (file, error, sample.get());
     if (kept == juce::File())
         return error;
     return setOscSample (osc, Library::sampleReference (kept), true);
@@ -828,13 +967,19 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
     return root;
 }
 
-juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
+juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset, const Naming* naming)
 {
     Patch p;
     float values[cno::kNumParams];
     juce::String error;
     if (! Patch::fromVar (data, p, values, error))
         return error;
+    if (naming != nullptr)
+    {
+        p.name = naming->name;
+        if (! naming->keepCategory)
+            p.category = naming->category;
+    }
 
     // Find the wavetables and samples first (that can take a moment), so the switch itself is quick.
     juce::String problems[cno::kNumOscs];
@@ -870,11 +1015,9 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
         if (isPreset && (i == cno::pid::MpeOn || i == cno::pid::MpeBend))
             continue;
 
-        auto& prm = param (i);
-        const float norm = prm.convertTo0to1 (values[i]);
-        if (! juce::exactlyEqual (norm, prm.getValue()))
-            prm.setValueNotifyingHost (norm);
+        putValue (i, values[i]);
     }
+    forgetControllerValues();
 
     bool wasModified = false, fromUserFolder = false;
     if (! isPreset)
@@ -892,7 +1035,7 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset)
 
     {
         const juce::ScopedLock sl (patchLock);
-        userPreset = fromUserFolder;                    // loadPreset and the like correct this for what they loaded
+        userPreset = naming != nullptr ? naming->user : fromUserFolder;
     }
     modified.store (wasModified);
     loading.store (false);
@@ -967,6 +1110,15 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
                              || std::memcmp (bytes, kOldStateMagic, sizeof (kOldStateMagic)) == 0))
     {
         newer = (int) juce::ByteOrder::littleEndianInt (bytes + 4) > kStateVersion;     // (written by writeInt: little-endian)
+        // A newer header is enough: what follows it may be in a form this version cannot read at
+        // all, and is kept as it came without being looked into (it used to be kept only if it
+        // still unpacked and parsed as this version's would).
+        if (newer)
+        {
+            if ((size_t) sizeInBytes <= kMaxStateBytes)
+                keepUnreadable (data, sizeInBytes);
+            return;
+        }
         juce::MemoryInputStream in (bytes + 8, (size_t) sizeInBytes - 8, false);
         juce::GZIPDecompressorInputStream unzip (in);
         if (! readTextUpTo (unzip, json, kMaxStateBytes))
@@ -991,13 +1143,16 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
     }
     if (newer)
-    {
-        const juce::ScopedLock state (stateLock);
-        unreadableState.replaceAll (data, (size_t) sizeInBytes);
-        unreadableNotice = "This project's sound was saved by a newer version of Cnoidal, which this one cannot read. "
-                           "It is kept as it was, and saved back unchanged, as long as nothing is changed here.";
-        unreadableAt = historyChanges.load() + stateEpoch.load();
-    }
+        keepUnreadable (data, sizeInBytes);
+}
+
+void CnoidalProcessor::keepUnreadable (const void* data, int sizeInBytes)
+{
+    const juce::ScopedLock state (stateLock);
+    unreadableState.replaceAll (data, (size_t) sizeInBytes);
+    unreadableNotice = "This project's sound was saved by a newer version of Cnoidal, which this one cannot read. "
+                       "It is kept as it was, and saved back unchanged, as long as nothing is changed here.";
+    unreadableAt = historyChanges.load() + stateEpoch.load();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1051,35 +1206,62 @@ void CnoidalProcessor::loadPresetSoon (int index, std::function<void (const juce
         loader = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions{}.withThreadName ("Cnoidal presets").withNumberOfThreads (1));
 
     pendingPreset = index;
+    const int request = ++presetRequests;
+    const int epoch = stateEpoch.load();
     const PresetInfo info = presets.presets().getReference (index);
     const PresetManager* manager = &presets;
     std::weak_ptr<std::atomic<bool>> stillHere = alive;
-    loader->addJob ([this, info, manager, stillHere, index, then]
+    loader->addJob ([this, info, manager, stillHere, request, epoch, then]
     {
         juce::String error;
         const juce::var data = manager->load (info, error);
         auto read = readSamplesOf (data);                       // the slow part, off the message thread
-        juce::MessageManager::callAsync ([this, info, data, error, stillHere, index, then, held = std::move (read)]
+        juce::MessageManager::callAsync ([this, info, data, error, stillHere, request, epoch, then, held = std::move (read)]
         {
             const auto here = stillHere.lock();
             if (here == nullptr || ! here->load())
                 return;
-            if (pendingPreset == index)
-                pendingPreset = -1;
+            // One asked for after this one is on its way: this one is not loaded on the way there
+            // (stepping through the list faster than the presets load played each of them in turn).
+            if (request != presetRequests)
+                return;
+            pendingPreset = -1;
+            // A whole sound was put in place meanwhile (the host restored its state, a file was
+            // dropped, an undo, ASK): it stays, and this one is not laid over it.
+            if (epoch != stateEpoch.load())
+            {
+                patchChanged.sendChangeMessage();               // (the window stops showing this one as on its way)
+                return;
+            }
             const juce::String problem = error.isNotEmpty() ? error : loadPresetFrom (info, data);
             if (then) then (problem);
         });
     });
 }
 
-void CnoidalProcessor::stepPresetSoon (int direction)
+void CnoidalProcessor::stepPresetSoon (int direction, std::function<void (const juce::String&)> then)
 {
     const int n = presets.presets().size();
     if (n == 0)
         return;
-    int i = pendingPreset >= 0 ? pendingPreset : currentPresetIndex();       // a step taken while the last is loading follows on from it
+    // A step taken while the last is loading follows on from it; one taken after a preset that
+    // could not be loaded goes on past that one (as long as nothing else has been loaded since),
+    // instead of trying the same file again and again.
+    const int now = currentPresetIndex();
+    int i = pendingPreset >= 0 ? pendingPreset
+          : (failedStep >= 0 && failedStep < n && failedStepFrom == now) ? failedStep
+          : now;
     i = i < 0 ? (direction > 0 ? 0 : n - 1) : (i + (direction > 0 ? 1 : n - 1)) % n;
-    loadPresetSoon (i);
+    failedStep = -1;
+    loadPresetSoon (i, [this, i, then] (const juce::String& problem)
+    {
+        if (problem.isNotEmpty() && pendingPreset < 0)
+        {
+            failedStep = i;
+            failedStepFrom = currentPresetIndex();
+        }
+        if (then) then (problem);
+    });
 }
 
 juce::String CnoidalProcessor::loadPresetFrom (const PresetInfo& info, const juce::var& data)
@@ -1087,15 +1269,11 @@ juce::String CnoidalProcessor::loadPresetFrom (const PresetInfo& info, const juc
     juce::String error;
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Load", "load", true);
-    error = applyState (data, true);
+    // the name and category shown in the browser win over whatever the file says inside
+    const Naming naming { info.name, info.category, false, ! info.factory };
+    error = applyState (data, true, &naming);
     if (error.isEmpty())
-    {
-        // the name and category shown in the browser win over whatever the file says inside
-        const juce::ScopedLock sl (patchLock);
-        current.name = info.name;
-        current.category = info.category;
-        userPreset = ! info.factory;
-    }
+        failedStep = -1;                                        // a preset loaded: the arrows go on from it
     return error;
 }
 
@@ -1229,6 +1407,11 @@ void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
 
     if (starting)
     {
+        // A learned controller's gesture still open on this parameter (it stays open a moment after
+        // the controller's last move) ends before this one begins: the host used to see two
+        // gestures begun, and the end of the panel's was lost to undo.
+        if (! controllerGesture && controllerIsOpen[at])
+            closeControllerGesture (id);
         gestureStart[at] = value (id);
         gestureWasModified[at] = modified.load() ? 1 : 0;
         gestureEpoch[at] = stateEpoch.load();
@@ -1364,22 +1547,17 @@ void CnoidalProcessor::restore (const Edit& e, bool back)
     {
         const float v = back ? c.before : c.after;
         if (e.isLoad)
-        {
-            // a whole sound comes back the way a preset arrives
-            auto& prm = param (c.id);
-            const float norm = prm.convertTo0to1 (v);
-            if (! juce::exactlyEqual (norm, prm.getValue()))
-                prm.setValueNotifyingHost (norm);
-        }
+            putValue (c.id, v);                         // a whole sound comes back the way a preset arrives
         else
             setValue (c.id, v);
     }
     loading.store (false);
+    forgetControllerValues();
 
     modified.store (back ? e.modifiedBefore : e.modifiedAfter);
     restoring.store (false);
     patchChanged.sendChangeMessage();
-    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    tellHostStateChanged();
 }
 
 // =============================================================================================
@@ -1499,6 +1677,30 @@ void CnoidalProcessor::serviceControllers()
     closeControllerGestures (false);
 }
 
+// A value a controller sent that has not reached its parameter yet belongs to the sound that was
+// there: when another is put in place it is let go (it used to be handed on over the new sound at
+// the next tick, and saved with it before that).
+void CnoidalProcessor::forgetControllerValues()
+{
+    for (int id = 0; id < cno::kNumParams; ++id)
+    {
+        auto& c = controllerValues[(size_t) id];
+        c.taken.store (c.posted.load (std::memory_order_acquire), std::memory_order_relaxed);
+    }
+}
+
+void CnoidalProcessor::closeControllerGesture (int id)
+{
+    const auto at = (size_t) id;
+    if (! controllerIsOpen[at])
+        return;
+    controllerIsOpen[at] = 0;
+    controllerOpen.erase (std::remove (controllerOpen.begin(), controllerOpen.end(), id), controllerOpen.end());
+    controllerGesture = true;
+    param (id).endChangeGesture();
+    controllerGesture = false;
+}
+
 void CnoidalProcessor::closeControllerGestures (bool all)
 {
     const juce::uint32 now = millisecondsNow();
@@ -1531,10 +1733,13 @@ float CnoidalProcessor::valueForState (int id) const noexcept
 
 juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author)
 {
-    const juce::String cleanName = PresetManager::legalName (name);
-    const juce::String cleanCategory = PresetManager::legalName (category.isEmpty() ? juce::String ("User") : category);
+    juce::String cleanName = PresetManager::legalName (name);
+    juce::String cleanCategory = PresetManager::legalName (category.isEmpty() ? juce::String ("User") : category);
     if (cleanName.isEmpty())
         return "Please give the preset a name.";
+    // spelled as the folder and file it goes into are: the sound is then found in the list as
+    // the preset it was saved as (it was not, when the folder had other capitals)
+    PresetManager::matchSpelling (cleanName, cleanCategory);
 
     // The file is written from a copy carrying the new name; the sound takes the name only once
     // the file is there, so a save that fails changes nothing.
@@ -1566,6 +1771,9 @@ juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const j
         }
         ++historyChanges;
         patchChanged.sendChangeMessage();
+        // the sound's name is the program's name: a host showing it is told it may have changed
+        if (onMessageThread())
+            updateHostDisplay (juce::AudioProcessor::ChangeDetails().withProgramChanged (true));
     }
     return error;
 }
@@ -1583,19 +1791,13 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
 
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Load", "load", true);
-    const juce::String error = applyState (parsed, true);
-    if (error.isEmpty())
-    {
-        // a file from the preset folder is that preset; any other file is a sound that has not been saved here yet
-        const juce::File folder = Library::presetDir();
-        const bool inFolder = file.isAChildOf (folder);
-        const juce::ScopedLock sl (patchLock);
-        current.name = file.getFileNameWithoutExtension();
-        if (inFolder)
-            current.category = file.getParentDirectory() == folder ? juce::String ("User") : file.getParentDirectory().getFileName();
-        userPreset = inFolder;
-    }
-    return error;
+    // a file from the preset folder is that preset; any other file is a sound that has not been saved here yet
+    const juce::File folder = Library::presetDir();
+    const bool inFolder = file.isAChildOf (folder);
+    const Naming naming { file.getFileNameWithoutExtension(),
+                          file.getParentDirectory() == folder ? juce::String ("User") : file.getParentDirectory().getFileName(),
+                          ! inFolder, inFolder };
+    return applyState (parsed, true, &naming);
 }
 
 juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::String& stepName)

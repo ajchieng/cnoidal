@@ -110,7 +110,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-class MatrixPage : public juce::Component, private UiContext::Listener, private juce::AsyncUpdater, private juce::Timer
+class MatrixPage : public juce::Component, private UiContext::Listener, private juce::AsyncUpdater
 {
 public:
     explicit MatrixPage (UiContext&);
@@ -133,8 +133,7 @@ private:
     void handleAsyncUpdate() override;
     void rebuild();
     void addRoute();
-    void commitInfo();
-    void timerCallback() override;          // a pause in typing in Author or Notes
+    void commitInfo (bool finished);        // finished: the box was left (Return, another click, the page hidden)
     void select (int route);                // -1: none
 
     UiContext& ctx;
@@ -147,6 +146,7 @@ private:
     juce::TextEditor author, notes;
     juce::String shownAuthor, shownNotes;   // the patch's author and notes as the boxes last showed or saved them
     bool typed = false;                     // the boxes hold typing that is not saved yet
+    bool authorTyped = false;               // Author was typed in since it was last left
     juce::String patchName, patchCategory, presetNumber;
     int selected = -1;
 };

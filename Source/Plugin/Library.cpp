@@ -102,6 +102,16 @@ static bool channelsCanBeRead (const juce::AudioFormatReader& reader) noexcept
     return reader.numChannels >= 1 && reader.numChannels <= 64;
 }
 
+// JUCE's WAV and AIFF readers turn 8, 16, 24 and 32 bits a sample into numbers. Any other depth a
+// header names (12 and 20 bits are seen in the wild) they do not read at all, and still say the
+// read worked: what comes back is whatever was in the memory before.
+static bool depthCanBeRead (const juce::AudioFormatReader& reader) noexcept
+{
+    const bool plainNumbers = reader.getFormatName() == "WAV file" || reader.getFormatName() == "AIFF file";
+    const auto bits = reader.bitsPerSample;
+    return ! plainNumbers || bits == 8 || bits == 16 || bits == 24 || bits == 32;
+}
+
 cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())
@@ -123,6 +133,11 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
         error = "Could not read " + file.getFileName();
         return {};
     }
+    if (! depthCanBeRead (*reader))
+    {
+        error = file.getFileName() + " has " + juce::String (reader->bitsPerSample) + " bits a sample, which Cnoidal cannot read: use 16, 24 or 32";
+        return {};
+    }
 
     // The length and the rate are whatever the file's header says, and a header can say anything:
     // a few bytes can claim hours of audio at any rate. Memory is reserved for what can be there.
@@ -135,6 +150,11 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
     const bool plainNumbers = reader->getFormatName() == "WAV file" || reader->getFormatName() == "AIFF file";
     if (plainNumbers && reader->bitsPerSample >= 8)                  // not packed: so many bytes hold so many frames, and no more
         frames = juce::jmin (frames, file.getSize() / ((juce::int64) reader->numChannels * (juce::int64) (reader->bitsPerSample / 8)));
+    else
+        // Packed (FLAC, Ogg, MP3): even silence takes some bytes, a few hundred frames to the byte
+        // at the very most. A file of a few hundred bytes that claimed hours used to be given the
+        // full 90 seconds, a buffer of over a hundred megabytes, filled with nothing.
+        frames = juce::jmin (frames, file.getSize() * (juce::int64) kMaxFramesPerPackedByte);
     if (frames <= 0)
     {
         error = "Could not read " + file.getFileName();
@@ -144,6 +164,7 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
     const int numFrames = (int) frames;
     const int numChannels = juce::jmin (2, (int) reader->numChannels);
     juce::AudioBuffer<float> buffer (numChannels, numFrames);
+    buffer.clear();                                             // (what a short or odd file leaves unread is silence)
     if (! reader->read (&buffer, 0, numFrames, 0, true, numChannels > 1))
     {
         error = "Could not read " + file.getFileName();
@@ -219,10 +240,16 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
         error = "Could not read " + file.getFileName();
         return {};
     }
+    if (! depthCanBeRead (*reader))
+    {
+        error = file.getFileName() + " has " + juce::String (reader->bitsPerSample) + " bits a sample, which Cnoidal cannot read: use 16, 24 or 32";
+        return {};
+    }
 
     const int maxSamples = cno::Wavetable::kMaxFrames * 4096;
     const int numSamples = (int) juce::jmin<juce::int64> (reader->lengthInSamples, maxSamples);
     juce::AudioBuffer<float> buffer (1, numSamples);
+    buffer.clear();
     if (! reader->read (&buffer, 0, numSamples, 0, true, false))
     {
         error = "Could not read " + file.getFileName();
@@ -245,7 +272,11 @@ juce::String Library::sampleReference (const juce::File& file)
     const juce::File folder = sampleDir();
     if (! file.isAChildOf (folder))
         return {};
+   #if JUCE_WINDOWS
     return "sample:" + file.getRelativePathFrom (folder).replaceCharacter ('\\', '/');
+   #else
+    return "sample:" + file.getRelativePathFrom (folder);         // (a backslash is part of a name here, not a separator)
+   #endif
 }
 
 juce::File Library::sampleFile (const juce::String& reference, juce::String& why)
@@ -273,11 +304,44 @@ juce::File Library::sampleFile (const juce::String& reference, juce::String& why
     return file;
 }
 
-juce::File Library::keepSample (const juce::File& source, juce::String& error)
+// The part of a sound file that is used, as a WAV file with its root note: 24 bits, or 32-bit
+// floats if it goes over full scale.
+static bool writeUsedPart (const cno::SampleData& s, const juce::File& file)
+{
+    std::unique_ptr<juce::OutputStream> out (file.createOutputStream());
+    if (out == nullptr || s.numFrames <= 0)
+        return false;
+    float peak = 0.0f;
+    for (int c = 0; c < s.numChannels; ++c)
+        peak = juce::jmax (peak, juce::FloatVectorOperations::findMaximum (s.data (c), s.numFrames),
+                           -juce::FloatVectorOperations::findMinimum (s.data (c), s.numFrames));
+    juce::WavAudioFormat wav;
+    const auto options = juce::AudioFormatWriterOptions{}.withSampleRate (s.sampleRate)
+                                                         .withNumChannels (s.numChannels)
+                                                         .withBitsPerSample (peak > 1.0f ? 32 : 24)
+                                                         .withMetadata ("MidiUnityNote", juce::String (juce::roundToInt (s.rootNote)))
+                                                         .withMetadata ("NumSampleLoops", "0");
+    auto writer = wav.createWriterFor (out, options);
+    if (writer == nullptr)
+        return false;
+    const float* channels[2] = { s.data (0), s.data (1) };
+    return writer->writeFromFloatArrays (channels, s.numChannels, s.numFrames);
+}
+
+juce::File Library::keepSample (const juce::File& linked, juce::String& error, const cno::SampleData* used)
 {
     const juce::File folder = sampleDir();
-    if (source.isAChildOf (folder))
-        return source;
+    // a file in the folder already is used where it is, if a sound can name it there
+    if (linked.isAChildOf (folder))
+    {
+        juce::String why;
+        if (sampleFile (sampleReference (linked), why) == linked)
+            return linked;
+    }
+    // what a link points to is kept, not the link (that would still need the file outside)
+    juce::File source = linked;
+    for (int hops = 0; source.isSymbolicLink() && hops < 8; ++hops)
+        source = source.getLinkedTarget();
     if (! source.existsAsFile())
     {
         error = "File not found: " + source.getFileName();
@@ -289,18 +353,41 @@ juce::File Library::keepSample (const juce::File& source, juce::String& error)
         return {};
     }
 
-    // "Kick.wav", or "Kick 2.wav" if a different Kick.wav is there already
-    juce::File target = folder.getChildFile (source.getFileName());
-    for (int n = 2; target.exists() && ! target.hasIdenticalContentTo (source); ++n)
+    // A big file is not copied whole, on the thread that draws the window: what is used of it
+    // (the first 90 seconds at most) is kept, as a WAV file of the same name.
+    juce::File made;
+    if (used != nullptr && source.getSize() > kMaxCopyBytes)
+    {
+        made = folder.getNonexistentChildFile (".keeping", ".wav", false);
+        if (! writeUsedPart (*used, made))
+        {
+            made.deleteFile();
+            error = "Could not write " + source.getFileNameWithoutExtension() + ".wav into " + folder.getFullPathName();
+            return {};
+        }
+    }
+    const juce::File& content = made != juce::File() ? made : source;
+    const juce::String extension = made != juce::File() ? juce::String (".wav") : source.getFileExtension();
+
+    // "Kick.wav", or "Kick 2.wav" if a different Kick.wav is there already. A ':' or '\' cannot be
+    // in a sound's name for a sample ("Kick 12/8" as the Finder shows it is "Kick 12:8"), so the
+    // copy has a '-' for each: it used to be kept, and then could not be used.
+    const juce::String base = linked.getFileNameWithoutExtension().replaceCharacters (":\\", "--");
+    juce::File target = folder.getChildFile (base + extension);
+    for (int n = 2; target.exists() && ! target.hasIdenticalContentTo (content); ++n)
     {
         if (n > 999)
         {
+            made.deleteFile();
             error = "Could not find a name for " + source.getFileName() + " in " + folder.getFullPathName();
             return {};
         }
-        target = folder.getChildFile (source.getFileNameWithoutExtension() + " " + juce::String (n) + source.getFileExtension());
+        target = folder.getChildFile (base + " " + juce::String (n) + extension);
     }
-    if (! target.exists() && ! source.copyFileTo (target))
+    const bool kept = target.exists() || (made != juce::File() ? made.moveFileTo (target) : source.copyFileTo (target));
+    if (made != juce::File())
+        made.deleteFile();                                      // (an identical one was there already)
+    if (! kept)
     {
         target.deleteFile();
         error = "Could not copy " + source.getFileName() + " into " + folder.getFullPathName();

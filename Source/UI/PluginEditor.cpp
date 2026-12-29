@@ -47,8 +47,6 @@ public:
         addChildComponent (toast);
 
         ctx.showMessage = [this] (const juce::String& message) { toast.show (message); };
-        if (const juce::String notice = p.stateNotice(); notice.isNotEmpty())
-            toast.show (notice);
         ctx.openWavetableEditor = [this] (int osc, bool startBlank) { showWavetableEditor (osc, startBlank); };
         ctx.openSaveDialog = [this] (const juce::String& category) { showSaveDialog (true, category); };
 
@@ -77,6 +75,12 @@ public:
 
         setSize (kEditorWidth, kEditorHeight);
         showTab (juce::jlimit (0, CnoidalProcessor::kNumPages - 1, p.uiTab.load()));
+        if (const juce::String notice = p.stateNotice(); notice.isNotEmpty())
+            toast.show (notice);                        // (once the window has its size, so that it shows)
+
+        // a drawing that was not applied when the last window closed is there again
+        if (auto kept = p.takeKeptTableEditor())
+            showWavetableEditor (kept->osc, false, std::move (kept));
     }
 
     ~Content() override
@@ -205,13 +209,13 @@ public:
             browser.toFront (true);
     }
 
-    void showWavetableEditor (int osc, bool startBlank)
+    void showWavetableEditor (int osc, bool startBlank, std::unique_ptr<TableEditorState> restored = {})
     {
         if (browser.isVisible())
             showBrowser (false);
         closeWavetableEditor();
 
-        tableEditor = std::make_unique<WavetableEditor> (ctx, osc, startBlank);
+        tableEditor = std::make_unique<WavetableEditor> (ctx, osc, startBlank, std::move (restored));
         tableEditor->onClose = [this] { closeWavetableEditor(); };
         tableEditor->setBounds (0, kHeaderHeight, getWidth(), kPlayTop - kHeaderHeight);
         addAndMakeVisible (*tableEditor);

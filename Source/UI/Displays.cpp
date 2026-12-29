@@ -101,6 +101,14 @@ void OscDisplay::patchChanged()
     table = res != nullptr ? res->table[osc] : nullptr;
     sample = res != nullptr ? res->sample[osc] : nullptr;
     missing = ctx.proc.missingSample (osc);
+    // the overview of a sample the oscillator no longer plays is let go (it kept the sample in
+    // memory for as long as the window was open, when the oscillator went on to a wavetable)
+    if (overviewFor != nullptr && overviewFor != sample)
+    {
+        overviewFor = nullptr;
+        lo.clear();
+        hi.clear();
+    }
     repaint();
 }
 
@@ -784,8 +792,38 @@ void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 }
 
 // =============================================================================================
+namespace
+{
+    // What a screen reader is told of a drawing (a step pattern, an LFO shape): its title, and the
+    // drawing in words as its value. The value is read only: the drawing is made with the mouse.
+    class DrawingInWords : public juce::AccessibilityTextValueInterface
+    {
+    public:
+        explicit DrawingInWords (std::function<juce::String()> words) : say (std::move (words)) {}
+        bool isReadOnly() const override                          { return true; }
+        juce::String getCurrentValueAsString() const override     { return say(); }
+        void setValueAsString (const juce::String&) override      {}
+    private:
+        std::function<juce::String()> say;
+    };
+
+    std::unique_ptr<juce::AccessibilityHandler> drawingHandler (juce::Component& c, std::function<juce::String()> words)
+    {
+        return std::make_unique<juce::AccessibilityHandler> (c, juce::AccessibilityRole::image, juce::AccessibilityActions(),
+                                                             juce::AccessibilityHandler::Interfaces { std::make_unique<DrawingInWords> (std::move (words)) });
+    }
+
+    void tellScreenReader (juce::Component& c)
+    {
+        if (auto* h = c.getAccessibilityHandler())
+            h->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+    }
+}
+
 StepEditor::StepEditor (UiContext& c) : ctx (c)
 {
+    setTitle ("S1 steps");
+    setDescription ("Drawn with the mouse");
     setComponentID ("stepEditor");
     ctx.addListener (this);
     pat = ctx.patch().lfos.seq[0];
@@ -798,10 +836,31 @@ StepEditor::~StepEditor()
     ctx.removeListener (this);
 }
 
+std::unique_ptr<juce::AccessibilityHandler> StepEditor::createAccessibilityHandler()
+{
+    return drawingHandler (*this, [this] { return spoken(); });
+}
+
+juce::String StepEditor::spoken() const
+{
+    const int n = numSteps();
+    juce::StringArray steps;
+    for (int i = 0; i < n; ++i)
+    {
+        juce::String s = juce::String (i + 1) + ": " + juce::String (juce::roundToInt (pat.value[i] * 100.0f)) + "%";
+        if (pat.chance[i] < 0.995f) s << ", chance " << juce::roundToInt (pat.chance[i] * 100.0f) << "%";
+        if (pat.slide[i])           s << ", slides";
+        steps.add (s);
+    }
+    return juce::String (n) + " steps. " + steps.joinIntoString ("; ");
+}
+
 void StepEditor::setSeq (int index)
 {
     seq = juce::jlimit (0, cno::kNumSeqs - 1, index);
+    setTitle ("S" + juce::String (seq + 1) + " steps");
     drag = Drag::None;
+    pointer.release();
     hoverStep = -1;
     pat = ctx.patch().lfos.seq[seq];
     shownSteps = numSteps();
@@ -814,19 +873,40 @@ void StepEditor::setPattern (const cno::SeqPattern& p)
     commit();
 }
 
+namespace
+{
+    bool samePattern (const cno::SeqPattern& a, const cno::SeqPattern& b)
+    {
+        for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+            if (! juce::exactlyEqual (a.value[i], b.value[i]) || ! juce::exactlyEqual (a.chance[i], b.chance[i]) || a.slide[i] != b.slide[i])
+                return false;
+        return true;
+    }
+}
+
 void StepEditor::patchChanged()
 {
-    if (drag == Drag::None)
+    const auto& now = ctx.patch().lfos.seq[seq];
+    if (drag != Drag::None)
     {
-        pat = ctx.patch().lfos.seq[seq];
-        repaint();
+        if (samePattern (now, sent))
+            return;                         // the stroke's own steps, coming back
+        // Something else changed the pattern while it was being drawn (a preset loaded, an undo):
+        // the stroke ends there. Its next move used to write the old pattern back over the new.
+        drag = Drag::None;
+        pointer.release();
     }
+    pat = now;
+    repaint();
+    tellScreenReader (*this);
 }
 
 void StepEditor::commit()
 {
+    sent = pat;
     ctx.proc.setSeqPattern (seq, pat);
     repaint();
+    tellScreenReader (*this);
 }
 
 int StepEditor::numSteps() const
@@ -867,7 +947,10 @@ juce::Rectangle<float> StepEditor::switchBox (bool chance) const
 int StepEditor::stepAt (float x) const
 {
     const auto a = barArea();
-    return juce::jlimit (0, cno::kMaxSeqSteps - 1, (int) std::floor ((x - a.getX()) / stepWidth()));
+    const float w = stepWidth();
+    if (! (w > 0.0f))
+        return 0;
+    return juce::jlimit (0, cno::kMaxSeqSteps - 1, (int) std::floor (juce::jlimit (-1.0f, (float) cno::kMaxSeqSteps, (x - a.getX()) / w)));
 }
 
 float StepEditor::levelAt (float y, bool snap) const
@@ -998,6 +1081,8 @@ void StepEditor::mouseMove (const juce::MouseEvent& e)
 
 void StepEditor::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))                // a second finger while one draws
+        return;
     if (switchBox (false).contains (e.position)) { setEditingChance (false); return; }
     if (switchBox (true).contains (e.position))  { setEditingChance (true); return; }
     if (e.position.y < barArea().getY())
@@ -1005,6 +1090,7 @@ void StepEditor::mouseDown (const juce::MouseEvent& e)
 
     const int step = stepAt (e.position.x);
     lastStep = step;
+    pointer.hold (e);
     if (slideRow().contains (e.position))
     {
         drag = Drag::Slides;
@@ -1023,7 +1109,7 @@ void StepEditor::mouseDown (const juce::MouseEvent& e)
 
 void StepEditor::mouseDrag (const juce::MouseEvent& e)
 {
-    if (drag == Drag::None)
+    if (drag == Drag::None || pointer.isOther (e))
         return;
     const int step = stepAt (e.position.x);
 
@@ -1053,8 +1139,11 @@ void StepEditor::mouseDrag (const juce::MouseEvent& e)
     commit();
 }
 
-void StepEditor::mouseUp (const juce::MouseEvent&)
+void StepEditor::mouseUp (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    pointer.release();
     drag = Drag::None;
     repaint();
 }
@@ -1070,6 +1159,8 @@ void StepEditor::mouseDoubleClick (const juce::MouseEvent& e)
 // =============================================================================================
 LfoEditor::LfoEditor (UiContext& c) : ctx (c)
 {
+    setTitle ("LFO 1 shape");
+    setDescription ("Drawn with the mouse");
     ctx.addListener (this);
     shape = ctx.patch().lfos.shape[0];
     setTooltip ("Drag points to draw the shape. Drag a line to bend it. Double-click to add or remove a point. Shift snaps to the grid.");
@@ -1080,9 +1171,24 @@ LfoEditor::~LfoEditor()
     ctx.removeListener (this);
 }
 
+std::unique_ptr<juce::AccessibilityHandler> LfoEditor::createAccessibilityHandler()
+{
+    return drawingHandler (*this, [this] { return spoken(); });
+}
+
+juce::String LfoEditor::spoken() const
+{
+    juce::StringArray points;
+    for (int i = 0; i < shape.numPoints; ++i)
+        points.add (juce::String (juce::roundToInt (shape.x[i] * 100.0f)) + "% along: " + juce::String (juce::roundToInt (shape.y[i] * 100.0f)) + "%"
+                    + (std::abs (shape.curve[i]) >= 0.002f ? ", bent" : ""));
+    return juce::String (shape.numPoints) + (shape.numPoints == 1 ? " point. " : " points. ") + points.joinIntoString ("; ");
+}
+
 void LfoEditor::setLfo (int index)
 {
     lfo = juce::jlimit (0, cno::kNumLfos - 1, index);
+    setTitle ("LFO " + juce::String (lfo + 1) + " shape");
     dragPoint = dragSegment = hoverPoint = hoverSegment = -1;
     shape = ctx.patch().lfos.shape[lfo];
     shownType = juce::roundToInt (ctx.value (cno::lfoParam (lfo, cno::LfoP::Type)));
@@ -1101,6 +1207,7 @@ void LfoEditor::patchChanged()
     {
         shape = ctx.patch().lfos.shape[lfo];
         repaint();
+        tellScreenReader (*this);
     }
 }
 
@@ -1108,6 +1215,7 @@ void LfoEditor::commit()
 {
     ctx.proc.setLfoShape (lfo, shape);
     repaint();
+    tellScreenReader (*this);
 }
 
 void LfoEditor::tick()

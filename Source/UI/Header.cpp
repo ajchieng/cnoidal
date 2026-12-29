@@ -5,6 +5,8 @@
 #include "Plugin/SafeFile.h"
 #include "Plugin/Settings.h"
 
+#include <set>
+
 namespace cnoidal
 {
 
@@ -47,6 +49,7 @@ Header::Header (UiContext& c)
     tabs.gap = 20.0f;
     tabs.onSelect = [this] (int i) { if (onTab) onTab (i); };
     tabs.setComponentID ("pageTabs");
+    tabs.setTitle ("Page");
     addAndMakeVisible (tabs);
 
     for (auto* b : { &previous, &next, &name, &menu, &undo, &redo })
@@ -101,8 +104,17 @@ Header::Header (UiContext& c)
         }
     };
 
-    previous.onClick = [this] { ctx.proc.stepPresetSoon (-1); };
-    next.onClick = [this] { ctx.proc.stepPresetSoon (1); };
+    const auto step = [this] (int direction)
+    {
+        juce::Component::SafePointer<Header> self (this);
+        ctx.proc.stepPresetSoon (direction, [self] (const juce::String& error)
+        {
+            if (self != nullptr && error.isNotEmpty() && self->ctx.showMessage)
+                self->ctx.showMessage (error);              // (the next press goes on past it)
+        });
+    };
+    previous.onClick = [step] { step (-1); };
+    next.onClick = [step] { step (1); };
     name.onClick = [this] { if (onBrowse) onBrowse(); };
     save.onClick = [this] { if (onSave) onSave(); };
     menu.onClick = [this] { showMenu(); };
@@ -436,6 +448,11 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
         changedByThisClick = false;
     }
 
+    juce::String getNameForRow (int row) override
+    {
+        return nameOf && row >= 0 && row < getNumRows() ? nameOf (row) : juce::ListBoxModel::getNameForRow (row);
+    }
+
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override   { if (onDoubleClick) onDoubleClick (row); }
     void returnKeyPressed (int row) override                                    { if (onDoubleClick) onDoubleClick (row); }
 
@@ -447,6 +464,7 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
     }
 
     std::function<int()> count;
+    std::function<juce::String (int)> nameOf;          // what a screen reader says for a row
     std::function<void (int, juce::Graphics&, int, int, bool)> paintRow;
     std::function<void (int)> onSelect, onDoubleClick;
     bool quiet = false, changedByThisClick = false;
@@ -547,7 +565,9 @@ namespace
 
 juce::String PresetBrowser::shapeKey (const PresetInfo& p)
 {
-    return (p.factory ? "f:" : "u:") + p.category + "/" + p.name;
+    // a user preset saved again (or changed outside) is drawn again; one that is not is not read again
+    return p.factory ? "f:" + p.category + "/" + p.name
+                     : "u:" + p.category + "/" + p.name + "@" + juce::String (p.modified.toMilliseconds());
 }
 
 const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
@@ -625,6 +645,8 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     presetList->setComponentID ("presetList");
 
     categoryList->count = [this] { return categories.size(); };
+    categoryList->nameOf = [this] (int row) { return categories[row] + ", " + juce::String (counts[row]) + (counts[row] == 1 ? " sound" : " sounds"); };
+    categoryList->setTitle ("Categories");
     categoryList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
     {
         const juce::Rectangle<float> r (0.0f, 1.0f, (float) w, (float) h - 2.0f);
@@ -647,6 +669,16 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     };
 
     presetList->count = [this] { return shownPresets.size(); };
+    presetList->nameOf = [this] (int row)
+    {
+        const auto& all = ctx.proc.presets.presets();
+        const int index = shownPresets[row];
+        if (! juce::isPositiveAndBelow (index, all.size()))
+            return juce::String();
+        const auto& p = all.getReference (index);
+        return p.name + ", " + p.category + (p.factory ? juce::String() : juce::String (", user sound")) + ", " + number (index);
+    };
+    presetList->setTitle ("Sounds");
     presetList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
     {
         const auto& all = ctx.proc.presets.presets();
@@ -691,8 +723,11 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
         juce::Component::SafePointer<PresetBrowser> self (this);
         ctx.proc.loadPresetSoon (shownPresets[row], [self] (const juce::String& error)
         {
-            if (self != nullptr && error.isNotEmpty() && self->ctx.showMessage)
+            if (self == nullptr || error.isEmpty())
+                return;
+            if (self->ctx.showMessage)
                 self->ctx.showMessage (error);
+            self->syncSelection();          // back to the sound that is still loaded
         });
     };
     presetList->onDoubleClick = [this] (int) { close(); };
@@ -964,7 +999,7 @@ void PresetBrowser::patchChanged()
 
 void PresetBrowser::refresh()
 {
-    ctx.proc.presets.rescan();
+    ctx.proc.presets.rescanIfChanged();
     rebuild();
 }
 
@@ -973,9 +1008,13 @@ void PresetBrowser::rebuild()
     const auto& all = ctx.proc.presets.presets();
     shownRevision = ctx.proc.presets.revision();
 
-    // a user preset may have been saved again under the same name
+    // the shapes of user presets that are gone, or have been saved again since, are let go
+    std::set<juce::String> listed;
+    for (const auto& p : all)
+        if (! p.factory)
+            listed.insert (shapeKey (p));
     for (auto it = shapeCache().begin(); it != shapeCache().end();)
-        it = it->first.startsWith ("u:") ? shapeCache().erase (it) : std::next (it);
+        it = it->first.startsWith ("u:") && listed.count (it->first) == 0 ? shapeCache().erase (it) : std::next (it);
 
     const juce::String previous = juce::isPositiveAndBelow (category, categories.size()) ? categories[category] : juce::String();
     categories.clear();
@@ -1026,7 +1065,10 @@ void PresetBrowser::applyFilter()
 
 void PresetBrowser::syncSelection()
 {
-    const int row = shownPresets.indexOf (ctx.proc.currentPresetIndex());
+    // While a preset asked for is still loading, its row stays selected: arrow keys pressed faster
+    // than the presets load used to be pulled back to each one as it arrived, and went backwards.
+    const int loading = ctx.proc.presetBeingLoaded();
+    const int row = shownPresets.indexOf (loading >= 0 ? loading : ctx.proc.currentPresetIndex());
     presetList->selectQuietly (row);
     if (row >= 0)
         presetList->scrollToEnsureRowIsOnscreen (row);
@@ -1070,8 +1112,13 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
     {
         juce::StringArray names { "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass", "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };
         for (const auto& existing : ctx.proc.presets.categories())
-            names.addIfNotAlreadyThere (existing);
-        names.removeString ("Templates");
+            names.addIfNotAlreadyThere (existing, true);
+        // a folder of the user's own is offered as it is spelled ("bass", not "Bass" as well)
+        for (const auto& p : ctx.proc.presets.presets())
+            if (! p.factory)
+                if (const int same = names.indexOf (p.category, true); same >= 0)
+                    names.set (same, p.category);
+        names.removeString ("Templates", true);
 
         juce::PopupMenu m;
         juce::Component::SafePointer<SaveDialog> self (this);
@@ -1180,7 +1227,7 @@ AboutBox::AboutBox()
 
 void AboutBox::resized()
 {
-    card = juce::Rectangle<int> (500, 330).withCentre ({ getWidth() / 2, getHeight() / 2 - 30 });
+    card = juce::Rectangle<int> (500, 370).withCentre ({ getWidth() / 2, getHeight() / 2 - 30 });
 }
 
 void AboutBox::paint (juce::Graphics& g)
@@ -1210,7 +1257,10 @@ void AboutBox::paint (juce::Graphics& g)
         "",
         "Built with JUCE. Typefaces: IBM Plex Sans Condensed and IBM Plex Mono,",
         "used under the SIL Open Font License. CLAP support through clap-juce-extensions.",
-        "Their licences are under Licences in the menu at the top." };
+        "Their licences are under Licences in the menu at the top.",
+        "",
+        CNOIDAL_PRODUCT_NAME " is free software under the GNU Affero General Public License,",
+        "version 3. Its source code is at " CNOIDAL_SOURCE_URL };
     g.setFont (uiFont (13.0f));
     for (const char* line : lines)
     {
@@ -1235,13 +1285,23 @@ void Toast::show (const juce::String& message)
 
     juce::Desktop::getInstance().getAnimator().cancelAnimation (this, false);
     text = message;
-    const int w = juce::jmin (parent->getWidth() - 80, juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text)) + 50);
-    setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 132, w, 36);
+    place();
     setAlpha (1.0f);
     setVisible (true);
     toFront (false);
     repaint();
     startTimer (2800);
+}
+
+// Centred near the bottom of the window, as wide as its text. Placed again when the window gets
+// its size: a message shown while the window is being put together is not lost at no size.
+void Toast::place()
+{
+    auto* parent = getParentComponent();
+    if (parent == nullptr || text.isEmpty())
+        return;
+    const int w = juce::jmax (0, juce::jmin (parent->getWidth() - 80, juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text)) + 50));
+    setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 132, w, 36);
 }
 
 void Toast::timerCallback()

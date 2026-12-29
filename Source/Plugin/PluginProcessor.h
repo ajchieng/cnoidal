@@ -8,6 +8,7 @@
 #include "History.h"
 #include "Patch.h"
 #include "PresetManager.h"
+#include "TableDraft.h"
 
 // Text to sound (the ASK page) is built in unless the build says otherwise.
 #ifndef CNOIDAL_ASSIST
@@ -23,10 +24,29 @@ namespace assist { class Session; }
 
 inline juce::String toJuce (const std::string& s)   { return juce::String::fromUTF8 (s.data(), (int) s.size()); }
 
+// The message thread, kept waiting in a message of this object's until it is released or this
+// goes. Unlike a MessageManagerLock, the wait for it to come has a limit: a host whose message
+// thread is not handling messages (it is waiting for the very thread that lets go of the
+// plug-in, or there is no message loop at all) does not hang.
+class MessageThreadHold
+{
+public:
+    MessageThreadHold() = default;
+    ~MessageThreadHold()                        { release(); }
+
+    bool holdWithin (int milliseconds);         // false if the message thread did not come in time
+    void release();
+
+private:
+    struct Shared;
+    std::shared_ptr<Shared> held;
+    JUCE_DECLARE_NON_COPYABLE (MessageThreadHold)
+};
+
 class CnoidalProcessor : public juce::AudioProcessor
 {
     // Declared first, so it goes last: held while everything else is taken down (see the destructor).
-    std::unique_ptr<juce::MessageManagerLock> teardownLock;
+    MessageThreadHold teardownHold;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);  // for work that ends after this has gone
 
 public:
@@ -95,6 +115,11 @@ public:
     juce::String applyUserTable (int osc, const juce::String& name, cno::WavetablePtr table);
     void previewTable (int osc, cno::WavetablePtr table);
     cno::WavetablePtr previewedTable (int osc) const;        // what that oscillator is being given to play instead, if anything
+    // The wavetable editor's unapplied drawing, while its window is closed: the next window opens
+    // the editor on it again (see TableEditorState). Message thread only.
+    void keepTableEditor (std::unique_ptr<TableEditorState> state)   { keptTableEditor = std::move (state); }
+    std::unique_ptr<TableEditorState> takeKeptTableEditor()         { return std::move (keptTableEditor); }
+    bool hasKeptTableEditor() const noexcept                        { return keptTableEditor != nullptr; }
 
     std::shared_ptr<const cno::Resources> resources() const;
     juce::String missingSample (int osc) const;              // non-empty if the patch's sample file was not found
@@ -109,7 +134,10 @@ public:
     // first, so the window does not stop while they load, and the sound changes once they have.
     // `then` gets the error message, or empty, on the message thread. Message thread.
     void loadPresetSoon (int index, std::function<void (const juce::String&)> then = {});
-    void stepPresetSoon (int direction);
+    // The next or previous preset, from the one loaded (or the one still loading). One that cannot
+    // be loaded is told to `then`, and the next step goes on past it.
+    void stepPresetSoon (int direction, std::function<void (const juce::String&)> then = {});
+    int presetBeingLoaded() const noexcept          { return pendingPreset; }      // -1 if none
     void initPatch();
     juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author);
     juce::String loadPresetFile (const juce::File& file);
@@ -166,6 +194,12 @@ public:
     // The on-screen keyboard. Its notes reach the audio thread through a queue that takes no lock,
     // and the notes the host plays reach its display the other way, on the message thread.
     juce::MidiKeyboardState keyboardState;
+    // The on-screen keyboard's clicks are on one channel of it, and the notes the host plays are
+    // shown on another: a note the host let go used to take a held click's key with it, so letting
+    // go of the mouse found nothing to release and the clicked note hung.
+    static constexpr int kClickChannel = 1, kEchoChannel = 2;
+    static constexpr juce::uint32 kStaleClickMs = 200;      // a click that waited longer (the host was not playing) is not played
+    void releaseClickedKeys()                       { keyboardState.allNotesOff (kClickChannel); }    // message thread
     void panic()                                             { synth->requestPanic(); }
     std::atomic<float> uiScale { 1.0f };
     std::atomic<int>   uiTab { 0 };
@@ -178,13 +212,18 @@ public:
 
     // The whole sound as JSON (the preset format); with the session extras when asked.
     juce::var stateToVar (bool forSession) const;
-    juce::String applyState (const juce::var& data, bool isPreset);
+    // naming: the name, category and kind a preset is loaded as, put in place before the host is
+    // told (it read the name inside the file otherwise, where the file had been renamed)
+    struct Naming { juce::String name, category; bool keepCategory = false, user = false; };
+    juce::String applyState (const juce::var& data, bool isPreset, const Naming* naming = nullptr);
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::shared_ptr<const cno::Resources> withPreview (std::shared_ptr<const cno::Resources> res) const;
     void sendPatchToEngine();
     void markModified();
+    void tellHostStateChanged();
+    void tellAudioUnitHost();                       // (from the controller timer)
 
     // undo
     struct EditScope;
@@ -200,9 +239,14 @@ private:
     // controllers
     bool controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept;
     void closeControllerGestures (bool all);
+    void closeControllerGesture (int id);
+    void forgetControllerValues();                  // message thread
+    void putValue (int id, float realValue);        // without a gesture
+    void keepExactly (int id, float realValue);
     float valueForState (int id) const noexcept;
 
     std::unique_ptr<cno::Engine> synth;
+    std::unique_ptr<TableEditorState> keptTableEditor;      // (message thread)
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<std::atomic<float>*> raw;
 
@@ -273,8 +317,9 @@ private:
     std::unique_ptr<ControllerTimer> controllerTimer;
 
     // ---- the on-screen keyboard ----
-    struct KeyNote { juce::uint8 note = 0; float velocity = 0.0f; bool on = false; };
+    struct KeyNote { juce::uint8 note = 0; float velocity = 0.0f; bool on = false; juce::uint32 when = 0; };
     static constexpr int kKeyQueue = 256;
+    std::atomic<bool> displayKeysLost { false };    // the audio thread had no room to show a note: the display starts again
     struct KeyboardFeed;
     std::unique_ptr<KeyboardFeed> keyboardFeed;
     juce::AbstractFifo keysToAudio { kKeyQueue }, keysToDisplay { kKeyQueue };
@@ -291,9 +336,14 @@ private:
     // preset loads from the window (message thread)
     std::unique_ptr<juce::ThreadPool> loader;
     int pendingPreset = -1;                         // the last one asked for and not loaded yet
+    int presetRequests = 0;                         // how many have been asked for: only the last is loaded
+    bool audioUnitHostToTell = false;               // (message thread) see tellHostStateChanged
+    juce::uint32 audioUnitHostToldAt = 0;
+    int failedStep = -1, failedStepFrom = -1;       // a preset stepped to that could not be loaded, and the sound's index then
     juce::String loadPresetFrom (const PresetInfo& info, const juce::var& data);
 
     // a state this version could not read, kept to be handed back as it was (stateLock)
+    void keepUnreadable (const void* data, int sizeInBytes);
     juce::MemoryBlock unreadableState;
     juce::String unreadableNotice;
     int unreadableAt = 0;                           // historyChanges + stateEpoch when it came: any edit moves it

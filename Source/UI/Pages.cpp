@@ -800,12 +800,13 @@ public:
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
-        if (std::abs (wheel.deltaY) < 1.0e-4f || ! e.mods.isShiftDown())
+        const float turn = wheelTurn (e, wheel);
+        if (std::abs (turn) < 1.0e-4f || ! e.mods.isShiftDown())
         {
             juce::Component::mouseWheelMove (e, wheel);          // a plain wheel scrolls the list
             return;
         }
-        const float step = wheel.deltaY * (wheel.isReversed ? -1.0f : 1.0f) * 0.25f;
+        const float step = turn * 0.25f;
         if (onChange) onChange (juce::jlimit (-1.0f, 1.0f, std::round ((value + step) * 100.0f) / 100.0f));
     }
 
@@ -1246,14 +1247,21 @@ MatrixPage::MatrixPage (UiContext& c)
     {
         editor->setFont (uiFont (13.0f));
         editor->setIndents (0, 4);
-        editor->onFocusLost = [this] { commitInfo(); };
-        editor->onTextChange = [this] { typed = true; startTimer (500); };     // saved after a pause, not only when the box is left
+        editor->onFocusLost = [this] { commitInfo (true); };
+        // The sound takes the text as it is typed (all of one go at it is one undo step): saved
+        // after a pause, the project could be saved by the host in that pause without it.
+        editor->onTextChange = [this, editor]
+        {
+            typed = true;
+            authorTyped = authorTyped || editor == &author;
+            commitInfo (false);
+        };
         addAndMakeVisible (*editor);
     }
     author.setComponentID ("author");
     notes.setComponentID ("notes");
     author.setInputRestrictions (64);
-    author.onReturnKey = [this] { commitInfo(); };
+    author.onReturnKey = [this] { commitInfo (true); };
     notes.setMultiLine (true, true);
     notes.setReturnKeyStartsNewLine (true);
     notes.setInputRestrictions (2000);
@@ -1280,21 +1288,15 @@ void MatrixPage::lookAndFeelChanged()
 
 MatrixPage::~MatrixPage()
 {
-    stopTimer();
     cancelPendingUpdate();
     ctx.removeListener (this);
-    commitInfo();               // typing not yet saved (the window closed, or the palette changed) is kept
+    commitInfo (true);          // typing not yet saved (the window closed, or the palette changed) is kept
 }
 
 void MatrixPage::visibilityChanged()
 {
     if (! isVisible())
-        commitInfo();
-}
-
-void MatrixPage::timerCallback()
-{
-    commitInfo();
+        commitInfo (true);
 }
 
 void MatrixPage::resized()
@@ -1453,8 +1455,7 @@ void MatrixPage::patchChanged()
     // boxes show, typing or not; any other change leaves the boxes alone.
     if (patch.author != shownAuthor || patch.notes != shownNotes)
     {
-        stopTimer();
-        typed = false;
+        typed = authorTyped = false;
         shownAuthor = patch.author;
         shownNotes = patch.notes;
         if (author.getText() != patch.author) author.setText (patch.author, false);
@@ -1478,19 +1479,22 @@ void MatrixPage::addRoute()
     juce::MessageManager::callAsync ([self] { if (self != nullptr) self->viewport.setViewPosition (0, self->rowHolder.getHeight()); });
 }
 
-void MatrixPage::commitInfo()
+void MatrixPage::commitInfo (bool finished)
 {
-    stopTimer();
-    if (! std::exchange (typed, false))
-        return;
-    const auto& patch = ctx.patch();
-    const juce::String a = author.getText().trim(), n = notes.getText();
-    if (a != patch.author && a.isNotEmpty())
-        settings::setAuthor (a);                        // typed by hand: remember it for the next new sound
-    shownAuthor = a;
-    shownNotes = n;
-    if (a != patch.author || n != patch.notes)
-        ctx.proc.setPatchInfo (a, n);
+    if (std::exchange (typed, false))
+    {
+        const auto& patch = ctx.patch();
+        const juce::String a = author.getText().trim(), n = notes.getText();
+        shownAuthor = a;
+        shownNotes = n;
+        if (a != patch.author || n != patch.notes)
+            ctx.proc.setPatchInfo (a, n);
+    }
+    // A name typed by hand is remembered for the next new sound, once the box is left: a pause
+    // while it was being typed or rubbed out used to keep whatever part of it was there.
+    if (finished && std::exchange (authorTyped, false))
+        if (const juce::String a = author.getText().trim(); a.isNotEmpty())
+            settings::setAuthor (a);
 }
 
 } // namespace cnoidal

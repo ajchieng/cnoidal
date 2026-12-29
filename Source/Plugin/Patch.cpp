@@ -251,8 +251,10 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             else if (v.isBool())  value = (bool) v ? 1.0f : 0.0f;
             else if (v.isInt() || v.isInt64() || v.isDouble()) value = (float) (double) v;
 
+            // held to the range, and a step of a stepped parameter; any other value is kept as it
+            // was saved (through its position on the knob and back, it moved by a hair each time)
             if (std::isfinite (value))
-                values[id] = info.toValue (info.toNorm (value));          // clamps and snaps
+                values[id] = info.isDiscrete() ? info.toValue (info.toNorm (value)) : juce::jlimit (info.min, info.max, value);
         }
     }
 

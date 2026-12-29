@@ -35,42 +35,55 @@ inline int intFrom (const juce::var& v, int fallback, int lowest, int highest)
 // ---------------------------------------------------------------------------------------------
 // JUCE's JSON reader calls itself once for every level of nesting and has no limit, so a text of
 // nothing but "[[[[..." overflows the stack of whichever thread reads it (a host's loading thread
-// may have very little). And it reads a text of any length. Everything the plug-in did not write
-// itself is therefore read through parseJson, which looks at the length and the depth first.
+// may have very little). And it builds a value of 16 bytes or more for every two characters of
+// "[],[],..." in arrays that double as they grow: a project chunk of 62 KB, unpacked to 62 MB of
+// that, took 2 GB. Everything the plug-in did not write itself is therefore read through
+// parseJson, which looks at the length, the depth and the number of values first.
 constexpr int kMaxJsonDepth = 64;                                   // a patch goes five levels deep
+constexpr int kMaxJsonValues = 200000;                              // a patch has about 600
 
-constexpr size_t kMaxStateBytes    = 64u * 1024u * 1024u;           // a project's state, unpacked
-constexpr size_t kMaxPresetBytes   = 32u * 1024u * 1024u;           // a preset file (three full wavetables come to about 5 MB)
+constexpr size_t kMaxStateBytes    = 16u * 1024u * 1024u;           // a project's state, unpacked
+constexpr size_t kMaxPresetBytes   = 8u * 1024u * 1024u;            // a preset file (three full wavetables come to about 5 MB)
 constexpr size_t kMaxSettingsBytes = 4u * 1024u * 1024u;            // the settings file
 constexpr size_t kMaxReplyBytes    = 1024u * 1024u;                 // anything the model server sends
 
-// Whether nothing in the text is nested more than `maxDepth` deep. Strings are skipped the way
-// JUCE's reader skips them (either kind of quote, a backslash takes the next character with it),
-// so brackets in a name do not count and the two cannot disagree about where a string ends
-// before the reader has given up on the text anyway.
-inline bool jsonIsShallow (const juce::String& text, int maxDepth = kMaxJsonDepth) noexcept
+// Whether the text can be read: nothing in it nested more than `maxDepth` deep, and no more than
+// about `maxValues` values (every opening bracket and every comma is counted). Strings are skipped
+// the way JUCE's reader skips them (either kind of quote, a backslash takes the next character
+// with it), so brackets in a name do not count and the two cannot disagree about where a string
+// ends before the reader has given up on the text anyway.
+enum class JsonShape { fine, tooDeep, tooMany };
+
+inline JsonShape jsonShape (const juce::String& text, int maxDepth = kMaxJsonDepth, int maxValues = kMaxJsonValues) noexcept
 {
-    int depth = 0;
+    int depth = 0, values = 0;
     for (auto p = text.getCharPointer();;)
     {
         const juce::juce_wchar c = p.getAndAdvance();
         if (c == 0)
-            return true;
+            return JsonShape::fine;
 
         if (c == '"' || c == '\'')
         {
             for (;;)
             {
                 const juce::juce_wchar inside = p.getAndAdvance();
-                if (inside == 0) return true;
+                if (inside == 0) return JsonShape::fine;
                 if (inside == c) break;
-                if (inside == '\\' && p.getAndAdvance() == 0) return true;
+                if (inside == '\\' && p.getAndAdvance() == 0) return JsonShape::fine;
             }
         }
         else if (c == '[' || c == '{')
         {
             if (++depth > maxDepth)
-                return false;
+                return JsonShape::tooDeep;
+            if (++values > maxValues)
+                return JsonShape::tooMany;
+        }
+        else if (c == ',')
+        {
+            if (++values > maxValues)
+                return JsonShape::tooMany;
         }
         else if ((c == ']' || c == '}') && depth > 0)
             --depth;
@@ -82,8 +95,12 @@ inline juce::Result parseJson (const juce::String& text, juce::var& result, size
     result = juce::var();
     if (text.getNumBytesAsUTF8() > maxBytes)
         return juce::Result::fail ("The text is too long.");
-    if (! jsonIsShallow (text, maxDepth))
-        return juce::Result::fail ("The text is nested too deeply.");
+    switch (jsonShape (text, maxDepth))
+    {
+        case JsonShape::tooDeep: return juce::Result::fail ("The text is nested too deeply.");
+        case JsonShape::tooMany: return juce::Result::fail ("The text holds too many values.");
+        case JsonShape::fine:    break;
+    }
     return juce::JSON::parse (text, result);
 }
 

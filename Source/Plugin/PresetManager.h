@@ -4,6 +4,8 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <utility>
+#include <vector>
 
 namespace cnoidal
 {
@@ -14,6 +16,7 @@ struct PresetInfo
     bool factory = true;
     juce::String resource;      // factory: name of the embedded file
     juce::File file;            // user: the .cnopreset file
+    juce::Time modified;        // user: the file's, when the folder was read
 
     bool operator== (const PresetInfo& o) const noexcept { return factory == o.factory && name == o.name && category == o.category; }
 };
@@ -26,6 +29,7 @@ public:
     // The list is made the first time it is asked for, not when the plug-in is made: a host
     // scanning its plug-ins, or a project with many instances, does not wait for the user folder.
     void rescan();                                               // re-reads the user folder
+    void rescanIfChanged();                                      // ... if a file has come or gone there since it was last read
     const juce::Array<PresetInfo>& presets() const              { scanOnce(); return list; }
     int revision() const noexcept                               { return listRevision.load(); }    // goes up each time the list is made again
     juce::StringArray categories() const;
@@ -47,6 +51,10 @@ public:
         return path.endsWithIgnoreCase (fileExtension()) || path.endsWithIgnoreCase (oldFileExtension());
     }
     static juce::String legalName (const juce::String& name);
+    // A category and name as the folder and the file already in the user folder spell them, where
+    // they differ only in capitals: macOS and Windows take "Pads" to be the folder "pads", and the
+    // list names a preset after the folder it is in.
+    static void matchSpelling (juce::String& name, juce::String& category);
 
     static constexpr int kMaxUserPresets = 5000;                // a folder with more is read this far
     static constexpr int kMaxEntriesRead = 20000;               // ... and with more files of any kind
@@ -55,6 +63,7 @@ private:
     void scanOnce() const;
 
     mutable juce::Array<PresetInfo> list;
+    std::vector<std::pair<juce::File, juce::Time>> foldersRead;  // and when each was last changed, as the scan found them
     mutable juce::CriticalSection scanLock;
     mutable std::atomic<bool> scanned { false };
     std::atomic<int> listRevision { 0 };
