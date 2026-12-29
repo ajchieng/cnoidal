@@ -63,7 +63,7 @@ private:
     void scanOnce() const;
 
     mutable juce::Array<PresetInfo> list;
-    std::vector<std::pair<juce::File, juce::Time>> foldersRead;  // and when each was last changed, as the scan found them
+    std::vector<std::pair<juce::File, juce::int64>> foldersRead; // and when each was last changed (folderTime), as the scan found them
     mutable juce::CriticalSection scanLock;
     mutable std::atomic<bool> scanned { false };
     std::atomic<int> listRevision { 0 };

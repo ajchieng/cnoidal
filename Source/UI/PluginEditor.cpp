@@ -80,7 +80,10 @@ public:
 
         // a drawing that was not applied when the last window closed is there again
         if (auto kept = p.takeKeptTableEditor())
-            showWavetableEditor (kept->osc, false, std::move (kept));
+        {
+            const int osc = kept->osc;                  // (read first: C++ may hand `kept` over before reading the other arguments)
+            showWavetableEditor (osc, false, std::move (kept));
+        }
     }
 
     ~Content() override

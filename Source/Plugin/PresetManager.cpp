@@ -8,11 +8,33 @@
 
 #include <map>
 
+#if JUCE_MAC || JUCE_LINUX
+ #include <sys/stat.h>
+#endif
+
 namespace cnoidal
 {
 
 namespace
 {
+    // When a folder last changed, as finely as the system records it. juce::File gives whole
+    // seconds on Linux, so a preset put there in the same second as the last scan went unseen.
+    juce::int64 folderTime (const juce::File& folder)
+    {
+       #if JUCE_MAC || JUCE_LINUX
+        struct stat info;
+        if (::stat (folder.getFullPathName().toRawUTF8(), &info) != 0)
+            return 0;
+        #if JUCE_MAC
+        return (juce::int64) info.st_mtimespec.tv_sec * 1000000000 + (juce::int64) info.st_mtimespec.tv_nsec;
+        #else
+        return (juce::int64) info.st_mtim.tv_sec * 1000000000 + (juce::int64) info.st_mtim.tv_nsec;
+        #endif
+       #else
+        return folder.getLastModificationTime().toMilliseconds();
+       #endif
+    }
+
     // Display order of the factory categories; anything else follows alphabetically.
     const char* const kCategoryOrder[] = { "Templates", "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass",
                                            "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };
@@ -97,7 +119,7 @@ void PresetManager::rescanIfChanged()
         // cost a moment with thousands of presets.
         bool same = ! foldersRead.empty();
         for (const auto& [folder, when] : foldersRead)
-            same = same && folder.getLastModificationTime() == when;
+            same = same && folderTime (folder) == when;
         if (same)
             return;
     }
@@ -114,7 +136,7 @@ void PresetManager::rescan()
     // time (so a link that loops back leads nowhere), and every entry counts towards the limit,
     // preset or not, so a folder with a great many files is read only so far.
     const juce::File dir = Library::presetDir();
-    foldersRead.emplace_back (dir, dir.getLastModificationTime());      // (a folder made later counts as a change)
+    foldersRead.emplace_back (dir, folderTime (dir));      // (a folder made later counts as a change)
     if (dir.isDirectory())
     {
         int looked = 0, found = 0;
@@ -122,7 +144,7 @@ void PresetManager::rescan()
         const auto read = [&] (const juce::File& folder, bool top, juce::Array<juce::File>* categories)
         {
             if (! top)
-                foldersRead.emplace_back (folder, folder.getLastModificationTime());
+                foldersRead.emplace_back (folder, folderTime (folder));
             for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*", juce::File::findFilesAndDirectories))
             {
                 if (++looked > kMaxEntriesRead || found >= kMaxUserPresets)
