@@ -10,8 +10,8 @@ A hybrid wavetable, sample and granular synthesizer plug-in.
 | Standalone | runs on its own, with any audio and MIDI device |
 
 macOS 10.15 or later, Apple silicon and Intel. The code is portable, and the GitHub Actions
-workflow (`.github/workflows/build.yml`) also builds for Windows and Linux on every push, but
-only the macOS build has been run and tested so far.
+workflow (`.github/workflows/build.yml`) also builds and tests for Windows and Linux on every
+pull request, but only the macOS build has been used in a host so far.
 
 The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into the plug-in:
 `•••` > User manual opens it in the browser.
@@ -73,7 +73,7 @@ scripts/build.sh
 
 `bootstrap.sh` downloads JUCE 8.0.13 and clap-juce-extensions into the project folder (both are
 git-ignored), each at a pinned commit. Run again, it checks that both are still exactly those
-commits, with their submodules, and stops if not. `build.sh` builds all four formats into
+commits, with their submodules and no local changes, and stops if not (`--check` only checks). `build.sh` builds all four formats into
 `build/Cnoidal_artefacts/Release` and runs the tests.
 
 To use the plug-ins in a host, install them for your user account:
@@ -289,9 +289,13 @@ scripts/package-macos.sh
 builds a universal binary, runs the tests on it and writes `dist/Cnoidal-<version>-macOS.pkg`,
 an installer that offers the Audio Unit, VST3, CLAP and standalone application and always adds
 the uninstaller (`/Library/Application Support/Cnoidal/Uninstall Cnoidal.command`). It packages
-only a clean working tree whose commit is tagged `v<version>`, with all four formats built and
-every test passing; `--not-a-release` packages whatever is there, as
-`Cnoidal-<version>-unreleased-macOS.pkg`, for trying the installer out. Run
+only a clean working tree whose commit is tagged `v<version>`, built from JUCE and
+clap-juce-extensions exactly as `bootstrap.sh` pins them, with all four formats built and every
+test passing; the names, codes and minimum macOS are read afresh from `CMakeLists.txt` each
+time. `--not-a-release` packages whatever is there, as `Cnoidal-<version>-unreleased-macOS.pkg`,
+for trying the installer out. Either way the installer is taken apart and checked once it is
+written (`Tests/package-test.sh`: where each format goes, the signatures, and the uninstaller it
+carries), and CI makes and checks one on every pull request. Run
 `scripts/validate.sh build-release` (pluginval and auval) before publishing.
 
 Without further settings the result is signed ad hoc, which is fine on your own machines. To
@@ -325,7 +329,9 @@ The factory presets are written as code in `Tools/Presets*.cpp`. After changing 
 ./build/CnoidalTool_artefacts/Release/CnoidalTool presets Assets/Presets
 ```
 
-regenerates the preset files and matches their levels; the next build embeds them.
+regenerates the preset files and matches their levels; the next build embeds them. When a sound
+has been renamed or removed, add `--replace`: without it a folder holding presets the bank does
+not name is left alone.
 
 After changing `docs/MANUAL.md`:
 

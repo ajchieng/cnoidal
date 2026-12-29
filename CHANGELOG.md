@@ -87,8 +87,8 @@ each reply as a preset and an audio file. `cmake -DCNOIDAL_ASSIST=OFF` builds th
 without the ASK page (see the README).
 
 Fixes for crashes, hangs and stuck notes, found by reading the whole code and by tests that
-feed the synth damaged and hostile input. No factory preset sounds different (each one is now
-compared with a recorded fingerprint on every test run).
+feed the synth damaged and hostile input. These fixes change no factory preset (each one is
+now compared with a recorded fingerprint on every test run); the sounds changes below do.
 
 - A value that is not a number, from a damaged preset or project, a typed "nan", a host's
   clock or a reply from the model, no longer silences the synth until it is reloaded. On Intel
@@ -313,6 +313,80 @@ The reverb is rebuilt. Presets and saved projects that use it will sound somewha
 - The reverb needs about four times the processing it did, still under 1 % of one core.
 - The factory presets that use the reverb were levelled again. 97 moved, 83 of them by a dB or
   less; the largest moves are Granular Cloud 2.2 dB louder and Whistler 1.9 dB quieter.
+
+Fixes from a third read of the whole code (2026-12-29). Five factory presets were levelled again:
+Digi Pluck 0.7 dB quieter, Laser Zap 0.5 dB louder, Liquid 0.2 dB louder, Tine Piano and Acid
+Arp 0.1 dB quieter. Broken Gate's M1 now smooths the gate; it did nothing. Other factory sounds
+measure as before, within 0.2 dB.
+
+- The arpeggiator no longer falls silent, or drops steps, when the host loops a region two arp
+  steps long or less.
+- Effects are on from the first sample after the host prepares or resets the plug-in; they used
+  to fade in over 15 ms, so the first note of a bounce sounded different. Effect and master
+  modulation now move in the same steps whatever the host's block size.
+- A POSITION sweep is smooth in both directions, and the moments where a frame is crossed no
+  longer bunch the other changes of that moment together (zipper noise).
+- Raising UNISON on a Sample oscillator during a note no longer makes it about 12 dB louder.
+- Notes that start within 30 ms of each other (a strummed chord) share a sequencer step. Routes
+  to RATE of a tempo-synced Free LFO or sequencer work. A step that has not fired for two times
+  round the pattern rests at 0, as the manual says.
+- Sample loops: X-FADE now works with REVERSE on, and with LOOP START just above the start of
+  the sample, where it used to shrink to nothing. A whole sample looped backwards no longer skips
+  a frame each time round, and Ping Pong no longer jumps outside the loop when LOOP END is moved
+  behind the play position.
+- Imported wavetables whose frames are not 2,048 samples long are resampled without stray
+  harmonics, and one broken sample no longer silences a whole frame.
+- Changing a DIRECT route, or AM or RM depth on a sample or grain oscillator, no longer clicks.
+  At high sample rates the reverb's bass for a centred sound is as at 48 kHz, and the flanger's
+  slowest sweep no longer stops. A reset with the delay on no longer clears megabytes in one
+  block.
+- A wavetable drawing that has not been applied is kept when the window closes, a preset is
+  loaded or stepped, a file is dropped or an ASK answer arrives, and is there again when the
+  window opens. APPLY asks before it changes a table another oscillator plays, and a factory
+  table opens for editing under a name of its own.
+- The notice that a project was saved by a newer Cnoidal is shown; it was hidden. Such a
+  project is also kept and saved back unchanged when this version cannot read it at all.
+- A user preset that fails to load says so, and the arrows go on to the next one; they used to
+  stop there for good. Presets chosen quickly one after another load the last one chosen.
+- The preset browser notices presets added, changed or removed outside Cnoidal, and saving into
+  a category typed in another case ("pads") files the sound under the existing folder.
+- Audio Unit hosts are told when a wavetable, step pattern, sample or name changes, so they can
+  offer to save. Not yet tried in Logic. Hosts show a preset's name as it loads and after SAVE.
+- A key clicked on the on-screen keyboard is let go when the window closes, a host note on the
+  same key no longer leaves it hanging, and clicks made while the host is not playing are not
+  played late in a burst.
+- Moving a fader while a MIDI controller moves it no longer leaves the host's automation gesture
+  open, and values from presets, projects and the host come back exactly as they were set.
+- Typed values take a decimal comma ("2,5k" is 2500) and refuse what is not a value ("440
+  bananas"). Shift with a mouse wheel gives fine steps on macOS. Right-click on WAVE, SAMPLE or
+  GRAIN opens the usual menu. Notes and author typed on the ROUTING page are in the sound at once.
+- Screen readers are told the names of the page tabs, the oscillator type, the code tags and
+  the rows of the preset browser.
+- Samples: 12- and 20-bit files are refused instead of playing noise; an audio file over 32 MB is
+  kept only as far as the sound uses it; a linked file, or one with ":" in its name, is kept
+  correctly; and a damaged compressed file can no longer claim billions of frames. Clicking an
+  oscillator's name no longer reads a huge folder at length.
+- A settings file that cannot be read is kept beside the new one as `Settings.damaged.json`;
+  it used to be overwritten, losing MIDI assignments and the default author. On Windows, two
+  programs no longer overwrite each other's settings.
+- A saved project far larger than any real one is refused at once; it could take gigabytes.
+  A plug-in closed from another thread no longer waits without limit for the window's thread.
+- ASK: a reply that never ends is cut off at 64 MB; START runs the program it checked; two
+  STARTs at once (two windows, or a window and the script) begin one server; a server stopped
+  from elsewhere does not linger as a finished process in the host; closing the window while
+  STOP waits no longer holds up the host; CANCEL reaches a long request the server has stopped
+  reading; USE IT stays with the server that was chosen, and stops if another takes its port;
+  a reply cannot change the limiter, tuning, MPE, oversampling or macro knobs; and a listen cut
+  short by CANCEL is not taken for a measurement.
+- ASK on Linux: START works where `/bin/sh` is dash, and a server is not lost when the clock is
+  set. `scripts/ai-server.sh` works in any language setting, uses the plug-in's folders, and
+  takes turns with START.
+- Development: CI checks each pull request once; the build without the ASK page is loaded and
+  validated; the installer is built and checked in CI; a release checks that JUCE and the CLAP
+  extensions are the published ones and that its tag is at the source address; the tests' time
+  limits stretch for the sanitizers and Rosetta; the preset fingerprint also covers stereo and
+  tuning to a few cents; `CnoidalTool presets` swaps the whole folder at once and leaves a
+  folder of someone's own presets alone without `--replace`.
 
 ## 1.1.0
 

@@ -458,7 +458,8 @@ to set it back to zero. The step being played is orange. Steps after STEPS are g
 they keep their values, so you can lengthen the pattern again later.
 
 **Chance.** Click **CHANCE** at the top right and the same bars set how often each step fires,
-from 0 to 100 %. A step that does not fire holds the value of the step before it. In the VALUE
+from 0 to 100 %. A step that does not fire holds the value of the step before it (for up to two
+times round the pattern: after that many steps in a row that do not fire, it rests at 0). In the VALUE
 view, steps with less chance are drawn fainter. Click **VALUE** to go back.
 
 **Slides.** The marks under the bars are the slides. Click one (or drag along them) to make
@@ -474,7 +475,7 @@ every slide on, random chances, and Clear. Every pattern fills all 32 steps.
 | STEPS | How many steps the pattern has, 1 to 32 |
 | SYNC | On: RATE is a note length, the length of one step, and follows the host's tempo. Off: RATE is in steps per second |
 | RATE | 8 bars down to 1/64 per step, with dotted (D) and triplet (T) lengths, or 0.01 to 50 steps per second |
-| MODE | **Free** runs on regardless of the notes, the same for all of them; while the host plays, a synced sequencer follows the song position, so it lands on the same step every time. **Trigger** starts again from the first step with every note (notes that start together stay together). **One Shot** plays the steps once per note and holds the last. **Per Note** moves on one step each time a note starts and holds that step for the whole note, so each new note or chord gets the next value |
+| MODE | **Free** runs on regardless of the notes, the same for all of them; while the host plays, a synced sequencer follows the song position, so it lands on the same step every time. **Trigger** starts again from the first step with every note (notes that start together stay together). **One Shot** plays the steps once per note and holds the last. **Per Note** moves on one step each time a note starts and holds that step for the whole note, so each new note or chord gets the next value (notes within 30 ms of each other count as one chord; the arpeggiator's notes are each a step of their own) |
 | ORDER | **Forward**, **Backward**, **Ping Pong** (forward and back) or **Random**. Random order and chance come out the same every time a passage is played |
 | GLIDE | How much of a step a slide takes. 0 % jumps even where the slide is on |
 | SWING | Lengthens every first step of a pair and shortens the second, as the arpeggiator's swing does |
