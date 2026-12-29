@@ -351,6 +351,11 @@ struct SeqState
         {
             firedPrev = firedCur;
             if (seqFires (k, seqIndex (k, s, seed), p, seed)) firedCur = k;
+            // A held value lasts as long as a jump to here looks back (two cycles), and then rests at
+            // 0: held for ever, the step played to differed from the same step jumped to.
+            const int64_t window = 2 * (int64_t) clampi (s.steps, 1, kMaxSeqSteps) - 1;
+            if (firedCur != kNone && firedCur < k - window) firedCur = kNone;
+            if (firedPrev != kNone && firedPrev < k - 1 - window) firedPrev = kNone;
         }
         else
         {

@@ -40,6 +40,9 @@ struct ParamInfo
     // parameter added later must carry a higher number than every parameter before it, or
     // automation saved with an older release lands on the wrong control. Never lower one, and
     // never reuse 1: kParamRelease is the number for whatever is being added now.
+    // Hosts save automation as 0..1 across the range, so a choice added to a parameter that has
+    // shipped, or an Int's range widened, moves what saved automation plays for it as well: make
+    // a new parameter instead.
     int since = 1;
 
     bool isDiscrete() const noexcept    { return type != PType::Float; }
@@ -51,7 +54,11 @@ struct ParamInfo
     float defNorm() const noexcept { return toNorm (def); }
 
     std::string format (float value) const;         // "1.20 kHz", "-6.0 dB", "Ping Pong" ...
-    bool parse (const std::string& text, float& valueOut) const;
+    // A decimal comma is read as a point ("2,5k"). typed: text a person typed, where anything after
+    // the number must be a unit this parameter knows ("440 bananas", "2,5 kHz" with the comma read
+    // as the end of the number, are refused rather than taken as 440 or 2); otherwise, as from a
+    // file, what follows the number is read only as far as it is understood.
+    bool parse (const std::string& text, float& valueOut, bool typed = false) const;
 };
 
 // --------------------------------------------------------------------------------------------

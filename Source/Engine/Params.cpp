@@ -1,8 +1,10 @@
 #include "Params.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <unordered_map>
 
 namespace cno
@@ -131,11 +133,52 @@ static std::string lowerTrim (const std::string& s)
     return r;
 }
 
-bool ParamInfo::parse (const std::string& text, float& out) const
+namespace
 {
-    const std::string t = lowerTrim (text);
+    // What may follow the number when it is typed, by unit (already in lower case and trimmed)
+    bool knownSuffix (PUnit unit, const std::string& s)
+    {
+        if (s.empty())
+            return true;
+        const auto oneOf = [&s] (std::initializer_list<const char*> names)
+        {
+            for (const char* n : names)
+                if (s == n) return true;
+            return false;
+        };
+        switch (unit)
+        {
+            case PUnit::Percent:
+            case PUnit::BiPercent: return oneOf ({ "%" });
+            case PUnit::Db:        return oneOf ({ "db" });
+            case PUnit::Hz:        return oneOf ({ "hz", "k", "khz" });
+            case PUnit::Seconds:
+            case PUnit::Ms:        return oneOf ({ "s", "sec", "secs", "second", "seconds", "ms", "msec", "millisecond", "milliseconds" });
+            case PUnit::Semis:     return oneOf ({ "st", "semi", "semis", "semitone", "semitones" });
+            case PUnit::Cents:     return oneOf ({ "ct", "c", "cent", "cents" });
+            case PUnit::Octaves:   return oneOf ({ "oct", "octave", "octaves" });
+            case PUnit::Pan:       return oneOf ({ "%", "l", "r", "left", "right", "% l", "% r", "%l", "%r" });
+            case PUnit::Ratio:     return oneOf ({ ":1" });
+            case PUnit::Degrees:   return oneOf ({ "\xc2\xb0", "deg", "degree", "degrees" });
+            case PUnit::Voices:    return oneOf ({ "voice", "voices" });
+            case PUnit::PerSecond: return oneOf ({ "/s", "hz", "per second" });
+            case PUnit::Times:     return oneOf ({ "x" });
+            case PUnit::None:
+            case PUnit::Note:      return false;
+        }
+        return false;
+    }
+}
+
+bool ParamInfo::parse (const std::string& text, float& out, bool typed) const
+{
+    std::string t = lowerTrim (text);
     if (t.empty())
         return false;
+    // "2,5" is two and a half where a comma is the decimal point: one comma and no point is taken
+    // to be one (it used to end the number, and "2,5k" set a cutoff of 2 Hz)
+    if (std::count (t.begin(), t.end(), ',') == 1 && t.find ('.') == std::string::npos)
+        t[t.find (',')] = '.';
 
     if (type == PType::Bool)
     {
@@ -181,6 +224,8 @@ bool ParamInfo::parse (const std::string& text, float& out) const
     if (end == t.c_str())
         return false;
     std::string suffix = lowerTrim (std::string (end));
+    if (typed && ! knownSuffix (unit, suffix))
+        return false;
 
     switch (unit)
     {

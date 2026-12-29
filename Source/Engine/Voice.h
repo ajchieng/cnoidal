@@ -135,6 +135,7 @@ private:
     bool oscOn[kNumOscs] {};
     int  oscType[kNumOscs] {}, oscXmodMode[kNumOscs] {}, oscXmodSrc[kNumOscs] {}, order[kNumOscs] { 0, 1, 2 };
     float oscXmod[kNumOscs] {};
+    float xmodDepthPrev[kNumOscs] {};       // AM / RM depth on a sample or granular oscillator at the end of the last block
     WavetableOsc::Settings wtSet[kNumOscs];
     SampleOsc::Settings    smpSet[kNumOscs];
     GranularOsc::Settings  grnSet[kNumOscs];
@@ -144,6 +145,7 @@ private:
     float subFreq = 100.0f, subLevel = 0.0f, subPan = 0.0f;
     float noiseLevel = 0.0f, noisePan = 0.0f, noiseColor = 0.0f, noiseWidth = 1.0f;
     float bal[kNumRaw] {}, balPrev[kNumRaw] {};
+    float directPrev[kNumRaw] {};           // 1: the source went straight to the output last block
     float raw[kNumRaw][kMaxEngineBlock];
 
     // filters

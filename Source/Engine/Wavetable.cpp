@@ -22,7 +22,11 @@ std::shared_ptr<Wavetable> Wavetable::fromFrames (std::string name, const float*
     {
         float* x = wt->source.data() + (size_t) f * kFrameSize;
         double mean = 0.0;
-        for (int n = 0; n < kFrameSize; ++n) mean += x[n];
+        for (int n = 0; n < kFrameSize; ++n)
+        {
+            if (! std::isfinite (x[n])) x[n] = 0.0f;           // (first: one NaN in the mean made the whole frame silent)
+            mean += x[n];
+        }
         mean /= kFrameSize;
         float peak = 0.0f;
         double energy = 0.0;
@@ -112,6 +116,43 @@ std::shared_ptr<Wavetable> Wavetable::fromFrames (std::string name, const float*
     return wt;
 }
 
+// Harmonics 0..H of one cycle of any length L (its DFT, unscaled). A length that is a power of two
+// goes through the FFT as it is; any other through Bluestein's chirp, which turns the DFT into a
+// convolution the radix-2 FFT can do.
+static void cycleSpectrum (const float* x, int L, int H, std::vector<std::complex<double>>& out)
+{
+    using C = std::complex<double>;
+    out.assign ((size_t) H + 1, C (0.0, 0.0));
+    if ((L & (L - 1)) == 0)
+    {
+        std::vector<C> buf ((size_t) L);
+        for (int n = 0; n < L; ++n) buf[(size_t) n] = C ((double) x[n], 0.0);
+        fft (buf.data(), L, false);
+        for (int h = 0; h <= H; ++h) out[(size_t) h] = buf[(size_t) h];
+        return;
+    }
+
+    int M = 1;
+    while (M < 2 * L - 1) M <<= 1;
+    std::vector<C> chirp ((size_t) L), a ((size_t) M, C (0.0, 0.0)), b ((size_t) M, C (0.0, 0.0));
+    for (int n = 0; n < L; ++n)
+    {
+        const long long q = ((long long) n * n) % (2LL * L);         // (n^2 mod 2L keeps the angle exact)
+        const double angle = kTwoPi * 0.5 * (double) q / (double) L;
+        chirp[(size_t) n] = C (std::cos (angle), -std::sin (angle));
+        a[(size_t) n] = (double) x[n] * chirp[(size_t) n];
+    }
+    b[0] = std::conj (chirp[0]);
+    for (int n = 1; n < L; ++n)
+        b[(size_t) n] = b[(size_t) (M - n)] = std::conj (chirp[(size_t) n]);
+    fft (a.data(), M, false);
+    fft (b.data(), M, false);
+    for (int i = 0; i < M; ++i) a[(size_t) i] *= b[(size_t) i];
+    fft (a.data(), M, true);
+    for (int h = 0; h <= H; ++h)
+        out[(size_t) h] = chirp[(size_t) h] * a[(size_t) h] / (double) M;
+}
+
 std::shared_ptr<Wavetable> Wavetable::fromAudio (std::string name, const float* audio, int numSamples, int frameLength)
 {
     if (audio == nullptr || numSamples < 2)
@@ -126,6 +167,7 @@ std::shared_ptr<Wavetable> Wavetable::fromAudio (std::string name, const float* 
 
     const int numFrames = clampi (numSamples / frameLength, 1, kMaxFrames);
     std::vector<float> frames ((size_t) numFrames * kFrameSize);
+    std::vector<std::complex<double>> spectrum, cycle ((size_t) kFrameSize);
 
     for (int f = 0; f < numFrames; ++f)
     {
@@ -138,16 +180,22 @@ std::shared_ptr<Wavetable> Wavetable::fromAudio (std::string name, const float* 
             continue;
         }
 
-        // Periodic cubic resampling of one cycle to kFrameSize samples
-        auto at = [&] (int i) { i %= frameLength; if (i < 0) i += frameLength; return src[i]; };
-        for (int n = 0; n < kFrameSize; ++n)
+        // One cycle of any length, made kFrameSize long through its spectrum: the harmonics it
+        // holds, up to what a frame can (an interpolated cycle added images of them above, and
+        // one cut down to size folded those it could not hold back down).
+        const int H = std::min ((frameLength - 1) / 2, kFrameSize / 2 - 1);
+        cycleSpectrum (src, frameLength, H, spectrum);
+        std::fill (cycle.begin(), cycle.end(), std::complex<double> (0.0, 0.0));
+        const double scale = 1.0 / (double) frameLength;
+        cycle[0] = spectrum[0] * scale;
+        for (int h = 1; h <= H; ++h)
         {
-            const double pos = (double) n * frameLength / kFrameSize;
-            const int i = (int) pos;
-            const float t = (float) (pos - i);
-            const float p[4] = { at (i - 1), at (i), at (i + 1), at (i + 2) };
-            dst[n] = hermite (p + 1, t);
+            cycle[(size_t) h] = spectrum[(size_t) h] * scale;
+            cycle[(size_t) (kFrameSize - h)] = std::conj (cycle[(size_t) h]);
         }
+        fft (cycle.data(), kFrameSize, true);
+        for (int n = 0; n < kFrameSize; ++n)
+            dst[n] = (float) cycle[(size_t) n].real();
     }
 
     return fromFrames (std::move (name), frames.data(), numFrames, Normalize::PerTable);

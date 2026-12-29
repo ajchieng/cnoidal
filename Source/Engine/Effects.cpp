@@ -112,7 +112,7 @@ void DistortionFx::reset() noexcept
     fresh = true;
 }
 
-void DistortionFx::process (float* l, float* r, int n, const float* v) noexcept
+void DistortionFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
 {
     const int   type  = clampi ((int) std::lround (v[pid::DistType]), 0, DistType::Count - 1);
     const float drive = clamp01 (v[pid::DistDrive]);
@@ -131,7 +131,7 @@ void DistortionFx::process (float* l, float* r, int n, const float* v) noexcept
     const float dcCoef = 1.0f - 25.0f / rate;
 
     if (fresh) { mixPrev = mix; gainPrev = outGain; prePrev = pre; fresh = false; }
-    const float inv = 1.0f / (float) m;
+    const float inv = 1.0f / (float) (std::max (ramp, n) * (oversampled ? 2 : 1));        // (to the end of the tick)
     const float mixStep = (mix - mixPrev) * inv, gainStep = (outGain - gainPrev) * inv, preStep = (pre - prePrev) * inv;
 
     const float crushQ = std::exp2 (15.0f - 13.0f * drive);                 // 16 bit .. 3 bit
@@ -221,7 +221,14 @@ void DistortionFx::process (float* l, float* r, int n, const float* v) noexcept
     }
 
     holdPhase = holdPhaseEnd;
-    mixPrev = mix; gainPrev = outGain; prePrev = pre;
+    if (ramp > n)       // part of the way
+    {
+        mixPrev += mixStep * (float) m; gainPrev += gainStep * (float) m; prePrev += preStep * (float) m;
+    }
+    else
+    {
+        mixPrev = mix; gainPrev = outGain; prePrev = pre;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -279,9 +286,14 @@ void MultibandFx::reset() noexcept
             lp1[c][s].reset(); hp1[c][s].reset(); lp2[c][s].reset(); hp2[c][s].reset();
             apLp[c][s].reset(); apHp[c][s].reset();
         }
-    for (int b = 0; b < 3; ++b) { env[b] = 0.0f; gain[b] = 1.0f; }
+    for (int b = 0; b < 3; ++b) { env[b] = 0.0f; gain[b] = 1.0f; gainStep[b] = 0.0f; }
+    stepLeft = 0;
+    fresh = true;
 }
 
+// Each band's gain is worked out every 16 samples from its envelope and moves there over the next
+// 16. The steps are counted from the reset, not from the start of each host block, so the sound
+// does not depend on how the host cuts its blocks.
 void MultibandFx::process (float* l, float* r, int n, const float* v) noexcept
 {
     const float depth = clamp01 (v[pid::MbDepth]);
@@ -300,62 +312,46 @@ void MultibandFx::process (float* l, float* r, int n, const float* v) noexcept
 
     constexpr float downThresh = -14.0f, downSlope = 1.0f / 6.0f - 1.0f;
     constexpr float upThresh = -32.0f, upSlope = 1.0f - 1.0f / 2.5f;
-    constexpr int kSub = 16;
+    constexpr int kStep = 16;
 
-    float* ch[2] = { l, r };
-    float band[3][2][kSub];
-
-    for (int start = 0; start < n; start += kSub)
+    for (int i = 0; i < n; ++i)
     {
-        const int len = std::min (kSub, n - start);
+        if (stepLeft <= 0)
+        {
+            for (int b = 0; b < 3; ++b)
+            {
+                const float level = gainToDb (env[b]);
+                float db = 0.0f;
+                if (level > downThresh) db += (level - downThresh) * downSlope * downAmt;
+                if (level < upThresh)
+                    db += std::min (30.0f, (upThresh - level) * upSlope) * upAmt * clamp01 ((level + 84.0f) / 24.0f);
+                const float target = dbToGain (depth * db + bandDb[b]);
+                if (fresh) gain[b] = target;
+                gainStep[b] = (target - gain[b]) / (float) kStep;
+            }
+            fresh = false;
+            stepLeft = kStep;
+        }
+        --stepLeft;
 
+        float band[3][2];
+        const float in[2] = { l[i], r[i] };
         for (int c = 0; c < 2; ++c)
         {
-            const float* x = ch[c] + start;
-            for (int i = 0; i < len; ++i)
-            {
-                const float in = x[i];
-                const float lo = lp1[c][1].tick (lp1[c][0].tick (in));
-                const float hi = hp1[c][1].tick (hp1[c][0].tick (in));
-                band[0][c][i] = apLp[c][1].tick (apLp[c][0].tick (lo)) + apHp[c][1].tick (apHp[c][0].tick (lo));
-                band[1][c][i] = lp2[c][1].tick (lp2[c][0].tick (hi));
-                band[2][c][i] = hp2[c][1].tick (hp2[c][0].tick (hi));
-            }
+            const float lo = lp1[c][1].tick (lp1[c][0].tick (in[c]));
+            const float hi = hp1[c][1].tick (hp1[c][0].tick (in[c]));
+            band[0][c] = apLp[c][1].tick (apLp[c][0].tick (lo)) + apHp[c][1].tick (apHp[c][0].tick (lo));
+            band[1][c] = lp2[c][1].tick (lp2[c][0].tick (hi));
+            band[2][c] = hp2[c][1].tick (hp2[c][0].tick (hi));
         }
-
-        float g0[3], gStep[3];
         for (int b = 0; b < 3; ++b)
         {
-            float e = env[b];
-            for (int i = 0; i < len; ++i)
-            {
-                const float p = std::max (std::abs (band[b][0][i]), std::abs (band[b][1][i]));
-                e = p + (e - p) * (p > e ? atk[b] : rel[b]);
-            }
-            env[b] = e;
-
-            const float level = gainToDb (e);
-            float db = 0.0f;
-            if (level > downThresh) db += (level - downThresh) * downSlope * downAmt;
-            if (level < upThresh)
-                db += std::min (30.0f, (upThresh - level) * upSlope) * upAmt * clamp01 ((level + 84.0f) / 24.0f);
-
-            const float target = dbToGain (depth * db + bandDb[b]);
-            g0[b] = gain[b];
-            gStep[b] = (target - gain[b]) / (float) len;
-            gain[b] = target;
+            const float p = std::max (std::abs (band[b][0]), std::abs (band[b][1]));
+            env[b] = p + (env[b] - p) * (p > env[b] ? atk[b] : rel[b]);
+            gain[b] += gainStep[b];
         }
-
-        for (int c = 0; c < 2; ++c)
-        {
-            float* x = ch[c] + start;
-            float ga = g0[0], gb = g0[1], gc = g0[2];
-            for (int i = 0; i < len; ++i)
-            {
-                ga += gStep[0]; gb += gStep[1]; gc += gStep[2];
-                x[i] = (band[0][c][i] * ga + band[1][c][i] * gb + band[2][c][i] * gc) * outGain;
-            }
-        }
+        l[i] = (band[0][0] * gain[0] + band[1][0] * gain[1] + band[2][0] * gain[2]) * outGain;
+        r[i] = (band[0][1] * gain[0] + band[1][1] * gain[1] + band[2][1] * gain[2]) * outGain;
     }
 }
 
@@ -371,14 +367,14 @@ void ChorusFx::prepare (float sampleRate)
 
 void ChorusFx::reset() noexcept
 {
-    for (auto& d : line) d.clear();
-    phase = 0.0f;
+    for (auto& d : line) d.forget();
+    phase = 0.0;
     fresh = true;
 }
 
-void ChorusFx::process (float* l, float* r, int n, const float* v) noexcept
+void ChorusFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
 {
-    const float inc = v[pid::ChorusRate] / sr;
+    const double inc = (double) v[pid::ChorusRate] / (double) sr;
     float dryG, wetG;
     equalPowerMix (v[pid::ChorusMix], dryG, wetG);
     wetG *= 0.5f;
@@ -388,10 +384,12 @@ void ChorusFx::process (float* l, float* r, int n, const float* v) noexcept
     const float depth = clamp01 (v[pid::ChorusDepth]) * std::min (delayMs * 0.9f, 6.0f) * 0.001f * sr;
 
     if (fresh) { delayPrev = delay; depthPrev = depth; fresh = false; }
-    const float delayStep = (delay - delayPrev) / (float) n, depthStep = (depth - depthPrev) / (float) n;
+    const float span = (float) std::max (ramp, n);                       // (to the end of the tick)
+    const float delayStep = (delay - delayPrev) / span, depthStep = (depth - depthPrev) / span;
 
     float* ch[2] = { l, r };
-    float d = delayPrev, dep = depthPrev, ph = phase;
+    float d = delayPrev, dep = depthPrev;
+    double ph = phase;
 
     for (int i = 0; i < n; ++i)
     {
@@ -399,7 +397,7 @@ void ChorusFx::process (float* l, float* r, int n, const float* v) noexcept
         for (int c = 0; c < 2; ++c)
         {
             const float in = ch[c][i];
-            const float base = ph + 0.25f * (float) c;
+            const float base = (float) ph + 0.25f * (float) c;
             // (at least two samples back: nearer than that the cubic read reaches round to the oldest sample)
             const float t0 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base))));
             const float t1 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.3333333f))));
@@ -408,10 +406,12 @@ void ChorusFx::process (float* l, float* r, int n, const float* v) noexcept
             ch[c][i] = in * dryG + (t0 + t1 + t2) * wetG;
         }
         ph += inc;
-        if (ph >= 1.0f) ph -= 1.0f;
+        if (ph >= 1.0) ph -= 1.0;
     }
 
-    phase = ph; delayPrev = delay; depthPrev = depth;
+    phase = ph;
+    delayPrev = ramp > n ? d : delay;
+    depthPrev = ramp > n ? dep : depth;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -426,13 +426,13 @@ void FlangerFx::prepare (float sampleRate)
 
 void FlangerFx::reset() noexcept
 {
-    for (auto& d : line) d.clear();
-    phase = 0.0f;
+    for (auto& d : line) d.forget();
+    phase = 0.0;
 }
 
 void FlangerFx::process (float* l, float* r, int n, const float* v) noexcept
 {
-    const float inc = v[pid::FlangerRate] / sr;
+    const double inc = (double) v[pid::FlangerRate] / (double) sr;
     const float depth = clamp01 (v[pid::FlangerDepth]) * 2.5f;
     const float fb = clamp (v[pid::FlangerFb], -0.95f, 0.95f);
     const float offset = clamp01 (v[pid::FlangerStereo]) * 0.5f;
@@ -443,13 +443,13 @@ void FlangerFx::process (float* l, float* r, int n, const float* v) noexcept
     const float maxDelay = (float) line[0].capacity() - 4.0f;
 
     float* ch[2] = { l, r };
-    float ph = phase;
+    double ph = phase;
 
     for (int i = 0; i < n; ++i)
     {
         for (int c = 0; c < 2; ++c)
         {
-            const float lfo = sin01 (wrap01 (ph + offset * (float) c));
+            const float lfo = sin01 (wrap01 ((float) ph + offset * (float) c));
             const float d = clamp (base * std::exp2 (depth * lfo), 2.0f, maxDelay);
             const float tap = line[c].readCubic (d);
             const float in = ch[c][i];
@@ -457,7 +457,7 @@ void FlangerFx::process (float* l, float* r, int n, const float* v) noexcept
             ch[c][i] = in * dryG + tap * wetG;
         }
         ph += inc;
-        if (ph >= 1.0f) ph -= 1.0f;
+        if (ph >= 1.0) ph -= 1.0;
     }
     phase = ph;
 }
@@ -472,10 +472,11 @@ void PhaserFx::reset() noexcept
         for (auto& s : z[c]) s = 0.0f;
         last[c] = 0.0f; coef[c] = 0.0f;
     }
-    phase = 0.0f;
+    phase = 0.0;
+    fresh = true;
 }
 
-void PhaserFx::process (float* l, float* r, int n, const float* v) noexcept
+void PhaserFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
 {
     const float rate = v[pid::PhaserRate];
     const float depth = clamp01 (v[pid::PhaserDepth]) * 2.0f;
@@ -489,10 +490,14 @@ void PhaserFx::process (float* l, float* r, int n, const float* v) noexcept
 
     float* ch[2] = { l, r };
 
-    for (int start = 0; start < n; start += kSub)
+    // The coefficients move in steps of 16 samples, each aimed at the sweep where the step ends.
+    // The first step ends where the control tick does: a block that stops short of it goes only
+    // part of the way, so the host's block size changes nothing.
+    for (int start = 0; start < n;)
     {
-        const int len = std::min (kSub, n - start);
-        const float phEnd = phase + rate * (float) len / sr;
+        const int span = start == 0 && ramp > 0 ? ramp : kSub;
+        const int len = std::min (span, n - start);
+        const float phEnd = (float) (phase + (double) rate * (double) span / (double) sr);
 
         for (int c = 0; c < 2; ++c)
         {
@@ -500,8 +505,8 @@ void PhaserFx::process (float* l, float* r, int n, const float* v) noexcept
             const float f = clamp (freq * std::exp2 (depth * lfo), 20.0f, sr * 0.45f);
             const float t = std::tan (kPiF * f / sr);
             const float target = (t - 1.0f) / (t + 1.0f);
-            float a = coef[c];
-            const float step = (target - a) / (float) len;
+            float a = fresh ? target : coef[c];
+            const float step = (target - a) / (float) span;
             float* x = ch[c] + start;
             float* zc = z[c];
             float fbState = last[c];
@@ -521,9 +526,12 @@ void PhaserFx::process (float* l, float* r, int n, const float* v) noexcept
                 x[i] = in * dryG + s * wetG;
             }
             last[c] = fbState;
-            coef[c] = target;
+            coef[c] = len < span ? a : target;
         }
-        phase = wrap01 (phEnd);
+        fresh = false;
+        phase += (double) rate * (double) len / (double) sr;
+        phase -= std::floor (phase);
+        start += len;
     }
 }
 
@@ -548,31 +556,17 @@ void DelayFx::prepare (float sampleRate)
 
 void DelayFx::reset() noexcept
 {
-    // Two lines of four seconds are megabytes to clear: done a slice at a time while the delay is
-    // off (tidy), or all at once if it runs again before then.
-    for (int c = 0; c < 2; ++c) lpState[c] = hpState[c] = 0.0f;
-    clearFrom = 0;
-    fresh = true;
-}
-
-void DelayFx::tidy() noexcept
-{
-    if (clearFrom < 0)
-        return;
-    const int size = line[0].size();
-    const int to = std::min (size, clearFrom + 16384);
+    // (Two lines of four seconds are megabytes: they are forgotten, not cleared. See DelayLine.)
     for (int c = 0; c < 2; ++c)
-        line[c].clearRange (clearFrom, to);
-    clearFrom = to >= size ? -1 : to;
+    {
+        line[c].forget();
+        lpState[c] = hpState[c] = 0.0f;
+    }
+    fresh = true;
 }
 
 void DelayFx::process (float* l, float* r, int n, const float* v, double bpm) noexcept
 {
-    if (clearFrom >= 0)
-    {
-        for (int c = 0; c < 2; ++c) line[c].clearRange (clearFrom, line[c].size());
-        clearFrom = -1;
-    }
     const int mode = clampi ((int) std::lround (v[pid::DelayMode]), 0, DelayMode::Count - 1);
     const float samples = (float) (timeSeconds (v, bpm) * (double) sr);
     const float maxDelay = (float) line[0].capacity() - 2.0f;
@@ -663,7 +657,10 @@ namespace
     constexpr float kRevDiffG[6]     = { 0.7f, 0.7f, 0.65f, 0.65f, 0.6f, 0.6f };
     constexpr float kRevCross        = 0.5f;
     // The quarter-cycle pair: four sections a side, each (k - z^-2) / (1 - k z^-2) with these k, and
-    // one sample's delay after the left side's.
+    // one sample's delay after the left side's. Above 48 kHz every delay in it is stretched to
+    // `stretch` samples (z^-2 becomes z^-2s), so it works from 20 Hz up at any rate, as at 48 kHz:
+    // unstretched, it held only from 160 Hz up at 384 kHz, and below that the cross-feed added in
+    // phase again.
     constexpr float kRevQuad[2][4]   = { { 0.479400866f, 0.876218494f, 0.976597590f, 0.997499256f },
                                          { 0.161758498f, 0.733028932f, 0.945349700f, 0.990599157f } };
     constexpr float kRevMaxScale     = 1.5f;
@@ -688,6 +685,7 @@ void ReverbFx::Section::set (double freq, double rate, bool high) noexcept
 void ReverbFx::prepare (float sampleRate)
 {
     sr = sampleRate;
+    stretch = clampi ((int) std::lround (sr / 48000.0f), 1, kMaxStretch);
     for (auto& p : pre) p.resize ((int) (sr * 0.26f));
     for (int c = 0; c < 2; ++c)
     {
@@ -704,23 +702,25 @@ void ReverbFx::prepare (float sampleRate)
 
 void ReverbFx::reset() noexcept
 {
-    for (auto& p : pre) p.clear();
+    for (auto& p : pre) p.forget();
     for (int c = 0; c < 2; ++c)
     {
-        for (auto& d : diff[c]) d.clear();
+        for (auto& d : diff[c]) d.forget();
         for (int k = 0; k < kLines; ++k)
         {
-            line[c][k].clear();
+            line[c][k].forget();
             damp[c][k] = 0.0f;
         }
         lowState[c] = highState[c] = 0.0f;
-        for (auto& s : quad[c]) std::fill (std::begin (s), std::end (s), 0.0f);
+        for (auto& s : quadX[c]) std::fill (std::begin (s), std::end (s), 0.0f);
+        for (auto& s : quadY[c]) std::fill (std::begin (s), std::end (s), 0.0f);
         bassLp[c].reset();
         bassHp[c][0].reset(); bassHp[c][1].reset();
     }
     for (int k = 0; k < kLines; ++k)
         lfoPhase[k] = (float) k / (float) kLines;
-    quadDelay = 0.0f;
+    std::fill (std::begin (quadLag), std::end (quadLag), 0.0f);
+    quadPos = lagPos = 0;
     fresh = true;
 }
 
@@ -773,9 +773,12 @@ void ReverbFx::process (float* l, float* r, int n, const float* v) noexcept
         {
             for (int k = 0; k < 4; ++k)
             {
-                float* q = quad[c][k];
-                const float y = kRevQuad[c][k] * (s + q[3]) - q[1];
-                q[1] = q[0]; q[0] = s; q[3] = q[2]; q[2] = y;
+                // (each ring holds the last 2 * stretch values: the one at quadPos is that many back)
+                float* xs = quadX[c][k];
+                float* ys = quadY[c][k];
+                const float y = kRevQuad[c][k] * (s + ys[quadPos]) - xs[quadPos];
+                xs[quadPos] = s;
+                ys[quadPos] = y;
                 s = y;
             }
             return s;
@@ -788,7 +791,9 @@ void ReverbFx::process (float* l, float* r, int n, const float* v) noexcept
             pre[c].write (in[c]);
             x[c] = quadrature (c, pre[c].readLinear (preSmooth));
         }
-        std::swap (x[0], quadDelay);
+        if (++quadPos >= 2 * stretch) quadPos = 0;
+        std::swap (x[0], quadLag[lagPos]);
+        if (++lagPos >= stretch) lagPos = 0;
 
         float feed[2];
         for (int c = 0; c < 2; ++c)
@@ -887,7 +892,7 @@ void FilterFx::prepare (float sampleRate)
     filter.prepare (sampleRate, comb[0].data(), comb[1].data(), size);
 }
 
-void FilterFx::process (float* l, float* r, int n, const float* v) noexcept
+void FilterFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
 {
     MultiFilter::Settings s;
     s.type = clampi ((int) std::lround (v[pid::FxfType]), 0, FilterType::Count - 1);
@@ -897,11 +902,11 @@ void FilterFx::process (float* l, float* r, int n, const float* v) noexcept
     s.morph = v[pid::FxfMorph];
     const float mix = clamp01 (v[pid::FxfMix]);
 
-    if (mix >= 0.999f) { filter.process (l, r, n, s); return; }
+    if (mix >= 0.999f) { filter.process (l, r, n, s, ramp); return; }
 
     std::copy (l, l + n, dry[0]);
     std::copy (r, r + n, dry[1]);
-    filter.process (l, r, n, s);
+    filter.process (l, r, n, s, ramp);
     for (int i = 0; i < n; ++i)
     {
         l[i] = dry[0][i] + mix * (l[i] - dry[0][i]);
@@ -922,8 +927,8 @@ void HyperFx::prepare (float sampleRate)
 
 void HyperFx::reset() noexcept
 {
-    for (auto& d : line) d.clear();
-    for (int k = 0; k < 7; ++k) phase[k] = wrap01 (0.137f + 0.381966f * (float) k);
+    for (auto& d : line) d.forget();
+    for (int k = 0; k < 7; ++k) phase[k] = (double) wrap01 (0.137f + 0.381966f * (float) k);
     dimPhase = 0.0f;
 }
 
@@ -938,14 +943,15 @@ void HyperFx::process (float* l, float* r, int n, const float* v) noexcept
     const float dim = clamp01 (v[pid::HyperDimension]);
     const float dryG = 1.0f - 0.4f * mix;
 
-    float gl[7], gr[7], inc[7], scale[7], sumSq = 0.0f;
+    float gl[7], gr[7], scale[7], sumSq = 0.0f;
+    double inc[7];
     for (int k = 0; k < voices; ++k)
     {
         const float pan = voices == 1 ? 0.0f : 2.0f * (float) k / (float) (voices - 1) - 1.0f;
         gl[k] = std::min (1.0f, 1.0f - pan);
         gr[k] = std::min (1.0f, 1.0f + pan);
         sumSq += gl[k] * gl[k];
-        inc[k] = rateHz * (1.0f + 0.13f * (float) k) / sr;
+        inc[k] = (double) (rateHz * (1.0f + 0.13f * (float) k)) / (double) sr;
         scale[k] = swing / (1.0f + 0.13f * (float) k) * (0.55f + 0.45f * (float) (k + 1) / (float) voices);
     }
     const float wetG = mix / std::sqrt (std::max (sumSq, 1.0f));
@@ -964,8 +970,8 @@ void HyperFx::process (float* l, float* r, int n, const float* v) noexcept
             for (int k = 0; k < voices; ++k)
             {
                 phase[k] += inc[k];
-                if (phase[k] >= 1.0f) phase[k] -= 1.0f;
-                const float d = base + scale[k] * 2.0f * std::abs (phase[k] - 0.5f);
+                if (phase[k] >= 1.0) phase[k] -= 1.0;
+                const float d = base + scale[k] * 2.0f * std::abs ((float) phase[k] - 0.5f);
                 wl += line[0].readLinear (d) * gl[k];
                 wr += line[1].readLinear (d) * gr[k];
             }
@@ -1019,12 +1025,14 @@ void FxChain::prepare (double sampleRate)
     flanger.prepare (sr); phaser.prepare (sr); delay.prepare (sr); reverb.prepare (sr);
     eq.prepare (sr); compressor.prepare (sr); multiband.prepare (sr);
     for (auto& a : active) a = 0.0f;
+    fresh = true;
 }
 
 void FxChain::reset() noexcept
 {
     for (int fx = 0; fx < Fx::Count; ++fx) resetOne (fx);
     for (auto& a : active) a = 0.0f;
+    fresh = true;
 }
 
 void FxChain::resetOne (int fx) noexcept
@@ -1046,16 +1054,17 @@ void FxChain::resetOne (int fx) noexcept
     }
 }
 
-void FxChain::run (int fx, float* l, float* r, int n, const float* v, double bpm) noexcept
+void FxChain::run (int fx, float* l, float* r, int n, const float* v, double bpm, int ramp) noexcept
 {
+    // (the others take each value as it is for the whole call, or smooth it sample by sample)
     switch (fx)
     {
-        case Fx::Distortion: distortion.process (l, r, n, v); break;
-        case Fx::Filter:     filter.process (l, r, n, v); break;
+        case Fx::Distortion: distortion.process (l, r, n, v, ramp); break;
+        case Fx::Filter:     filter.process (l, r, n, v, ramp); break;
         case Fx::Hyper:      hyper.process (l, r, n, v); break;
-        case Fx::Chorus:     chorus.process (l, r, n, v); break;
+        case Fx::Chorus:     chorus.process (l, r, n, v, ramp); break;
         case Fx::Flanger:    flanger.process (l, r, n, v); break;
-        case Fx::Phaser:     phaser.process (l, r, n, v); break;
+        case Fx::Phaser:     phaser.process (l, r, n, v, ramp); break;
         case Fx::Delay:      delay.process (l, r, n, v, bpm); break;
         case Fx::Reverb:     reverb.process (l, r, n, v); break;
         case Fx::Eq:         eq.process (l, r, n, v); break;
@@ -1065,9 +1074,20 @@ void FxChain::run (int fx, float* l, float* r, int n, const float* v, double bpm
     }
 }
 
-void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder& order, double bpm) noexcept
+void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder& order, double bpm, int ramp) noexcept
 {
+    ramp = std::max (ramp, n);
     const float step = 1.0f / (0.015f * sr);
+
+    // After a prepare or a reset there is nothing to fade from: every effect that is on is wholly
+    // on from the first sample. (Fading them all in made the first 15 ms of a bounce, or of the
+    // first note after the host reset the plug-in, sound unlike every later note.)
+    if (fresh)
+    {
+        for (int fx = 0; fx < Fx::Count; ++fx)
+            active[fx] = v[fxOnParam (fx)] > 0.5f ? 1.0f : 0.0f;
+        fresh = false;
+    }
 
     for (int s = 0; s < Fx::Count; ++s)
     {
@@ -1076,16 +1096,13 @@ void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder&
         float a = active[fx];
 
         if (! on && a <= 0.0f)
-        {
-            if (fx == Fx::Delay) delay.tidy();
             continue;
-        }
-        if (on && a >= 1.0f) { run (fx, l, r, n, v, bpm); continue; }
+        if (on && a >= 1.0f) { run (fx, l, r, n, v, bpm, ramp); continue; }
 
         // switching on or off: cross-fade against the unprocessed signal
         std::copy (l, l + n, dryL);
         std::copy (r, r + n, dryR);
-        run (fx, l, r, n, v, bpm);
+        run (fx, l, r, n, v, bpm, ramp);
 
         const float dir = on ? step : -step;
         for (int i = 0; i < n; ++i)

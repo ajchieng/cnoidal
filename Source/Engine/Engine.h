@@ -43,7 +43,7 @@ struct LfoShapes
 };
 
 constexpr int kNumPhysicalVoices = kMaxVoices + 8;      // spare voices let stolen notes fade out instead of click
-constexpr int kFxChunk = 64;                            // host samples between effect-parameter updates
+constexpr int kFxChunk = 64;                            // most host samples the effects are given at once (they work tick by tick, kControlBlock)
 constexpr int kScopeSize = 2048;
 
 // What the user interface reads back. Written on the audio thread.
@@ -151,7 +151,15 @@ public:
     void setModMatrix (const ModMatrix& m) noexcept  { matrixBox.post (m); }
     void setLfoShapes (const LfoShapes& s) noexcept  { shapeBox.post (s); }
     void setFxOrder (const FxOrder& o) noexcept      { if (o.isValid()) orderBox.post (o); }
-    void setTuning (const Tuning& t) noexcept        { tuningBox.post (t); }
+    // (A pitch that is not a number plays its own key, and one far off the keyboard is held to
+    // its edges: the voices turn a pitch into a whole number of frames, which a NaN cannot be.)
+    void setTuning (const Tuning& t) noexcept
+    {
+        Tuning safe = t;
+        for (int i = 0; i < 128; ++i)
+            safe.pitch[i] = std::isfinite (safe.pitch[i]) ? std::clamp (safe.pitch[i], -64.0f, 192.0f) : (float) i;
+        tuningBox.post (safe);
+    }
     void setResources (std::shared_ptr<const Resources> r) { resources.set (std::move (r)); }
     void collectGarbage()                            { resources.collectGarbage(); }
     void requestPanic() noexcept                     { panic.store (true, std::memory_order_release); }     // stop all notes
@@ -166,7 +174,7 @@ private:
     struct Sink                                      // where the arpeggiator's notes go
     {
         Engine& e;
-        void noteOn (int ch, int note, float velocity) noexcept { e.noteOn (ch, note, velocity); }
+        void noteOn (int ch, int note, float velocity) noexcept { e.noteOn (ch, note, velocity, true); }
         void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note, false); }
     };
 
@@ -179,7 +187,7 @@ private:
     void handleEvent (const Event& e) noexcept;
     void keyDown (int channel, int note, float velocity) noexcept;
     void keyUp (int channel, int note) noexcept;
-    void noteOn (int channel, int note, float velocity) noexcept;
+    void noteOn (int channel, int note, float velocity, bool fromArp = false) noexcept;
     void noteOff (int channel, int note, bool pedalHolds = true) noexcept;
     void releaseAll (bool immediately) noexcept;
     Voice* currentMonoVoice() noexcept;
@@ -224,6 +232,11 @@ private:
     LfoState freeLfo[kNumLfos];
     float lockedPhase[kNumLfos] {};
     SeqState freeSeq[kNumSeqs];
+    // How far a route to RATE has moved a synced free LFO (in cycles) or sequencer (in steps) on
+    // from where the song position puts it, since the transport started or jumped.
+    double lfoAhead[kNumLfos] {}, seqAhead[kNumSeqs] {};
+    double lastTickPpq = 0.0;
+    bool   lastTickPlaying = false;
     Rng      seqRng { kSeqSeed };
     int64_t  seqNoteCounter = 0;
     uint64_t tickCount = 0, seqSeedTick = ~0ull;
@@ -232,7 +245,7 @@ private:
     bool  sustainDown = false;
     uint64_t ageCounter = 0;
     static constexpr uint32_t kEngineSeed = 0x2545f491u, kFreeLfoSeed = 0x1234u, kSeqSeed = 0x6a09e667u;
-    void prepareSeqNote() noexcept;
+    void prepareSeqNote (bool fromArp) noexcept;
     Rng   rng { kEngineSeed };
     float lastPitch = -1.0f;
     int   numHeld = 0;                              // keys held down: counted from `keyIsDown`, not from messages

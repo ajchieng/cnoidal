@@ -18,6 +18,7 @@
 #include "Engine/Fft.h"
 #include "Engine/Oscillator.h"
 #include "Engine/TextureFactory.h"
+#include "TestTime.h"
 #include "Engine/WavetableFactory.h"
 
 #include <algorithm>
@@ -161,6 +162,7 @@ void randomPatches (Kind kind, int patches, uint32_t seed)
         tr.ppq = rnd.chance (0.2f) ? -8.0 : rnd.uni() * 1000.0;
 
         const int total = 6000 + rnd.below (30000);
+        const int tripsBefore = engine->display().guardTrips.load();
         int pos = 0, held[16], numHeld = 0;
         bool bad = false, limiterAlways = true;
         float peak = 0.0f;
@@ -243,13 +245,19 @@ void randomPatches (Kind kind, int patches, uint32_t seed)
             pos += numSamples;
         }
 
-        // with the limiter on for the whole patch, legal settings stay inside full scale
+        // With the limiter on for the whole patch, legal settings stay inside full scale. The
+        // output's safety net makes anything finite and clamps it to +-64 before it gets here, so
+        // what shows a source that went wrong (NaN, infinity, a blow-up) is how often the net had to
+        // step in: never, for settings inside their ranges. Hostile values may need it; that is
+        // what it is for.
+        const int trips = engine->display().guardTrips.load() - tripsBefore;
         const bool tooLoud = ! hostile && limiterAlways && peak > 1.0f;
-        const bool ok = ! bad && ! tooLoud && peak <= 1.0e4f;
+        const bool tripped = ! hostile && trips > 0;
+        const bool ok = ! bad && ! tooLoud && ! tripped && peak <= 1.0e4f;
         char seedText[16];
         std::snprintf (seedText, sizeof (seedText), "0x%08x", patchSeed);
         expect (ok, std::string ("random patch (") + name + ") " + num (n) + ", seed " + seedText + ", at " + num (rate) + " Hz: "
-                        + (bad ? "output not finite" : "peak " + num (peak)));
+                        + (bad ? "output not finite" : "peak " + num (peak)) + ", safety net " + num (trips) + " times");
         if (! ok)
         {
             ++failed;
@@ -683,6 +691,154 @@ void slowTempo()
     }
 }
 
+// The host loops a region while the arpeggiator runs (Logic's cycle). After each jump back the
+// arpeggiator finds the grid again, however short the loop: a loop of two steps or less used to
+// leave it waiting for a step the loop never reached (a 1/2 arpeggio on a 1-bar loop played its
+// two notes once, then nothing). Hosts either split a block at the loop's end or give the next
+// block the wrapped position; both are played.
+void arpHostLoop()
+{
+    struct Loop { int division; double beats; const char* what; };
+    const Loop loops[] = { { 5, 4.0, "1/2 on a 1-bar loop" }, { 8, 2.0, "1/4 on a 2-beat loop" }, { 3, 8.0, "1 bar on a 2-bar loop" },
+                           { 14, 0.5, "1/16 on a half-beat loop" }, { 8, 4.0, "1/4 on a 1-bar loop" } };
+    constexpr double rate = 48000.0, bpm = 120.0;
+    for (const auto& loop : loops)
+        for (const bool split : { true, false })
+        {
+            auto e = makeEngine (nullptr, rate);
+            ParamValues p;
+            p[pid::ArpOn] = 1.0f;
+            p[pid::ArpRate] = (float) loop.division;
+            p[pid::ArpGate] = paramInfo (pid::ArpGate).toValue (0.3f);
+            p[envParam (0, EnvP::Release)] = 0.005f;
+            p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f;
+            e->params() = p;
+
+            const double samplesPerBeat = 60.0 / bpm * rate;
+            const int passes = 6;
+            std::vector<int> notes ((size_t) passes, 0);
+            std::vector<float> l (512), r (512);
+            Transport tr;
+            tr.playing = true;
+            tr.bpm = bpm;
+            tr.ppq = 0.0;
+            const Event on = event (Event::NoteOn, 60);
+            bool first = true, sounding = false;
+            int pass = 0;
+            while (pass < passes)
+            {
+                int n = 512;
+                const int toEnd = (int) std::ceil ((loop.beats - tr.ppq) * samplesPerBeat - 1.0e-6);
+                if (split) n = std::max (1, std::min (n, toEnd));
+                e->process (l.data(), r.data(), n, first ? &on : nullptr, first ? 1 : 0, tr);
+                first = false;
+                const bool now = e->display().activeVoices.load() > 0;
+                if (now && ! sounding) ++notes[(size_t) pass];
+                sounding = now;
+                tr.ppq += n / samplesPerBeat;
+                if (tr.ppq >= loop.beats - 1.0e-9)
+                {
+                    tr.ppq -= loop.beats;                               // the host jumps back to the loop's start
+                    ++pass;
+                }
+            }
+            const int expected = (int) std::lround (loop.beats / divisionBeats (loop.division));
+            std::string counts;
+            int total = 0;
+            for (int k = 0; k < passes; ++k) { counts += (k > 0 ? " " : "") + num (notes[(size_t) k]); total += notes[(size_t) k]; }
+            // split at the loop's end, every pass is whole; given the wrapped position a block late, a
+            // note can fall either side of the line, but none goes missing
+            bool ok = std::abs (total - expected * passes) <= 1;
+            if (split)
+                for (int k = 0; k < passes; ++k) ok = ok && notes[(size_t) k] == expected;
+            else
+                for (int k = 1; k < passes; ++k) ok = ok && std::abs (notes[(size_t) k] - expected) <= 1;
+            expect (ok, std::string ("arpeggiator ") + loop.what + (split ? " (blocks split at the loop)" : " (blocks across the loop)")
+                            + " plays " + num (expected) + " notes each time round: " + counts);
+        }
+}
+
+// UNISON turned while a note sounds. Voices added to a Sample oscillator start a little apart, as
+// at note-on (in step with voice 1 they played about 12 dB louder until the detune pulled them
+// apart), and voices taken away fade out over a block on either kind of oscillator (stopped
+// between two samples, they clicked).
+void unisonChanges()
+{
+    std::vector<float> sine (96000);
+    for (size_t i = 0; i < sine.size(); ++i)
+        sine[i] = 0.5f * (float) std::sin (2.0 * 3.14159265358979 * 220.0 * (double) i / 48000.0);
+    auto sampled = SampleData::create ("sine", "test:sine", 48000.0, sine.data(), nullptr, (int) sine.size());
+    sampled->rootNote = 57.0f;
+    sampled->loopable = true;
+    auto res = std::make_shared<Resources>();
+    for (int i = 0; i < kNumOscs; ++i) { res->table[i] = buildFactoryTable (findFactoryTable ("Sine")); res->sample[i] = sampled; }
+
+    const auto setUp = [&] (int type, int voices)
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (res);
+        ParamValues p;
+        p[oscParam (0, OscP::Type)] = (float) type;
+        p[oscParam (0, OscP::SmpLoop)] = (float) LoopMode::Forward;
+        p[oscParam (0, OscP::SmpLoopStart)] = 0.1f;
+        p[oscParam (0, OscP::SmpLoopEnd)] = 0.9f;
+        p[oscParam (0, OscP::UniVoices)] = (float) voices;
+        p[oscParam (0, OscP::UniDetune)] = 0.05f;
+        p[oscParam (0, OscP::PhaseRand)] = 1.0f;                       // (voices in step would add up to about one voice)
+        p[filterParam (0, FltP::On)] = 0.0f;
+        p[pid::LimiterOn] = 0.0f;
+        p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f; p[pid::ChorusOn] = 0.0f;
+        e->params() = p;
+        return e;
+    };
+    // a second of the note; UNISON goes to `after` voices half-way through
+    const auto run = [] (Engine& e, int after)
+    {
+        std::vector<float> out, l (64), r (64);
+        const Event on = event (Event::NoteOn, 57);
+        for (int b = 0; b < 750; ++b)
+        {
+            if (b == 375 && after > 0) e.params()[oscParam (0, OscP::UniVoices)] = (float) after;
+            e.process (l.data(), r.data(), 64, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, Transport{});
+            out.insert (out.end(), l.begin(), l.end());
+        }
+        return out;
+    };
+    const auto peak = [] (const std::vector<float>& x, int from, int to)
+    {
+        float m = 0.0f;
+        for (int i = from; i < to; ++i) m = std::max (m, std::abs (x[(size_t) i]));
+        return m;
+    };
+    const auto jump = [] (const std::vector<float>& x, int from, int to)
+    {
+        float m = 0.0f;
+        for (int i = std::max (1, from); i < to; ++i) m = std::max (m, std::abs (x[(size_t) i] - x[(size_t) i - 1]));
+        return m;
+    };
+    constexpr int half = 375 * 64;
+
+    {
+        auto fromStart = setUp (OscType::Sample, 16), added = setUp (OscType::Sample, 1);
+        const auto a = run (*fromStart, 0), b = run (*added, 16);
+        const float atNoteOn = peak (a, half + 4800, 48000), later = peak (b, half + 4800, 48000);
+        // (voices at random distances add up to about 4 times one voice, give or take what the
+        // draw gives; in step, as they used to start, to 16 times: 4 times louder than that)
+        expect (later <= 2.5f * atNoteOn, "Sample oscillator, UNISON 1 -> 16 during a note: peak " + num (later) + " against " + num (atNoteOn)
+                    + " for 16 voices from the start");
+    }
+    for (const int type : { (int) OscType::Wavetable, (int) OscType::Sample })
+    {
+        auto e = setUp (type, 8);
+        const auto x = run (*e, 1);
+        // (one voice is louder than the eight were together: the steps it makes of its own count too)
+        const float steady = std::max (jump (x, half - 9600, half), jump (x, half + 4800, half + 14400)), atChange = jump (x, half, half + 1024);
+        expect (steady > 1.0e-4f && atChange <= 1.5f * steady, std::string (type == OscType::Sample ? "Sample" : "Wavetable") + " oscillator, UNISON 8 -> 1 during a note: largest step "
+                    + num (atChange) + " at the change against " + num (steady) + " before and after it");
+    }
+}
+
 // A route to a free-running LFO's rate: the LFO's speed follows it.
 void freeLfoRoutes()
 {
@@ -716,6 +872,76 @@ void freeLfoRoutes()
     const int still = cyclesWith (0.0f), moved = cyclesWith (1.0f);
     expect (still >= 3 && still <= 5 && moved > 3 * still, "a macro routed to a free LFO's rate speeds it up (" + num (still) + " cycles in 4 s with the macro at 0, "
                 + num (moved) + " with it at 1)");
+
+    // Synced to the tempo (a quarter note at 120 BPM, two cycles or steps a second) the route
+    // works too, with the transport stopped and while it plays; and with the macro at 0 a playing
+    // one stays locked to the song position.
+    constexpr int kQuarter = 8;                                          // (divisionNames(): "1/4")
+    const auto syncedWith = [] (float macro, bool playing, bool sequencer)
+    {
+        auto e = makeEngine();
+        ParamValues p;
+        if (sequencer)
+        {
+            p[seqParam (0, SeqP::Mode)] = (float) SeqMode::Free;
+            p[seqParam (0, SeqP::Sync)] = 1.0f;
+            p[seqParam (0, SeqP::Div)] = (float) kQuarter;
+        }
+        else
+        {
+            p[lfoParam (0, LfoP::Mode)] = (float) LfoMode::Free;
+            p[lfoParam (0, LfoP::Sync)] = 1.0f;
+            p[lfoParam (0, LfoP::Div)] = (float) kQuarter;
+        }
+        p[pid::Macro1] = macro;
+        e->params() = p;
+        ModMatrix m;
+        m.add (ModSrc::Macro1, sequencer ? seqParam (0, SeqP::Rate) : lfoParam (0, LfoP::Rate), 0.5f, false);
+        m.add (sequencer ? ModSrc::Seq1 : ModSrc::Lfo1, oscParam (0, OscP::Fine), 0.1f, true);
+        e->setModMatrix (m);
+        const Event on = event (Event::NoteOn, 60);
+        std::vector<float> l (512), r (512);
+        Transport tr;
+        tr.bpm = 120.0;
+        tr.playing = playing;
+        int moves = 0, lastStep = -1;
+        float last = 0.0f;
+        bool locked = true;
+        for (int b = 0; b < (int) (4.0 * 48000.0 / 512.0); ++b)
+        {
+            e->process (l.data(), r.data(), 512, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, tr);
+            if (sequencer)
+            {
+                const int step = e->display().seqStep[0].load();
+                if (step != lastStep && lastStep >= 0) ++moves;
+                lastStep = step;
+            }
+            else
+            {
+                const float ph = e->display().lfoPhase[0].load();
+                tr.ppq += 512.0 * 2.0 / 48000.0;                 // (the end of this block: where the song is now)
+                double want = tr.ppq; want -= std::floor (want);
+                const double off = std::abs ((double) ph - want);
+                if (playing && ph != last && off > 0.01 && off < 0.99) locked = false;      // (the display is not new every block)
+                if (ph < last - 0.5f) ++moves;
+                last = ph;
+                continue;
+            }
+            tr.ppq += 512.0 * 2.0 / 48000.0;
+        }
+        return std::make_pair (moves, locked);
+    };
+    for (bool sequencer : { false, true })
+        for (bool playing : { false, true })
+        {
+            const auto [slow, locked] = syncedWith (0.0f, playing, sequencer);
+            const auto fast = syncedWith (1.0f, playing, sequencer).first;
+            const std::string what = std::string (sequencer ? "S1" : "LFO 1") + ", synced and free-running, transport " + (playing ? "playing" : "stopped");
+            expect (slow >= 6 && slow <= 10 && fast > 3 * slow, "a macro routed to the rate of " + what + ", speeds it up (" + num (slow) + " "
+                        + (sequencer ? "steps" : "cycles") + " in 4 s with the macro at 0, " + num (fast) + " with it at 1)");
+            if (playing && ! sequencer)
+                expect (locked, "and with the macro at 0, " + what + ", it keeps to the song position");
+        }
 }
 
 // GLIDE only between overlapping notes: a key pressed twice and let go once is not still held, so
@@ -807,22 +1033,33 @@ void smoothMorphs()
     std::vector<float> modulator (48000);
     for (size_t i = 0; i < modulator.size(); ++i) modulator[i] = std::sin (2.0f * (float) kPi * 331.0f * (float) i / 48000.0f);
 
-    // `ring`: AM depth moves from 0 to 1 and back; otherwise POSITION moves `framesPerTick` per tick,
-    // from the first frame towards the last (and no further)
-    const auto play = [&] (int block, bool ring, float framesPerTick = 0.3f)
+    // `Ring`: AM depth moves from 0 to 1 and back. Otherwise POSITION moves `framesPerTick` a tick,
+    // from the first frame to the last and no further (`Down`: from the last to the first); with
+    // `Glide` the level, pan and pitch move all the way too, and the left channel is measured
+    // rather than the oscillator before its level and pan.
+    enum Move { Up, Down, Glide, Ring };
+    const auto play = [&] (int block, Move move, float framesPerTick = 0.3f)
     {
+        const bool ring = move == Ring;
         WavetableOsc osc;
         osc.prepare (48000.0f);
         osc.noteOn (0.0f, 0.0f, 1u);
         std::vector<float> l (48000), r (48000), raw (48000), out;
-        const int total = 16 * (ring ? 400 : ticksToCross (most, framesPerTick));
+        const int total = 16 * (ring ? 400 : ticksToCross (most, framesPerTick) + 20);
         for (int at = 0; at < total; at += block)
         {
             const float t = (float) (at + block) / (float) total;               // where this block ends
+            const float swept = std::min (1.0f, (float) (at + block) / 16.0f * framesPerTick / (float) (most - 1));
             WavetableOsc::Settings s;
             s.table = table.get();
             s.freq = 110.0f;
-            s.pos = ring ? 0.3f : std::min (1.0f, t * (float) (total / 16) * framesPerTick / (float) (most - 1));
+            s.pos = ring ? 0.3f : move == Down ? 1.0f - swept : swept;
+            if (move == Glide)
+            {
+                s.level = 0.2f + 0.8f * t;
+                s.pan = -0.6f + 1.2f * t;
+                s.freq = 110.0f * std::pow (1.5f, t);
+            }
             if (ring)
             {
                 s.xmodMode = XmodMode::AM;
@@ -831,7 +1068,8 @@ void smoothMorphs()
             }
             osc.render (l.data() + at, r.data() + at, raw.data() + at, block, s);
         }
-        return std::vector<float> (raw.begin(), raw.begin() + total);
+        const auto& heard = move == Glide ? l : raw;
+        return std::vector<float> (heard.begin(), heard.begin() + total);
     };
     const auto apart = [] (const std::vector<float>& a, const std::vector<float>& b)
     {
@@ -839,13 +1077,16 @@ void smoothMorphs()
         for (size_t i = 0; i < a.size(); ++i) { err += ((double) a[i] - b[i]) * ((double) a[i] - b[i]); sig += (double) b[i] * b[i]; }
         return 10.0 * std::log10 ((err + 1.0e-30) / (sig + 1.0e-30));
     };
-    for (float speed : { 0.3f, 2.5f })
-    {
-        const double sweep = apart (play (16, false, speed), play (1, false, speed));
-        expect (sweep < -28.0, "POSITION swept through a table of " + num (most) + " frames at " + num (speed) + " frames a tick, played a tick at a time against a sample at a time: "
-                    + num (sweep) + " dB apart");
-    }
-    const double ring = apart (play (16, true), play (1, true));
+    // Each sweep ends on a whole frame, the last or the first, and stays there a while: the step
+    // onto a whole frame from below was where tick-at-a-time playing went wrong.
+    for (Move move : { Up, Down, Glide })
+        for (float speed : { 0.3f, 2.5f })
+        {
+            const double sweep = apart (play (16, move, speed), play (1, move, speed));
+            expect (sweep < (move == Glide ? -36.0 : -42.0), std::string ("POSITION swept ") + (move == Down ? "down" : "up") + " through a table of " + num (most) + " frames at " + num (speed) + " frames a tick"
+                        + (move == Glide ? ", with level, pan and pitch moving too," : "") + " played a tick at a time against a sample at a time: " + num (sweep) + " dB apart");
+        }
+    const double ring = apart (play (16, Ring), play (1, Ring));
     expect (ring < -60.0, "AM depth moving, a tick at a time, against a sample at a time: " + num (ring) + " dB apart");
 }
 
@@ -984,6 +1225,77 @@ void seamlessLoops()
     const auto all = play (*offset, 1.0f, 1.0f, 0.5f, 3);
     const double round = largestStep (all, 100);
     expect (round < 1.5 * 2.0 * kPi * 1000.25 / 48000.0 * 0.5, "a loop over the whole of a sample that is not seamless, with X-FADE, has no click where it goes round (largest step " + num (round) + ")");
+
+    // The same in REVERSE, and the other loop modes: settings beyond what `play` sets, and a change
+    // made part of the way in
+    const auto playWith = [] (const SampleData& smp, SampleOsc::Settings st, double seconds,
+                              double changeAt = -1.0, const std::function<void (SampleOsc::Settings&)>& change = {})
+    {
+        SampleOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (1u);
+        st.sample = &smp;
+        std::vector<float> l (16), r (16), raw (16), out;
+        for (int b = 0; b < (int) (48000.0 * seconds) / 16; ++b)
+        {
+            if (change && b == (int) (48000.0 * changeAt) / 16) change (st);
+            osc.render (l.data(), r.data(), raw.data(), 16, st);
+            out.insert (out.end(), raw.begin(), raw.end());
+        }
+        return out;
+    };
+    const double ownStep = 2.0 * kPi * 1000.25 / 48000.0 * 0.5;
+
+    // REVERSE with LOOP and X-FADE: the loop fades into itself going down, as it does going up
+    {
+        SampleOsc::Settings st;
+        st.loopStart = 0.25f; st.loopEnd = 0.75f; st.xfade = 0.5f; st.reverse = true;
+        const double down = largestStep (playWith (*offset, st, 3.0), 100);
+        st.xfade = 0.0f;
+        const double bare = largestStep (playWith (*offset, st, 3.0), 100);
+        expect (down < 1.5 * ownStep && bare > 2.0 * ownStep, "a loop played in REVERSE, with X-FADE, has no click where it goes round (largest step " + num (down)
+                    + ", without the fade " + num (bare) + ")");
+    }
+    // REVERSE over the whole of a seamless loop: no frame skipped at the seam
+    {
+        SampleOsc::Settings st;
+        st.reverse = true;
+        const double back = largestStep (playWith (*loop, st, 1.0), 0);
+        expect (back < 1.1 * smoothStep, "a seamless loop played in REVERSE skips nothing at the seam (largest step " + num (back) + ")");
+    }
+    // LOOP START a little way in, plenty of sample after LOOP END: the fade is as long as X-FADE asks,
+    // taken from after the end, not the few frames before the start
+    {
+        // (1 kHz, 48 frames a cycle, and a loop of 2498.25 cycles: its end is a quarter of a cycle
+        // off its start, and a fade of 26 frames would begin on a peak)
+        const auto longer = sineOf (5 * 48000, 1000.0, false);
+        SampleOsc::Settings st;
+        st.loopStart = 26.0f / (5.0f * 48000.0f - 1.0f); st.loopEnd = (26.0f + 48.0f * 2498.0f + 12.0f) / (5.0f * 48000.0f - 1.0f); st.xfade = 1.0f;
+        const auto heard = playWith (*longer, st, 6.0);
+        // (a fade of a few frames between two sines out of step has corners a sine has not: the
+        // largest second difference shows them, where the largest step does not)
+        double curve = 0.0;
+        for (size_t i = 48000 * 3 + 2; i < heard.size(); ++i)
+            curve = std::max (curve, (double) std::abs (heard[i] - 2.0f * heard[i - 1] + heard[i - 2]));
+        const double ownCurve = std::pow (2.0 * kPi * 1000.0 / 48000.0, 2.0) * 0.5;
+        expect (curve < 1.5 * ownCurve, "with LOOP START a few frames in, X-FADE still fades the loop into itself over as long as it asks (largest second difference "
+                    + num (curve) + ", the sine's own " + num (ownCurve) + ")");
+    }
+    // Ping-pong: LOOP END moved back behind the play position, by more than the loop is long
+    {
+        const auto slow = sineOf (48000, 220.0, false);
+        SampleOsc::Settings st;
+        st.loopMode = LoopMode::PingPong; st.loopStart = 0.4f; st.loopEnd = 0.9f;
+        const auto heard = playWith (*slow, st, 1.2, 0.77, [] (SampleOsc::Settings& s) { s.loopEnd = 0.5f; });
+        const double own = 2.0 * kPi * 220.0 / 48000.0 * 0.5;
+        // (the position has to move into the loop, so one jump is the least there can be: it used
+        // to land outside the loop and bounce off its ends in the samples after, jump after jump)
+        int jumps = 0;
+        for (size_t i = 48000 / 2 + 1; i < heard.size(); ++i)
+            jumps += std::abs (heard[i] - heard[i - 1]) > 3.0 * own ? 1 : 0;
+        expect (jumps <= 1, "ping-pong: LOOP END moved back behind the play position folds it into the loop in one move ("
+                    + num (jumps) + " jumps larger than the sine's own step)");
+    }
 }
 
 // A note sliding across the point where a darker band-limited copy takes over (a sample above its
@@ -1159,8 +1471,30 @@ void noBigClears()
         e->params()[pid::DelayOn] = 1.0f;
         for (int b = 0; b < 8; ++b) block (nullptr);
     }
-    expect (quality < 10.0 * typical, "changing QUALITY takes " + num (quality) + " ms in the block where it happens, against " + num (typical) + " ms for an ordinary block");
-    expect (delay < 10.0 * typical, "switching the delay off takes at most " + num (delay) + " ms in a block, against " + num (typical) + " ms");
+    expect (quality < cnoidal::test::timeLimit (10.0) * typical, "changing QUALITY takes " + num (quality) + " ms in the block where it happens, against " + num (typical) + " ms for an ordinary block");
+    expect (delay < cnoidal::test::timeLimit (10.0) * typical, "switching the delay off takes at most " + num (delay) + " ms in a block, against " + num (typical) + " ms");
+
+    // A reset (a host stopping, a bypass ending) with the delay and the reverb on: their lines are
+    // forgotten, not cleared, so the block after it costs no more than any other, and nothing of
+    // what was in them is heard
+    e->params()[pid::ReverbOn] = 1.0f;
+    e->params()[pid::DelayMix] = 1.0f;
+    for (int b = 0; b < 2000; ++b) block (b == 0 ? &on : nullptr);
+    double afterReset = 1.0e9;
+    float tail = 0.0f;
+    for (int round = 0; round < 5; ++round)
+    {
+        e->requestReset();
+        afterReset = std::min (afterReset, block (nullptr));
+        for (int b = 0; b < 3000; ++b)                                // a second at 192 kHz: as far back as the delay reaches
+        {
+            block (nullptr);
+            for (int i = 0; i < 64; ++i) tail = std::max ({ tail, std::abs (l[(size_t) i]), std::abs (r[(size_t) i]) });
+        }
+        for (int b = 0; b < 2000; ++b) block (b == 0 ? &on : nullptr);
+    }
+    expect (afterReset < cnoidal::test::timeLimit (10.0) * typical, "the block after a reset with the delay and the reverb on takes " + num (afterReset) + " ms, against " + num (typical) + " ms");
+    expect (tail == 0.0f, "and nothing of what was in them comes back (" + num (tail) + ")");
 }
 
 // =============================================================================================
@@ -1183,6 +1517,8 @@ const Case cases[] = {
     { "loop-end-step",         loopEndStep,         nullptr },
     { "overloud-sample",       overloudSample,      nullptr },
     { "slow-tempo",            slowTempo,           nullptr },
+    { "arp-host-loop",         arpHostLoop,         nullptr },
+    { "unison-changes",        unisonChanges,       nullptr },
     { "free-lfo-routes",       freeLfoRoutes,       nullptr },
     { "held-keys",             heldKeys,            nullptr },
     { "sub-triangle-aliases",  subTriangleAliases,  nullptr },

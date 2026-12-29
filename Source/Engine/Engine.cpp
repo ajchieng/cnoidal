@@ -120,9 +120,14 @@ void Engine::reset() noexcept
     {
         freeLfo[l].trigger (0.0f, kFreeLfoSeed + (uint32_t) l * 7919u);
         lockedPhase[l] = 0.0f;
+        lfoAhead[l] = 0.0;
     }
     for (int q = 0; q < kNumSeqs; ++q)
+    {
         freeSeq[q].trigger (ctx.seqFixedSeed[q]);
+        seqAhead[q] = 0.0;
+    }
+    lastTickPlaying = false;
     seqRng.seed (kSeqSeed);
     seqNoteCounter = 0;
     seqSeedTick = ~0ull;
@@ -249,6 +254,21 @@ void Engine::beginTick() noexcept
     std::memcpy (freeLfoValues, baseValue, sizeof (freeLfoValues));
     if (voicePlan.numEntries > 0)
         voicePlan.apply (globalSrc, baseNorm, info, freeLfoValues);
+
+    // A synced LFO or sequencer has its rate from the tempo; a route to RATE still speeds it up or
+    // slows it down, by the share the route adds, as it does for one that starts with each note.
+    // While the song plays, what that adds or takes away is kept as a distance from where the
+    // song position puts it, which starts again at nothing when the transport starts or jumps:
+    // with no route it stays locked to the song, and with one a passage played from its start
+    // comes out the same every time.
+    const double songMoved = ppq - lastTickPpq;
+    const double tickBeats = (double) kControlBlock * bpm / (60.0 * sr);
+    const bool songJumped = ! playing || ! lastTickPlaying || songMoved < -1.0e-9 || songMoved > 4.0 * tickBeats + 1.0e-9;
+    const auto rateShare = [this] (const float* p, int id, int rateIndex)
+    {
+        return (double) p[rateIndex] / std::max ((double) baseValue[id], 1.0e-4);
+    };
+
     for (int l = 0; l < kNumLfos; ++l)
     {
         const float* p = freeLfoValues + lfoParam (l, 0);
@@ -256,9 +276,12 @@ void Engine::beginTick() noexcept
         if (isOn (p[LfoP::Sync]))
         {
             const double beats = divisionBeats (toInt (p[LfoP::Div]));
+            const double share = rateShare (p, lfoParam (l, LfoP::Rate), LfoP::Rate);
             if (playing)
             {
-                double ph = ppq / beats + (double) p[LfoP::Phase];
+                if (songJumped) lfoAhead[l] = 0.0;
+                else            { lfoAhead[l] += (share - 1.0) * songMoved / beats; lfoAhead[l] -= std::floor (lfoAhead[l]); }
+                double ph = ppq / beats + (double) p[LfoP::Phase] + lfoAhead[l];
                 ph -= std::floor (ph);
                 if ((float) ph < lockedPhase[l] - 0.5f)            // wrapped: next random step
                 {
@@ -270,7 +293,7 @@ void Engine::beginTick() noexcept
                 freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, 0.0f, dt, 0.0f, 0.0f, p[LfoP::Smooth]);
             }
             else
-                freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, (float) (bpm / (60.0 * beats)), dt, 0.0f, 0.0f, p[LfoP::Smooth]);
+                freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, (float) (bpm / (60.0 * beats) * share), dt, 0.0f, 0.0f, p[LfoP::Smooth]);
         }
         else
             freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, p[LfoP::Rate], dt, 0.0f, 0.0f, p[LfoP::Smooth]);
@@ -293,9 +316,15 @@ void Engine::beginTick() noexcept
         if (isOn (p[SeqP::Sync]))
         {
             const double beats = divisionBeats (toInt (p[SeqP::Div]));
-            if (playing) f.pos = ppq / beats;
+            const double share = rateShare (p, seqParam (q, SeqP::Rate), SeqP::Rate);
+            if (playing)
+            {
+                if (songJumped) seqAhead[q] = 0.0;
+                else            seqAhead[q] += (share - 1.0) * songMoved / beats;
+                f.pos = ppq / beats + seqAhead[q];
+            }
             f.evaluate (f.pos, false, shapes.seq[q], s);
-            if (! playing) f.pos += bpm / (60.0 * beats) * dt;
+            if (! playing) f.pos += bpm / (60.0 * beats) * share * dt;
         }
         else
         {
@@ -303,6 +332,8 @@ void Engine::beginTick() noexcept
             f.pos += (double) p[SeqP::Rate] * dt;
         }
     }
+    lastTickPpq = ppq;
+    lastTickPlaying = playing;
 
     // voices
     numActive = 0;
@@ -369,19 +400,34 @@ Voice* Engine::allocateVoice() noexcept
     return best;
 }
 
-// Notes that start in the same control tick share the sequencers' seed and Per Note step.
-void Engine::prepareSeqNote() noexcept
+// Notes that start together share the sequencers' seed and Per Note step. Played on keys, a chord's
+// notes are rarely on the same sample (a hand, a strum, a humanised part spread them over some
+// milliseconds), so a note within 30 ms of the first of a chord still belongs to it. The
+// arpeggiator's notes are its own steps, however fast: they share only a control tick.
+void Engine::prepareSeqNote (bool fromArp) noexcept
 {
-    if (seqSeedTick == tickCount)
+    const uint64_t together = fromArp ? 0u : (uint64_t) std::max (1.0, std::round (0.03 * sr / (double) kControlBlock));
+    if (seqSeedTick != ~0ull && tickCount - seqSeedTick <= together)
         return;
     seqSeedTick = tickCount;
-    ctx.seqSeed = seqRng.nextU32();
+    // With the song playing, a note's dice (chance, random order) come from where in the song it
+    // starts, so a passage plays the same every time, and a bounce as it was heard. (From a
+    // generator, they depended on how many notes had been played before.)
+    if (playing)
+    {
+        uint64_t z = (uint64_t) std::llround (ppq * 960.0) + 0x9E3779B97F4A7C15ull;            // (ppq is where the note is, to a 960th of a beat)
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        ctx.seqSeed = (uint32_t) ((z ^ (z >> 31)) >> 16) | 1u;
+    }
+    else
+        ctx.seqSeed = seqRng.nextU32();
     ctx.seqNoteStep = seqNoteCounter++;
 }
 
-void Engine::noteOn (int ch, int note, float velocity) noexcept
+void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
 {
-    prepareSeqNote();
+    prepareSeqNote (fromArp);
     const int mode = toInt (baseValue[pid::VoiceMode]);
     const float glide = baseValue[pid::GlideTime];
     const bool glideLegatoOnly = isOn (baseValue[pid::GlideLegato]);
@@ -695,10 +741,17 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
     playing = transport.playing && clockOk;
     if (playing) ppq = transport.ppq;
 
+    // The effects and the master gain work tick by tick, on the control ticks the voices use, which
+    // run on from one host block to the next. Their values change only where a tick begins, and
+    // what ramps arrives where the tick ends: a host block that ends inside a tick goes only part
+    // of the way. So a route to an effect or to the master is heard the same at any block size
+    // (chunks counted from the start of each block made the host's block size decide when each
+    // value was read and how long each ramp was).
     int pos = 0, ev = 0;
     while (pos < numSamples)
     {
-        const int chunk = std::min (kFxChunk, numSamples - pos);
+        const int toTickEnd = tickLeft > 0 ? tickLeft : kControlBlock;
+        const int chunk = std::min ({ kFxChunk, toTickEnd, numSamples - pos });
         renderVoices (chunk, pos, events, numEvents, ev);
 
         // FM and folded waves can sit off-centre; take the offset out before it eats head-room
@@ -710,20 +763,20 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             chunkL[i] = dcOut[0] = yl; chunkR[i] = dcOut[1] = yr;
         }
 
-        fx.process (chunkL, chunkR, chunk, globalVal, fxOrder, bpm);
+        fx.process (chunkL, chunkR, chunk, globalVal, fxOrder, bpm, toTickEnd);
 
         // master
         const float volume = globalVal[pid::MasterVolume];
         const float gainTarget = volume <= -59.9f ? 0.0f : dbToGain (volume);
         if (masterFresh) { masterGain = gainTarget; masterFresh = false; }
-        const float gainStep = (gainTarget - masterGain) / (float) chunk;
+        const float gainStep = (gainTarget - masterGain) / (float) std::max (toTickEnd, chunk);
         float g = masterGain;
         for (int i = 0; i < chunk; ++i)
         {
             g += gainStep;
             chunkL[i] *= g; chunkR[i] *= g;
         }
-        masterGain = gainTarget;
+        masterGain = chunk < toTickEnd ? g : gainTarget;
 
         if (isOn (baseValue[pid::LimiterOn]))
             limiter.process (chunkL, chunkR, chunk);

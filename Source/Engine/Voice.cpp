@@ -487,8 +487,28 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
         const float target = bal[index];
         float b = mixFresh ? target : balPrev[index];
         balPrev[index] = target;
+        const float to = direct ? 1.0f : 0.0f;
+        float w = mixFresh ? to : directPrev[index];
+        if (w == to)
+            directPrev[index] = to;
 
-        if (direct)
+        if (w != to)
+        {
+            // DIRECT switched: the source moves from the filters to the output (or back) over
+            // 5 ms, not in one sample, which clicked whenever the filters changed the sound.
+            const float step = (to > w ? 1.0f : -1.0f) / (0.005f * engineRate), db = (target - b) * inv;
+            for (int i = 0; i < n; ++i)
+            {
+                w = step > 0.0f ? std::min (to, w + step) : std::max (to, w + step);
+                b += db;
+                const float f1 = (1.0f - w) * (1.0f - b), f2 = (1.0f - w) * b;
+                dL[i] += tL[i] * w;   dR[i] += tR[i] * w;
+                b1L[i] += tL[i] * f1; b1R[i] += tR[i] * f1;
+                b2L[i] += tL[i] * f2; b2R[i] += tR[i] * f2;
+            }
+            directPrev[index] = w;
+        }
+        else if (direct)
         {
             for (int i = 0; i < n; ++i) { dL[i] += tL[i]; dR[i] += tR[i]; }
         }
@@ -558,15 +578,22 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
             if (oscType[o] == OscType::Sample) smp[o].render (tL, tR, raw[o], n, smpSet[o]);
             else                               grn[o].render (tL, tR, raw[o], n, grnSet[o]);
 
-            // amplitude and ring modulation work on any source; phase modulation needs a wavetable
-            if (xmod && xs != o && oscXmodMode[o] != XmodMode::FM)
+            // Amplitude and ring modulation work on any source; phase modulation needs a wavetable.
+            // The depth moves across the block, as the wavetable oscillator's does: stepped once a
+            // tick, a moving depth buzzed at the tick rate.
+            const bool amRm = oscXmodMode[o] == XmodMode::AM || oscXmodMode[o] == XmodMode::RM;
+            const float xmTo = (xmod && xs != o && amRm) ? oscXmod[o] : 0.0f;
+            float xm = mixFresh ? xmTo : xmodDepthPrev[o];
+            xmodDepthPrev[o] = xmTo;
+            if ((xm > 0.0f || xmTo > 0.0f) && xs != o && amRm)
             {
                 const float* m = raw[xs];
-                const float xm = oscXmod[o];
+                const float dx = (xmTo - xm) * inv;
                 const bool am = oscXmodMode[o] == XmodMode::AM;
                 float* r = raw[o];
                 for (int i = 0; i < n; ++i)
                 {
+                    xm += dx;
                     const float gmod = am ? 1.0f - xm * (0.5f - 0.5f * m[i]) : 1.0f - xm * (1.0f - m[i]);
                     tL[i] *= gmod; tR[i] *= gmod; r[i] *= gmod;
                 }

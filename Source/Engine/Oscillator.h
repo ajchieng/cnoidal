@@ -79,6 +79,30 @@ struct UnisonLayout
 // =============================================================================================
 struct EdgeTable;                           // how Sync and Flip spread their jumps (Oscillator.cpp)
 
+// Unison voices UNISON has just taken away while a note sounds: still played for 5 ms, their level
+// going to nothing. (Stopped between two samples, they clicked.)
+struct UnisonDropping
+{
+    int   count = 0;                        // voices to play, the ones going included; 0 when none is going
+    float level = 0.0f;
+
+    void layoutChanged (bool fresh, int before, int now) noexcept
+    {
+        if (! fresh && before > now)       { count = std::max (count, before); level = 1.0f; }
+        else if (fresh || now >= count)    count = 0;
+    }
+    // The level the going voices reach at the end of a block of n samples.
+    float fade (int n, float sampleRate) noexcept
+    {
+        if (count == 0)
+            return 0.0f;
+        level = std::max (0.0f, level - (float) n / (0.005f * sampleRate));
+        if (level <= 0.0f)
+            count = 0;                      // (played this block once more, down to nothing)
+        return level;
+    }
+};
+
 class WavetableOsc
 {
 public:
@@ -125,9 +149,11 @@ private:
     float posPrev = 0.0f, warpPrev = 0.0f, xmodPrev = 0.0f;
     float ringPrev = 0.0f;                  // AM / RM depth at the end of the last block
     bool  inPiece = false;                  // render is playing one piece of a block (see render)
+    struct { float freq, level, pan, width, warp, xmod; } blockStart { 440.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f };   // the last block's targets
     UnisonLayout layout;
     int   layoutVoices = -1;
     float layoutDetune = -1.0f, layoutBlend = -1.0f;
+    UnisonDropping dropping;
     Rng   rng;
 };
 
@@ -165,6 +191,7 @@ private:
     UnisonLayout layout;
     int   layoutVoices = -1;
     float layoutDetune = -1.0f, layoutBlend = -1.0f;
+    UnisonDropping dropping;
     Rng   rng;
 };
 

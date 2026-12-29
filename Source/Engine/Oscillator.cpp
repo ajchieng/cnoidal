@@ -312,6 +312,18 @@ inline float harmonicsUnderFm (float lim, float carrier, float modInc, float dep
 // it is usually costs one read of the table and not two.
 constexpr float kOneCopyUntil = 0.75f;
 inline float brighterShare (float past) noexcept { return clamp01 ((1.0f - past) * (1.0f / (1.0f - kOneCopyUntil))); }
+
+// POSITION in frames, from 0 to the last. One within a hair of a whole frame is taken as on it. A
+// piece of a block (WavetableOsc::render) ends on whole frame k, handed over as k / last, and back
+// in frames that has to be k exactly: it decides which pair of frames the piece plays. The product
+// can come out a hair either side of k, the more so as the compiler may fuse it into what is done
+// with it next (-ffp-contract=fast); built with the thread sanitizer, every upward crossing stepped.
+inline float framesAt (float pos, int numFrames) noexcept
+{
+    const float at = clamp01 (pos) * (float) (numFrames - 1);
+    const float whole = std::round (at);
+    return std::abs (at - whole) < 1.0e-4f ? whole : at;
+}
 } // namespace
 
 // =============================================================================================
@@ -484,7 +496,7 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
     if (! fresh && ! inPiece && s.table != nullptr && n > 1 && s.table->numFrames() > 1)
     {
         const float last = (float) (s.table->numFrames() - 1);
-        const float from = posPrev, to = clamp01 (s.pos) * last;
+        const float from = posPrev, to = framesAt (s.pos, s.table->numFrames());
         const int crossings = std::abs ((int) std::floor (to) - (int) std::floor (from));
         if (crossings > 0 && std::abs (to - from) > 1.0e-6f)
         {
@@ -502,19 +514,31 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
                     targets[pieces++] = from + (to - from) * (float) j / (float) kMostPieces;
             targets[pieces++] = to;
 
+            // Each piece also takes its share of every other ramp the block makes (level, pan,
+            // pitch, warp, FM and AM depth): given the block's targets, the first piece did all of
+            // the tick's change and the rest of it stayed flat, a zipper at the rate of the crossings.
             inPiece = true;
             int done = 0;
             for (int j = 0; j < pieces && done < n; ++j)
             {
                 int end = j == pieces - 1 ? n : (int) std::lround ((targets[j] - from) / (to - from) * (float) n);
                 end = clampi (end, done + 1, n - (pieces - 1 - j > 0 ? 1 : 0));
+                const float t = (float) end / (float) n;
+                const auto along = [t] (float a, float b) { return a + (b - a) * t; };
                 Settings piece = s;
                 piece.pos = targets[j] / last;
+                piece.freq = blockStart.freq > 0.0f && s.freq > 0.0f ? blockStart.freq * std::pow (s.freq / blockStart.freq, t) : s.freq;
+                piece.level = along (blockStart.level, s.level);
+                piece.pan = along (blockStart.pan, s.pan);
+                piece.width = along (blockStart.width, s.width);
+                piece.warp = along (blockStart.warp, s.warp);
+                piece.xmod = along (blockStart.xmod, s.xmod);
                 if (s.xmodSignal != nullptr) piece.xmodSignal = s.xmodSignal + done;
                 render (outL + done, outR + done, raw + done, end - done, piece);
                 done = end;
             }
             inPiece = false;
+            blockStart = { s.freq, s.level, s.pan, s.width, s.warp, s.xmod };
             return;
         }
     }
@@ -532,15 +556,28 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
         layout.compute (voices, s.detune, s.blend);
         if (! fresh && old >= 1 && voices > old)        // voices added while the note sounds; a new note set its own phases
             for (int u = old; u < voices; ++u) { phase[u] = rng.nextU32(); inc[u] = 0; gL[u] = gR[u] = 0.0f; }
+        // Voices taken away while the note sounds go on for 5 ms more, their level going to nothing
+        // (stopped between two samples, they clicked). The layout keeps their pitch and place in the
+        // stereo field: compute() leaves the entries above `voices` alone.
+        dropping.layoutChanged (fresh, old, voices);
         layoutVoices = voices; layoutDetune = s.detune; layoutBlend = s.blend;
     }
 
     const Wavetable& wt = *s.table;
     const int numFrames = wt.numFrames();
-    const float posAbs = clamp01 (s.pos) * (float) (numFrames - 1);
-    const int fA = std::min ((int) posAbs, numFrames - 1);
+    const float posAbs = framesAt (s.pos, numFrames);
+    int fA = std::min ((int) posAbs, numFrames - 1);
+    float fracEnd = posAbs - (float) fA;
+    // Coming up onto a whole frame k (a piece ends on one at every upward crossing, and the top of
+    // the table is one), the block is still in the pair below it and ends there with the morph
+    // whole. Taken as the start of the pair above, frame k would play from the block's first
+    // sample: a step at every upward crossing. (Coming down onto k is already in its own pair.)
+    if (! fresh && fA > 0 && fracEnd == 0.0f && posPrev < posAbs)
+    {
+        --fA;
+        fracEnd = 1.0f;
+    }
     const int fB = std::min (fA + 1, numFrames - 1);
-    const float fracEnd = posAbs - (float) fA;
     const float fracStart = fresh ? fracEnd : clamp (posPrev - (float) fA, 0.0f, 1.0f);
     const bool single = (fA == fB) || (fracEnd == 0.0f && fracStart == 0.0f);
     const float inv = 1.0f / (float) n;
@@ -571,7 +608,9 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
     const float modIncBase = ownPitch ? baseInc : std::min (s.xmodFreq * invSr, 0.5f);
     const float tail = fmEnd > 0.0f ? fmTail (lim, std::max (baseInc * slope, 1.0e-9f), modIncBase, fmEnd) : 0.0f;
 
-    for (int u = 0; u < voices; ++u)
+    const int playing = std::max (voices, dropping.count);
+    const float leaving = dropping.fade (n, sr);
+    for (int u = 0; u < playing; ++u)
     {
         const float incF = std::min (baseInc * layout.ratio[u], 0.49f);
         const uint32_t incT = (uint32_t) ((double) incF * 4294967296.0);
@@ -584,8 +623,9 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
 
         float pl, pr;
         panGains (s.pan + layout.panPos[u] * s.width, pl, pr);
-        const float tL = s.level * layout.gain[u] * pl, tR = s.level * layout.gain[u] * pr;
-        const float gm = layout.gain[u];
+        const float gu = layout.gain[u] * (u >= voices ? leaving : 1.0f);
+        const float tL = s.level * gu * pl, tR = s.level * gu * pr;
+        const float gm = gu;
         float gl = fresh ? tL : gL[u], gr = fresh ? tR : gR[u];
         const float dgl = (tL - gl) * inv, dgr = (tR - gr) * inv;
 
@@ -942,6 +982,8 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
     }
 
     posPrev = posAbs; warpPrev = warpEnd; xmodPrev = fmEnd; ringPrev = ringEnd;
+    if (! inPiece)
+        blockStart = { s.freq, s.level, s.pan, s.width, s.warp, s.xmod };
     fresh = false;
 }
 
@@ -972,7 +1014,15 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
         const int old = layoutVoices;
         layout.compute (voices, s.detune, s.blend);
         if (! fresh && old >= 1 && voices > old)
-            for (int u = old; u < voices; ++u) { pos[u] = pos[0]; dir[u] = dir[0]; done[u] = done[0]; gL[u] = gR[u] = 0.0f; }
+            for (int u = old; u < voices; ++u)
+            {
+                // A few milliseconds from voice 1, as at note-on: in step with it, the added voices
+                // added up in phase and played about 12 dB louder until the detune pulled them apart.
+                const double apart = (double) rng.uni() * 0.005 * smp.sampleRate;
+                pos[u] = std::clamp (pos[0] + (dir[0] < 0.0f ? -apart : apart), 0.0, last);
+                dir[u] = dir[0]; done[u] = done[0]; looped[u] = looped[0]; gL[u] = gR[u] = 0.0f;
+            }
+        dropping.layoutChanged (fresh, old, voices);                         // (as the wavetable oscillator does)
         layoutVoices = voices; layoutDetune = s.detune; layoutBlend = s.blend;
     }
 
@@ -993,9 +1043,10 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
     }
 
     // Loop region, in frames. A loop over the whole of a seamless sample is all of it: the frame
-    // after the last is the first again (as one frame shorter, it would skip one on every pass).
-    const bool forward = s.loopMode == LoopMode::Forward && ! s.reverse;
-    const bool whole = smp.seamless && forward && clamp01 (s.loopStart) <= 0.0f && clamp01 (s.loopEnd) >= 1.0f;
+    // after the last is the first again (as one frame shorter, it would skip one on every pass,
+    // forward or in REVERSE).
+    const bool loops = s.loopMode == LoopMode::Forward;
+    const bool whole = smp.seamless && loops && clamp01 (s.loopStart) <= 0.0f && clamp01 (s.loopEnd) >= 1.0f;
     double ls = (double) clamp01 (s.loopStart) * last;
     double le = whole ? (double) N : (double) clamp01 (s.loopEnd) * last;
     if (le < ls + 16.0) { le = std::min (last, ls + 16.0); ls = std::max (0.0, le - 16.0); }
@@ -1004,16 +1055,23 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
     // With nothing before the loop start and nothing after its end to fade with (a loop over the
     // whole of a sample that is not seamless: LOOP START and LOOP END where they start out), the
     // loop starts later by the fade's length, so the fade has the audio before that to borrow.
-    if (! whole && forward && wanted >= 2.0 && ls < 2.0 && last - 2.0 - le < 2.0)
+    if (! whole && loops && wanted >= 2.0 && ls < 2.0 && last - 2.0 - le < 2.0)
         ls += wanted;
     const double loopLen = le - ls;
-    const double xf = whole ? 0.0 : std::min (wanted, ls);      // the fade borrows audio from before the loop start ...
-    const bool useXfade = forward && xf >= 2.0;
+    // The fade borrows audio from beyond one end of the loop, whichever has more room (with a
+    // little before the start and plenty after the end, the fade used to shrink to the little).
+    // Audio from before the start (xf) fades in as the position nears the end, so that where it
+    // jumps back to is where the fade has arrived; audio from after the end (xfAfter) carries on
+    // for a moment once round, and fades into the start. Played in REVERSE, the two change places:
+    // what follows the start, going down, is the audio after the end.
+    const double roomBefore = whole || ! loops ? 0.0 : std::min (wanted, ls);
+    const double roomAfter  = whole || ! loops ? 0.0 : std::min (wanted, last - 2.0 - le);
+    const bool beforeSide = roomBefore >= roomAfter;
+    const double xf = beforeSide ? roomBefore : 0.0;
+    const bool useXfade = xf >= 2.0;
     const double xfStart = le - xf;
     const float xfInv = useXfade ? (float) (1.0 / xf) : 0.0f;
-    // ... or, with nothing there, from after the loop end: once round, the audio carries on from
-    // the end for a moment and fades into the loop's start
-    const double xfAfter = (! whole && ! useXfade && forward) ? std::min (wanted, last - 2.0 - le) : 0.0;
+    const double xfAfter = beforeSide ? 0.0 : roomAfter;
     const bool useAfter = xfAfter >= 2.0;
     const float afterInv = useAfter ? (float) (1.0 / xfAfter) : 0.0f;
 
@@ -1021,12 +1079,15 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
     const bool stereo = smp.numChannels > 1;
     const float inv = 1.0f / (float) n;
 
-    for (int u = 0; u < voices; ++u)
+    const int playing = std::max (voices, dropping.count);
+    const float leaving = dropping.fade (n, sr);
+    for (int u = 0; u < playing; ++u)
     {
         float pl, pr;
         panGains (s.pan + layout.panPos[u] * s.width, pl, pr);
-        const float tL = s.level * layout.gain[u] * pl, tR = s.level * layout.gain[u] * pr;
-        const float gm = layout.gain[u];
+        const float gu = layout.gain[u] * (u >= voices ? leaving : 1.0f);       // (a voice taken away fades out)
+        const float tL = s.level * gu * pl, tR = s.level * gu * pr;
+        const float gm = gu;
         float gl = fresh ? tL : gL[u], gr = fresh ? tR : gR[u];
         const float dgl = (tL - gl) * inv, dgr = (tR - gr) * inv;
         gL[u] = tL; gR[u] = tR;
@@ -1063,7 +1124,10 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
                 vr += ((stereo ? hermite (nR + in, tn) : nl) - vr) * darker;
             }
 
-            if (useXfade && p >= xfStart)
+            // (forward, the fade with what is before the start comes before the jump and the one
+            // with what is after the end after it; in REVERSE the other way round)
+            const bool down = d < 0.0f;
+            if (useXfade && p >= xfStart && (! down || looped[u]))
             {
                 // LOOP END can be moved back past the play position (a stepped LFO, automation, a
                 // shorter sample): beyond the loop end the far side plays alone, it is not extrapolated.
@@ -1075,7 +1139,7 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
                 vl += (wl - vl) * w;
                 vr += ((stereo ? hermite (dR + iq, tq) : wl) - vr) * w;
             }
-            else if (useAfter && looped[u] && p < ls + xfAfter)
+            else if (useAfter && p < ls + xfAfter && (down || looped[u]))
             {
                 const float w = clamp01 ((float) (p - ls) * afterInv);  // 0 at the loop start: all of what follows the end
                 const double q = (p + loopLen) * scale;
@@ -1100,12 +1164,20 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
                 // One loop length back is the ordinary case. More than one out (the loop was moved
                 // or is shorter than a step) folds the whole way in, or the position runs off to the end.
                 if (d > 0.0f) { if (p >= le) { looped[u] = true; if ((p -= loopLen) >= le) p = ls + std::fmod (p - ls, loopLen); } }
-                else          { if (p < ls  && (p += loopLen) < ls)  p = le - std::fmod (le - p, loopLen); }
+                else          { if (p < ls)  { looped[u] = true; if ((p += loopLen) < ls) p = le - std::fmod (le - p, loopLen); } }
             }
-            else
+            else if ((d > 0.0f && p >= le) || (d < 0.0f && p < ls))
             {
-                if (d > 0.0f && p >= le)      { p = 2.0 * le - p; d = -1.0f; }
-                else if (d < 0.0f && p < ls)  { p = 2.0 * ls - p; d = 1.0f; }
+                // Ping-pong: a position that leaves the loop is folded back into it, as if it had
+                // bounced off its ends all the way. (Reflected once, an overshoot of more than a
+                // loop length, as when LOOP END is moved back behind the position, landed outside
+                // the loop, and bounced off the other end and back again in the samples after.)
+                // One still on its way into the loop (from START, before it) plays on into it.
+                const double period = 2.0 * loopLen;
+                double x = std::fmod (p - ls, period);
+                if (x < 0.0) x += period;
+                if (x > loopLen) { p = le - (x - loopLen); d = -d; }
+                else               p = ls + x;
             }
 
             if (p < 0.0) p = 0.0; else if (p > top) p = top;

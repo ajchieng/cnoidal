@@ -4,6 +4,7 @@
 //   CnoidalEngineTests            run everything
 //   CnoidalEngineTests --quick    fewer random patches
 
+#include "Engine/Effects.h"
 #include "Engine/Engine.h"
 #include "Engine/Fft.h"
 #include "Engine/TextureFactory.h"
@@ -15,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -189,14 +191,39 @@ void parameterTable()
         expect (parses, "formatted default can be read back", p.id + " '" + text + "'");
         if (parses)
             expect (std::abs (p.toNorm (parsed) - p.toNorm (p.def)) < 0.02f, "formatted default parses back", p.id + " '" + text + "'");
+
+        // what the plug-in shows can be typed back in as it is shown
+        bool typedBack = true;
+        std::string refused;
+        for (float norm : { 0.0f, 0.13f, 0.5f, 0.87f, 1.0f })
+        {
+            const std::string shown = p.format (p.toValue (norm));
+            float back = 0.0f;
+            if (! p.parse (shown, back, true)) { typedBack = false; refused = shown; }
+        }
+        expect (typedBack, "every value as shown can be typed back", p.id + " '" + refused + "'");
+    }
+
+    // a decimal comma, and text that is not a value for the parameter
+    {
+        const auto typed = [] (const char* id, const char* text, float& v) { return paramInfo (findParam (id)).parse (text, v, true); };
+        float v = 0.0f;
+        expect (typed ("fxf_cutoff", "2,5k", v) && std::abs (v - 2500.0f) < 0.5f, "\"2,5k\" is 2500 Hz", std::to_string (v));
+        expect (typed ("fxf_cutoff", "1,2 kHz", v) && std::abs (v - 1200.0f) < 0.5f, "\"1,2 kHz\" is 1200 Hz", std::to_string (v));
+        expect (typed ("vel_sens", "37,5", v) && std::abs (v - 0.375f) < 1.0e-4f, "\"37,5\" is 37.5 %", std::to_string (v));
+        expect (! typed ("fxf_cutoff", "440 bananas", v), "\"440 bananas\" is not typed in as 440 Hz");
+        expect (! typed ("fxf_cutoff", "1,2,3", v), "nor is \"1,2,3\"");
+        expect (paramInfo (findParam ("fxf_cutoff")).parse ("440 bananas", v) && std::abs (v - 440.0f) < 0.5f,
+                "(a file's text is still read as far as it is understood)");
     }
 }
 
-// Audio Unit hosts know a parameter by its place in a list that is sorted by ParamInfo::since and
-// otherwise keeps the table's order. So the parameters of release 1, in the table's order, must
-// stay exactly the 323 that 1.1.0 shipped, in the order it had them: this is their ids, one to a
-// line, hashed (FNV-1a). A parameter added, removed, renamed or moved among them changes it, and
-// then automation in projects saved with 1.1.0 lands on the wrong controls.
+// Audio Unit hosts know a parameter by its place in a list that is sorted by ParamInfo::since, and
+// within each release by a hash of the id (JUCE's wrapper does this). So the parameters of
+// release 1 must stay exactly the 323 that 1.1.0 shipped: this is their ids, one to a line, in
+// the table's order, hashed (FNV-1a). A parameter added, removed or renamed among them changes it,
+// and then automation in projects saved with 1.1.0 lands on the wrong controls. (So does one moved
+// among them, which the hosts would not mind: the test is stricter than it needs to be.)
 void parameterOrder()
 {
     uint64_t hash = 0xcbf29ce484222325ull;
@@ -375,6 +402,47 @@ void waveTools()
             "sine " + num (sine->topHarmonic (0)) + " saw " + num (saw->topHarmonic (0)));
 }
 
+// Imported wavetables: a cycle of any length keeps its own harmonics and gains no others, and one
+// bad sample in a frame costs that sample, not the frame
+void importedTables()
+{
+    const int N = Wavetable::kFrameSize;
+    std::vector<float> mags ((size_t) (N / 2 - 1));
+    for (const int length : { 600, 256, 1000, 4096 })
+    {
+        const int top = std::min ((length - 1) / 2, N / 2 - 1);     // the highest harmonic it can hold, and a frame can
+        std::vector<float> saw ((size_t) length);
+        const int made = length / 2 - 1;                             // every harmonic the cycle can hold
+        for (int n = 0; n < length; ++n)
+        {
+            double v = 0.0;
+            for (int h = 1; h <= made; ++h) v += std::sin (kTwoPi * h * n / length) / h;
+            saw[(size_t) n] = (float) (0.5 * v);
+        }
+        const auto table = Wavetable::fromAudio ("saw", saw.data(), length, length);
+        wave::harmonics (table->sourceFrame (0), mags.data(), (int) mags.size());
+        float stray = 0.0f, wrong = 0.0f;
+        for (int h = 2; h <= (int) mags.size(); ++h)
+        {
+            const float want = h <= top ? mags[0] / (float) h : 0.0f;
+            if (h > top) stray = std::max (stray, mags[(size_t) (h - 1)] / mags[0]);
+            else         wrong = std::max (wrong, std::abs (mags[(size_t) (h - 1)] - want) / mags[0]);
+        }
+        expect (stray < 1.0e-4f && wrong < 1.0e-4f, "a cycle of any length keeps its own harmonics and gains none above them",
+                "length " + num (length) + ": strays up to " + num (20.0 * std::log10 (stray + 1.0e-12)) + " dB, harmonics off by up to "
+                    + num (20.0 * std::log10 (wrong + 1.0e-12)) + " dB of the first");
+    }
+
+    std::vector<float> frames ((size_t) (2 * N));
+    wave::makeShape (wave::Shape::Saw, frames.data());
+    wave::makeShape (wave::Shape::Saw, frames.data() + N);
+    frames[(size_t) (N + 100)] = std::numeric_limits<float>::quiet_NaN();
+    const auto table = Wavetable::fromFrames ("bad", frames.data(), 2, Wavetable::Normalize::PerFrame);
+    float peak = 0.0f;
+    for (int n = 0; n < N; ++n) peak = std::max (peak, std::abs (table->sourceFrame (1)[n]));
+    expect (peak > 0.9f, "one sample that is not a number does not silence its frame", "peak " + num (peak));
+}
+
 void tuning()
 {
     for (double sr : { 44100.0, 48000.0, 96000.0 })
@@ -398,6 +466,28 @@ void tuning()
                     "note " + num (note) + " at " + num (sr) + " Hz: " + num (got) + " Hz instead of " + num (want));
             engine->reset();
         }
+    }
+
+    // A tuning table with pitches that are not numbers, or far off the keyboard: those keys play,
+    // at their own pitch or at the edge, and nothing reaches the output that is not a number
+    {
+        auto engine = std::make_unique<Engine>();
+        engine->prepare (48000.0);
+        engine->setResources (resources());
+        ParamValues p;
+        p[oscParam (0, OscP::Type)] = (float) OscType::Sample;
+        engine->params() = p;
+        Tuning t;
+        t.pitch[60] = std::numeric_limits<float>::quiet_NaN();
+        t.pitch[61] = std::numeric_limits<float>::infinity();
+        t.pitch[62] = 1.0e9f;
+        engine->setTuning (t);
+        engine->reset();
+        const Audio a = render (*engine, { on (0, 60), on (0, 61), on (0, 62) }, 24000);
+        bool finite = true;
+        for (size_t i = 0; i < a.l.size(); ++i) finite = finite && std::isfinite (a.l[i]) && std::isfinite (a.r[i]);
+        expect (finite && a.rms (4800) > 1.0e-3, "keys whose tuning is not a number, or far off the keyboard, still play",
+                "rms " + num (a.rms (4800)));
     }
 }
 
@@ -474,14 +564,134 @@ void blockSizes()
     expect (std::memcmp (again.l.data(), reference.l.data(), sizeof (float) * (size_t) total) == 0
          && std::memcmp (again.r.data(), reference.r.data(), sizeof (float) * (size_t) total) == 0, "a render after a reset repeats exactly");
 
-    // the phaser and the multiband compressor work in 16-sample steps counted from the start of
-    // each host block, so they may differ a little (far below audibility) when a block is cut oddly
+    // every effect on: they too work on the control ticks, which run on across host blocks. A
+    // ramp cut by a block boundary goes on from where it stopped, which is not the same to the
+    // last bit, and the delay, reverb and phaser feedback carry those last bits round: each effect
+    // alone stays within about -100 dB, all of them together within about -80 dB.
     for (int fx = 0; fx < Fx::Count; ++fx) p[fxOnParam (fx)] = 1.0f;
     engine->params() = p;
     engine->reset();
     const Audio everything = render (*engine, events, total, 256);
-    compare (everything, 5.0e-3f, "all effects on: the host's block size changes next to nothing");
+    compare (everything, 3.0e-4f, "all effects on: the host's block size changes nothing that can be heard");
+
+    // and a fast LFO on the effects and the master: each value is read where a tick begins and
+    // each ramp ends where the tick does, wherever the host's blocks begin and end
+    ModMatrix routed = m;
+    routed.add (ModSrc::Lfo1, pid::MasterVolume, 0.4f, true);
+    routed.add (ModSrc::Lfo1, pid::FxfCutoff, 0.5f, true);
+    routed.add (ModSrc::Lfo1, pid::DistDrive, 0.5f, true);
+    routed.add (ModSrc::Lfo1, pid::ChorusDelay, 0.5f, true);
+    routed.add (ModSrc::Lfo1, pid::PhaserFreq, 0.5f, true);
+    routed.add (ModSrc::Lfo1, pid::EqMidGain, 0.5f, true);
+    routed.add (ModSrc::Lfo1, pid::DelayMix, 0.5f, true);
+    engine->setModMatrix (routed);
+    p[lfoParam (0, LfoP::Rate)] = 25.0f;
+    engine->params() = p;
+    engine->reset();
+    const Audio modulated = render (*engine, events, total, 256);
+    compare (modulated, 3.0e-4f, "an LFO on the effects and the master: the host's block size changes nothing that can be heard");
     engine->setModMatrix (ModMatrix());
+}
+
+// The reverb does what its comments say: a centred sound's tail is as loud on both sides, below
+// 150 Hz the tail is mono, no line is read before the shortest one has filled (at any sample rate,
+// with SIZE and MOD at their largest), and the tail dies away by 60 dB in about DECAY seconds.
+void reverb()
+{
+    struct Wet { std::vector<float> l, r; };
+    const auto play = [] (float rate, std::vector<float> l, std::vector<float> r, ParamValues& p)
+    {
+        ReverbFx rv;
+        rv.prepare (rate);
+        for (size_t at = 0; at < l.size(); at += 64)
+        {
+            const int n = (int) std::min<size_t> (64, l.size() - at);
+            rv.process (l.data() + at, r.data() + at, n, p.v);
+        }
+        return Wet { std::move (l), std::move (r) };
+    };
+    const auto rmsOf = [] (const std::vector<float>& x, size_t from)
+    {
+        double sum = 0.0;
+        for (size_t i = from; i < x.size(); ++i) sum += (double) x[i] * x[i];
+        return std::sqrt (sum / (double) (x.size() - from));
+    };
+
+    ParamValues p;
+    p[pid::ReverbMix] = 1.0f;                                   // the tail alone
+    const size_t n = 4 * 48000;
+
+    // a centred tone, held, at several pitches
+    double worst = 0.0;
+    for (double f : { 82.4, 146.8, 220.0, 440.0, 880.0, 1760.0 })
+    {
+        std::vector<float> x (n);
+        for (size_t i = 0; i < n; ++i) x[i] = 0.3f * (float) std::sin (2.0 * kPi * f * (double) i / 48000.0);
+        const Wet w = play (48000.0f, x, x, p);
+        worst = std::max (worst, std::abs (20.0 * std::log10 (rmsOf (w.l, n / 2) / rmsOf (w.r, n / 2))));
+    }
+    expect (worst < 0.2, "the reverb of a centred tone is as loud on the left as on the right", "out by up to " + num (worst) + " dB");
+
+    // two unrelated noises: below 150 Hz the tail is the same on both sides
+    {
+        std::mt19937 gen (7);
+        std::normal_distribution<float> noise (0.0f, 0.2f);
+        std::vector<float> a (n), b (n);
+        for (size_t i = 0; i < n; ++i) { a[i] = noise (gen); b[i] = noise (gen); }
+        const Wet w = play (48000.0f, a, b, p);
+        // what is left of the sum and of the difference after four one-pole low-passes at 40 Hz
+        const double c = 1.0 - std::exp (-2.0 * kPi * 40.0 / 48000.0);
+        double sumLp[4] {}, diffLp[4] {}, sumE = 0.0, diffE = 0.0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            double x = (double) w.l[i] + w.r[i], y = (double) w.l[i] - w.r[i];
+            for (int k = 0; k < 4; ++k) { sumLp[k] += c * (x - sumLp[k]); x = sumLp[k]; diffLp[k] += c * (y - diffLp[k]); y = diffLp[k]; }
+            if (i > n / 2) { sumE += x * x; diffE += y * y; }
+        }
+        const double side = 10.0 * std::log10 (diffE / sumE);
+        expect (side < -20.0, "below 150 Hz the reverb's tail is mono", "what differs between the sides is " + num (side) + " dB against what they share");
+    }
+
+    // an impulse, SIZE and MOD at the top: the first 40 ms are silent (the shortest line is 44 ms)
+    ParamValues big;
+    big[pid::ReverbMix] = 1.0f; big[pid::ReverbSize] = 1.0f; big[pid::ReverbMod] = 1.0f; big[pid::ReverbPredelay] = 0.0f;
+    for (float rate : { 44100.0f, 48000.0f, 52450.0f, 61200.0f, 96000.0f, 352800.0f, 384000.0f })
+    {
+        const size_t len = (size_t) (rate * 0.8f), at = (size_t) (rate * 0.44f);
+        std::vector<float> x (len, 0.0f);
+        x[at] = 1.0f;
+        const Wet w = play (rate, x, x, big);
+        float early = 0.0f, later = 0.0f;
+        for (size_t i = at; i < len; ++i)
+            (i < at + (size_t) (0.04f * rate) ? early : later) = std::max ({ i < at + (size_t) (0.04f * rate) ? early : later, std::abs (w.l[i]), std::abs (w.r[i]) });
+        expect (early < 1.0e-6f && later > 1.0e-3f, "with SIZE and MOD at the top, no reverb line is read too early", num (rate) + " Hz: " + num (early) + " in the first 40 ms");
+    }
+
+    // a burst of noise: the time the tail takes to fall by 60 dB (from its fall between -5 and -35 dB)
+    for (float decay : { 1.0f, 2.5f, 6.0f })
+    {
+        ParamValues q;
+        q[pid::ReverbMix] = 1.0f; q[pid::ReverbDecay] = decay; q[pid::ReverbDamp] = 0.0f; q[pid::ReverbMod] = 0.0f;
+        q[pid::ReverbLowCut] = 20.0f; q[pid::ReverbHighCut] = 20000.0f; q[pid::ReverbPredelay] = 0.0f;
+        const size_t len = (size_t) (48000.0f * (decay * 1.5f + 1.0f));
+        std::mt19937 gen (3);
+        std::normal_distribution<float> noise (0.0f, 0.2f);
+        std::vector<float> x (len, 0.0f);
+        for (size_t i = 0; i < 480; ++i) x[i] = noise (gen);
+        const Wet w = play (48000.0f, x, x, q);
+        std::vector<double> left (len);
+        double acc = 0.0;
+        for (size_t i = len; i-- > 0;) { acc += (double) w.l[i] * w.l[i] + (double) w.r[i] * w.r[i]; left[i] = acc; }
+        double t5 = -1.0, t35 = -1.0;
+        for (size_t i = 0; i < len && t35 < 0.0; ++i)
+        {
+            const double db = 10.0 * std::log10 (left[i] / left[0]);
+            if (t5 < 0.0 && db < -5.0) t5 = (double) i / 48000.0;
+            if (db < -35.0) t35 = (double) i / 48000.0;
+        }
+        const double rt60 = 2.0 * (t35 - t5);
+        expect (t5 >= 0.0 && std::abs (rt60 / decay - 1.0) < 0.15, "the reverb's tail falls by 60 dB in about DECAY", "DECAY " + num (decay) + " s: " + num (rt60) + " s");
+    }
 }
 
 // An oscillator with DIRECT on skips both filters: it sounds as if the filters were off.
@@ -509,6 +719,25 @@ void oscDirect()
             "rms " + num (filtered.rms (4800)) + " against " + num (dry.rms (4800)));
     expect (direct.l == dry.l && direct.r == dry.r, "DIRECT sends the oscillator past the filter",
             "rms " + num (direct.rms (4800)) + " against " + num (dry.rms (4800)));
+
+    // DIRECT switched while a note sounds: from the filter to the output over a few milliseconds,
+    // not in one sample (a sine, so that any step larger than its own is the switch's)
+    engine->setResources (resources ("Sine"));
+    p[filterParam (0, FltP::On)] = 1.0f;
+    p[oscParam (0, OscP::Direct)] = 0.0f;
+    engine->params() = p;
+    engine->reset();
+    const Audio before = render (*engine, { on (0, 72) }, 24000);
+    p[oscParam (0, OscP::Direct)] = 1.0f;
+    engine->params() = p;
+    const Audio after = render (*engine, {}, 4800);
+    double own = 0.0, at = 0.0;
+    for (size_t i = 12001; i < before.l.size(); ++i) own = std::max (own, (double) std::abs (before.l[i] - before.l[i - 1]));
+    at = std::abs (after.l[0] - before.l.back());
+    for (size_t i = 1; i < after.l.size(); ++i) at = std::max (at, (double) std::abs (after.l[i] - after.l[i - 1]));
+    const double sineOwn = kTwoPi * 523.25 / 48000.0 * std::max ((double) dry.peak(), 1.0e-6);
+    expect (at < 1.5 * std::max (own, sineOwn), "switching DIRECT in a held note does not click",
+            "largest step " + num (at) + " against the sound's own " + num (std::max (own, sineOwn)));
 }
 
 void voiceLimit()
@@ -804,20 +1033,24 @@ void sequencers()
         expect (std::abs (st.evaluate (100.0, true, pat, o) - 1.0f) < 1.0e-6f && st.index == 3, "One Shot holds the last step");
     }
 
-    // playing on or jumping to a step gives the same result, with chance and random order
+    // playing on or jumping to a step gives the same result, with chance and random order, also
+    // with chances so low that long runs of steps do not fire (a held value used to last for ever
+    // when played on, and two cycles when jumped to)
+    for (const float chance : { 0.5f, 0.2f, 0.05f })
     {
         SeqPattern c = pat;
-        for (int i = 0; i < 4; ++i) c.chance[i] = 0.5f;
+        for (int i = 0; i < 4; ++i) c.chance[i] = chance;
         SeqSettings r = s; r.dir = SeqDir::Random;
         SeqState played; played.trigger (99u);
-        bool same = true;
-        for (int k = 0; k < 64; ++k)
+        int differ = 0;
+        for (int k = 0; k < 800; ++k)
         {
             const float v = played.evaluate (k + 0.5, false, c, r);
             SeqState jumped; jumped.trigger (99u);
-            same = same && std::abs (jumped.evaluate (k + 0.5, false, c, r) - v) < 1.0e-6f;
+            differ += std::abs (jumped.evaluate (k + 0.5, false, c, r) - v) < 1.0e-6f ? 0 : 1;
         }
-        expect (same, "a step comes out the same whether played to or jumped to");
+        expect (differ == 0, "a step comes out the same whether played to or jumped to",
+                "chance " + std::to_string (chance) + ": " + std::to_string (differ) + " of 800 differ");
     }
 
     // ---- in the engine ----
@@ -873,6 +1106,18 @@ void sequencers()
         engine->reset();
         const Audio chord = render (*engine, { on (0, 60), on (0, 64), on (0, 67) }, len);
         expect (chord.rms ((size_t) (len / 4), (size_t) len) > first * 1.5, "the notes of a chord share one step");
+
+        // so do the notes of a chord played by hand, some milliseconds apart (and not in one control tick)
+        engine->reset();
+        const Audio strum = render (*engine, { on (0, 60), on (37, 64), on ((int) (0.02 * sr), 67) }, len);
+        expect (strum.rms ((size_t) (len / 4), (size_t) len) > first * 1.5, "the notes of a chord played 20 ms apart share one step",
+                num (strum.rms ((size_t) (len / 4), (size_t) len)) + " against one note's " + num (first));
+
+        // while a note 50 ms after the first is a note of its own, on the next (silent) step
+        engine->reset();
+        const Audio later = render (*engine, { on (0, 60), on ((int) (0.05 * sr), 64) }, len);
+        expect (later.rms ((size_t) (len / 4), (size_t) len) < first * 1.2, "a note 50 ms later takes the next step",
+                num (later.rms ((size_t) (len / 4), (size_t) len)) + " against one note's " + num (first));
     }
 
     // free-running and locked to the song position: the same step whichever point playback starts from
@@ -937,6 +1182,25 @@ void sequencers()
         expect (ref.rms() > 0.005 && worst <= 1.0e-6f * ref.peak(), "sequencers do not depend on the host's block size",
                 num (20.0 * std::log10 (worst / ref.peak() + 1.0e-12)) + " dB");
     }
+
+    // A passage played again from the same place in the song, after other notes have been played:
+    // the same steps fire (the dice used to come from how many notes had been played before)
+    {
+        for (auto& c : shapes.seq[0].chance) c = 0.5f;
+        engine->setLfoShapes (shapes);
+        p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f; p[pid::ChorusOn] = 0.0f;
+        engine->params() = p;
+        Transport at; at.playing = true; at.bpm = 120.0; at.ppq = 16.0;
+        Transport elsewhere = at; elsewhere.ppq = 64.0;
+        engine->reset();
+        const Audio first = render (*engine, { on (0, 48), off (40000, 48) }, 96000, 256, at);
+        render (*engine, { on (0, 50), off (4000, 50), on (5000, 52), off (9000, 52), on (9500, 53), off (12000, 53) }, 96000, 256, elsewhere);
+        const Audio again = render (*engine, { on (0, 48), off (40000, 48) }, 96000, 256, at);
+        float worst = 0.0f;
+        for (size_t i = 0; i < first.l.size(); ++i) worst = std::max (worst, std::abs (first.l[i] - again.l[i]));
+        expect (first.rms() > 0.005 && worst <= 1.0e-5f * first.peak(), "a passage with chance plays the same every time it is played",
+                num (20.0 * std::log10 (worst / first.peak() + 1.0e-12)) + " dB");
+    }
     engine->setModMatrix (ModMatrix());
 
     // with no note sounding, a free sequencer still moves what it is routed to: the effects and
@@ -971,6 +1235,39 @@ void sequencers()
         const float slow = freeSeqValue (0.0f, (int) (2.5 * sr)), fast = freeSeqValue (1.0f, (int) (2.5 * sr));
         expect (std::abs (fast - slow) > 0.05f, "a route to a free sequencer's rate takes effect", num (slow) + " / " + num (fast));
     }
+}
+
+// After a prepare or a reset (a bounce, the host's Reset, the end of a bypass) an effect that is on
+// is on from the first sample: the first note sounds like every later one. Every effect used to
+// fade in over the first 15 ms.
+void effectsFromTheStart()
+{
+    const auto play = [] (int delay)
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (resources());
+        ParamValues p;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[fxOnParam (Fx::Distortion)] = 1.0f;
+        p[pid::DistDrive] = paramInfo (pid::DistDrive).toValue (0.8f);
+        p[fxOnParam (Fx::Eq)] = 1.0f;                                   // (effects with no movement of their own)
+        p[fxOnParam (Fx::Compressor)] = 1.0f;
+        p[fxOnParam (Fx::Multiband)] = 1.0f;
+        e->params() = p;
+        e->reset();
+        const Audio a = render (*e, { on (delay, 57) }, delay + 4800, 64);
+        return std::vector<float> (a.l.begin() + delay, a.l.end());
+    };
+    const auto first = play (0), later = play (4800);
+    float worst = 0.0f, peak = 0.0f;
+    for (size_t i = 0; i < first.size(); ++i)
+    {
+        worst = std::max (worst, std::abs (first[i] - later[i]));
+        peak = std::max (peak, std::abs (later[i]));
+    }
+    expect (peak > 0.01f && worst <= 1.0e-5f * peak, "effects that are on are on from the first sample after a reset",
+            "a note at once differs from the same note 100 ms later by " + num (20.0 * std::log10 (worst / std::max (peak, 1.0e-9f) + 1.0e-12)) + " dB");
 }
 
 void randomPatches (int patches)
@@ -1023,9 +1320,14 @@ void randomPatches (int patches)
             Event wheel; wheel.type = Event::Controller; wheel.number = 1; wheel.offset = rnd.below (length); wheel.value = rnd.uni(); events.push_back (wheel);
 
             Transport tr; tr.playing = rnd.uni() < 0.5f; tr.bpm = 60.0 + 140.0 * rnd.uni();
+            const int tripsBefore = engine->display().guardTrips.load();
             const Audio a = render (*engine, events, length + (int) (0.15 * sr), 64 + rnd.below (512), tr);
-            const bool ok = a.finite() && a.peak() <= 1.0f;
-            expect (ok, "random patch stays finite and inside full scale", "patch " + num (n) + " at " + num (sr) + " Hz, peak " + num (a.peak()));
+            // (the output's safety net makes any output finite and quiet enough: what would show a
+            // source going wrong is that the net had to step in)
+            const int trips = engine->display().guardTrips.load() - tripsBefore;
+            const bool ok = a.finite() && a.peak() <= 1.0f && trips == 0;
+            expect (ok, "random patch stays finite and inside full scale without the safety net",
+                    "patch " + num (n) + " at " + num (sr) + " Hz, peak " + num (a.peak()) + ", safety net " + num (trips) + " times");
             if (! ok) break;
         }
     }
@@ -1040,6 +1342,7 @@ int main (int argc, char** argv)
     parameterOrder();
     factoryContent();
     waveTools();
+    importedTables();
     tuning();
     silenceAndRelease();
     blockSizes();
@@ -1049,6 +1352,8 @@ int main (int argc, char** argv)
     tableSwap();
     granularDensity();
     sequencers();
+    effectsFromTheStart();
+    reverb();
     randomPatches (quick ? 40 : 250);
 
     std::printf ("%d checks, %d failed\n", checks, failures);
