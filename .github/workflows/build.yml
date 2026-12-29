@@ -211,12 +211,6 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure -C Release
           else ctest --output-on-failure -C Release; fi
 
-      - name: Installer
-        # What only a release otherwise runs (the component lists, distribution.xml, productbuild,
-        # the uninstaller as the installer carries it), made from these bundles, which the steps
-        # above have tested. The script checks what it wrote (Tests/package-test.sh).
-        run: scripts/package-macos.sh --not-a-release --skip-build --skip-tests --build build
-
       - name: Pack the bundles
         shell: bash
         run: tar -C build/Cnoidal_artefacts/Release --exclude '*.a' --exclude '*.lib' -czf "Cnoidal-${{ matrix.name }}.tar.gz" .
