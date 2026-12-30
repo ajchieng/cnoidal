@@ -56,7 +56,8 @@ To remove Cnoidal, open Terminal and run the uninstaller the installer added:
 password). It removes the four items in the table and says if it could not remove one. Your
 own presets, wavetables and samples (`~/Music/Cnoidal`) and Cnoidal's settings folder
 (`~/Library/Application Support/Cnoidal`: settings, controller assignments, and the
-text-to-sound model if you added it, which takes about 17 GB) stay; the uninstaller lists them,
+text-to-sound model if you added it, which takes about 17 GB, and about 1.2 GB it saved of what it
+read) stay; the uninstaller lists them,
 with their sizes, and if the model's server is still running it says so. Delete them yourself if
 you no longer want them ([Files and folders](#files-and-folders)).
 
@@ -684,9 +685,9 @@ While the model is loaded it takes about as much memory as the file is large, so
 | --- | --- |
 | Stopped | The model is not running and takes no memory. START loads it, which takes under a minute |
 | Loading | The file is being read into memory. A few seconds if the Mac has read it lately, longer the first time |
-| Reading | The model is reading Cnoidal's reference: every setting, wavetable and factory sound, and how sounds are built from them. About 40 seconds, each time the model is loaded |
+| Reading | The model is reading Cnoidal's reference: every setting, wavetable and factory sound, and how sounds are built from them. About 25 seconds the first time. Cnoidal keeps what the model read on disk, so after that START puts it back in under a second (START takes about 2 seconds in all), until the model file, llama.cpp or Cnoidal changes |
 | Ready | You can ask |
-| Asleep | After 15 minutes without a request the model lets go of its memory by itself. The next request loads it again first, which adds about 40 seconds |
+| Asleep | After 15 minutes without a request the model lets go of its memory by itself. The next request loads it again first and puts back what it had read, which adds a few seconds, more if the Mac has to read the model file from disk again |
 | Not installed | llama.cpp was not found |
 | No model file | Nothing was found at the place shown |
 | Could not start | The model's program ended at once; the line under it is what the program said |
@@ -714,8 +715,13 @@ request is about:
 On a Mac with an M5 Pro processor a new sound takes about 15 to 30 seconds and a change to
 one about 10, and longer when the sound has to be sent back. The line under your request says what is happening
 (choosing a starting point, writing the sound, playing and measuring it, repairing it) and for
-how long. You can go on playing and use the other pages meanwhile; the request carries on with
-the window closed. CANCEL gives up and leaves the sound as it is. One request runs at a time.
+how long. For a new sound, the factory sound the model begins from goes into the synth as soon
+as it is chosen, about 7 seconds in, so there is something to play while the rest is written; the line says
+"playing" and its name. The finished sound then takes its place, and undo treats the two as one
+step. You can go on playing and use the other pages meanwhile; the request carries on with
+the window closed. CANCEL gives up. It leaves the sound as it is, or, once a starting sound has
+gone in, leaves that one in the synth: undo goes back to the sound from before. One request
+runs at a time.
 A request works on the sound as it was when you sent it. If you change the sound in the synth
 while you wait (move a control, choose another preset, undo), the answer is not loaded when it
 arrives. It waits, and the page offers two buttons: LOAD IT puts the answer in the synth in
@@ -914,6 +920,7 @@ cannot use the model. Use Logic, MainStage, another host or the standalone appli
 | Your samples | `~/Music/Cnoidal/Samples` |
 | Window size, Night chart, author name and MIDI controller assignments | `~/Library/Application Support/Cnoidal/Settings.json` |
 | The language model the ASK page uses (you put it there) | `~/Library/Application Support/Cnoidal/Models` |
+| What the model last read of Cnoidal's reference, about 1.2 GB. Only the latest is kept; if you delete it, the next START reads again for about 25 seconds | `~/Library/Application Support/Cnoidal/Run/Reads` |
 
 The folders are made the first time they are needed. Anything you put into them by hand shows
 up in the lists: preset files in the browser (a file placed directly in `Presets` appears under

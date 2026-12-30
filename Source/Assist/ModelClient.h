@@ -56,6 +56,15 @@ public:
     // Where the server is, and the key it asks for (empty: none). From any thread.
     virtual void setEndpoint (int /*port*/, const juce::String& /*key*/) {}
 
+    // What the model has read so far, kept in a file of the server's own folder and put back
+    // from it (llama.cpp's slot save and restore), so that a model loaded again (after START, or
+    // after it slept) need not read the reference again: putting it back takes a fraction of a
+    // second, reading it tens of seconds. `fileName` is a plain name, no folders. False where the
+    // server cannot (it was not started with a folder for them, or is not llama.cpp) or there is
+    // no such file yet.
+    virtual bool saveRead (const juce::String& /*fileName*/)           { return false; }
+    virtual bool restoreRead (const juce::String& /*fileName*/)        { return false; }
+
     // From any thread: gives up on the reply being waited for, and on every one asked for until
     // resume(). complete() then comes back promptly with `cancelled` set.
     virtual void cancel()                                               { stopped.store (true); }
@@ -97,9 +106,12 @@ public:
     ModelReply complete (const ModelRequest& request, const OnText& onText = {}) override;
     juce::String name() const override;
     void cancel() override;
+    bool saveRead (const juce::String& fileName) override;
+    bool restoreRead (const juce::String& fileName) override;
 
 private:
     juce::String address() const;
+    bool slotAction (const char* action, const juce::String& fileName);
 
     juce::CriticalSection streamLock;
     int port;

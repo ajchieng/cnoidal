@@ -60,6 +60,7 @@ public:
         bool busy = false;              // a request is waiting or being worked on
         juce::String stage;             // "prepare", "wait", "reference", "wake", "listen", "start", "write" or "repair"
         double busySince = 0.0;         // juce::Time::getMillisecondCounterHiRes() when the request was taken
+        juce::String playing;           // the starting sound of the new sound under way, in the synth while its changes are written
 
         ModelServer::Status model;
         bool modelKnown = false;        // false until the model has been looked at once
@@ -97,8 +98,11 @@ public:
     int version() const noexcept            { return changes.load (std::memory_order_relaxed); }   // goes up whenever view() would differ
     View view() const;
 
-    // Called on the message thread with each finished sound. `stepName` names the step for undo.
-    std::function<void (const Sound& sound, const juce::String& stepName)> onSound;
+    // Called on the message thread with each sound to load. `stepName` names the step for undo.
+    // A new sound's starting sound comes first, as soon as it is chosen, so that it can be played
+    // while the changes are written; the finished sound then comes with `sameStep` true, to
+    // replace it within the same undo step (one undo goes back to the sound from before).
+    std::function<void (const Sound& sound, const juce::String& stepName, bool sameStep)> onSound;
 
     // Called on the message thread: a number that is different whenever the sound in the synth
     // has been changed by anything. Without it every finished sound is loaded at once.
@@ -137,6 +141,9 @@ private:
     bool prepareTools (const juce::Array<PresetInfo>& factory);
     bool waitForModel();                    // false: no model to talk to (an entry says why), or cancelled
     bool readReference (bool afterSleep);
+    ModelReply readOrRestore();             // the model's read of the reference, from its saved file if it can be
+    juce::String savedReadName() const;     // that file's name: it changes with the reference, the model and the program
+    void forgetOtherReads (const juce::String& keep) const;
     void lookAtModel();
     void setStage (const juce::String& stage);
     void add (Entry entry);
@@ -162,6 +169,13 @@ private:
     std::optional<Sound> finished;          // waiting to be handed over on the message thread
     juce::String finishedName;
     juce::int64 finishedRevision = 0;
+    juce::int64 finishedJob = 0;            // which request it answers (requestsTaken)
+    std::optional<Sound> early;             // a new sound's starting sound, waiting to be loaded on the message thread
+    juce::String earlyName;
+    juce::int64 earlyRevision = 0, earlyJob = 0;
+    juce::int64 earlyLoadedJob = 0;         // the request whose starting sound went into the synth
+    juce::int64 earlyLoadedRevision = 0;    // the synth's revision just after it did (message thread only)
+    juce::int64 requestsTaken = 0;          // numbers the requests (the worker's)
     std::optional<Sound> held;              // handed over, and not loaded: see loadHeld()
     juce::String heldStep;
     bool working = false;                   // a job is being performed

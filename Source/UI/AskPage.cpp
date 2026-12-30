@@ -101,6 +101,7 @@ public:
         blocks.clear();
         busy = shown.busy;
         stage = shown.stage;
+        playing = shown.playing;
         busySince = shown.busySince;
         float y = 6.0f;
         const float w = (float) width;
@@ -214,7 +215,9 @@ public:
             const bool blink = (juce::Time::getMillisecondCounter() / 500) % 2 == 0;
             g.setColour (col::buoy.withAlpha (blink ? 1.0f : 0.35f));
             g.fillRect (2.0f, statusY + 7.0f, 6.0f, 6.0f);
-            drawValue (g, stageText (stage) + kDot + seconds (waited), juce::Rectangle<float> (18.0f, statusY, (float) getWidth() - 24.0f, 20.0f),
+            // (a new sound's starting sound is in the synth meanwhile, to be played)
+            const juce::String meanwhile = playing.isNotEmpty() ? kDot + "playing " + playing : juce::String();
+            drawValue (g, stageText (stage) + kDot + seconds (waited) + meanwhile, juce::Rectangle<float> (18.0f, statusY, (float) getWidth() - 24.0f, 20.0f),
                        col::ink, juce::Justification::centredLeft, 11.0f);
         }
     }
@@ -226,7 +229,7 @@ private:
     struct Block { juce::TextLayout layout; juce::Point<float> at; };
     std::vector<Block> blocks;
     bool busy = false;
-    juce::String stage;
+    juce::String stage, playing;
     double busySince = 0.0;
     float statusY = 0.0f;
 };

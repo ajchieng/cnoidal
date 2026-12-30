@@ -242,6 +242,8 @@ juce::StringArray ModelServer::Config::command() const
     }
     c.add ("--api-key-file");                                       // (a file, so the key is not on the command line for all to see)
     c.add (keyFile().getFullPathName());
+    c.add ("--slot-save-path");                                     // where its read of the reference is kept between loads
+    c.add (readsFolder().getFullPathName());
     return c;
 }
 
@@ -652,7 +654,8 @@ juce::String ModelServer::start()
 
     const juce::String refused = "This host does not let plug-ins start other programs. Start the model from Cnoidal's standalone application, "
                                  "or start llama-server yourself, and this page finds it.";
-    if (! makePrivate (settings.pidFile.getParentDirectory()) || ! makePrivate (settings.logFile.getParentDirectory()))
+    if (! makePrivate (settings.pidFile.getParentDirectory()) || ! makePrivate (settings.logFile.getParentDirectory())
+         || ! makePrivate (settings.readsFolder()))
         return "The folder for the model's process file could not be made private: " + settings.pidFile.getParentDirectory().getFullPathName();
 
     // The usual port, unless something else answers there or holds it: then one of its own.

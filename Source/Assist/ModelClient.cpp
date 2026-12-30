@@ -315,6 +315,57 @@ void LocalServerClient::cancel()
         reading->cancel();
 }
 
+bool LocalServerClient::saveRead (const juce::String& fileName)       { return slotAction ("save", fileName); }
+bool LocalServerClient::restoreRead (const juce::String& fileName)    { return slotAction ("restore", fileName); }
+
+// One slot (START runs the server with one), and a file name the server itself checks (no
+// folders): llama-server writes and reads it in the folder it was started with
+// (--slot-save-path), and refuses with an error when it was started without one.
+bool LocalServerClient::slotAction (const char* action, const juce::String& fileName)
+{
+    if (fileName.isEmpty() || ! fileName.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-_.") || stopped.load())
+        return false;
+
+    int p = 0;
+    juce::String k;
+    {
+        const juce::ScopedLock sl (streamLock);
+        p = port;
+        k = key;
+    }
+    LocalHttp::Limits limits;
+    limits.connectMs = 3000;
+    limits.quietMs = 60000;                 // a few seconds for a gigabyte or two, longer on a slow disk; a sleeping model loads first
+    limits.totalMs = 120000;
+
+    LocalHttp http (p, limits);
+    struct Reading
+    {
+        Reading (LocalServerClient& c, LocalHttp* h) : client (c)  { const juce::ScopedLock sl (client.streamLock); client.reading = h; }
+        ~Reading()                                                 { const juce::ScopedLock sl (client.streamLock); client.reading = nullptr; }
+        LocalServerClient& client;
+    };
+    const Reading known (*this, &http);
+    if (stopped.load())
+        return false;
+
+    juce::var body = object();
+    set (body, "filename", fileName);
+    juce::StringArray headers { "Content-Type: application/json" };
+    if (k.isNotEmpty())
+        headers.add ("Authorization: Bearer " + k);
+    juce::String text;
+    if (! http.send ("POST", "/slots/0?action=" + juce::String (action), headers, juce::JSON::toString (body, true))
+         || ! http.readAll (text) || http.status() != 200)
+        return false;
+
+    // {"id_slot": 0, "filename": ..., "n_saved": 13433, ...} or "n_restored": an empty one is no use
+    juce::var answer;
+    if (parseJson (text, answer, kMaxReplyBytes).failed() || ! answer.isObject())
+        return false;
+    return (int) answer.getProperty (juce::String ("n_") + (juce::String (action) == "save" ? "saved" : "restored"), 0) > 0;
+}
+
 // =============================================================================================
 ModelReply ScriptedClient::complete (const ModelRequest& request, const OnText& onText)
 {

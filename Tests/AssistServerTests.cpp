@@ -716,18 +716,57 @@ struct ScriptedModel
     {
         if (r.path == "/health") { c.respond (200, "{}"); return; }
         if (r.headers["authorization"] != "Bearer " + key) { c.respond (401, "{}"); return; }
-        if (r.path == "/props") { c.respond (200, "{\"model_path\":\"/m/The-Model-Q4.gguf\",\"is_sleeping\":false}"); return; }
+        if (r.path == "/props")
+        {
+            const juce::String props = juce::String ("{\"model_path\":\"/m/The-Model-Q4.gguf\",\"is_sleeping\":") + (asleep.load() ? "true" : "false") + "}";
+            c.respond (200, props.toStdString());
+            return;
+        }
+        // llama-server's slot save and restore: a file of that name, if it was saved
+        if (r.path.startsWith ("/slots/0?action="))
+        {
+            const bool save = r.path.endsWith ("=save");
+            const juce::String file = juce::JSON::parse (r.body).getProperty ("filename", "").toString();
+            const juce::ScopedLock sl (savedLock);
+            if (save)
+            {
+                ++saves;
+                saved = file;
+                c.respond (200, "{\"id_slot\":0,\"n_saved\":13433}");
+            }
+            else
+            {
+                ++restores;
+                if (file.isNotEmpty() && file == saved)
+                {
+                    asleep.store (false);                   // (putting a read back wakes a sleeping model, as loading it does)
+                    c.respond (200, "{\"id_slot\":0,\"n_restored\":13433}");
+                }
+                else
+                {
+                    c.respond (400, "{\"error\":{\"code\":400,\"message\":\"Unable to restore slot\"}}");
+                }
+            }
+            return;
+        }
         const bool reading = r.body.contains ("Reply with the single word");
         if (reading) ++readings;
         else ++requests;
+        asleep.store (false);
         c.pause (reading ? readingMs.load() : requestMs.load());
         test::streamReply (c, reading ? "ready" : "{\"start\": \"Init\"}");
     }
 
     int posts() const                                   { return readings.load() + requests.load(); }
+    juce::String savedName() const                      { const juce::ScopedLock sl (savedLock); return saved; }
+    void forget()                                       { const juce::ScopedLock sl (savedLock); saved.clear(); }
 
     const juce::String key = "00112233445566778899aabbccddeeff0011223344556677";
     std::atomic<int> readingMs { 0 }, requestMs { 0 }, readings { 0 }, requests { 0 };
+    std::atomic<int> saves { 0 }, restores { 0 };
+    std::atomic<bool> asleep { false };
+    juce::CriticalSection savedLock;
+    juce::String saved;                                 // the name of the read the server holds in a file
     Bystander process;                                  // stands for the model's process: the record names it
     FakeServer server;
     assist::ModelServer::Config config;
@@ -785,14 +824,82 @@ void sessionCancels()
         expect (waitFor ([&] { return model.requests.load() == 1; }, 10000), "(a request reaches the model, which takes its time)");
         session.cancel();
         expect (waitFor ([&] { return ! session.view().busy; }, 3000) && session.view().log.back().kind == Kind::note, "(and is cancelled)");
-        const int readingsBefore = model.readings.load();
+        // (the request had the model read the reference, and that read was kept: START puts it back)
+        const int readingsBefore = model.readings.load() + model.restores.load();
         session.startModel();
         const bool done = waitFor ([&] { return session.isIdle(); }, 10000);
         bool complained = false;
         for (const auto& e : session.view().log)
             complained = complained || (e.kind == Kind::error && e.text.contains ("Cancelled"));
-        expect (done && model.readings.load() == readingsBefore + 1 && ! complained,
-                "START after a CANCEL has the model read the reference all the same (" + juce::String (model.readings.load() - readingsBefore) + " readings)");
+        const int readings = model.readings.load() + model.restores.load() - readingsBefore;
+        expect (done && readings == 1 && ! complained,
+                "START after a CANCEL has the model read the reference all the same, or put its saved read back (" + juce::String (readings) + " readings)");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
+// The model's read of the reference is kept in a file once START has had it read, and the next
+// START, or the request that wakes a sleeping model, puts it back from that file instead of
+// having the model read it again (tens of seconds).
+void savedReads()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    CnoidalProcessor proc;                              // (for the factory sounds the conversation starts from)
+    const juce::File folder = Library::userRoot().getChildFile ("Saved reads");
+
+    // (Each stand-in server writes its program and model files anew. Their times are part of the
+    // saved read's name, as a new model or program must not get an old read: kept the same here.)
+    const auto sameFiles = [] (ScriptedModel& model)
+    {
+        const juce::Time then (2026, 0, 1, 12, 0);
+        model.config.model.setLastModificationTime (then);
+        model.config.program.setLastModificationTime (then);
+    };
+
+    // START against a model's server that holds a saved read of this name (none: empty)
+    struct Started { bool done; int readings, restores, saves; juce::String saved; };
+    const auto start = [&] (const juce::String& holding)
+    {
+        ScriptedModel model (folder);
+        sameFiles (model);
+        {
+            const juce::ScopedLock sl (model.savedLock);
+            model.saved = holding;
+        }
+        assist::Session session (proc.presets);
+        session.useForTests (nullptr, model.config);
+        session.watchModel (true);
+        session.startModel();
+        const bool done = waitFor ([&] { return model.restores.load() == 1 && session.isIdle(); }, 15000);
+        return Started { done, model.readings.load(), model.restores.load(), model.saves.load(), model.savedName() };
+    };
+
+    const Started first = start ({});
+    expect (first.done && first.readings == 1 && first.saves == 1 && first.saved.startsWith ("cnoidal-read-") && first.saved.endsWith (".bin"),
+            "the first START finds no saved read, has the model read the reference, then keeps that read in a file (" + first.saved + ")");
+    const Started second = start (first.saved);
+    expect (second.done && second.readings == 0 && second.saves == 0, "the next START puts the saved read back instead of reading again");
+    const Started other = start ("cnoidal-read-0123abcd.bin");
+    expect (other.done && other.readings == 1 && other.saves == 1 && other.saved == first.saved,
+            "a saved read of another reference, model or program is not put back: the model reads, and the read is kept under its own name");
+
+    // a model that has slept: the request that wakes it puts the read back too
+    {
+        ScriptedModel model (folder);
+        sameFiles (model);
+        {
+            const juce::ScopedLock sl (model.savedLock);
+            model.saved = first.saved;
+        }
+        model.asleep.store (true);
+        assist::Session session (proc.presets);
+        session.useForTests (nullptr, model.config);
+        session.ask ("warm pad", assist::Session::Mode::newSound, assist::Sound());
+        const bool asked = waitFor ([&] { return model.requests.load() >= 1; }, 15000);
+        session.cancel();
+        waitFor ([&] { return session.isIdle(); }, 15000);
+        expect (asked && model.restores.load() == 1 && model.readings.load() == 0, "a request that finds the model asleep has the saved read put back, not read again");
     }
     folder.deleteRecursively();
    #endif
@@ -922,6 +1029,7 @@ const Case cases[] = {
     { "last-one-out",         lastOneOut, true },
     { "orphans",              orphans, true },
     { "session-cancels",      sessionCancels, true },
+    { "saved-reads",          savedReads, true },
 };
 } // namespace
 

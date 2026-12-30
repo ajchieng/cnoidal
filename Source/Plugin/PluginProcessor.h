@@ -116,7 +116,7 @@ public:
 
     // Puts a whole new sound in place as one step of its own for undo, called `stepName`. The
     // sound counts as not saved yet. Returns an error message, or empty. Message thread.
-    juce::String loadSound (const juce::var& data, const juce::String& stepName);
+    juce::String loadSound (const juce::var& data, const juce::String& stepName, bool sameStep = false);
 
    #if CNOIDAL_ASSIST
     // ---- text to sound ----

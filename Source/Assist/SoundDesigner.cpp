@@ -290,18 +290,28 @@ bool SoundDesigner::undo()
     return true;
 }
 
+namespace
+{
+    const char* const kWarmUp = "Reply with the single word: ready";
+}
+
 ModelReply SoundDesigner::warmUp()
 {
     ModelRequest q;
     q.messages.push_back ({ "system", system });
-    q.messages.push_back ({ "user", "Reply with the single word: ready" });
+    q.messages.push_back ({ "user", kWarmUp });
     q.maxTokens = 4;
     q.temperature = 0.0;
     return model.complete (q);
 }
 
+juce::String SoundDesigner::warmUpText() const
+{
+    return system + "\n" + kWarmUp;
+}
+
 // =============================================================================================
-Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
+Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, const Started& startedWith)
 {
     Turn turn;
     turn.request = request;
@@ -371,6 +381,7 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         working = entry->sound;
         working.patch.pack.clear();                 // the new sound is not in the factory's pack, and its tags were the old sound's
         working.patch.tags.clear();
+        if (startedWith) startedWith (working);
         heardNow = listen ? listen (working) : Heard();
     }
     else
