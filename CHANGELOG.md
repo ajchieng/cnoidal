@@ -30,6 +30,8 @@ onto any fader like an LFO.
   saved projects load and save unchanged. Every edit is one undo step.
 - The sources appear after the LFOs in the code bar and in every source menu. ASK does not use
   them yet: the model is not offered their settings or routes.
+- Six new factory presets in Sequence play them: Broken Gate, Chord Colours, Ping Pong Pluck,
+  Random Garden, Slide Line and Wave Walk (158 presets in all).
 - Checked by engine tests (order, swing, glide, chance, One Shot, Per Note, song position, host
   block size) and the interface test with a scripted mouse. Not listened to, not tried in a host.
 
@@ -71,7 +73,7 @@ automation and MIDI assignments work as before.
   shows all of them, with the other two rows folded to a line.
 - The keyboard is larger and stays in view under the preset browser and the wavetable editor.
 - OCTAVE < > in the Play row moves the on-screen keyboard's four octaves (C1 to C5 at 0) up or
-  down by an octave, from -3 (C-2 to C2) to +3 (C5 to C9), so the keys reach every MIDI note.
+  down by an octave, from -3 (C-2 to C2) to +3 (C5 to C9), so the keys reach MIDI notes 0 to 120.
   The octave is saved with the project.
 - The preset browser covers the page, numbers every preset (Nº 021; your own are U 001 ...),
   and draws each one's first wave.
@@ -107,7 +109,7 @@ now compared with a recorded fingerprint on every test run); the sounds changes 
   Macs the same values could hang or crash the audio thread. This covers S1 / S2 steps too: a
   step value or chance that is not a number loads as the step's default.
 - A preset file or project state made of thousands of nested brackets no longer crashes the
-  host, and one that unpacks to gigabytes is refused. Presets over 32 MB and states over 64 MB
+  host, and one that unpacks to gigabytes is refused. Presets over 8 MB and states over 16 MB
   are not loaded.
 - A sound file whose header claims more audio than the file holds, or an impossible sample
   rate, no longer makes the synth reserve gigabytes of memory. Sample rates from 1 kHz to
@@ -262,9 +264,10 @@ The window.
 - Fonts are made and labels measured once rather than at every repaint, and a mouse move over
   the wavetable editor's wave redraws only the pen, which lightens the work of an open window.
 - The About box closes on a click anywhere, its card included, as it says.
-- Screen readers (VoiceOver, Narrator) can read and set every control: its name, what kind of
-  control it is and its value. Buttons that show an icon have names. Moving through the
-  controls with the keyboard is not supported yet.
+- Screen readers (VoiceOver) can read and set every control: its name, what kind of control it
+  is and its value. Buttons that show an icon have names. Moving through the controls with the
+  keyboard is not supported yet, and the messages at the foot of the window, the ASK
+  conversation and the faders' right-click menus are not read out yet.
 
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
@@ -385,8 +388,8 @@ measure as before, within 0.2 dB.
   correctly; and a damaged compressed file can no longer claim billions of frames. Clicking an
   oscillator's name no longer reads a huge folder at length.
 - A settings file that cannot be read is kept beside the new one as `Settings.damaged.json`;
-  it used to be overwritten, losing MIDI assignments and the default author. On Windows, two
-  programs no longer overwrite each other's settings.
+  it used to be overwritten, losing MIDI assignments and the default author. (In the Windows
+  build, not released yet, two programs no longer overwrite each other's settings.)
 - A saved project far larger than any real one is refused at once; it could take gigabytes.
   A plug-in closed from another thread no longer waits without limit for the window's thread.
 - ASK: a reply that never ends is cut off at 64 MB; START runs the program it checked; two
@@ -396,9 +399,9 @@ measure as before, within 0.2 dB.
   reading; USE IT stays with the server that was chosen, and stops if another takes its port;
   a reply cannot change the limiter, tuning, MPE, oversampling or macro knobs; and a listen cut
   short by CANCEL is not taken for a measurement.
-- ASK on Linux: START works where `/bin/sh` is dash, and a server is not lost when the clock is
-  set. `scripts/ai-server.sh` works in any language setting, uses the plug-in's folders, and
-  takes turns with START.
+- ASK on Linux (a build not released yet): START works where `/bin/sh` is dash, and a server
+  is not lost when the clock is set. `scripts/ai-server.sh` works in any language setting, uses
+  the plug-in's folders, and takes turns with START.
 - Development: CI checks each pull request once; the build without the ASK page is loaded and
   validated; the installer is built and checked in CI; a release checks that JUCE and the CLAP
   extensions are the published ones and that its tag is at the source address; the tests' time
@@ -423,6 +426,23 @@ Fixes from a fourth read of the whole code (2026-12-30).
   refuse `--real-user-folder` and a `CNOIDAL_USER_DIR` that is not an empty folder, and every
   `CnoidalTool` command refuses a `CNOIDAL_USER_DIR` that is not a full path.
 
+Before release.
+
+- Built with JUCE 8.0.18-security (was 8.0.13), which hardens reading VST3 state, JSON, text,
+  Base64 and audio files, and clap-juce-extensions b37119e4, which fixes a CLAP window drawn at
+  twice its size on Windows and Linux HiDPI screens.
+- Messages at the foot of the window stay up long enough to read (up to 12 seconds for a long
+  one), wrap onto up to four lines instead of being cut off, and are read out by VoiceOver.
+- ASK: "No model file" says which file to get, how large it is and how much memory it needs;
+  START also refuses an old llama.cpp that gives its version in the form used before 1.0.
+- Only the code chips that show something when pressed (envelopes, LFOs, sequencers) tell a
+  screen reader they are buttons.
+- A preset from a newer Cnoidal that cannot be loaded says to update; the message when all 64
+  routes are in use names the ROUTING page.
+- The installer puts the licence texts in `/Library/Application Support/Cnoidal/Licences`, and
+  each plug-in and the application carry them too. Its first page names the version of the
+  source and the trademarks it mentions. Hosts are given the project's web address.
+
 ## 1.1.0
 
 - Wavetable editor: draw the frames of a wavetable, set their harmonics, add, remove and
@@ -443,7 +463,7 @@ First release.
 - Four envelopes, four drawable LFOs, 64-route modulation matrix, four macros.
 - Arpeggiator, MPE, mono / legato with glide.
 - Eleven effects in any order, master limiter.
-- 63 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
+- 66 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
 - Preset browser with search; your own presets are kept as files in `~/Music/Soliton/Presets`.
 - Resizable window, 75 % to 200 %.
 - User manual and the licence texts of the third-party software built into the plug-in.

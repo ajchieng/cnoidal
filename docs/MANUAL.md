@@ -30,12 +30,14 @@ an Audio Unit, VST3 and CLAP plug-in and as an application of its own.
 
 ## Installing
 
-Cnoidal needs macOS 10.15 or later, on Apple silicon or Intel.
+Cnoidal is built for macOS 10.15 or later, on Apple silicon or Intel, and has been tested on
+macOS 15 and 26. ASK also needs a Mac that Homebrew supports (macOS 14 or later) and 32 GB of
+memory or more: see [Asking for a sound](#asking-for-a-sound).
 
 Open `Cnoidal-<version>-macOS.pkg` and follow the installer. The Customize page lets you leave
 out formats you do not use:
 
-| Choice | Installed to | For |
+| Choice | Installed to | For hosts such as |
 | --- | --- | --- |
 | Audio Unit | `/Library/Audio/Plug-Ins/Components/Cnoidal.component` | Logic Pro, GarageBand, MainStage |
 | VST3 | `/Library/Audio/Plug-Ins/VST3/Cnoidal.vst3` | Ableton Live, Cubase, FL Studio, Studio One, Reaper, Bitwig Studio |
@@ -204,7 +206,7 @@ close the row. Cnoidal remembers which row was open.
 | LEVEL, PAN | Volume and stereo position |
 | F1 / F2 | Which filter the oscillator feeds: fully left is filter 1, fully right is filter 2, between is both |
 | DIRECT | Sends the oscillator past both filters straight to the amp (an open row has it, after DETUNE) |
-| KEY | Key tracking. Switch it off and the oscillator plays the same pitch (C3) on every key, for drums, drones and effects |
+| KEY TRACK | Key tracking. Switch it off and the oscillator plays the same pitch (C3) on every key, for drums, drones and effects |
 | UNISON | Number of stacked copies, 1 to 16 |
 | DETUNE | How far the unison copies are spread in pitch |
 | X-MOD, MODE, FROM | Modulation by another source: see below |
@@ -214,9 +216,9 @@ close the row. Cnoidal remembers which row was open.
 | Control | What it does |
 | --- | --- |
 | POSITION | Where in the wavetable you are. Modulating this is the classic wavetable sound |
-| WARP MODE, WARP | Reshapes the waveform: see the list below |
+| WARP, AMOUNT | Reshapes the waveform (WARP picks how, AMOUNT how much): see the list below |
 | PHASE | Where in its cycle the wave starts on each note |
-| RANDOM | How much that start point varies from note to note. 0 % gives every note the same attack; 100 % gives a free-running feel |
+| RND PHASE | How much that start point varies from note to note. 0 % gives every note the same attack; 100 % gives a free-running feel |
 | BLEND | Level of the detuned unison copies against the centre one |
 | WIDTH | Stereo spread of the unison copies |
 
@@ -779,7 +781,8 @@ too fast") and it will try again from where the sound is now.
 
 Almost every control can be automated by the host; the parameters carry the names you see in
 the window ("Filter 1 Cutoff", "Osc A Position"). A few settings that cannot change smoothly
-while a note sounds are left out: oscillator kind, polyphony, bend range, quality and MPE.
+while a note sounds are left out: oscillator kind, polyphony, bend range, quality, MPE and the
+sample root notes.
 
 Cnoidal responds to:
 
@@ -882,7 +885,7 @@ was. Click the name and load it again from its new place.
 device, and that your keyboard is ticked under MIDI inputs.
 
 **Clicks at the start of notes.** ATTACK at zero starts a wave at full level. Raise it to a
-millisecond or two, or set the oscillator's RANDOM phase to 0 % and PHASE to 0° so every note
+millisecond or two, or set the oscillator's RND PHASE to 0 % and PHASE to 0° so every note
 starts at a zero crossing.
 
 **It distorts.** Lower MASTER, or the LEVEL of the oscillators. The orange line in the output meter
@@ -941,9 +944,10 @@ Cnoidal is built with JUCE and uses the IBM Plex typefaces and the VST 3, Audio 
 plug-in SDKs. `•••` > Licences shows the licences of these and of the other third-party
 software inside Cnoidal.
 
-VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units, Logic Pro,
-GarageBand and MainStage are trademarks of Apple Inc. All other product names belong to their
-owners and are mentioned only to say what Cnoidal works with.
+VST is a registered trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of
+Bitwig GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc. All
+other product names belong to their owners and are mentioned only to say what Cnoidal works
+with.
 
 The name Cnoidal and its logo are the project's own trademarks. The licence covers the code,
 not the name: a changed version that is given to other people needs a different one

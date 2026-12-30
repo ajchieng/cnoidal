@@ -55,7 +55,11 @@ string(APPEND _text
     "licence, reproduced in full after this list. Everything that makes sound in\n"
     "${CNOIDAL_PRODUCT_NAME} (the synthesizer itself, its wavetables, samples and presets) was made\n"
     "for it and is not third-party material.\n\n"
-    "libjpeg\n    This software is based in part on the work of the Independent JPEG Group.\n\n")
+    "libjpeg\n    This software is based in part on the work of the Independent JPEG Group.\n\n"
+    "VST is a registered trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of\n"
+    "Bitwig GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc.\n"
+    "Other product names belong to their owners and are mentioned only to say what\n"
+    "${CNOIDAL_PRODUCT_NAME} works with.\n\n")
 
 set(_bodies "")
 foreach(_part IN LISTS _parts)

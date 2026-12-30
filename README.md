@@ -2,16 +2,20 @@
 
 A hybrid wavetable, sample and granular synthesizer plug-in.
 
-| Format | Hosts |
+| Format | Hosts that support the format |
 | --- | --- |
 | Audio Unit | Logic Pro, GarageBand, MainStage |
 | VST3 | Ableton Live, Cubase, FL Studio, Studio One, Reaper, Bitwig Studio and others |
 | CLAP | Bitwig Studio, Reaper, Studio One, FL Studio and others |
 | Standalone | runs on its own, with any audio and MIDI device |
 
-macOS 10.15 or later, Apple silicon and Intel. The code is portable, and the GitHub Actions
-workflow (`.github/workflows/build.yml`) also builds and tests for Windows and Linux on every
-pull request, but only the macOS build has been used in a host so far.
+Built for macOS 10.15 or later, Apple silicon and Intel; tested on macOS 15 and 26. So far it
+has been used in a host only as an Audio Unit in Logic Pro; the VST3 and CLAP builds have been
+checked by pluginval and a CLAP test host, not yet in a DAW. ASK, the page that writes sounds
+with a language model, also needs llama.cpp from Homebrew (which supports macOS 14 and later)
+and a Mac with 32 GB of memory or more. The code is portable, and the GitHub Actions workflow
+(`.github/workflows/build.yml`) also builds and tests for Windows and Linux on every pull
+request, but there is no Windows or Linux release yet.
 
 The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into the plug-in:
 `•••` > User manual opens it in the browser.
@@ -47,7 +51,8 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
   needs llama.cpp and a model file, which are not included: see [Text to sound](#text-to-sound).
 - **The Tide chart interface**: ink on paper with one orange for what moves, hairline faders,
   short codes for the modulation sources (E1, L1, M1, Vel ...), IBM Plex type, and a Night
-  chart for dark rooms. Resizable, 75 % to 200 %; the size you choose is remembered.
+  chart for dark rooms. Resizable, 70 % to 200 % (the menu offers 75 % to 200 %); the size you
+  choose is remembered.
 
 ## Building
 
@@ -207,7 +212,7 @@ scripts read all but the first as well):
 
 | Variable | What it sets | Default |
 | --- | --- | --- |
-| `CNOIDAL_AI_SERVER` | the `llama-server` program (debug builds and the tools only) | looked for in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` |
+| `CNOIDAL_AI_SERVER` | the `llama-server` program (debug builds and the tools only) | looked for in `/opt/homebrew/bin` and `/usr/local/bin` on macOS; `/usr/local/bin`, `/usr/bin` and `~/.local/bin` on Linux |
 | `CNOIDAL_AI_MODEL` | the model file | the path above |
 | `CNOIDAL_AI_PORT` | the port tried first | 8090 |
 | `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
@@ -257,7 +262,7 @@ prints how many of those expectations the sounds meet. `ask-score` holds the sou
 earlier run to the same list without the model. The expectations cover what can be measured;
 they cannot say whether a sound has the right character. Two runs on an M5 Pro met 35 and 34
 of the 35 expectations, with a new sound taking 21 to 26 seconds on average and a change 11
-to 12; `docs/ai-panel-plan.md` has the comparison with the version before the aim.
+to 12; `docs/history/ai-panel-plan.md` has the comparison with the version before the aim.
 
 ```bash
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-batch Tests/ai-descriptions.txt <folder>
@@ -265,8 +270,8 @@ to 12; `docs/ai-panel-plan.md` has the comparison with the version before the ai
 
 runs thirty descriptions and writes the presets, the audio, a table of timings and
 measurements, and an `index.html` to listen from. `CnoidalTool assist-show reference` prints
-what the model is told about the synth. `docs/ai-prototype-plan.md` has the results of that
-run.
+what the model is told about the synth. `docs/history/ai-prototype-plan.md` has the results
+of that run.
 
 ```bash
 CNOIDAL_USER_DIR=<empty folder> CNOIDAL_AI_IDLE_SECONDS=40 ./build/CnoidalTool_artefacts/Release/CnoidalTool assist-live
@@ -337,9 +342,10 @@ Source/UI        the interface (AskPage is the text-to-sound page)
 Source/Assist    text to sound: the reply format, the rules, listening, the model's program, the conversation
 Assets           fonts, icon and the factory presets (embedded into the binary)
 Tools            CnoidalTool, the development helper, and the source of the factory bank
-Tests            engine tests and the CLAP host test
+Tests            engine, processor and ASK server tests, the CLAP host test, the installer and
+                 uninstaller tests, files saved by earlier releases and reference data
 scripts          bootstrap, build, install, validate, package
-docs             the user manual
+docs             the user manual; docs/history, plans and notes from its development
 ```
 
 One table (`Source/Engine/Params.cpp`) defines every parameter; the engine, the host

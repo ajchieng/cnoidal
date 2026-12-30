@@ -32,8 +32,9 @@ actually compiled and collects them into `Cnoidal Licences.txt`, which is built 
 plug-in; `•••` > Licences in the plug-in's window opens it. If you change the JUCE version and a
 text is no longer where it was, the configure step stops and says which (a Debug build only warns).
 
-VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units and Logic Pro
-are trademarks of Apple Inc. Other product names in the documentation belong to their owners
+VST is a registered trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of
+Bitwig GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc.
+Other product names in the documentation belong to their owners
 and are mentioned only to say which hosts the plug-in works with.
 
 Everything that makes sound in Cnoidal (the engine, the wavetables, the built-in samples and
