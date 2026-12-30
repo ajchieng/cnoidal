@@ -4,6 +4,9 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <condition_variable>
+#include <mutex>
+
 #include "Engine/Engine.h"
 #include "History.h"
 #include "Patch.h"
@@ -43,10 +46,41 @@ private:
     JUCE_DECLARE_NON_COPYABLE (MessageThreadHold)
 };
 
+// The calls that can take seconds: they read, decode or copy files (a long sample dropped on the
+// window, a preset whose samples are read, undo putting one back). A host that lets go of the
+// plug-in on a thread of its own while one of them runs waits for it to end; once the plug-in is
+// being let go of, none starts. (The message thread is otherwise waited for two seconds at most,
+// and a long sample takes longer than that to read: what the call still used was taken away.)
+class LongCalls
+{
+public:
+    bool enter();                   // false once closed: the call is not made
+    void leave();
+    void close();                   // no call starts from now on
+    void waitForRunning();          // until the calls under way have ended
+
+    struct Scope                    // one call, for as long as it lasts
+    {
+        explicit Scope (LongCalls& c) : calls (c), entered (c.enter()) {}
+        ~Scope()                    { if (entered) calls.leave(); }
+        explicit operator bool() const noexcept { return entered; }
+        LongCalls& calls;
+        const bool entered;
+        JUCE_DECLARE_NON_COPYABLE (Scope)
+    };
+
+private:
+    std::mutex lock;
+    std::condition_variable ended;
+    int running = 0;
+    bool closed = false;
+};
+
 class CnoidalProcessor : public juce::AudioProcessor
 {
     // Declared first, so it goes last: held while everything else is taken down (see the destructor).
     MessageThreadHold teardownHold;
+    LongCalls longCalls;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);  // for work that ends after this has gone
 
 public:
@@ -188,6 +222,7 @@ public:
     // undo, when a controller has come to rest, when learning gives up. A test gives a clock it
     // steps forward itself, instead of waiting; an empty one is the system's clock.
     void setClockForTests (std::function<juce::uint32()> clock);
+    std::function<void()> whileImportingForTests;            // (called in importSample, between reading the file and using it)
 
     // ---- for the editor and the tools ----
     cno::Engine& engine() noexcept                           { return *synth; }

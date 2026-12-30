@@ -25,6 +25,7 @@
 #include <iostream>
 
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+ #include <fcntl.h>
  #include <signal.h>
  #include <sys/resource.h>
  #include <spawn.h>
@@ -1608,6 +1609,62 @@ void destroyedOffTheMessageThread()
     }
 }
 
+// The same, while the message thread is reading a long sample into the plug-in: the plug-in waits
+// for the reading to end. It used to wait two seconds for the message thread, then take away what
+// the reading still used (a use after free: the reading went on into setOscSample's beginEdit).
+// The reading is held here past those two seconds, and if the plug-in goes meanwhile the reading
+// is ended by an exception, so that without the wait this fails instead of using what has gone.
+struct GoneUnderneath {};
+void destroyedDuringLongCall()
+{
+    const juce::File source = juce::File::createTempFile (".wav").getSiblingFile ("Being Read.wav");
+    writeWav (source, 48000, 1, 16, 48000 * 2, 48000 * 2);
+    struct Shared
+    {
+        Rig* rig = new Rig();
+        std::atomic<bool> gone { false };
+        std::thread host;
+    };
+    const auto shared = std::make_shared<Shared>();
+    shared->rig->proc.whileImportingForTests = [shared]
+    {
+        const auto s = shared;                      // (the copy this lambda holds goes with the plug-in, if it goes too soon)
+        s->host = std::thread ([s] { delete s->rig; s->gone.store (true); });
+        const double until = juce::Time::getMillisecondCounterHiRes() + test::timeLimit (3000.0);
+        while (juce::Time::getMillisecondCounterHiRes() < until)
+        {
+            if (s->gone.load())
+                throw GoneUnderneath();
+            juce::Thread::sleep (10);
+        }
+    };
+
+    deadline (120);
+    bool returned = false, goneFirst = false;
+    juce::String error;
+    try
+    {
+        error = shared->rig->proc.importSample (0, source);
+        returned = true;
+        goneFirst = shared->gone.load();
+    }
+    catch (const GoneUnderneath&)
+    {
+        goneFirst = true;
+    }
+    for (int waited = 0; waited < 20000 && ! shared->gone.load(); waited += 1)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (1);      // (the plug-in then holds the message thread while it goes)
+    if (shared->host.joinable())
+        shared->host.join();
+    deadline (0);
+    const bool gone = shared->gone.load();
+    expect (returned && ! goneFirst && gone,
+            "a plug-in let go of on another thread while the message thread reads a long sample into it waits for the reading to end ("
+            + juce::String (returned ? "returned: " + error : juce::String ("ended by the plug-in going")) + ")");
+    source.deleteFile();
+    Library::sampleDir().getChildFile (source.getFileName()).deleteFile();     // (the copy the import kept: sample-paths counts what is there)
+}
+
 // A disk that fills up while a preset or the settings are written: the file that was there stays
 // whole, and a preset save that fails changes nothing. (The process's file size limit stands in
 // for the full disk: writing past it fails, as writing to a full disk does.)
@@ -1958,6 +2015,114 @@ void newerStateKept()
     }
 }
 
+// A preset, the settings or a sample that is not a plain file: a pipe nobody writes to, a link to a
+// device that never ends. Their size reads as 0, so the size limits never stopped them: the pipe
+// held whatever read it for good (the preset loader, or the message thread for a preset dropped on
+// the window), and /dev/zero filled memory at about 3 GB a second. Now neither is listed or read.
+void specialFiles()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    Rig rig;
+    const juce::File folder = Library::presetDir().getChildFile ("Special");
+    folder.deleteRecursively();
+    folder.createDirectory();
+    Library::sampleDir().createDirectory();
+    const juce::File pipe = folder.getChildFile ("Pipe" + PresetManager::fileExtension());
+    const juce::File samplePipe = Library::sampleDir().getChildFile ("Pipe.wav");
+    const juce::File settingsFile = settings::file();
+    const juce::String settingsBefore = settingsFile.existsAsFile() ? settingsFile.loadFileAsString() : juce::String();
+    settingsFile.getParentDirectory().createDirectory();
+    settingsFile.deleteFile();
+    for (const juce::File& f : { pipe, samplePipe, settingsFile })
+        ::mkfifo (f.getFullPathName().toRawUTF8(), 0600);
+
+    // How long a call took, with a pipe it may wait on let go after two seconds (opened for
+    // writing and closed, which ends the reader's wait): a call that waits fails the check, and
+    // does not hang the run.
+    const auto timed = [] (const juce::File& fifo, const std::function<void()>& call)
+    {
+        std::atomic<bool> done { false };
+        std::thread watchdog ([&]
+        {
+            for (int waited = 0; waited < 2000 && ! done.load(); waited += 10)
+                juce::Thread::sleep (10);
+            while (! done.load())
+            {
+                const int handle = ::open (fifo.getFullPathName().toRawUTF8(), O_WRONLY | O_NONBLOCK);
+                if (handle >= 0)
+                    ::close (handle);
+                juce::Thread::sleep (10);
+            }
+        });
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        call();
+        const double ms = juce::Time::getMillisecondCounterHiRes() - start;
+        done.store (true);
+        watchdog.join();
+        return ms;
+    };
+    const double quick = test::timeLimit (1000.0);
+    bool pipesRefused = true;
+    const auto check = [&] (bool ok, double ms, const juce::String& what)
+    {
+        expect (ok && ms < quick, what + " (" + juce::String (ms, 0) + " ms)");
+        pipesRefused = pipesRefused && ok && ms < quick;
+    };
+
+    rig.proc.presets.rescan();
+    check (rig.proc.presets.indexOf ("Pipe", "Special") < 0, 0.0, "a pipe named like a preset is not listed");
+
+    juce::String error;
+    double ms = timed (pipe, [&] { error = rig.proc.loadPresetFile (pipe); });
+    check (error.isNotEmpty(), ms, "a pipe dropped on the window as a preset is refused at once: " + error);
+
+    PresetInfo info;
+    info.factory = false;
+    info.name = "Pipe";
+    info.category = "Special";
+    info.file = pipe;
+    juce::var loaded;
+    ms = timed (pipe, [&] { error = {}; loaded = rig.proc.presets.load (info, error); });
+    check (loaded.isVoid() && error.isNotEmpty(), ms, "the preset loader refuses it at once: " + error);
+
+    cno::SamplePtr sample;
+    ms = timed (samplePipe, [&] { error = {}; sample = Library::instance().sampleFromFile (samplePipe, error); });
+    check (sample == nullptr && error.isNotEmpty(), ms, "so does the sample reader: " + error);
+
+    float scale = 0.0f;
+    ms = timed (settingsFile, [&] { scale = settings::windowScale(); });
+    check (std::isfinite (scale) && scale > 0.0f, ms, "and a settings file that is a pipe reads as no settings");
+
+    // A link to a device that never ends, tried only once the pipes have been refused: without
+    // that, reading it runs the computer out of memory.
+    if (pipesRefused)
+    {
+        const juce::File endless = folder.getChildFile ("Endless" + PresetManager::fileExtension());
+        const juce::File endlessSample = Library::sampleDir().getChildFile ("Endless.wav");
+        ::symlink ("/dev/zero", endless.getFullPathName().toRawUTF8());
+        ::symlink ("/dev/zero", endlessSample.getFullPathName().toRawUTF8());
+        rig.proc.presets.rescan();
+        expect (rig.proc.presets.indexOf ("Endless", "Special") < 0, "a link to /dev/zero named like a preset is not listed");
+        error = rig.proc.loadPresetFile (endless);
+        expect (error.isNotEmpty(), "nor read when dropped on the window: " + error);
+        info.name = "Endless";
+        info.file = endless;
+        error = {};
+        expect (rig.proc.presets.load (info, error).isVoid() && error.isNotEmpty(), "nor by the preset loader: " + error);
+        error = {};
+        expect (Library::instance().sampleFromFile (endlessSample, error) == nullptr, "nor as a sample: " + error);
+        endlessSample.deleteFile();
+    }
+
+    samplePipe.deleteFile();
+    settingsFile.deleteFile();
+    if (settingsBefore.isNotEmpty())
+        settingsFile.replaceWithText (settingsBefore);
+    folder.deleteRecursively();
+    rig.proc.presets.rescan();
+   #endif
+}
+
 // The preset folder is read one category folder deep and no further: two links that loop back
 // (a -> ., b -> .) used to make the scan walk an ever-growing tree; a preset deeper down is not listed.
 void presetScanStaysShallow()
@@ -2254,6 +2419,7 @@ const Case cases[] = {
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
+    { "destroyed-during-long-call", destroyedDuringLongCall, nullptr },
     { "full-disk",             fullDisk,               nullptr },
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
     { "damaged-settings",      damagedSettingsKept,    nullptr },
@@ -2267,6 +2433,7 @@ const Case cases[] = {
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
+    { "special-files",         specialFiles,           nullptr },
     { "sample-paths",          samplePaths,            nullptr },
     { "preset-loading",        presetLoading,          nullptr },
 };

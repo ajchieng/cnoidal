@@ -164,6 +164,11 @@ set_tests_properties(assist PROPERTIES TIMEOUT 300)
 add_test(NAME assist-server COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> assist-server)
 set_tests_properties(assist-server PROPERTIES TIMEOUT 300)
 
+# No test runs in a user folder that holds anything, nor in the real one (Tests/user-folder-guard.cmake).
+add_test(NAME user-folder-guard COMMAND ${CMAKE_COMMAND} -DTOOL=$<TARGET_FILE:CnoidalTool> -DFOLDER=${CMAKE_BINARY_DIR}/test-guard-folder
+                                        -P "${CMAKE_SOURCE_DIR}/Tests/user-folder-guard.cmake")
+set_tests_properties(user-folder-guard PROPERTIES TIMEOUT 600)
+
 # The manual page built into the plug-in has to match docs/MANUAL.md.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
@@ -214,6 +219,16 @@ get_property(CNOIDAL_ALL_TESTS DIRECTORY PROPERTY TESTS)
 if(CNOIDAL_ALL_TESTS)
     set_property(TEST ${CNOIDAL_ALL_TESTS} APPEND PROPERTY ENVIRONMENT "CNOIDAL_TEST_TIME_SCALE=${CNOIDAL_TIME_SCALE}")
 endif()
+# A CNOIDAL_USER_DIR, CNOIDAL_AI_RUN_DIR or CNOIDAL_AI_PORT exported in the shell (by someone who
+# keeps their library on another disk, say) never reaches a test: the tests given a folder above
+# keep it, and the others make a scratch folder of their own.
+foreach(test IN LISTS CNOIDAL_ALL_TESTS)
+    get_test_property(${test} ENVIRONMENT environment)
+    set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT_MODIFICATION "CNOIDAL_AI_RUN_DIR=unset:" "CNOIDAL_AI_PORT=unset:")
+    if(NOT environment MATCHES "CNOIDAL_USER_DIR=")
+        set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT_MODIFICATION "CNOIDAL_USER_DIR=unset:")
+    endif()
+endforeach()
 # the engine's own Intel run, through Rosetta in any build
 if(TEST engine-stress-intel AND CNOIDAL_TIME_SCALE LESS 3)
     set_property(TEST engine-intel engine-stress-intel APPEND PROPERTY ENVIRONMENT "CNOIDAL_TEST_TIME_SCALE=3")

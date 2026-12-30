@@ -968,6 +968,35 @@ void programVersion()
    #endif
 }
 
+// The end of the server's log, shown when the server ends by itself, is whatever it wrote, which
+// need not be text. A last line of blanks and a stray byte used to end the host (trim() on it
+// copied (size_t) -1 bytes). Now such a server is shown as ended, like any other.
+void logTailNotText()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Log tail");
+    for (const char* tail : { "\\040\\211", "\\040\\240\\240\\040", "\\011\\200", "error: \\342\\202" })
+    {
+        auto config = serverConfig (folder, freePort());
+        config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "echo 'loading'\nprintf '" + juce::String (tail) + "\\n'\nexit 3\n", false, false, "\n");
+        config.program.setExecutePermission (true);
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        auto status = server.check();
+        for (double waited = 0; waited < test::timeLimit (10000.0) && status.state == State::loading; waited += 50)
+        {
+            juce::Thread::sleep (50);
+            status = server.check();
+        }
+        expect (error.isEmpty() && status.state != State::loading,
+                "a server whose log ends in bytes that are not text (" + juce::String (tail) + ") is shown as ended (state "
+                + juce::String ((int) status.state) + ", " + status.detail + ")");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
 // Two STARTs at the same moment (two windows, or a window and the script): one server, the one
 // the process file names. (Before, both began one, and the first was recorded nowhere.)
 void twoStarts()
@@ -1095,52 +1124,44 @@ void serverStopsReading()
     std::atomic<bool> done { false }, connected { false };
     std::thread deaf ([&]
     {
-        // It lets go of the connection in the end, well after the limit below, so that a request
-        // stuck in a write that CANCEL cannot reach fails the check and does not hang the run.
         std::unique_ptr<juce::StreamingSocket> held;
-        double until = 0.0;
-        while (! done.load() && (held == nullptr || now() < until))
+        for (const double until = now() + test::timeLimit (8000.0); ! done.load() && now() < until;)
         {
             if (held == nullptr && listener.waitUntilReady (true, 50) == 1)
             {
                 held.reset (listener.waitForNextConnection());              // and never reads from it
-                if (held != nullptr)
-                {
-                    until = now() + test::timeLimit (8000.0);
-                    connected.store (true);
-                }
+                connected.store (held != nullptr);
             }
             else
-            {
                 juce::Thread::sleep (20);
-            }
         }
     });
 
     auto client = clientFor (listener.getBoundPort());
     assist::ModelRequest q = question();
     q.messages.push_back ({ "user", juce::String::repeatedString ("a long request ", 1000000) });    // about 15 MB, more than the system holds for it
-    std::atomic<double> cancelledAt { 0.0 };
+    // CANCEL comes once the request is being sent (the server has the connection) and has filled
+    // what the system holds for it. Turning 15 MB into JSON comes before that, and under a
+    // sanitizer it takes seconds: a CANCEL at a fixed time came during it, and timed that instead.
+    double cancelledAt = 0.0;
     std::thread canceller ([&]
     {
-        // Not before the request is on its way. Putting 15 MB into a request takes a while by
-        // itself (seconds under a sanitizer on a slow machine), and a CANCEL that came during
-        // that was timed to the end of it: the check then measured the wrong thing, and failed.
-        while (! connected.load() && ! done.load())
-            juce::Thread::sleep (10);
-        juce::Thread::sleep ((int) test::timeLimit (500.0));                // (the system's buffers are full by now, and the write waits)
-        cancelledAt.store (now());
+        for (const double until = now() + test::timeLimit (8000.0); ! connected.load() && now() < until;)
+            juce::Thread::sleep (5);
+        juce::Thread::sleep (300);
+        cancelledAt = now();
         client->cancel();
     });
     const auto reply = client->complete (q);
-    const double returned = now();
-    done.store (true);
+    const double after = now() - cancelledAt;
     canceller.join();
+    const bool wasSending = connected.load();
+    done.store (true);
     deaf.join();
     listener.close();
-    const double after = returned - cancelledAt.load();
-    expect (connected.load() && reply.cancelled && after >= 0.0 && after < test::timeLimit (1000.0),
-            "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after));
+    expect (wasSending && reply.cancelled && after < test::timeLimit (1000.0),
+            "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after)
+                + (wasSending ? juce::String() : juce::String (" (the request was never being sent)")));
 }
 
 // STOP waiting for a model that does not stop gives up as soon as the window closes, so that
@@ -1239,6 +1260,7 @@ const Case cases[] = {
     { "orphans",              orphans, true },
     { "session-cancels",      sessionCancels, true },
     { "two-starts",           twoStarts, true },
+    { "log-tail-not-text",    logTailNotText, true },
     { "server-collected",     serverCollected, true },
     { "trusted-server-changes", trustedServerChanges },
     { "record-folder-checked", recordFolderChecked, true },
