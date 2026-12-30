@@ -31,6 +31,14 @@
 //            tone with a chime at the front, wide chorus), Sparkle Arp (glassy pings up two
 //            octaves in sixteenths), Chorus Glow Pad (a slowly sweeping pulse in a lush chorus),
 //            Bouncy Pluck (a triangle flicking down an octave into a short note)
+//   Quick    (after the user asked for presets without the slow attacks and long tails) Quick Wax
+//            Pad (a sine with soft even harmonics), Warm Saw Pad (two saws under a low-pass that
+//            takes the buzz away), Tremolo Wax Pad (pulsing in eighth notes), Pulse Comp Chords (a
+//            narrow pulse with a round "bwop" at the start), Glass Comp Chords (a glass-like tone,
+//            settling), Round Comp Chords (a sine with a soft twelfth and second octave), Crest
+//            Comp Chords (soft cnoidal crests relaxing toward a sine)
+//
+// The user listened to the first 21 on 2026-12-30 and kept them all, and accepted the seven quick ones the same day.
 #include "../PresetBuilder.h"
 
 namespace cnoidal::bank
@@ -443,5 +451,141 @@ void addHipHopRnB (Bank& b)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.25f)
         .tags ({ "hip-hop", "pop", "plucky", "short", "soft", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    // =========================================================================================
+    // Quick: pads and chords that speak the moment a key goes down and stop soon after it comes
+    // up (attack under 10 ms, release about a third of a second), for playing in rhythm
+    // =========================================================================================
+    b.add ("Pad", "Quick Wax Pad", "A warm pad that speaks at once and stops soon after you let go: a sine with soft even harmonics above it, on a slowly wowing record with a little crackle and only a small room. Hard notes start warmer; aftertouch brings more harmonics in; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 warmth, M4 age.")
+        .wave (A, "Even Bloom", 0.2f, 0.85f)
+        .noise (NoiseType::Crackle, 0.07f, 0.0f, true)
+        .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
+        .mod (M::Lfo1, fine (A), ct (20.0f), M::Macro2)
+        .lfoHz (1, LfoShape::sine(), 7.0f, LfoMode::Free).lfoRandom (1, true)
+        .mod (M::Lfo2, fine (A), ct (8.0f), M::ModWheel)
+        .filter (0, FT::LP12, 3000.0f, 0.05f, 0.0f, 0.3f)
+        .mod (M::Velocity, pos (A), 0.08f)
+        .mod (M::Aftertouch, pos (A), 0.15f)
+        .env (0, 0.008f, 0.8f, 0.85f, 0.3f)
+        .eq (-6.0f, 0.0f, -9.0f, 1000.0f, 150.0f, 5000.0f)
+        .reverb (0.08f, 1.0f, 0.35f)
+        .macro (0, "CRACKLE").mod (M::Macro1, pid::NoiseLevel, 0.2f)
+        .macro (1, "WOW", 0.5f)
+        .macro (2, "WARMTH").mod (M::Macro3, pos (A), 0.2f)
+        .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
+        .tags ({ "lo-fi", "hip-hop", "warm", "soft", "short", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    b.add ("Pad", "Warm Saw Pad", "A warm, quick pad: two saws barely apart under a low-pass that takes away their buzz, speaking at once and stopping soon after you let go, on a wowing record with a little crackle. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 tone, M4 age.")
+        .wave (A, "Analog Saw", 0.0f, 0.75f).unison (A, 2, 0.06f, 0.7f, 0.6f)
+        .noise (NoiseType::Crackle, 0.07f, 0.0f, true)
+        .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
+        .mod (M::Lfo1, fine (A), ct (16.0f), M::Macro2)
+        .lfoHz (1, LfoShape::sine(), 7.0f, LfoMode::Free).lfoRandom (1, true)
+        .mod (M::Lfo2, fine (A), ct (8.0f), M::ModWheel)
+        .filter (0, FT::LP24, 650.0f, 0.1f, 0.0f, 0.5f)
+        .mod (M::Velocity, cut (0), oct (0.6f))
+        .mod (M::Aftertouch, cut (0), oct (1.0f))
+        .env (0, 0.006f, 0.8f, 0.85f, 0.3f)
+        .eq (-6.0f, 0.0f, -9.0f, 1000.0f, 150.0f, 5000.0f)
+        .reverb (0.08f, 1.0f, 0.35f)
+        .macro (0, "CRACKLE").mod (M::Macro1, pid::NoiseLevel, 0.2f)
+        .macro (1, "WOW", 0.5f)
+        .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
+        .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
+        .tags ({ "lo-fi", "hip-hop", "warm", "analog", "short", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    b.add ("Pad", "Tremolo Wax Pad", "A quick pad that pulses in time: a triangle and a sine an octave up, rising and falling in eighth notes, speaking at once and stopping soon after you let go, on a wowing record with a little crackle. Hard notes bring the octave up; aftertouch opens it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 pulse, M4 tone.")
+        .wave (A, "Triangle", 0.0f, 0.7f)
+        .wave (B, "Sine", 0.0f, 0.3f).tune (B, 1)
+        .lfo (2, LfoShape::sine(), Eighth, LfoMode::Trigger)
+        .amp (0.8f).modBi (M::Lfo3, pid::AmpLevel, 0.25f, M::Macro3)
+        .noise (NoiseType::Crackle, 0.07f, 0.0f, true)
+        .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
+        .mod (M::Lfo1, fine (A), ct (18.0f), M::Macro2).mod (M::Lfo1, fine (B), ct (18.0f), M::Macro2)
+        .lfoHz (1, LfoShape::sine(), 7.0f, LfoMode::Free).lfoRandom (1, true)
+        .mod (M::Lfo2, fine (A), ct (8.0f), M::ModWheel).mod (M::Lfo2, fine (B), ct (8.0f), M::ModWheel)
+        .filter (0, FT::LP12, 2400.0f, 0.05f, 0.0f, 0.3f)
+        .mod (M::Velocity, level (B), 0.15f)
+        .mod (M::Aftertouch, cut (0), oct (1.0f))
+        .env (0, 0.008f, 0.8f, 0.85f, 0.3f)
+        .eq (-6.0f, 0.0f, -9.0f, 1000.0f, 150.0f, 5000.0f)
+        .reverb (0.08f, 1.0f, 0.35f)
+        .macro (0, "CRACKLE").mod (M::Macro1, pid::NoiseLevel, 0.2f)
+        .macro (1, "WOW", 0.5f)
+        .macro (2, "PULSE", 0.7f)
+        .macro (3, "TONE").mod (M::Macro4, cut (0), oct (1.5f))
+        .tags ({ "lo-fi", "hip-hop", "rhythmic", "soft", "short", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    b.add ("Chords", "Pulse Comp Chords", "Soft, quick chords for comping: a narrow pulse over a sine an octave down, with a round \"bwop\" as a low-pass opens and settles at the start of every chord, holding while you hold and stopping soon after. A light chorus, a little crackle, a small room. Hard notes open it further; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 bwop, M2 tone, M3 chorus, M4 crackle.")
+        .wave (A, "Pulse Width", 0.55f, 0.7f)
+        .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
+        .filter (0, FT::LP12, 900.0f, 0.15f, 0.0f, 0.4f)
+        .env (1, 0.0f, 0.12f, 0.0f, 0.1f).mod (M::Env2, cut (0), oct (1.5f))
+        .mod (M::Velocity, cut (0), oct (0.6f))
+        .mod (M::Aftertouch, cut (0), oct (0.8f))
+        .wheelVibrato (15.0f, 5.0f)
+        .noise (NoiseType::Crackle, 0.05f, 0.0f, true)
+        .env (0, 0.004f, 0.9f, 0.7f, 0.25f)
+        .chorus (0.25f, 0.6f, 0.4f)
+        .reverb (0.1f, 1.2f, 0.4f)
+        .macro (0, "BWOP").mod (M::Macro1, envP (1, EnvP::Decay), 0.2f)
+        .macro (1, "TONE").mod (M::Macro2, cut (0), oct (1.5f))
+        .macro (2, "CHORUS").mod (M::Macro3, pid::ChorusDepth, 0.4f)
+        .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
+        .tags ({ "lo-fi", "hip-hop", "soft", "short", "warm", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    b.add ("Chords", "Glass Comp Chords", "Quick, glassy chords: a glass-like tone over a sine an octave down, speaking at once, settling a little and stopping soon after you let go, in a light chorus and a small room. Hard notes are brighter; aftertouch opens them; the mod wheel adds a soft tremolo. M1 shine, M2 tone, M3 chorus, M4 space.")
+        .wave (A, "Glass", 0.1f, 0.75f)
+        .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
+        .filter (0, FT::LP12, 4000.0f, 0.05f, 0.0f, 0.4f)
+        .mod (M::Velocity, pos (A), 0.12f)
+        .mod (M::Aftertouch, cut (0), oct (1.0f))
+        .lfoHz (0, LfoShape::sine(), 4.5f, LfoMode::Free)
+        .amp (0.85f).modBi (M::Lfo1, pid::AmpLevel, 0.15f, M::ModWheel)
+        .env (0, 0.003f, 1.0f, 0.5f, 0.3f)
+        .chorus (0.3f, 0.6f, 0.45f)
+        .reverb (0.12f, 1.4f, 0.45f)
+        .macro (0, "SHINE").mod (M::Macro1, pos (A), 0.25f)
+        .macro (1, "TONE").mod (M::Macro2, cut (0), oct (1.5f))
+        .macro (2, "CHORUS").mod (M::Macro3, pid::ChorusDepth, 0.4f)
+        .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
+        .tags ({ "hip-hop", "pop", "glassy", "short", "soft", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    b.add ("Chords", "Round Comp Chords", "Round, instant chords: a sine with a soft twelfth and a fainter second octave above it, speaking the moment you press and stopping as soon as you let go, on a wowing record with a little crackle. Hard notes bring the twelfth up; aftertouch brings the octave up; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 twelfth, M4 age.")
+        .wave (A, "Sine", 0.0f, 0.75f)
+        .wave (B, "Sine", 0.0f, 0.25f).tune (B, 1, 7)
+        .wave (C, "Sine", 0.0f, 0.12f).tune (C, 2)
+        .noise (NoiseType::Crackle, 0.06f, 0.0f, true)
+        .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
+        .mod (M::Lfo1, fine (A), ct (16.0f), M::Macro2).mod (M::Lfo1, fine (B), ct (16.0f), M::Macro2).mod (M::Lfo1, fine (C), ct (16.0f), M::Macro2)
+        .lfoHz (1, LfoShape::sine(), 7.0f, LfoMode::Free).lfoRandom (1, true)
+        .mod (M::Lfo2, fine (A), ct (8.0f), M::ModWheel).mod (M::Lfo2, fine (B), ct (8.0f), M::ModWheel).mod (M::Lfo2, fine (C), ct (8.0f), M::ModWheel)
+        .mod (M::Velocity, level (B), 0.15f)
+        .mod (M::Aftertouch, level (C), 0.2f)
+        .env (0, 0.003f, 0.5f, 0.9f, 0.2f)
+        .eq (-6.0f, 0.0f, -9.0f, 1000.0f, 150.0f, 5000.0f)
+        .reverb (0.08f, 1.0f, 0.35f)
+        .macro (0, "CRACKLE").mod (M::Macro1, pid::NoiseLevel, 0.2f)
+        .macro (1, "WOW", 0.5f)
+        .macro (2, "TWELFTH").mod (M::Macro3, level (B), 0.3f)
+        .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
+        .tags ({ "lo-fi", "hip-hop", "clean", "short", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+
+    b.add ("Chords", "Crest Comp Chords", "Quick chords with a soft crest at the front: each chord starts with gently sharpened cnoidal peaks that relax toward a sine within half a second, then holds and stops soon after you let go, with a light chorus and a little crackle. Hard notes start sharper; aftertouch opens them; the mod wheel adds a slow vibrato. M1 crest, M2 tone, M3 chorus, M4 crackle.")
+        .wave (A, "Cnoidal", 0.03f, 0.85f)
+        .env (1, 0.0f, 0.5f, 0.0f, 0.3f).modUni (M::Env2, pos (A), 0.04f)
+        .mod (M::Velocity, pos (A), 0.02f)
+        .filter (0, FT::LP12, 3000.0f, 0.05f, 0.0f, 0.4f)
+        .mod (M::Aftertouch, cut (0), oct (1.0f))
+        .wheelVibrato (15.0f, 5.0f)
+        .noise (NoiseType::Crackle, 0.05f, 0.0f, true)
+        .env (0, 0.004f, 0.8f, 0.75f, 0.25f)
+        .chorus (0.25f, 0.6f, 0.4f)
+        .reverb (0.1f, 1.2f, 0.4f)
+        .macro (0, "CREST").mod (M::Macro1, pos (A), 0.04f)
+        .macro (1, "TONE").mod (M::Macro2, cut (0), oct (1.5f))
+        .macro (2, "CHORUS").mod (M::Macro3, pid::ChorusDepth, 0.4f)
+        .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
+        .tags ({ "lo-fi", "hip-hop", "short", "warm", "cnoidal", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 }
 } // namespace cnoidal::bank
