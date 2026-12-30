@@ -2112,16 +2112,16 @@ void newerPartsKept()
     juce::var seqLonger = juce::JSON::parse (juce::JSON::toString (base));
     seqLonger["seq"].getArray()->getReference (0)["v"].getArray()->add (0.5);
     juce::var withRack = juce::JSON::parse (juce::JSON::toString (base));
-    setKey (withRack, "rack", juce::Array<juce::var> { "grains", "resonator" });
+    setKey (withRack, "later", juce::Array<juce::var> { "one", "two" });
     juce::var withFx = juce::JSON::parse (juce::JSON::toString (base));
-    withFx["fx"].getArray()->add ("grains");
+    withFx["fx"].getArray()->add ("later_effect");
     const Variant variants[] = {
         { "a new key",                       withRack },
-        { "a new control",                   withParam (juce::JSON::parse (juce::JSON::toString (base)), "macro5", 0.7) },
+        { "a new control",                   withParam (juce::JSON::parse (juce::JSON::toString (base)), "macro9", 0.7) },
         { "a new choice",                    withParam (juce::JSON::parse (juce::JSON::toString (base)), "flt1_type", "Formant 9") },
-        { "a route from a new source",       withRoute (juce::JSON::parse (juce::JSON::toString (base)), "macro5", "flt1_cutoff", nullptr) },
-        { "a route through a new source",    withRoute (juce::JSON::parse (juce::JSON::toString (base)), "lfo1", "flt1_cutoff", "macro6") },
-        { "a route to a new control",        withRoute (juce::JSON::parse (juce::JSON::toString (base)), "lfo1", "grains_size", nullptr) },
+        { "a route from a new source",       withRoute (juce::JSON::parse (juce::JSON::toString (base)), "macro9", "flt1_cutoff", nullptr) },
+        { "a route through a new source",    withRoute (juce::JSON::parse (juce::JSON::toString (base)), "lfo1", "flt1_cutoff", "macro10") },
+        { "a route to a new control",        withRoute (juce::JSON::parse (juce::JSON::toString (base)), "lfo1", "later_effect_size", nullptr) },
         { "a new effect",                    withFx },
         { "more macros",                     longer (juce::JSON::parse (juce::JSON::toString (base)), "macros") },
         { "more oscillators",                longer (juce::JSON::parse (juce::JSON::toString (base)), "osc") },
@@ -2170,7 +2170,7 @@ void newerPartsKept()
         const juce::File folder = Library::presetDir().getParentDirectory().getChildFile ("Newer Parts");
         folder.deleteRecursively();
         folder.createDirectory();
-        juce::var preset = withParam (juce::JSON::parse (juce::JSON::toString (base)), "macro5", 0.7);
+        juce::var preset = withParam (juce::JSON::parse (juce::JSON::toString (base)), "macro9", 0.7);
         preset.getDynamicObject()->removeProperty ("session");
         const juce::File file = folder.getChildFile ("From Later" + PresetManager::fileExtension());
         file.replaceWithText (juce::JSON::toString (preset, true));
@@ -2222,11 +2222,12 @@ void specialFiles()
     Library::sampleDir().createDirectory();
     const juce::File pipe = folder.getChildFile ("Pipe" + PresetManager::fileExtension());
     const juce::File samplePipe = Library::sampleDir().getChildFile ("Pipe.wav");
+    const juce::File sclPipe = folder.getChildFile ("Pipe.scl");
     const juce::File settingsFile = settings::file();
     const juce::String settingsBefore = settingsFile.existsAsFile() ? settingsFile.loadFileAsString() : juce::String();
     settingsFile.getParentDirectory().createDirectory();
     settingsFile.deleteFile();
-    for (const juce::File& f : { pipe, samplePipe, settingsFile })
+    for (const juce::File& f : { pipe, samplePipe, settingsFile, sclPipe })
         ::mkfifo (f.getFullPathName().toRawUTF8(), 0600);
 
     // How long a call took, with a pipe it may wait on let go after two seconds (opened for
@@ -2286,6 +2287,9 @@ void specialFiles()
     ms = timed (settingsFile, [&] { scale = settings::windowScale(); });
     check (std::isfinite (scale) && scale > 0.0f, ms, "and a settings file that is a pipe reads as no settings");
 
+    ms = timed (sclPipe, [&] { error = rig.proc.loadTuningFile (sclPipe); });
+    check (error.isNotEmpty() && rig.proc.scaleName().isEmpty(), ms, "a pipe chosen as a Scala scale is refused at once: " + error);
+
     // A link to a device that never ends, tried only once the pipes have been refused: without
     // that, reading it runs the computer out of memory.
     if (pipesRefused)
@@ -2305,6 +2309,14 @@ void specialFiles()
         error = {};
         expect (Library::instance().sampleFromFile (endlessSample, error) == nullptr, "nor as a sample: " + error);
         endlessSample.deleteFile();
+        for (const char* type : { "scl", "kbm" })
+        {
+            const juce::File endlessTuning = folder.getChildFile ("Endless." + juce::String (type));
+            ::symlink ("/dev/zero", endlessTuning.getFullPathName().toRawUTF8());
+            error = rig.proc.loadTuningFile (endlessTuning);
+            expect (error.isNotEmpty() && rig.proc.scaleName().isEmpty() && rig.proc.keyMapName().isEmpty(),
+                    "nor as a ." + juce::String (type) + " tuning file: " + error);
+        }
     }
 
     samplePipe.deleteFile();

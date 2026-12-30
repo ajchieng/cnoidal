@@ -749,6 +749,7 @@ int writePresets (const juce::StringArray& given)
 
     // A folder that holds presets the bank does not name is somebody's own (or the bank has
     // renamed a sound): it is written over only when --replace says so.
+    const auto bank = buildFactoryPresets();
     if (! replace && target.isDirectory())
     {
         std::set<juce::String> named;
@@ -897,7 +898,6 @@ int writePresets (const juce::StringArray& given)
                   << "  cpu " << juce::String (level.a.load * 100.0, 1).paddedLeft (' ', 5) << "%" << std::endl;
     }
 
-    // The bank is written beside its own file, and moved over it once the folder is in place.
     const juce::MemoryBlock bankBytes = FactoryBank::write (packed);
     // Written beside its place, and moved there once the new presets folder is in place.
     if (! bankFile.getParentDirectory().createDirectory())

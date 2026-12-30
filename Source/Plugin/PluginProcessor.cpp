@@ -2007,6 +2007,9 @@ juce::String CnoidalProcessor::otherSoundName() const
 
 bool CnoidalProcessor::switchCompare()
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return false;
     if (! onMessageThread())
         return false;
     closeControllerGestures (true);             // a controller that has only just moved belongs to this side
@@ -2041,6 +2044,9 @@ bool CnoidalProcessor::switchCompare()
 
 void CnoidalProcessor::copyToOtherSide()
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return;
     if (! onMessageThread())
         return;
     closeControllerGestures (true);
@@ -2231,6 +2237,9 @@ bool CnoidalProcessor::readModuleClip (const juce::String& text, Module& kind, i
 
 juce::String CnoidalProcessor::pasteModule (Module kind, int index, const juce::String& text)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! onMessageThread())
         return "A module can only be pasted from the panel.";
     if (! juce::isPositiveAndBelow (index, moduleCount (kind)))
@@ -2355,9 +2364,16 @@ juce::String CnoidalProcessor::useTuning (const TuningFiles& files)
 
 juce::String CnoidalProcessor::loadTuningFile (const juce::File& file)
 {
-    if (file.getSize() > 1024 * 1024)
-        return file.getFileName() + " is too large to be a Scala file.";
-    const juce::String text = file.loadFileAsString();
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
+    // Only a plain file, and never more than its size limit: a pipe named .scl would hold the
+    // message thread until something wrote to it, and a link to /dev/zero would read without end.
+    juce::String text;
+    if (const juce::Result read = readTextFile (file, text, 1024 * 1024); read.failed())
+        return file.getFileName() + " cannot be read as a Scala file: " + read.getErrorMessage().trimCharactersAtEnd (".").toLowerCase() + ".";
+    if (text.trim().isEmpty())
+        return file.getFileName() + " is empty.";
     const juce::String name = file.getFileNameWithoutExtension();
     if (file.hasFileExtension ("kbm"))
         return setKeyMap (text, name);
@@ -2368,6 +2384,9 @@ juce::String CnoidalProcessor::loadTuningFile (const juce::File& file)
 
 juce::String CnoidalProcessor::setScale (const juce::String& scl, const juce::String& name)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     TuningFiles files;
     {
         const juce::ScopedLock state (stateLock);
@@ -2384,6 +2403,9 @@ juce::String CnoidalProcessor::setScale (const juce::String& scl, const juce::St
 
 juce::String CnoidalProcessor::setKeyMap (const juce::String& kbm, const juce::String& name)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     TuningFiles files;
     {
         const juce::ScopedLock state (stateLock);
@@ -2400,6 +2422,9 @@ juce::String CnoidalProcessor::setKeyMap (const juce::String& kbm, const juce::S
 
 void CnoidalProcessor::resetScale()
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return;
     TuningFiles files;
     {
         const juce::ScopedLock state (stateLock);
@@ -2414,6 +2439,9 @@ void CnoidalProcessor::resetScale()
 
 void CnoidalProcessor::resetKeyMap()
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return;
     TuningFiles files;
     {
         const juce::ScopedLock state (stateLock);
