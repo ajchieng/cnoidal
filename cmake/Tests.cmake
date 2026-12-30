@@ -184,6 +184,12 @@ set_tests_properties(assist PROPERTIES TIMEOUT 300)
 add_test(NAME assist-server COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> assist-server)
 set_tests_properties(assist-server PROPERTIES TIMEOUT 300)
 
+# The ASK bench, without a model: its request files name real sounds and expectations the scorer
+# understands, a round trip leaves out the sound its request came from, every request carries the
+# seed, and a sound played again ranks itself first among the bank.
+add_test(NAME ask-bench COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> ask-bench check)
+set_tests_properties(ask-bench PROPERTIES TIMEOUT 600)
+
 # The manual page built into the plug-in has to match docs/MANUAL.md.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
@@ -214,5 +220,5 @@ endif()
 # build.
 if(CNOIDAL_SANITIZE)
     set_tests_properties(engine engine-stress ${CNOIDAL_BANK_TESTS}
-                         presets-user edits ui processor assist assist-server PROPERTIES TIMEOUT 3600)
+                         presets-user edits ui processor assist assist-server ask-bench PROPERTIES TIMEOUT 3600)
 endif()

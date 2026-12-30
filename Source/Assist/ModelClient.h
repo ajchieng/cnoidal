@@ -25,6 +25,7 @@ struct ModelRequest
     juce::String grammar;           // GBNF the reply must follow; empty for free text
     int maxTokens = 2000;
     double temperature = 0.7;
+    int seed = -1;                  // for the server's sampling, so that a run can be repeated; -1: the server picks one
     int timeLimitMs = 0;            // the most this request may take; 0: what the client allows
 };
 

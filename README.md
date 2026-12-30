@@ -266,6 +266,37 @@ what the model is told about the synth. `docs/ai-prototype-plan.md` has the resu
 run.
 
 ```bash
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench run <new folder>
+```
+
+is the bench to judge any change to ASK by (`docs/ask-plan.md`, step 1). Round trip: 62
+factory sounds are each asked for in their own words and in two rewordings
+(`Tests/ask-bench/round-trip.txt`), with that sound left out of ASK's starting points, and the
+whole bank is ranked by how near each sound measures to the answer: the score is how often the
+sound the request came from lands nearest, or among the nearest five. Held out: 112 requests
+written before any tuning (`Tests/ask-bench/held-out.txt`), scored on what can be measured. Each
+request runs once per seed (`--seeds 1,2` by default; `--limit`, `--only` and `--all` for a
+shorter or a whole-bank run), and results are written as they come, so a run that is stopped
+keeps what it did. Then:
+
+```bash
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench report <run> [<another run>]
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench listen <new folder> <run> [<another run>]
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench tally <listening folder> <ratings.json>
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench rescore <run> <new folder>
+```
+
+`report` gives a run's scores, or two runs side by side with whether they differ by more than
+their own seeds do. `listen` writes a page that plays the held-out sounds of one or two runs in
+a shuffled order with nothing to say which run made which, each rated 1 to 5; `tally` reads the
+ratings it saves. A change asked for ("brighter", "less reverb", a pad that opens) counts only
+when it is big enough to hear: a third of an octave in brightness, twice or half the tail, an
+octave as a held note opens. When the scoring changes, `rescore` plays an older run's saved
+sounds again and scores them as it now would, into a new folder, so that the two runs can be
+compared; `report` warns when two runs were scored differently. The held-out file must not be
+read while changing ASK, or it stops being held out. `ctest` checks the bench without a model (`ask-bench check`).
+
+```bash
 CNOIDAL_USER_DIR=<empty folder> CNOIDAL_AI_IDLE_SECONDS=40 ./build/CnoidalTool_artefacts/Release/CnoidalTool assist-live
 ```
 

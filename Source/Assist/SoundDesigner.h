@@ -124,6 +124,16 @@ public:
     // sound usually takes under a minute; ten minutes means something is wrong.
     double timeLimitSeconds = 600.0;
 
+    // Sent with every request to the model, so that a run can be repeated: llama.cpp keeps to a
+    // seed, though reading part of a prompt from its cache can still change an answer slightly.
+    // -1: the server picks one.
+    int seed = -1;
+
+    // Factory sounds that are never offered as a starting point. The bench (CnoidalTool ask-bench)
+    // leaves out the sound a request was written from, or the model would find that very sound by
+    // its words and hand it back unchanged.
+    juce::StringArray leaveOut;
+
 private:
     struct Step { Sound sound; Heard heard; juce::StringArray requests; };
 

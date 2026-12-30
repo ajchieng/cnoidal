@@ -85,6 +85,26 @@ saved project loads as before.
   they are for; the browser's packs and search with a scripted mouse; ASK's shortlist with
   scripted replies. ASK has not been tried with the real model since.
 
+A bench for ASK (`CnoidalTool ask-bench`, `docs/ask-plan.md`), so that a change to the model,
+its instructions or the factory bank can be shown to help or not. Nothing in the plug-in changes.
+
+- Round trip: 62 factory sounds, each asked for in its own words and in two rewordings
+  (`Tests/ask-bench/round-trip.txt`), with that sound left out of ASK's starting points. The
+  answer is played, and the whole bank is ranked by how near each sound measures to it; the
+  score is where the sound the request came from lands. Without leaving it out, the shortlist
+  would have offered the sound itself for 180 of the 186 requests.
+- Held out: 112 requests written before any tuning (`Tests/ask-bench/held-out.txt`), scored on
+  what can be measured, with sounds for a blind listening page that rates them 1 to 5.
+- Every request runs once per seed, and `ask-bench report` sets two runs side by side against
+  the spread of their seeds.
+- A change asked for counts only when it is big enough to hear: a third of an octave brighter or
+  darker, twice or half the tail, an octave as a held note opens or closes. Smaller ones went
+  unheard when the first run was listened to. `ask-bench rescore` scores an older run's saved
+  sounds again, into a new folder, and `report` warns when two runs were scored differently.
+- Requests to the model can carry a seed, and ASK can be told to leave factory sounds out of its
+  starting points; the plug-in uses neither.
+- Checked without a model by the test `ask-bench`.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.
