@@ -1,6 +1,11 @@
 # Plan: protect the work, freeze the contracts, make failures visible
 
-Status: proposed on 2026-12-27. Nothing in it has been done.
+Status: superseded. Proposed on 2026-12-27, never approved, and not carried out as written.
+Its licence step ("All rights reserved", JUCE's Starter tier) was replaced the same day by
+the decision to keep Cnoidal free and open source: the licence is the GNU AGPL, version 3,
+and JUCE is used under its AGPLv3 option (see `LICENSE` and `NOTICE.md`). Some of its other
+steps have since been done in other forms (see `CHANGELOG.md`). Do not use it as a to-do
+list; it is kept as a record.
 Source: stages 1 to 3 of the improvement research (`reports/Cnoidal improvement research.md`,
 kept out of git). Every code reference below was re-read for this plan.
 Branch today: `claude/tide-ui-ai`, 3 commits ahead of the pushed `main`, with 26 changed and 10

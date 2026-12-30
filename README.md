@@ -160,7 +160,7 @@ settings alone unless it is given `--real-user-folder`.
 
 ## Text to sound
 
-Type a description and a language model running on this computer writes a Cnoidal sound.
+Type a description and an AI language model running on this computer writes a Cnoidal sound.
 Nothing is sent anywhere, and there is no account or key.
 
 It needs [llama.cpp](https://github.com/ggml-org/llama.cpp) (`brew install llama.cpp`) and a
@@ -362,7 +362,22 @@ distributed in the hope that it will be useful, but without any warranty; withou
 implied warranty of merchantability or fitness for a particular purpose. The full text is in
 [LICENSE](LICENSE).
 
-Copyright (c) 2026 Chieng (the copyright line in `CMakeLists.txt`).
+Copyright (c) 2026 Chieng (the copyright line in `CMakeLists.txt`). Cnoidal's code, factory
+sounds, interface and documentation were written with an AI coding assistant under the
+developer's direction and review. [NOTICE.md](NOTICE.md) has the notices in full.
+
+**The name.** The licence covers the code, not the name. Cnoidal™ and its logo are the
+project's trademarks, and a changed version that you give to other people needs a different
+name. [TRADEMARKS.md](TRADEMARKS.md) says what is fine without asking.
+
+**The sounds, and what you make.** The factory presets, wavetables and samples are dedicated
+to the public domain (CC0 1.0). The music, recordings and presets you make with Cnoidal are
+yours, and so are the presets the ASK page writes for you. See
+[CONTENT-LICENSE.md](CONTENT-LICENSE.md).
+
+**Taking part.** Bug reports and ideas are welcome. Code and sounds from others are not being
+taken for now: [CONTRIBUTING.md](CONTRIBUTING.md) says why. Security reports go through
+[SECURITY.md](SECURITY.md).
 
 The parts it is built from:
 

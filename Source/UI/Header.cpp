@@ -1260,7 +1260,8 @@ void AboutBox::paint (juce::Graphics& g)
         "Their licences are under Licences in the menu at the top.",
         "",
         CNOIDAL_PRODUCT_NAME " is free software under the GNU Affero General Public License,",
-        "version 3. Its source code is at " CNOIDAL_SOURCE_URL };
+        "version 3, and comes with no warranty. Its source code is at",
+        CNOIDAL_SOURCE_URL };
     g.setFont (uiFont (13.0f));
     for (const char* line : lines)
     {

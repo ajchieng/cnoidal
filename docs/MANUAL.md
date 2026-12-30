@@ -654,13 +654,14 @@ sounds you never saved as presets. Nothing is lost if a preset is later renamed 
 
 ## Asking for a sound
 
-On the ASK page you type what you want to hear ("warm pad that opens slowly") and a language
+On the ASK page you type what you want to hear ("warm pad that opens slowly") and an AI language
 model writes the sound into the synth, so you can play it on the keys below at once and then
 ask for changes ("brighter", "less reverb, longer tail"). The model runs on this computer.
 Nothing you type is sent anywhere, and it needs no account and no network connection.
 
 The model never makes audio. It chooses and changes Cnoidal's own settings, so what you get is
-an ordinary sound: every control shows what it did, and you can carry on by hand.
+an ordinary sound: every control shows what it did, and you can carry on by hand. The sounds it
+writes are yours, like anything else you make with Cnoidal.
 
 Cnoidal can be built without this page. If your copy has no ASK tab, it was.
 
@@ -936,3 +937,10 @@ software inside Cnoidal.
 VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units, Logic Pro,
 GarageBand and MainStage are trademarks of Apple Inc. All other product names belong to their
 owners and are mentioned only to say what Cnoidal works with.
+
+The name Cnoidal and its logo are the project's own trademarks. The licence covers the code,
+not the name: a changed version that is given to other people needs a different one
+(`TRADEMARKS.md`, with the source).
+
+The factory presets, wavetables and samples are dedicated to the public domain (CC0 1.0). The
+music, recordings and presets you make with Cnoidal are yours.

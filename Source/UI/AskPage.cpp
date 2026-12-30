@@ -121,7 +121,8 @@ public:
             juce::AttributedString intro;
             intro.setWordWrap (juce::AttributedString::WordWrap::byWord);
             intro.setLineSpacing (3.0f);
-            intro.append ("Describe a sound. The model on this computer writes it into the synth: play it on the keys below, then ask for changes.",
+            intro.append ("Describe a sound. An AI language model running on this computer writes it into the synth: play it on the keys below, "
+                          "then ask for changes. The sounds are yours to keep and use.",
                           uiFont (15.0f), col::ink);
             addBlock (intro, 0.0f, 6.0f);
 
@@ -644,7 +645,7 @@ void AskPage::paintSound (juce::Graphics& g)
 void AskPage::paintModel (juce::Graphics& g)
 {
     const float x = (float) kSoundX, w = (float) kSoundW, top = (float) kModelTop;
-    drawHeading (g, "04", "Model", juce::Rectangle<float> (x, top + 4.0f, w, 24.0f));
+    drawHeading (g, "04", "AI model", juce::Rectangle<float> (x, top + 4.0f, w, 24.0f));
     g.setColour (col::rule (0.2f));
     g.fillRect (x, top + 27.0f, w, 1.0f);
 

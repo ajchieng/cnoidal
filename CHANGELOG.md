@@ -7,6 +7,14 @@ text is in `LICENSE`. `•••` > Licences in the plug-in now starts with Cnoi
 the no-warranty notice, where the source is, and the AGPL itself, before the third-party
 licences. JUCE is used under its AGPLv3 option.
 
+The repository now says what the licence leaves open. `NOTICE.md` has the notices and two
+terms added under the licence's section 7; `TRADEMARKS.md` says the name and logo are the
+project's and a changed version needs another name; `CONTENT-LICENSE.md` dedicates the factory
+presets, wavetables and samples to the public domain (CC0 1.0) and says that what you make with
+Cnoidal is yours; `CONTRIBUTING.md` and `SECURITY.md` say how to take part and how to report a
+vulnerability. The ASK page and the manual call the model an AI language model, the About box
+says there is no warranty, and `•••` > Licences carries the added terms and the dedication.
+
 Two step sequencers, S1 and S2, in the LFO panel: a row of up to 32 steps that can be dragged
 onto any fader like an LFO.
 
