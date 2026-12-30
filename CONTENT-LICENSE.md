@@ -21,8 +21,9 @@ It does not cover:
 - The name "Cnoidal" and its logo ([TRADEMARKS.md](TRADEMARKS.md)).
 - Third-party software inside Cnoidal ([THIRD-PARTY.md](THIRD-PARTY.md)).
 
-The legal text of CC0 1.0 Universal is at
-<https://creativecommons.org/publicdomain/zero/1.0/legalcode> (SPDX identifier `CC0-1.0`).
+The legal text of CC0 1.0 Universal is in [LICENSES/CC0-1.0.txt](LICENSES/CC0-1.0.txt), as
+published at <https://creativecommons.org/publicdomain/zero/1.0/legalcode> (SPDX identifier
+`CC0-1.0`).
 
 ## What you make with Cnoidal
 
