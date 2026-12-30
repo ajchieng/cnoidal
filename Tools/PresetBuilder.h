@@ -445,5 +445,7 @@ void addDust (Bank&);               // Tools/Bank/Dust.cpp: lo-fi and hip-hop ch
 void addStruckBells (Bank&);       // Tools/Bank/StruckBells.cpp: bells, chimes and struck plucks
 void addAmbient (Bank&);           // Tools/Bank/Ambient.cpp: slow pads, drones, granular clouds, tuned atmospheres, choirs
 void addCinema (Bank&);            // Tools/Bank/Cinema.cpp: hits, booms, braams, risers, tension beds, sound effects
+void addMotionArps (Bank&);        // Tools/Bank/MotionArps.cpp: arpeggios, step-sequenced patterns, pads that move in time
+void addHipHopRnB (Bank&);         // Tools/Bank/HipHopRnB.cpp: hip-hop and R&B: pure vinyl pads, drill, pluggnb
 
 } // namespace cnoidal::bank

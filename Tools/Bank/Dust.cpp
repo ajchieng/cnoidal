@@ -1,30 +1,31 @@
-// Factory pack "Dust": lo-fi and hip-hop chords, warbling pads, plucks, two sampled keyboards,
+// Factory pack "Dust": lo-fi and hip-hop chords, warbling pads, plucks, a sampled music box,
 // vinyl and tape beds, two round basses and a hazy lead. It is written to
 // docs/preset-style-guide.md: every sound answers velocity and the mod wheel, about a third answer
-// aftertouch (one is MPE), and the only sounds filed as Keys are built on the Felt Piano and Music
-// Box samples. Tape here is imitated with slow random pitch drift (wow), a faster flutter, the
-// Tape and Downsample stages and noise. It also plays parts of the engine no sound used yet: the
-// Sample Hold and Impulse tables.
+// aftertouch (one is MPE), and the only sound filed as Keys is built on the Music Box sample. Tape here is imitated with slow random pitch drift (wow), a faster flutter, the
+// Tape and Downsample stages and noise. It also plays a part of the engine no sound used yet: the
+// Impulse table. (Stepped Chords played Sample Hold; it was dropped, so that table is unused again.)
 //
 // The brief, one line per sound:
 //   Chords   Tape Chords (a round pulse and octave sines on drifting tape), Twelve Bit Chords (a
-//            crunchy old sampler), Next Door Chords (heard through a wall), Wonky Chords (each
-//            voice lurches off pitch), Boom Bap Stab (a short, saturated stab with a swung echo),
-//            Stepped Chords (a sine made of steps), Late Night Chords (soft triangles, a slow
+//            crunchy old sampler), Next Door Chords (heard through a wall), Boom Bap Stab (a
+//            short, saturated stab with a swung echo), Late Night Chords (soft triangles, a slow
 //            tremolo)
 //   Pads     Seasick Pad (a deep, slow wow), Cassette Haze (hiss, saturation and dropouts), Rainy
 //            Window (a soft pad with rain behind it), Crumbling Pad (a sine crushed into steps as
 //            it holds), Wilting Pad (the pitch sinks a little over each chord)
 //   Voices   Faded Voices (the ooh choir, faded and wobbling)
-//   Plucks   Thumb Pluck (dark and muted), Tape Kalimba (the kalimba on worn tape), Slowing Pluck
-//            (slows to a stop as it dies), Warped Pluck (every note lands somewhere else on a
-//            warped record), Soft Ping (a sine with a tiny click)
-//   Keys     Worn Felt Piano (the felt piano with crackle and wow), Tape Music Box (the music box,
-//            warbling and crunched)
-//   Texture  Needle Drop (crackle and a run-out groove ticking once a turn), Rooftop Night (insects
+//   Plucks   Thumb Pluck (dark and muted), Tape Kalimba (the kalimba on worn tape), Warped Pluck
+//            (every note lands somewhere else on a warped record), Soft Ping (a sine with a tiny
+//            click)
+//   Keys     Tape Music Box (the music box, warbling and crunched)
+//   Texture  Needle Drop (even surface crackle over a quiet hum), Rooftop Night (insects
 //            and a distant chord), Ghost Tape (hiss whistling at the held note), Murmur Bed
 //            (whispers scattered like distant talk)
 //   Bass     Boom Bap Bass (round, short, saturated), Mellow Low (a soft triangle)
+//
+// After the user listened (2026-12-30): dropped Wonky Chords, Stepped Chords, Slowing Pluck and
+// Worn Felt Piano; Needle Drop rebuilt on the Crackle noise ("get rid of the random hits": the
+// Vinyl sample's loud pops and the once-a-turn tick are gone).
 //   Lead     Hazy Lead (a soft lead on drifting tape, MPE)
 #include "../PresetBuilder.h"
 
@@ -93,24 +94,6 @@ void addDust (Bank& b)
         .macro (3, "BASS").mod (M::Macro4, pid::EqLowGain, 0.2f)
         .tags ({ "lo-fi", "dark", "soft", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Wonky Chords", "Wonky hip-hop chords: every voice lurches a little off pitch and back, each on its own, so the chord never quite sits. The mod wheel makes them lurch more often; hard notes open the filter. M1 wonk, M2 cutoff, M3 length, M4 space.")
-        .wave (A, "Triangle", 0.0f, 0.8f)
-        .wave (B, "Square", 0.0f, 0.35f).tune (B, 0, 0, 4.0f)
-        .lfoHz (0, LfoShape::sine(), 1.5f, LfoMode::Trigger).lfoRandom (0, false).lfoSmooth (0, 0.4f)
-        .mod (M::Lfo1, fine (A), ct (30.0f), M::Macro1).mod (M::Lfo1, fine (B), ct (30.0f), M::Macro1)
-        .mod (M::ModWheel, lfoRate (0), rateX2 * 2.0f)
-        .filter (0, FT::LP12, 1800.0f, 0.1f, 0.0f, 0.3f)
-        .env (1, 0.003f, 0.5f, 0.3f, 0.3f).mod (M::Env2, cut (0), oct (1.0f))
-        .mod (M::Velocity, cut (0), oct (1.0f))
-        .dist (DistType::Tape, 0.2f, 0.5f)
-        .env (0, 0.004f, 0.9f, 0.5f, 0.4f)
-        .chorus (0.2f, 0.5f, 0.3f).reverb (0.2f, 2.0f)
-        .macro (0, "WONK", 0.6f)
-        .macro (1, "CUTOFF").mod (M::Macro2, cut (0), oct (2.0f))
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f).mod (M::Macro3, envP (0, EnvP::Sustain), 0.3f)
-        .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "hip-hop", "lo-fi", "experimental", "wavetable", "velocity", "mod-wheel" });
-
     b.add ("Chords", "Boom Bap Stab", "A short hip-hop chord stab as if lifted from an old record: saws and a square, saturated on tape, low-passed, with a swung echo. Hard notes open it; the mod wheel lets it ring longer. M1 cutoff, M2 drive, M3 length, M4 echo.")
         .wave (A, "Analog Saw", 0.4f).unison (A, 2, 0.08f, 0.7f, 0.6f)
         .wave (B, "Analog Square", 0.5f, 0.5f)
@@ -126,20 +109,6 @@ void addDust (Bank& b)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "hip-hop", "punchy", "short", "analog", "unison", "wavetable", "velocity", "mod-wheel" });
-
-    b.add ("Chords", "Stepped Chords", "Chords from a sine built out of steps, so it has a soft digital grain, with a plain sine under it for body. Hard notes and the mod wheel use fewer, coarser steps. M1 steps, M2 body, M3 tone, M4 space.")
-        .wave (A, "Sample Hold", 0.3f)
-        .mod (M::Velocity, pos (A), 0.2f)
-        .mod (M::ModWheel, pos (A), 0.4f)
-        .wave (B, "Sine", 0.0f, 0.4f)
-        .filter (0, FT::LP12, 3500.0f, 0.1f, 0.0f, 0.3f)
-        .env (0, 0.005f, 1.0f, 0.6f, 0.4f)
-        .chorus (0.25f, 0.5f, 0.3f).reverb (0.2f, 2.0f)
-        .macro (0, "STEPS").mod (M::Macro1, pos (A), 0.5f)
-        .macro (1, "BODY").mod (M::Macro2, level (B), 0.4f)
-        .macro (2, "TONE").mod (M::Macro3, cut (0), -oct (1.5f))
-        .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "lo-fi", "digital", "glitchy", "wavetable", "velocity", "mod-wheel" });
 
     b.add ("Chords", "Late Night Chords", "Soft, late-night chords: triangles with a faint saw edge, a slow tremolo and a long room. Aftertouch opens them, the mod wheel speeds the tremolo, hard notes are a little brighter. M1 cutoff, M2 tremolo, M3 length, M4 space.")
         .wave (A, "Triangle", 0.0f, 0.8f)
@@ -305,22 +274,6 @@ void addDust (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "lo-fi", "organic", "plucky", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Slowing Pluck", "A pluck that slows to a stop as it dies, like a turntable switched off: the pitch sinks up to an octave over its tail. The mod wheel makes the stop slower; hard notes are brighter. M1 sink, M2 sink time, M3 cutoff, M4 space.")
-        .wave (A, "Triangle", 0.0f, 0.7f)
-        .wave (B, "Gauss Pulse", 0.4f, 0.4f)
-        .env (2, 0.35f, 0.0f, 1.0f, 0.3f).envShape (2, 0.5f, 0.0f, 0.0f)
-        .modUni (M::Env3, pitch (A), -st (12.0f), M::Macro1).modUni (M::Env3, pitch (B), -st (12.0f), M::Macro1)
-        .mod (M::ModWheel, envP (2, EnvP::Attack), 0.15f)
-        .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.4f)
-        .mod (M::Velocity, cut (0), oct (1.0f))
-        .env (0, 0.001f, 0.45f, 0.0f, 0.2f)
-        .reverb (0.2f, 2.0f)
-        .macro (0, "SINK", 0.7f)
-        .macro (1, "SINK TIME").mod (M::Macro2, envP (2, EnvP::Attack), 0.15f)
-        .macro (2, "CUTOFF").mod (M::Macro3, cut (0), oct (2.0f))
-        .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
-        .tags ({ "lo-fi", "experimental", "plucky", "wavetable", "velocity", "mod-wheel" });
-
     b.add ("Pluck", "Warped Pluck", "A pluck from a warped record: the pitch sways a third of a semitone on a slow, steady turn, so every note lands somewhere different. The mod wheel spins it faster; hard notes are brighter. M1 warp, M2 speed, M3 tone, M4 echo.")
         .wave (A, "FM 1-1", 0.3f)
         .env (1, 0.0f, 0.2f, 0.0f, 0.15f).mod (M::Env2, pos (A), 0.3f)
@@ -355,25 +308,8 @@ void addDust (Bank& b)
         .tags ({ "lo-fi", "soft", "clean", "plucky", "wavetable", "velocity", "mod-wheel" });
 
     // =========================================================================================
-    // Keys: only on the piano and music-box samples
+    // Keys: only on the music-box sample
     // =========================================================================================
-    b.add ("Keys", "Worn Felt Piano", "The felt piano on a worn record: low-passed, saturated, crackling, drifting slowly in pitch. Hard notes are brighter; the mod wheel adds a faster flutter. M1 tone, M2 wobble, M3 crackle, M4 room.")
-        .sample (A, "Felt Piano", 0.8f)
-        .lfoHz (0, LfoShape::sine(), 0.4f, LfoMode::Free).lfoRandom (0, true)
-        .mod (M::Lfo1, fine (A), ct (7.0f), M::Macro2)
-        .lfoHz (1, LfoShape::sine(), 6.0f, LfoMode::Free).mod (M::Lfo2, fine (A), ct (3.0f), M::ModWheel)
-        .noise (NoiseType::Crackle, 0.04f)
-        .filter (0, FT::LP12, 1800.0f, 0.1f, 0.0f, 0.5f)
-        .mod (M::Velocity, cut (0), oct (1.2f))
-        .dist (DistType::Tape, 0.3f, 0.6f)
-        .env (0, 0.001f, 3.0f, 1.0f, 0.4f)
-        .reverb (0.15f, 1.5f, 0.4f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), oct (1.5f))
-        .macro (1, "WOBBLE", 0.5f)
-        .macro (2, "CRACKLE").mod (M::Macro3, pid::NoiseLevel, 0.1f)
-        .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f)
-        .tags ({ "lo-fi", "hip-hop", "vintage", "sample", "velocity", "mod-wheel" });
-
     b.add ("Keys", "Tape Music Box", "The music box on a warbling tape, a little crunched by a low sample rate, in a soft room. Hard notes are brighter; the mod wheel adds a faster flutter. M1 wobble, M2 crunch, M3 tone, M4 space.")
         .sample (A, "Music Box", 0.8f)
         .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
@@ -392,9 +328,8 @@ void addDust (Bank& b)
     // =========================================================================================
     // Texture
     // =========================================================================================
-    b.add ("Texture", "Needle Drop", "A record left spinning: crackle with a tick from the run-out groove once a turn, and the held note humming quietly underneath. The mod wheel brings the hum up; hard notes hum louder. M1 crackle, M2 hum, M3 spin, M4 warmth.")
-        .sample (A, "Vinyl", 0.6f).fixedPitch (A)
-        .lfoHz (0, LfoShape::pulseDecay(), 0.555f, LfoMode::Free).mod (M::Lfo1, level (A), 0.4f)
+    b.add ("Texture", "Needle Drop", "A record left spinning: a soft, even surface crackle with the held note humming quietly underneath. The mod wheel brings the hum up; hard notes hum louder. M1 crackle, M2 hum, M3 wear, M4 warmth.")
+        .noise (NoiseType::Crackle, 0.35f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.35f)
         .mod (M::ModWheel, level (B), 0.3f)
         .mod (M::Velocity, level (B), 0.2f)
@@ -402,11 +337,11 @@ void addDust (Bank& b)
         .dist (DistType::Tape, 0.2f, 0.5f)
         .env (0, 0.2f, 1.0f, 1.0f, 1.5f)
         .reverb (0.15f, 1.5f, 0.4f)
-        .macro (0, "CRACKLE").mod (M::Macro1, level (A), 0.4f)
+        .macro (0, "CRACKLE").mod (M::Macro1, pid::NoiseLevel, 0.3f)
         .macro (1, "HUM").mod (M::Macro2, level (B), 0.3f)
-        .macro (2, "SPIN").mod (M::Macro3, lfoRate (0), rateX2)
+        .macro (2, "WEAR").mod (M::Macro3, pid::DistDrive, 0.4f)
         .macro (3, "WARMTH").mod (M::Macro4, cut (0), -oct (1.5f))
-        .tags ({ "lo-fi", "vintage", "noisy", "sample", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "lo-fi", "vintage", "noisy", "wavetable", "velocity", "mod-wheel" });
 
     b.add ("Texture", "Rooftop Night", "A warm night on a rooftop: insects all around and a soft, detuned chord drifting up from somewhere below. The mod wheel brings the insects closer; hard notes bring the chord forward. M1 insects, M2 distance, M3 detune, M4 space.")
         .sample (A, "Night Insects", 0.35f).fixedPitch (A).toFilter2 (A)

@@ -1,14 +1,14 @@
 // Factory pack "Euphoria & Neon": trance and synthwave chords, breakdown and gated pads, plucks
 // and leads. It is written to docs/preset-style-guide.md: every sound answers velocity and the mod
-// wheel, almost half answer aftertouch (two are MPE), and none promises a real instrument (the
+// wheel, almost half answer aftertouch (one is MPE), and none promises a real instrument (the
 // muted-wah table plays a pad named for what it does). It also plays parts of the engine no sound
-// used yet: the Muted Horn, Dual Formant and High Pass Sweep tables.
+// used yet: the Muted Horn and High Pass Sweep tables. (Vowel Chords played Dual Formant; it was
+// dropped, and Ambient's Held Breath plays that table now.)
 //
 // The brief, one line per sound:
-//   Chords   Future Wobble (detuned saws swelling in triplets), Midnight Drive (two drifting saws
-//            under a slow filter swell, chorused), Hollow Bloom (odd harmonics blooming in on
-//            every chord), Chrome Chords (a bright FM attack over a soft octave body), Drifting Poly
-//            (each voice drifts a little out of tune), Vowel Chords (two formants moving, MPE)
+//   Chords   Midnight Drive (two drifting saws under a slow filter swell, chorused), Hollow Bloom
+//            (odd harmonics blooming in on every chord), Chrome Chords (a bright FM attack over a
+//            soft octave body), Drifting Poly (each voice drifts a little out of tune)
 //   Pads     Breakdown Rise (supersaws opening over two seconds), Gated Strobe (a sixteenth-note
 //            gate from the step sequencer), Wah Swell (a muted wah opening slowly), Lifting Pad (a
 //            high-pass sweep that thins the pad upward), Hyper Glow (a soft table spread by the
@@ -23,6 +23,8 @@
 //            into every note), Riff Lead (bright at the front, sitting back when held), Twisted
 //            Lead (an acid table twisting in triplets), Comb Lead (a comb filter tuned to the note,
 //            MPE), Euphoria Lead (scooping supersaws with a hyper spread)
+//
+// Dropped after the user listened (2026-12-30), with no notes: Future Wobble and Vowel Chords.
 #include "../PresetBuilder.h"
 
 namespace cnoidal::bank
@@ -38,24 +40,6 @@ void addEuphoriaNeon (Bank& b)
     // =========================================================================================
     // Chords
     // =========================================================================================
-    b.add ("Chords", "Future Wobble", "Future bass chords: detuned saws over a square an octave up, swelling in triplets. The mod wheel adds a wobble of pitch to each swell; hard notes and aftertouch open the filter. M1 cutoff, M2 detune, M3 swell, M4 space.")
-        .wave (A, "Saw").unison (A, 5, 0.25f, 0.75f, 0.9f)
-        .wave (B, "Square", 0.0f, 0.4f).tune (B, 1)
-        .filter (0, FT::LP12, 4500.0f, 0.1f, 0.0f, 0.3f)
-        .mod (M::Velocity, cut (0), oct (1.0f))
-        .mod (M::Aftertouch, cut (0), oct (1.0f))
-        .lfo (0, LfoShape::sawUp(), EighthT, LfoMode::Trigger)
-        .amp (0.35f).modUni (M::Lfo1, pid::AmpLevel, 0.65f, M::Macro3)
-        .lfo (1, LfoShape::sine(), EighthT, LfoMode::Trigger)
-        .mod (M::Lfo2, fine (A), ct (15.0f), M::ModWheel).mod (M::Lfo2, fine (B), ct (15.0f), M::ModWheel)
-        .env (0, 0.005f, 1.0f, 0.9f, 0.3f)
-        .reverb (0.25f, 2.5f)
-        .macro (0, "CUTOFF").mod (M::Macro1, cut (0), oct (2.0f))
-        .macro (1, "DETUNE").mod (M::Macro2, detuneOf (A), 0.3f)
-        .macro (2, "SWELL", 0.8f)
-        .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "pop", "bright", "rhythmic", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
-
     b.add ("Chords", "Midnight Drive", "Synthwave chords: two saws drifting against each other under a filter that swells open behind every chord, through a deep chorus and a big room. Hard notes and aftertouch open it; the mod wheel adds vibrato. M1 cutoff, M2 slower swell, M3 chorus, M4 space.")
         .wave (A, "Analog Saw", 0.5f).unison (A, 2, 0.1f, 0.7f, 0.7f)
         .wave (B, "Analog Saw", 0.5f, 0.6f).tune (B, 0, 0, -9.0f)
@@ -119,24 +103,6 @@ void addEuphoriaNeon (Bank& b)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f).mod (M::Macro3, envP (0, EnvP::Sustain), 0.2f)
         .macro (3, "CHORUS").mod (M::Macro4, pid::ChorusDepth, 0.4f)
         .tags ({ "synthwave", "vintage", "warm", "analog", "wavetable", "velocity", "mod-wheel" });
-
-    b.add ("Chords", "Vowel Chords", "Chords that sound sung: two formant peaks moving toward each other, drifting slowly. MPE: sliding up a key moves that note's vowel and pressing opens it. On an ordinary keyboard the mod wheel moves the vowel and aftertouch opens it. M1 vowel, M2 drift speed, M3 bright, M4 space.")
-        .wave (A, "Dual Formant", 0.3f).unison (A, 3, 0.1f, 0.7f, 0.7f)
-        .wave (B, "Triangle", 0.0f, 0.3f)
-        .set (pid::MpeOn, 1.0f)
-        .lfoHz (0, LfoShape::sine(), 0.2f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.1f)
-        .mod (M::Slide, pos (A), 0.4f)
-        .mod (M::ModWheel, pos (A), 0.4f)
-        .filter (0, FT::LP12, 5000.0f, 0.1f, 0.0f, 0.3f)
-        .mod (M::Aftertouch, cut (0), oct (1.0f))
-        .mod (M::Velocity, cut (0), oct (0.8f))
-        .env (0, 0.03f, 1.0f, 0.85f, 0.5f)
-        .chorus (0.3f, 0.5f, 0.4f).reverb (0.3f, 3.0f)
-        .macro (0, "VOWEL").mod (M::Macro1, pos (A), 0.5f)
-        .macro (1, "DRIFT").mod (M::Macro2, lfoRate (0), rateX2 * 3.0f)
-        .macro (2, "BRIGHT").mod (M::Macro3, cut (0), oct (1.5f))
-        .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "pop", "dreamy", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
 
     // =========================================================================================
     // Pads

@@ -3,19 +3,18 @@
   "name": "Needle Drop",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A record left spinning: crackle with a tick from the run-out groove once a turn, and the held note humming quietly underneath. The mod wheel brings the hum up; hard notes hum louder. M1 crackle, M2 hum, M3 spin, M4 warmth.",
+  "notes": "A record left spinning: a soft, even surface crackle with the held note humming quietly underneath. The mod wheel brings the hum up; hard notes hum louder. M1 crackle, M2 hum, M3 wear, M4 warmth.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "vintage",
     "noisy",
-    "sample",
     "wavetable",
     "velocity",
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 4.7,
+    "master_volume": -3.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -43,9 +42,9 @@
     "sub_pan": 0.0,
     "sub_filter_bal": 0.0,
     "sub_direct": false,
-    "noise_on": false,
-    "noise_type": "White",
-    "noise_level": 0.5,
+    "noise_on": true,
+    "noise_type": "Crackle",
+    "noise_level": 0.35,
     "noise_pan": 0.0,
     "noise_color": 0.0,
     "noise_width": 1.0,
@@ -139,8 +138,8 @@
     "hyper_dimension": 0.0,
     "hyper_mix": 0.4,
     "oscA_on": true,
-    "oscA_type": "Sample",
-    "oscA_level": 0.6,
+    "oscA_type": "Wavetable",
+    "oscA_level": 0.8,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -159,7 +158,7 @@
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
-    "oscA_keytrack": false,
+    "oscA_keytrack": true,
     "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,
     "oscA_smp_loop_end": 1.0,
@@ -306,10 +305,10 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": false,
-    "lfo1_rate": 0.555,
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
-    "lfo1_mode": "Free",
+    "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
     "lfo1_delay": 0.0,
     "lfo1_fade": 0.0,
@@ -362,12 +361,6 @@
   },
   "mod": [
     {
-      "src": "lfo1",
-      "dst": "oscA_level",
-      "amt": 0.4,
-      "bi": true
-    },
-    {
       "src": "modwheel",
       "dst": "oscB_level",
       "amt": 0.3
@@ -379,8 +372,8 @@
     },
     {
       "src": "macro1",
-      "dst": "oscA_level",
-      "amt": 0.4
+      "dst": "noise_level",
+      "amt": 0.3
     },
     {
       "src": "macro2",
@@ -389,8 +382,8 @@
     },
     {
       "src": "macro3",
-      "dst": "lfo1_rate",
-      "amt": 0.075257
+      "dst": "dist_drive",
+      "amt": 0.4
     },
     {
       "src": "macro4",
@@ -402,8 +395,13 @@
     [
       [
         0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
         1.0,
-        -0.5
+        0.0
       ],
       [
         1.0,
@@ -479,7 +477,7 @@
   "osc": [
     {
       "table": "factory:Basic Shapes",
-      "sample": "factory:Vinyl"
+      "sample": "factory:Analog Strings"
     },
     {
       "table": "factory:Sine",
@@ -493,7 +491,7 @@
   "macros": [
     "CRACKLE",
     "HUM",
-    "SPIN",
+    "WEAR",
     "WARMTH"
   ]
 }

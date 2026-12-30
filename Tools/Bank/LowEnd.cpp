@@ -1,5 +1,5 @@
-// Factory pack "Low End": subs, long booming basses, analog mono basses and FM basses, plus two
-// bass lines held by the step sequencer. It is written to docs/preset-style-guide.md: every bass
+// Factory pack "Low End": subs, long booming basses, analog mono basses and FM basses, plus a
+// bass line held by the step sequencer. It is written to docs/preset-style-guide.md: every bass
 // stays mono at the bottom, answers velocity and the mod wheel, and promises no real instrument.
 // It also plays parts of the engine no sound used yet: the Clipped Sine, Cnoidal Fold, Resonant
 // Square, Band Sweep, Sync Square, Tri to Saw, Saw Build, Square Build, Power Stack, Rectifier,
@@ -8,12 +8,11 @@
 // Kick Punch samples, and the tags clean, smooth, long, thin, gritty, hip-hop, lo-fi and downtempo.
 //
 // The brief, one line per sound:
-//   Subs       Clean Floor (a pure sine and a click), Soft Triangle Sub (a triangle that opens
-//              when played hard), Clipped Sub (a sine clipped flatter), Folding Cnoidal (a sub
-//              that folds into cnoidal crests), Sub and Fifth (a fifth and octave for small
-//              speakers), Swelling Sub (a slow swell for breakdowns), Breathing Sub (octaves that
-//              breathe over a still floor), Rumble Floor (low noise moving with the note),
-//              Sliding Sub (a legato slide), Pocket Sub (short and punchy, out of the kick's way)
+//   Subs       Clean Floor (a pure sine and a click), Clipped Sub (a sine clipped flatter),
+//              Folding Cnoidal (a sub that folds into cnoidal crests), Swelling Sub (a slow swell
+//              for breakdowns), Breathing Sub (octaves that breathe over a still floor), Rumble
+//              Floor (low noise moving with the note), Sliding Sub (a legato slide), Pocket Sub
+//              (short and punchy, out of the kick's way)
 //   Booms      Long Boom (seconds of tail, slides legato), Slide Boom (glides on every note,
 //              tube-driven), Hard Boom (hard clipped, a rectifier's octave), Rolling Boom (the
 //              sampled sub boom played as a bass), Soft Boom (no knock, a closing low-pass),
@@ -34,8 +33,10 @@
 //              Punch (live FM, the modulator at 3:1), Folded Sine (the wavefolder), Soft
 //              Fold (a folded triangle), Folded Pluck (a folded saw that snaps), Odd and Even
 //              (hollow to nasal), Moving Peak (a resonant window that talks), Zap Bass (a chirp)
-//   Sequence   Rolling Sixteenths (a techno roll held on one key), Gallop Bass (an eighth and two
-//              sixteenths)
+//   Sequence   Gallop Bass (an eighth and two sixteenths)
+//
+// Dropped after the user listened (2026-12-30): Soft Triangle Sub ("sounds like soft boom"), Sub
+// and Fifth and Rolling Sixteenths.
 #include "../PresetBuilder.h"
 
 namespace cnoidal::bank
@@ -64,20 +65,6 @@ void addLowEnd (Bank& b)
         .macro (2, "SHORT").mod (M::Macro3, envP (0, EnvP::Sustain), -0.6f)
         .tags ({ "sub", "clean", "deep", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bass", "Soft Triangle Sub", "A triangle-wave sub, a little brighter than a sine, through a gentle low-pass that opens the harder you play. The mod wheel and aftertouch open it further. M1 tone, M2 drive, M3 shorter.")
-        .wave (A, "Triangle").phase (A, 0.0f, 0.0f)
-        .filter (0, FT::LP12, 220.0f, 0.1f, 0.0f, 0.5f)
-        .mod (M::Velocity, cut (0), oct (1.5f))
-        .mod (M::ModWheel, cut (0), oct (2.5f))
-        .mod (M::Aftertouch, cut (0), oct (1.5f))
-        .env (0, 0.002f, 0.7f, 0.8f, 0.12f)
-        .mono (0.03f)
-        .dist (DistType::SoftClip, 0.0f, 0.6f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), oct (2.0f))
-        .macro (1, "DRIVE").mod (M::Macro2, pid::DistDrive, 0.5f)
-        .macro (2, "SHORT").mod (M::Macro3, envP (0, EnvP::Sustain), -0.6f)
-        .tags ({ "sub", "smooth", "wavetable", "velocity", "mod-wheel", "aftertouch" });
-
     b.add ("Bass", "Clipped Sub", "A sine sub clipped flatter the harder you play, so it grows a warm buzz on top while the floor stays round. The mod wheel clips it further. M1 clip, M2 darker, M3 shorter.")
         .wave (A, "Clipped Sine", 0.35f).phase (A, 0.0f, 0.0f)
         .mod (M::Velocity, pos (A), 0.4f)
@@ -104,19 +91,6 @@ void addLowEnd (Bank& b)
         .macro (1, "RELAX").mod (M::Macro2, envP (1, EnvP::Decay), 0.25f)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "sub", "cnoidal", "wavetable", "velocity", "mod-wheel", "aftertouch" });
-
-    b.add ("Bass", "Sub and Fifth", "A sine sub with a soft fifth and octave above it, so the note is heard on laptop speakers while the floor stays pure. The mod wheel brings the fifth up; hard notes add more of the octave. M1 fifth, M2 octave, M3 shorter.")
-        .wave (A, "Sine").phase (A, 0.0f, 0.0f)
-        .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 7).phase (B, 0.0f, 0.0f)
-        .wave (C, "Sine", 0.0f, 0.15f).tune (C, 1).phase (C, 0.0f, 0.0f)
-        .mod (M::ModWheel, level (B), 0.3f)
-        .mod (M::Velocity, level (C), 0.25f)
-        .env (0, 0.003f, 0.6f, 0.85f, 0.12f)
-        .mono (0.03f)
-        .macro (0, "FIFTH").mod (M::Macro1, level (B), 0.35f)
-        .macro (1, "OCTAVE").mod (M::Macro2, level (C), 0.35f)
-        .macro (2, "SHORT").mod (M::Macro3, envP (0, EnvP::Sustain), -0.6f)
-        .tags ({ "sub", "clean", "wavetable", "velocity", "mod-wheel" });
 
     b.add ("Bass", "Swelling Sub", "A sub that swells in and hangs on, for breakdowns and long notes under a pad. Soft notes swell slower; the mod wheel adds a slow tremolo. M1 swell time, M2 warmth, M3 tail.")
         .wave (A, "Sine Octaves", 0.0f).phase (A, 0.0f, 0.0f)
@@ -727,23 +701,6 @@ void addLowEnd (Bank& b)
     // =========================================================================================
     // Sequence - hold a key
     // =========================================================================================
-    b.add ("Sequence", "Rolling Sixteenths", "Hold a note: a rolling techno bass in sixteenths, the step sequencer leaving each beat's first step to the kick, with a softer ghost step and an accent that opens the filter. Hard notes open it more; the mod wheel smooths the steps. M1 cutoff, M2 resonance, M3 smoothing.")
-        .wave (A, "Analog Saw").phase (A, 0.0f, 0.0f)
-        .sub (SubShape::Sine, 0, 0.5f)
-        .filter (0, FT::LadderLP24, 300.0f, 0.35f, 0.2f, 0.4f)
-        .seq (0, { -1, 1, 0.4f, 1 }, Sixteenth, SeqMode::Trigger)
-        .amp (0.5f).modBi (M::Seq1, pid::AmpLevel, 0.5f)
-        .seq (1, { -1, 1, -0.5f, 0.3f }, Sixteenth, SeqMode::Trigger).mod (M::Seq2, cut (0), oct (1.5f))
-        .env (1, 0.001f, 0.08f, 0.0f, 0.05f).mod (M::Env2, cut (0), oct (2.0f))
-        .mod (M::Velocity, cut (0), oct (1.5f))
-        .mod (M::ModWheel, seqParam (0, SeqP::Glide), 0.4f)
-        .env (0, 0.002f, 0.3f, 1.0f, 0.1f)
-        .mono (0.0f)
-        .macro (0, "CUTOFF").mod (M::Macro1, cut (0), oct (2.5f))
-        .macro (1, "RESONANCE").mod (M::Macro2, reso (0), 0.35f)
-        .macro (2, "SMOOTH").mod (M::Macro3, seqParam (0, SeqP::Glide), 0.5f)
-        .tags ({ "sequencer", "techno", "rhythmic", "wavetable", "velocity", "mod-wheel" });
-
     b.add ("Sequence", "Gallop Bass", "Hold a note: a galloping bass, a short hit, a rest and two quick hits over and over, with the filter snapping open on each first hit. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 resonance, M3 drive.")
         .wave (A, "Square").phase (A, 0.0f, 0.0f)
         .wave (B, "Saw", 0.0f, 0.5f).tune (B, 0, 0, 6.0f)

@@ -1,29 +1,32 @@
 // Factory pack "Struck & Bells": bells, chimes and struck plucks. It is written to
 // docs/preset-style-guide.md: every sound answers velocity and the mod wheel, about a third answer
-// aftertouch (one is MPE). The only sounds built on a sampled instrument say so (the bell, the
-// wooden bars, the glass hit, the felt piano); the rest are synthesised and named for what they
-// sound like, not for an instrument they are not. It also plays parts of the engine no sound used
-// yet: the Clavinet, Harpsichord and Partial Scatter tables (the first two named for how they were
-// built, not for what the sounds here are).
+// aftertouch (one is MPE). The only sounds named for a sampled instrument say so (the bell, the
+// wooden bars, the glass hit); the rest, Muted Tap on the felt piano sample included, are named
+// for what they sound like, not for an instrument or object they are not. It also plays parts of
+// the engine no sound used yet: the Harpsichord and Partial Scatter tables (the first named for
+// how it was built, not for what the sound here is). Nasal Snap played the Clavinet table; it was
+// dropped, so Clavinet is unused again.
 //
 // The brief, one line per sound:
 //   Bells    Rubbed Glass (two glass tones beating, swelling in), Distant Bell (the sampled bell,
 //            far away), Ring Bell (ring-modulated sines at an uneven ratio), Prime Chime (prime
 //            harmonics only, thinning as it rings), Golden Chime (Fibonacci harmonics, drifting),
-//            Metal Sheet (clusters narrowing into ringing points), Mallet Roll (wooden bars rolled
+//            Shivering Ring (clusters narrowing into ringing points), Mallet Roll (wooden bars rolled
 //            while held), Glass Drops (a chirp down onto a small glass ring, skipping echoes),
 //            Struck Tube (a click in a comb of odd harmonics), Tiny Bells (high, short, every
 //            strike a little different), Humming Ring (three beating partials, MPE), Scatter
 //            Chime (a random sparse spectrum per strike), Deep Bell (a low FM bell a tritone
 //            apart), Wind Chime (a held key sways a chime of tubes), Singing Bell (the bell opening
 //            into a sung aah)
-//   Plucks   Nasal Snap (a thin pulse with moving notches), Jangle Pluck (two detuned tones
-//            plucked near the end), Hammered Wire (a burst in a tuned comb, doubled), Water Drop
+//   Plucks   Jangle Pluck (two detuned tones plucked near the end), Hammered Wire (a burst in a tuned comb, doubled), Water Drop
 //            (a sine leaping up into the note), Wood Knock (a tuned knock with a click), Buzzing
 //            Pluck (a comb sweeping through a folded tone), Shard Pluck (glass hit broken into
 //            grains), Tremble Pluck (a fast flutter after the strike), Crest Pluck (cnoidal
 //            crests relaxing to a sine), Overtone Pluck (a harmonic comb sweeping up), Tin Pluck
-//            (a short, uneven FM clang), Felt Hammer (the felt piano cut short and muffled)
+//            (a short, uneven FM clang), Muted Tap (a dull, rounded tap)
+//
+// After the user listened (2026-12-30): Nasal Snap dropped; Felt Hammer renamed Muted Tap ("this
+// is not a piano") and Metal Sheet renamed Shivering Ring ("doesn't sound like a metal sheet").
 #include "../PresetBuilder.h"
 
 namespace cnoidal::bank
@@ -115,7 +118,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "soft", "glassy", "evolving", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Metal Sheet", "A large metal sheet struck and left to shiver: wide clusters of high partials narrow over a couple of seconds into a few ringing points, with a hiss of strike and a slow flanger. Hard notes strike it harder; the mod wheel shakes the clusters; aftertouch wobbles the whole sheet. M1 ring, M2 strike, M3 flange, M4 space.")
+    b.add ("Bells", "Shivering Ring", "A bright ring that shivers as it fades: a wide cluster of clashing high partials narrows over a couple of seconds into a few clear ringing tones, with a breath of noise at the strike and a slow flanger sweeping through. Hard notes strike harder; the mod wheel shakes the cluster; aftertouch wobbles the pitch. M1 ring, M2 strike, M3 flange, M4 space.")
         .wave (A, "Metal Cluster", 0.8f).tune (A, -1)
         .env (1, 0.001f, 2.5f, 0.0f, 2.0f).mod (M::Env2, pos (A), -0.8f)
         .noise (NoiseType::White, 0.0f, 0.3f)
@@ -132,7 +135,7 @@ void addStruckBells (Bank& b)
         .macro (1, "STRIKE").mod (M::Macro2, pid::NoiseLevel, 0.3f)
         .macro (2, "FLANGE").mod (M::Macro3, pid::FlangerMix, 0.4f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "metallic", "dark", "evolving", "noisy", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "bright", "evolving", "noisy", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
     b.add ("Bells", "Mallet Roll", "Wooden bars rolled with two mallets while the key is held: the sampled wooden bar strikes first, then a mallet tone repeats under it in a fast roll. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.")
         .sample (A, "Marimba", 0.6f)
@@ -290,23 +293,6 @@ void addStruckBells (Bank& b)
     // =========================================================================================
     // Plucks
     // =========================================================================================
-    b.add ("Pluck", "Nasal Snap", "A thin, nasal, snapping pluck for funky parts: a narrow pulse with notches moving through its harmonics, cut off quickly by a resonant filter. Hard notes snap brighter; aftertouch opens a wah on held notes; the mod wheel moves the notches for a rounder, hollower tone. M1 notches, M2 wah, M3 length, M4 room.")
-        .wave (A, "Clavinet", 0.2f).phase (A, 0.0f, 0.0f)
-        .mod (M::Velocity, pos (A), -0.2f)
-        .mod (M::ModWheel, pos (A), 0.5f)
-        .filter (0, FT::LP12, 2500.0f, 0.35f, 0.0f, 0.5f)
-        .env (1, 0.0f, 0.25f, 0.0f, 0.15f).mod (M::Env2, cut (0), oct (1.5f))
-        .mod (M::Velocity, cut (0), oct (0.8f))
-        .mod (M::Aftertouch, cut (0), oct (1.5f))
-        .env (0, 0.001f, 0.35f, 0.15f, 0.12f)
-        .dist (DistType::Tube, 0.2f, 0.5f)
-        .reverb (0.12f, 1.0f, 0.4f)
-        .macro (0, "NOTCHES").mod (M::Macro1, pos (A), 0.5f)
-        .macro (1, "WAH").mod (M::Macro2, cut (0), oct (2.0f))
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f).mod (M::Macro3, envP (0, EnvP::Sustain), 0.3f)
-        .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "house", "pop", "plucky", "thin", "punchy", "wavetable", "velocity", "mod-wheel", "aftertouch" });
-
     b.add ("Pluck", "Jangle Pluck", "A bright, jangling pluck: two slightly detuned copies of a tone plucked near its end, so the harmonics at the pluck point drop out, with a quieter copy an octave up. Hard notes pluck nearer the end for more jangle; the mod wheel plucks further in, rounder and darker. M1 pluck point, M2 jangle, M3 length, M4 room.")
         .wave (A, "Harpsichord", 0.15f).unison (A, 2, 0.06f, 0.6f, 0.7f)
         .wave (B, "Harpsichord", 0.3f, 0.3f).tune (B, 1)
@@ -462,7 +448,7 @@ void addStruckBells (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "metallic", "thin", "digital", "plucky", "fm", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Felt Hammer", "The felt piano cut short and muffled into a pluck: a soft hammer and a quick, damped decay, with a faint sine an octave up for shape. Hard notes open it up; the mod wheel lets the notes ring longer. M1 tone, M2 length, M3 shine, M4 room.")
+    b.add ("Pluck", "Muted Tap", "A soft, muffled tap: a rounded, dull pluck that dies away quickly, with a faint sine an octave up for shape. Hard notes open it up; the mod wheel lets the notes ring longer. M1 tone, M2 length, M3 shine, M4 room.")
         .sample (A, "Felt Piano", 0.9f)
         .wave (B, "Sine", 0.0f, 0.12f).tune (B, 1)
         .filter (0, FT::LP12, 1400.0f, 0.1f, 0.0f, 0.5f)

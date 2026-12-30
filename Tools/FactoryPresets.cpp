@@ -170,6 +170,8 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addStruckBells (all);
     bank::addAmbient (all);
     bank::addCinema (all);
+    bank::addMotionArps (all);
+    bank::addHipHopRnB (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
