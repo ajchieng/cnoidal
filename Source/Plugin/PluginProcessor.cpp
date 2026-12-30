@@ -2010,6 +2010,46 @@ namespace
         return { 0, 0 };
     }
 
+    // Clipboard text as a copied sound, or void if it is not one. A right-click on any module
+    // reads whatever is on the clipboard, copied from anywhere, so it is read as warily as a
+    // preset from somewhere else: no longer than one may be, and through parseJson, because
+    // JUCE's own reader overflows the stack on text nested a hundred thousand deep. (The length
+    // first, before even the quick look: the clipboard can hold anything, of any length.)
+    juce::var clipData (const juce::String& text)
+    {
+        if (text.getNumBytesAsUTF8() > kMaxPresetBytes || ! text.trimStart().startsWith ("{") || ! text.contains ("\"module\""))
+            return {};
+        juce::var data;
+        if (parseJson (text, data, kMaxPresetBytes).failed() || ! (data.hasProperty ("cnoidal") || data.hasProperty ("soliton")))
+            return {};
+        return data;
+    }
+
+    // Which module a copied sound says it holds: false if none that Cnoidal has.
+    bool moduleInClip (const juce::var& data, Module& kind, int& index)
+    {
+        const juce::var module = data["module"];
+        if (! module.isObject())
+            return false;
+
+        const juce::String id = module["kind"].toString();
+        for (const Module k : { Module::Osc, Module::Filter, Module::Env, Module::Lfo, Module::Seq, Module::Fx })
+        {
+            if (id != moduleKindId (k))
+                continue;
+            const juce::var at = module["index"];
+            if (! at.isInt() && ! at.isInt64() && ! at.isDouble())
+                return false;
+            const double i = (double) at;
+            if (! (i >= 0.0 && i < (double) CnoidalProcessor::moduleCount (k)) || ! juce::exactlyEqual (i, std::floor (i)))
+                return false;
+            kind = k;
+            index = (int) i;
+            return true;
+        }
+        return false;
+    }
+
     // The same table as a preset saves it (16-bit samples): one that has been through the
     // clipboard is still the table it was copied from.
     bool sameTable (const cno::Wavetable& a, const cno::Wavetable& b)
@@ -2087,30 +2127,7 @@ juce::String CnoidalProcessor::copyModule (Module kind, int index) const
 
 bool CnoidalProcessor::readModuleClip (const juce::String& text, Module& kind, int& index)
 {
-    // a quick look before the parse: the clipboard can hold anything, of any length
-    if (! text.trimStart().startsWith ("{") || ! text.contains ("\"module\""))
-        return false;
-    const juce::var data = juce::JSON::parse (text);
-    const juce::var module = data["module"];
-    if (! module.isObject() || ! (data.hasProperty ("cnoidal") || data.hasProperty ("soliton")))
-        return false;
-
-    const juce::String id = module["kind"].toString();
-    for (const Module k : { Module::Osc, Module::Filter, Module::Env, Module::Lfo, Module::Seq, Module::Fx })
-    {
-        if (id != moduleKindId (k))
-            continue;
-        const juce::var at = module["index"];
-        if (! at.isInt() && ! at.isInt64() && ! at.isDouble())
-            return false;
-        const double i = (double) at;
-        if (! (i >= 0.0 && i < (double) moduleCount (k)) || ! juce::exactlyEqual (i, std::floor (i)))
-            return false;
-        kind = k;
-        index = (int) i;
-        return true;
-    }
-    return false;
+    return moduleInClip (clipData (text), kind, index);
 }
 
 juce::String CnoidalProcessor::pasteModule (Module kind, int index, const juce::String& text)
@@ -2120,9 +2137,10 @@ juce::String CnoidalProcessor::pasteModule (Module kind, int index, const juce::
     if (! juce::isPositiveAndBelow (index, moduleCount (kind)))
         return "There is no such module.";
 
+    const juce::var data = clipData (text);
     Module fromKind;
     int from = 0;
-    if (! readModuleClip (text, fromKind, from))
+    if (! moduleInClip (data, fromKind, from))
         return "There is no copied module to paste.";
     if (fromKind != kind || (kind == Module::Fx && from != index))
         return moduleName (fromKind, from) + " cannot go into " + moduleName (kind, index) + ".";
@@ -2130,7 +2148,7 @@ juce::String CnoidalProcessor::pasteModule (Module kind, int index, const juce::
     Patch source;
     std::vector<float> values ((size_t) cno::kNumParams);
     juce::String error;
-    if (! Patch::fromVar (juce::JSON::parse (text), source, values.data(), error))
+    if (! Patch::fromVar (data, source, values.data(), error))
         return error;
 
     closeControllerGestures (true);

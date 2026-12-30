@@ -4412,6 +4412,10 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             auto empty = items (moduleMenu (menus, *oscB, M::Osc, 1, "some text"));
             expect (empty.size() == 2 && empty[0] == std::make_pair (juce::String ("Copy Osc B"), true) && ! empty[1].second,
                     "module-menus: Osc B offers Copy Osc B, and no Paste while nothing fits");
+            // (text nested 100,000 deep used to overflow the stack of the thread that read it)
+            const auto deep = items (moduleMenu (menus, *oscB, M::Osc, 1, "{\"cnoidal\":1,\"module\":" + juce::String::repeatedString ("[", 100000)));
+            expect (deep.size() == 2 && deep[1] == std::make_pair (juce::String ("Paste"), false),
+                    "module-menus: a clipboard of text nested 100,000 deep offers no Paste either");
 
             proc.setValue (cno::oscParam (0, cno::OscP::Level), 0.25f);
             proc.endUndoGroup();
