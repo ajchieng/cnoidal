@@ -1024,7 +1024,11 @@ void FxChain::prepare (double sampleRate)
     distortion.prepare (sr); filter.prepare (sr); hyper.prepare (sr); chorus.prepare (sr);
     flanger.prepare (sr); phaser.prepare (sr); delay.prepare (sr); reverb.prepare (sr);
     eq.prepare (sr); compressor.prepare (sr); multiband.prepare (sr);
+    stereo.prepare (sr); tremolo.prepare (sr); rotary.prepare (sr); tape.prepare (sr); lofi.prepare (sr);
+    transient.prepare (sr); shifter.prepare (sr); pitch.prepare (sr); vowel.prepare (sr); grains.prepare (sr);
+    stutter.prepare (sr); resonator.prepare (sr); spectral.prepare (sr);
     for (auto& a : active) a = 0.0f;
+    numRuns = 0;
     fresh = true;
 }
 
@@ -1032,6 +1036,7 @@ void FxChain::reset() noexcept
 {
     for (int fx = 0; fx < Fx::Count; ++fx) resetOne (fx);
     for (auto& a : active) a = 0.0f;
+    numRuns = 0;
     fresh = true;
 }
 
@@ -1050,11 +1055,24 @@ void FxChain::resetOne (int fx) noexcept
         case Fx::Eq:         eq.reset(); break;
         case Fx::Compressor: compressor.reset(); break;
         case Fx::Multiband:  multiband.reset(); break;
+        case Fx::Stereo:     stereo.reset(); break;
+        case Fx::Tremolo:    tremolo.reset(); break;
+        case Fx::Rotary:     rotary.reset(); break;
+        case Fx::Tape:       tape.reset(); break;
+        case Fx::Lofi:       lofi.reset(); break;
+        case Fx::Transient:  transient.reset(); break;
+        case Fx::Shifter:    shifter.reset(); break;
+        case Fx::Pitch:      pitch.reset(); break;
+        case Fx::Vowel:      vowel.reset(); break;
+        case Fx::Grains:     grains.reset(); break;
+        case Fx::Stutter:    stutter.reset(); break;
+        case Fx::Resonator:  resonator.reset(); break;
+        case Fx::Spectral:   spectral.reset(); break;
         default: break;
     }
 }
 
-void FxChain::run (int fx, float* l, float* r, int n, const float* v, double bpm, int ramp) noexcept
+void FxChain::run (int fx, float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept
 {
     // (the others take each value as it is for the whole call, or smooth it sample by sample)
     switch (fx)
@@ -1065,16 +1083,59 @@ void FxChain::run (int fx, float* l, float* r, int n, const float* v, double bpm
         case Fx::Chorus:     chorus.process (l, r, n, v, ramp); break;
         case Fx::Flanger:    flanger.process (l, r, n, v); break;
         case Fx::Phaser:     phaser.process (l, r, n, v, ramp); break;
-        case Fx::Delay:      delay.process (l, r, n, v, bpm); break;
+        case Fx::Delay:      delay.process (l, r, n, v, context.bpm); break;
         case Fx::Reverb:     reverb.process (l, r, n, v); break;
         case Fx::Eq:         eq.process (l, r, n, v); break;
         case Fx::Compressor: compressor.process (l, r, n, v); break;
         case Fx::Multiband:  multiband.process (l, r, n, v); break;
+        case Fx::Stereo:     stereo.process (l, r, n, v, ramp); break;
+        case Fx::Tremolo:    tremolo.process (l, r, n, v, context, ramp); break;
+        case Fx::Rotary:     rotary.process (l, r, n, v, ramp); break;
+        case Fx::Tape:       tape.process (l, r, n, v, ramp); break;
+        case Fx::Lofi:       lofi.process (l, r, n, v, ramp); break;
+        case Fx::Transient:  transient.process (l, r, n, v, ramp); break;
+        case Fx::Shifter:    shifter.process (l, r, n, v, ramp); break;
+        case Fx::Pitch:      pitch.process (l, r, n, v, ramp); break;
+        case Fx::Vowel:      vowel.process (l, r, n, v, ramp); break;
+        case Fx::Grains:     grains.process (l, r, n, v, context, ramp); break;
+        case Fx::Stutter:    stutter.process (l, r, n, v, context, ramp); break;
+        case Fx::Resonator:  resonator.process (l, r, n, v, context, ramp); break;
+        case Fx::Spectral:   spectral.process (l, r, n, v, ramp); break;
         default: break;
     }
 }
 
-void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder& order, double bpm, int ramp) noexcept
+// A new rack: what runs becomes the new rack, with each effect that left it and is still heard
+// kept where it was (after the member of the new rack that came before it), to fade out there.
+void FxChain::follow (const FxRack& next) noexcept
+{
+    uint8_t out[Fx::Count];
+    int n = 0;
+    bool placed[Fx::Count] {};
+    for (int i = 0; i < next.count; ++i) { out[n++] = next.slot[i]; placed[next.slot[i]] = true; }
+
+    int after = -1;                                  // where in `out` the last effect seen in the old list sits
+    for (int i = 0; i < numRuns; ++i)
+    {
+        const int fx = runs[i];
+        if (placed[fx])
+        {
+            for (int k = 0; k < n; ++k)
+                if (out[k] == fx) { after = k; break; }
+            continue;
+        }
+        if (active[fx] <= 0.0f) continue;            // silent already: nothing to fade
+        std::copy_backward (out + (after + 1), out + n, out + n + 1);     // (after may be -1: add first)
+        out[++after] = (uint8_t) fx;
+        ++n;
+        placed[fx] = true;
+    }
+    std::copy (out, out + n, runs);
+    numRuns = n;
+    rack = next;
+}
+
+void FxChain::process (float* l, float* r, int n, const float* v, const FxRack& next, const FxContext& context, int ramp) noexcept
 {
     ramp = std::max (ramp, n);
     const float step = 1.0f / (0.015f * sr);
@@ -1084,25 +1145,29 @@ void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder&
     // first note after the host reset the plug-in, sound unlike every later note.)
     if (fresh)
     {
+        numRuns = 0;
+        follow (next);
         for (int fx = 0; fx < Fx::Count; ++fx)
-            active[fx] = v[fxOnParam (fx)] > 0.5f ? 1.0f : 0.0f;
+            active[fx] = next.contains (fx) && v[fxOnParam (fx)] > 0.5f ? 1.0f : 0.0f;
         fresh = false;
     }
+    else if (next != rack)
+        follow (next);
 
-    for (int s = 0; s < Fx::Count; ++s)
+    for (int s = 0; s < numRuns; ++s)
     {
-        const int fx = order.slot[s];
-        const bool on = v[fxOnParam (fx)] > 0.5f;
+        const int fx = runs[s];
+        const bool on = rack.contains (fx) && v[fxOnParam (fx)] > 0.5f;
         float a = active[fx];
 
         if (! on && a <= 0.0f)
             continue;
-        if (on && a >= 1.0f) { run (fx, l, r, n, v, bpm, ramp); continue; }
+        if (on && a >= 1.0f) { run (fx, l, r, n, v, context, ramp); continue; }
 
         // switching on or off: cross-fade against the unprocessed signal
         std::copy (l, l + n, dryL);
         std::copy (r, r + n, dryR);
-        run (fx, l, r, n, v, bpm, ramp);
+        run (fx, l, r, n, v, context, ramp);
 
         const float dir = on ? step : -step;
         for (int i = 0; i < n; ++i)
@@ -1114,19 +1179,55 @@ void FxChain::process (float* l, float* r, int n, const float* v, const FxOrder&
         active[fx] = a;
         if (! on && a <= 0.0f) resetOne (fx);
     }
+
+    // an effect that has left the rack and faded out stops being run
+    int kept = 0;
+    for (int s = 0; s < numRuns; ++s)
+        if (rack.contains (runs[s]) || active[runs[s]] > 0.0f) runs[kept++] = runs[s];
+    numRuns = kept;
 }
 
-double FxChain::tailSeconds (const float* v, double bpm) noexcept
+double FxChain::tailSeconds (const float* v, const FxRack& rack, double bpm) noexcept
 {
+    const auto on = [&] (int fx) { return rack.contains (fx) && v[fxOnParam (fx)] > 0.5f; };
     double t = 0.1;
-    if (v[pid::DelayOn] > 0.5f)
+    if (on (Fx::Delay))
     {
         const double fb = clamp (v[pid::DelayFb], 0.0f, 0.99f);
         const double repeats = fb > 0.001 ? std::log (0.001) / std::log (fb) : 1.0;
         t += std::min (DelayFx::timeSeconds (v, bpm) * (repeats + 1.0), 60.0);
     }
-    if (v[pid::ReverbOn] > 0.5f)
+    if (on (Fx::Reverb))
         t += (double) v[pid::ReverbDecay] * 1.2 + (double) v[pid::ReverbPredelay] * 0.001;
+
+    // passes of a feedback loop until it has fallen 60 dB
+    const auto passes = [] (float fb) { const double f = clamp (fb, 0.0f, 0.99f); return f > 0.001 ? std::log (0.001) / std::log (f) : 0.0; };
+    if (on (Fx::Rotary) || on (Fx::Tape)) t += 0.05;
+    if (on (Fx::Shifter)) t += 0.05 + 0.01 * passes (v[pid::ShiftFb]);
+    if (on (Fx::Pitch))
+    {
+        const double grain = (double) clamp (v[pid::PitchGrain], 10.0f, 200.0f) * 0.001;
+        t += grain * (1.0 + passes (v[pid::PitchFb]));
+    }
+    if (on (Fx::Grains))
+    {
+        if (v[pid::GrainFreeze] > 0.5f) return 90.0;
+        const double time = GrainsFx::timeSeconds (v, bpm), size = (double) clamp (v[pid::GrainSize], 10.0f, 500.0f) * 0.001;
+        t += (time + size) * (1.0 + passes (v[pid::GrainFb]));
+    }
+    if (on (Fx::Stutter))
+        t += std::min (StutterFx::sliceBeats (v, bpm) * (double) clampi ((int) std::lround (clamp (v[pid::StutRepeats], 2.0f, 16.0f)), 2, 16)
+                           * 60.0 / std::max (bpm, 1.0), (double) StutterFx::kSeconds);
+    if (on (Fx::Resonator))
+        t += (double) clamp (v[pid::ResoDecay], 0.05f, 10.0f) * 1.1;
+    if (on (Fx::Spectral))
+    {
+        if (v[pid::SpecFreeze] > 0.5f) return 90.0;
+        // a blurred magnitude keeps 0.97 sqrt (blur) of itself each hop
+        const double keep = 0.97 * std::sqrt ((double) clamp01 (v[pid::SpecBlur]));
+        const double hops = keep > 0.001 ? std::log (0.001) / std::log (keep) : 0.0;
+        t += (double) (SpectralFx::kSize + SpectralFx::kHop * hops) / 22050.0;     // (at the lowest rate the hops are longest)
+    }
     return std::min (t, 90.0);
 }
 

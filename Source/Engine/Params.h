@@ -12,7 +12,7 @@ namespace cno
 {
 
 enum class PType : uint8_t { Float, Int, Choice, Bool };
-enum class PMap  : uint8_t { Linear, Pow2, Pow3, Pow4, Exp };
+enum class PMap  : uint8_t { Linear, Pow2, Pow3, Pow4, Exp, BiPow3 };   // BiPow3: a range centred on 0, finer near it (min = -max)
 enum class PUnit : uint8_t { None, Percent, BiPercent, Db, Hz, Seconds, Ms, Semis, Cents, Octaves, Pan, Ratio, Degrees, Voices, Note, PerSecond, Times };
 
 enum PFlags : uint32_t
@@ -103,7 +103,24 @@ namespace pid { enum : int {
     EnvBase    = FilterBase + kNumFilters * FltP::Count,
     LfoBase    = EnvBase + kNumEnvs * EnvP::Count,
     SeqBase    = LfoBase + kNumLfos * LfoP::Count,
-    Count      = SeqBase + kNumSeqs * SeqP::Count
+
+    // The effects that came with the rack (1.2), after everything earlier, so no id before them moves.
+    // Each effect's settings are one run, its switch first (see fxOnParam and fxParamCount).
+    StereoOn   = SeqBase + kNumSeqs * SeqP::Count, StereoWidth, StereoMono, StereoPan, StereoOut,
+    TremOn, TremSync, TremRate, TremDiv, TremDepth, TremShape, TremStereo,
+    RotOn, RotSpeed, RotAccel, RotBalance, RotDepth, RotDrive, RotMix,
+    TapeOn, TapeWow, TapeFlutter, TapeSat, TapeHiss, TapeAge, TapeMix,
+    LofiOn, LofiRate, LofiBits, LofiJitter, LofiCrackle, LofiTone, LofiMix,
+    TransOn, TransAttack, TransSustain, TransSpeed, TransOut, TransMix,
+    ShiftOn, ShiftMode, ShiftFreq, ShiftFb, ShiftStereo, ShiftMix,
+    PitchOn, PitchSemis, PitchFine, PitchGrain, PitchFb, PitchTone, PitchMix,
+    VowelOn, VowelVowel, VowelShift, VowelRes, VowelRate, VowelDepth, VowelFollow, VowelMix,
+    GrainOn, GrainSync, GrainTime, GrainDiv, GrainSize, GrainDensity, GrainPitch, GrainSpray, GrainFb, GrainFreeze, GrainMix,
+    StutOn, StutDiv, StutChance, StutRepeats, StutDecay, StutPitch, StutMix,
+    ResoOn, ResoFollow, ResoNote, ResoChord, ResoDecay, ResoBright, ResoMix,
+    SpecOn, SpecBlur, SpecFreeze, SpecTilt, SpecShift, SpecMix,
+
+    Count
 }; }
 
 constexpr int kNumParams = pid::Count;
@@ -127,6 +144,10 @@ namespace LfoType   { enum : int { Shape, SampleHold, SmoothRandom, Count }; }
 namespace LfoMode   { enum : int { Free, Trigger, OneShot, Count }; }
 namespace ArpMode   { enum : int { Up, Down, UpDown, DownUp, Random, Played, Chord, Count }; }
 namespace DelayMode { enum : int { Stereo, PingPong, Wide, Count }; }
+namespace RotSpeed   { enum : int { Slow, Fast, Count }; }
+namespace ShiftMode  { enum : int { Shift, Ring, Count }; }
+namespace ResoFollow { enum : int { Keys, Fixed, Count }; }
+namespace ResoChord  { enum : int { Unison, Octave, Fifth, Major, Minor, Sus, Count }; }
 namespace DistType  { enum : int { SoftClip, HardClip, Tube, Tape, Fold, SineFold, Rectify, Bitcrush, Downsample, Count }; }
 namespace FilterType { enum : int {
     LP12, LP24, HP12, HP24, BP12, BP24, Notch, Peak, Morph12, Morph24,

@@ -231,6 +231,126 @@ void feedText (Rig& rig, const juce::String& what, const juce::String& json, boo
 }
 
 // ---------------------------------------------------------------------------------------------
+// The effects rack: read from sounds saved before it existed, saved and read again, and changed
+// as one undo step that switches effects on and off as they come and go.
+void effectsRack()
+{
+    namespace Fx = cno::Fx;
+    const auto ids = [] (const cno::FxRack& r)
+    {
+        juce::StringArray a;
+        for (int i = 0; i < r.count; ++i) a.add (cno::fxId (r.slot[i]));
+        return a.joinIntoString (",");
+    };
+    const auto read = [] (const juce::String& json, Patch& patch, cno::ParamValues& values)
+    {
+        juce::String error;
+        return Patch::fromVar (juce::JSON::parse (json), patch, values.v, error);
+    };
+
+    Patch patch;
+    cno::ParamValues values;
+
+    // from before the rack: what is on, then what was set, then a new sound's rack, in the saved order
+    expect (read (R"({"cnoidal": 1, "params": {"hyper_on": true, "delay_on": true, "flanger_mix": 0.9},
+                      "fx": ["reverb", "delay", "hyper", "flanger", "multiband", "distortion", "filter", "chorus", "phaser", "eq", "compressor"]})",
+                  patch, values)
+                && ids (patch.fxRack) == "reverb,delay,hyper,flanger,distortion,filter,chorus,phaser",
+            "an old sound's rack holds what is on and what was set, in its order: " + ids (patch.fxRack));
+    {
+        const juce::var written = patch.toVar (values.v);
+        juce::StringArray order;
+        for (const auto& f : *written["fx"].getArray()) order.add (f.toString());
+        expect (order.joinIntoString (",") == "reverb,delay,hyper,flanger,multiband,distortion,filter,chorus,phaser,eq,compressor",
+                "and it is saved again in the order it came with, for older builds: " + order.joinIntoString (","));
+    }
+
+    // nine effects on: eight fit
+    expect (read (R"({"cnoidal": 1, "params": {"dist_on": true, "fxf_on": true, "hyper_on": true, "chorus_on": true, "flanger_on": true,
+                      "phaser_on": true, "delay_on": true, "reverb_on": true, "eq_on": true}})", patch, values)
+                && patch.fxRack.isValid() && patch.fxRack.count == cno::kRackSlots && ! patch.fxRack.contains (Fx::Eq),
+            "an old sound with nine effects on keeps the first eight: " + ids (patch.fxRack));
+
+    // the rack itself: unknown, repeated and surplus effects are left out
+    expect (read (R"({"cnoidal": 1, "rack": ["eq", "warp-drive", "eq", "delay", "reverb", "chorus", "phaser", "flanger", "hyper", "filter", "distortion", "multiband"]})",
+                  patch, values)
+                && ids (patch.fxRack) == "eq,delay,reverb,chorus,phaser,flanger,hyper,filter",
+            "a saved rack is read as saved, without unknown, repeated or surplus effects: " + ids (patch.fxRack));
+    expect (read (R"({"cnoidal": 1, "rack": ["eq"], "params": {"delay_on": true}})", patch, values) && ids (patch.fxRack) == "delay,eq",
+            "an effect that is on joins a saved rack that lacks it, where the usual order puts it: " + ids (patch.fxRack));
+    expect (read (R"({"cnoidal": 1, "rack": []})", patch, values) && patch.fxRack.count == 0, "an empty rack stays empty");
+    {
+        Patch back;
+        cno::ParamValues backValues;
+        read (R"({"cnoidal": 1, "rack": ["multiband", "reverb"], "params": {"reverb_on": true}})", patch, values);
+        juce::String error;
+        expect (Patch::fromVar (patch.toVar (values.v), back, backValues.v, error) && back.fxRack == patch.fxRack && back.sameAs (patch),
+                "a rack comes back from a save as it was: " + ids (back.fxRack));
+    }
+
+    // in the plug-in: swapping is one step that also switches the two effects, and undo takes it all back
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const auto before = rig.proc.patch().fxRack;
+    rig.proc.endUndoGroup();
+    cno::FxRack swapped = before;
+    swapped.slot[before.indexOf (Fx::Distortion)] = Fx::Hyper;
+    rig.proc.setValue (cno::pid::DistOn, 1.0f);
+    rig.proc.endUndoGroup();
+    rig.proc.setFxRack (swapped, "Swap Distortion for Hyper");
+    expect (rig.proc.patch().fxRack == swapped && rig.proc.value (cno::pid::DistOn) < 0.5f && rig.proc.value (cno::pid::HyperOn) > 0.5f,
+            "a swap puts the new effect in, switched on, and the old one out, switched off");
+    expect (rig.proc.undoName() == "Swap Distortion for Hyper" && rig.proc.undo()
+                && rig.proc.patch().fxRack == before && rig.proc.value (cno::pid::DistOn) > 0.5f && rig.proc.value (cno::pid::HyperOn) < 0.5f,
+            "undo takes the swap back whole: the rack and both switches");
+    expect (rig.proc.redo() && rig.proc.patch().fxRack == swapped && rig.proc.value (cno::pid::HyperOn) > 0.5f, "and redo puts it back");
+
+    cno::FxRack moved = swapped;
+    std::swap (moved.slot[0], moved.slot[1]);
+    const float hyperWas = rig.proc.value (cno::pid::HyperOn), filterWas = rig.proc.value (cno::pid::FxfOn);
+    rig.proc.setFxRack (moved, "Move Filter");
+    expect (rig.proc.patch().fxRack == moved && juce::exactlyEqual (rig.proc.value (cno::pid::HyperOn), hyperWas)
+                && juce::exactlyEqual (rig.proc.value (cno::pid::FxfOn), filterWas),
+            "moving an effect switches nothing");
+
+    cno::FxRack tooBig = moved;
+    tooBig.count = cno::kRackSlots + 1;
+    rig.proc.setFxRack (tooBig);
+    expect (rig.proc.patch().fxRack == moved, "a rack of more than eight is refused");
+
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+    Rig other;
+    other.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+    expect (other.proc.patch().fxRack == moved, "a project saved with a rack opens with it: " + ids (other.proc.patch().fxRack));
+    expect (rig.play().isEmpty(), "and plays");
+
+    // an effect moved ahead of others: builds before the rack (1.2) play the effects that are on in
+    // the order "fx" gives, so there the rack's effects come in the rack's order
+    {
+        cno::FxRack ahead = moved;
+        int lastOld = -1;
+        for (int i = 0; i < ahead.count; ++i)
+            if (ahead.slot[i] < cno::kFxLegacy) lastOld = i;
+        if (lastOld > 0)
+            std::rotate (ahead.slot, ahead.slot + lastOld, ahead.slot + lastOld + 1);  // (to the front)
+        rig.proc.setFxRack (ahead, "Move Effect");
+        const juce::var saved12 = rig.proc.stateToVar (true);
+        juce::StringArray fx, members, inFx;
+        if (auto* list = saved12["fx"].getArray())
+            for (const auto& f : *list) fx.add (f.toString());
+        for (int i = 0; i < ahead.count; ++i)
+            if (ahead.slot[i] < cno::kFxLegacy) members.add (cno::fxId (ahead.slot[i]));
+        for (const auto& f : fx)
+            if (members.contains (f)) inFx.add (f);
+        juce::StringArray once (fx);
+        once.removeDuplicates (false);
+        expect (lastOld > 0 && rig.proc.patch().fxRack == ahead && fx.size() == cno::kFxLegacy && once.size() == fx.size() && inFx == members,
+                "an effect moved is saved for builds before the rack in its new place: rack " + ids (ahead) + ", for them " + fx.joinIntoString (","));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // A fixed list of hand-made bad states.
 void damagedStates()
 {
@@ -2595,6 +2715,141 @@ void bypassClearsTails()
     expect (playing > 1.0e-3f && back >= 0.0f && back < 3.0e-3f, "after a bypass that began mid-note the old reverb tail is gone (peak " + juce::String (back) + ")");
 }
 
+// ---------------------------------------------------------------------------------------------
+// An effect switched on from outside the rack (by the host's automation, a learned controller)
+// joins the rack where the usual order puts it, if there is room. In 1.2 every effect was always
+// there: a 1.2 project whose automation switches on Hyper, Flanger or Multiband keeps them, and
+// sounds the same after it is saved and opened again. (They used to stay out of the rack, and
+// silent, until the project was saved and opened again.)
+void switchedOnJoinsRack()
+{
+    namespace Fx = cno::Fx;
+    const auto ids = [] (const cno::FxRack& r)
+    {
+        juce::StringArray a;
+        for (int i = 0; i < r.count; ++i) a.add (cno::fxId (r.slot[i]));
+        return a.joinIntoString (",");
+    };
+    const auto open = [] (Rig& rig, const juce::String& json) { rig.proc.setStateInformation (json.toRawUTF8(), (int) json.getNumBytesAsUTF8()); };
+    const int switches[] = { cno::pid::HyperOn, cno::pid::FlangerOn, cno::pid::MbOn };
+    const auto automate = [&] (Rig& rig, bool on)
+    {
+        for (const int id : switches) rig.proc.param (id).setValueNotifyingHost (on ? 1.0f : 0.0f);
+    };
+    // a note from a reset, the left side of 40 blocks
+    const auto listen = [] (Rig& rig)
+    {
+        rig.proc.reset();
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+        std::vector<float> out;
+        for (int b = 0; b < 40; ++b)
+        {
+            rig.block (midi);
+            out.insert (out.end(), rig.buffer.getReadPointer (0), rig.buffer.getReadPointer (0) + kBlock);
+        }
+        return out;
+    };
+    const auto differ = [] (const std::vector<float>& a, const std::vector<float>& b)
+    {
+        double d = 0.0, s = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) { d += (a[i] - b[i]) * (a[i] - b[i]); s += b[i] * b[i]; }
+        return s > 0.0 ? std::sqrt (d / s) : 0.0;
+    };
+
+    // a project as 1.2 saved it: no "rack", the old "fx" order; Distortion and Reverb on, Hyper,
+    // Flanger and Multiband off and untouched
+    juce::String old;
+    {
+        Rig maker;
+        maker.proc.loadPreset (maker.proc.presets.indexOf ("Init", {}));
+        maker.proc.setValue (cno::pid::DistOn, 1.0f);
+        maker.proc.setValue (cno::pid::ReverbOn, 1.0f);
+        juce::var state = maker.proc.stateToVar (true);
+        state.getDynamicObject()->removeProperty ("rack");
+        old = juce::JSON::toString (state);
+    }
+
+    Rig first;
+    open (first, old);
+    const cno::FxRack opened = first.proc.patch().fxRack;
+    expect (! opened.contains (Fx::Hyper) && ! opened.contains (Fx::Flanger) && ! opened.contains (Fx::Multiband),
+            "(a 1.2 project opens with a rack that lacks Hyper, Flanger and Multiband: " + ids (opened) + ")");
+    first.proc.endUndoGroup();
+    const juce::String undoBefore = first.proc.undoName();
+    const int historyBefore = first.proc.historyVersion();
+    const bool modifiedBefore = first.proc.isModified();
+
+    automate (first, true);
+    const auto unheard = listen (first);
+    first.proc.putSwitchedOnEffectsInRack();
+    const cno::FxRack joined = first.proc.patch().fxRack;
+    expect (ids (joined) == "distortion,filter,hyper,chorus,flanger,phaser,reverb,multiband",
+            "effects switched on by automation join the rack in the usual order, in place of effects that are off: " + ids (joined));
+    expect (first.proc.undoName() == undoBefore && first.proc.historyVersion() == historyBefore && first.proc.isModified() == modifiedBefore,
+            "and that is no step for undo, nor an edit of the sound");
+    const auto heard = listen (first);
+    expect (differ (heard, unheard) > 0.05, "and they are heard: " + juce::String (differ (heard, unheard)) + " of the sound changes");
+
+    // saved where the song has the switches off again, or on, and opened again: the same rack,
+    // and the same automation plays the same sound, to the bit
+    for (const bool onWhenSaved : { false, true })
+    {
+        automate (first, onWhenSaved);
+        juce::MemoryBlock saved;
+        first.proc.getStateInformation (saved);
+        Rig before, after;
+        open (before, old);
+        after.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+        expect (after.proc.patch().fxRack == joined, juce::String ("a project saved after that, with the switches ") + (onWhenSaved ? "on" : "off")
+                    + ", opens with the same rack: " + ids (after.proc.patch().fxRack));
+        for (Rig* r : { &before, &after })
+        {
+            automate (*r, true);
+            r->proc.putSwitchedOnEffectsInRack();
+        }
+        const auto a = listen (before), b = listen (after);
+        expect (a == b && differ (a, unheard) > 0.05, juce::String ("a 1.2 project automating Hyper, Flanger and Multiband sounds the same before and after a save (switches ")
+                    + (onWhenSaved ? "on" : "off") + " when saved): " + juce::String (differ (a, b)) + " apart");
+    }
+
+    // a learned controller does the same
+    {
+        Rig rig;
+        open (rig, old);
+        rig.proc.setPlayHead (&rig.clock);
+        rig.clock.playing = true;
+        const int cc = 23;
+        juce::MidiBuffer midi;
+        const auto turn = [&] (int value)
+        {
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, value), 0);
+            rig.block (midi);
+            rig.proc.serviceControllers();
+            rig.proc.putSwitchedOnEffectsInRack();
+        };
+        rig.proc.learnController (cno::pid::FlangerOn);
+        turn (0);
+        turn (127);
+        expect (ControllerMap::shared().paramFor (cc) == cno::pid::FlangerOn && rig.proc.value (cno::pid::FlangerOn) > 0.5f
+                    && rig.proc.patch().fxRack.contains (Fx::Flanger),
+                "an effect switched on by a learned controller joins the rack: " + ids (rig.proc.patch().fxRack));
+        ControllerMap::shared().forget (cno::pid::FlangerOn);
+    }
+
+    // no room: eight effects on keep their places, and the ninth stays out
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        const cno::FxRack full = rig.proc.patch().fxRack;
+        for (int i = 0; i < full.count; ++i) rig.proc.setValue (cno::fxOnParam (full.slot[i]), 1.0f);
+        rig.proc.param (cno::pid::HyperOn).setValueNotifyingHost (1.0f);
+        rig.proc.putSwitchedOnEffectsInRack();
+        expect (full.count == cno::kRackSlots && rig.proc.patch().fxRack == full,
+                "with eight effects on, one more switched on takes no one's place: " + ids (rig.proc.patch().fxRack));
+    }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -2642,6 +2897,8 @@ const Case cases[] = {
     { "special-files",         specialFiles,           nullptr },
     { "sample-paths",          samplePaths,            nullptr },
     { "preset-loading",        presetLoading,          nullptr },
+    { "effects-rack",          effectsRack,            nullptr },
+    { "effects-switched-on",   switchedOnJoinsRack,    nullptr },
 };
 } // namespace
 

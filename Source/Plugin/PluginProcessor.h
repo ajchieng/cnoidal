@@ -131,7 +131,9 @@ public:
     void setModMatrix (const cno::ModMatrix& m);
     void setLfoShape (int lfo, const cno::LfoShape& shape);
     void setSeqPattern (int seq, const cno::SeqPattern& pattern);
-    void setFxOrder (const cno::FxOrder& order);
+    // A new rack, as one undo step named `editName`. An effect that leaves the rack is switched off
+    // and one that comes into it switched on; a rack that only moves effects changes no switch.
+    void setFxRack (const cno::FxRack& rack, const juce::String& editName = "Effect Rack");
     void setMacroName (int macro, const juce::String& name);
     void setPatchInfo (const juce::String& author, const juce::String& notes);
 
@@ -243,6 +245,16 @@ public:
     // Hands what the controllers did on the audio thread on to the parameters (and so to the
     // host and the panel). A timer calls this thirty times a second; the tests call it directly.
     void serviceControllers();
+
+    // Puts each effect that is switched on but not in the rack into it, where the usual order
+    // puts it, if there is room: in a full rack it takes the place of an effect that is off.
+    // Host automation, a learned controller or the host's own list of parameters can switch on
+    // an effect the rack does not hold, which would otherwise make no sound (a project from 1.2,
+    // where every effect was always there, would lose the effects it switches on), and the
+    // rack it is put in is saved with the project. Not a step for undo, nor an edit of the
+    // sound: the switch was the change. Message thread; the same timer calls this, and the
+    // tests call it directly.
+    void putSwitchedOnEffectsInRack();
 
     // Milliseconds for what is decided by time on the message thread: which edits are one step for
     // undo, when a controller has come to rest, when learning gives up. A test gives a clock it

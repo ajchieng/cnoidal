@@ -33,7 +33,7 @@ bool EnginePlayer::load (const Sound& sound)
     engine->requestPanic();                             // as when a preset arrives in the plug-in
     engine->setModMatrix (patch.matrix);
     engine->setLfoShapes (patch.lfos);
-    engine->setFxOrder (patch.fxOrder);
+    engine->setFxRack (patch.fxRack);
     engine->setResources (std::move (resources));
     engine->collectGarbage();
     values = sound.values;

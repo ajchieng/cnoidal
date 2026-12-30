@@ -393,6 +393,33 @@ const juce::StringArray& lfoShapeNames()
 // =============================================================================================
 namespace
 {
+    // "distortion (dist), filter (fxf), ...": each effect by name, with its settings' prefix
+    juce::String effectOrderText()
+    {
+        juce::StringArray parts;
+        for (int u = 0; u < cno::Fx::Count; ++u)
+        {
+            const int fx = cno::fxUsualOrder()[u];
+            const juce::String prefix = juce::String (cno::paramInfo (cno::fxOnParam (fx)).id).upToLastOccurrenceOf ("_on", false, false);
+            const juce::String name = juce::String (cno::fxName (fx)).toLowerCase();
+            parts.add (name == prefix ? name : name + " (" + prefix + ")");
+        }
+        return parts.joinIntoString (", ");
+    }
+
+    // "- tremolo (trem): The level rises and falls, ..." for each effect, in the usual order
+    juce::String effectLines()
+    {
+        juce::String t;
+        for (int u = 0; u < cno::Fx::Count; ++u)
+        {
+            const int fx = cno::fxUsualOrder()[u];
+            const juce::String prefix = juce::String (cno::paramInfo (cno::fxOnParam (fx)).id).upToLastOccurrenceOf ("_on", false, false);
+            t << "- " << juce::String (cno::fxName (fx)).toLowerCase() << " (" << prefix << "): " << cno::fxBlurb (fx) << "\n";
+        }
+        return t;
+    }
+
     juce::String quotedList (const juce::StringArray& words)
     {
         juce::StringArray quoted;
@@ -418,9 +445,11 @@ juce::String referenceText()
          "- Each source feeds filter 1, filter 2 or both. A filter that is switched off passes sound unchanged.\n"
          "- Envelope 1 is the amp envelope: it always shapes the volume of each note. Envelopes 2 to 4 and the four LFOs do "
          "nothing until a modulation route connects them to a setting.\n"
-         "- After the voices come eleven effects in this order: distortion, filter (fxf), hyper, chorus, flanger, phaser, "
-         "delay, reverb, EQ, compressor, multiband. Each is off until switched on.\n"
+         "- After the voices comes a rack of up to eight effects. Each is off until switched on; switching one on puts it "
+         "in the rack. Unless a reply orders them, they run in this order: " + effectOrderText() + ".\n"
          "- The overall level is set for you after you reply, so do not try to make a sound louder or quieter overall.\n\n"
+
+         "THE EFFECTS\n" + effectLines() + "\n"
 
          "SETTINGS\n"
          "Each line is: id, the values it takes, its default. A ~ after the id means it can be a modulation destination. "

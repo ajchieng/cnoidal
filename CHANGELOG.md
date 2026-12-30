@@ -164,6 +164,36 @@ The manual's Presets section says what each pack holds.
   "glassy bell" begun from Golden Chime came out holding its level instead of fading. In the
   other, "fade in over two seconds", the model planned a slower attack and changed nothing.
 
+The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
+thirteen new ones.
+
+- Click a row to select its slot; the pool under the rack swaps the slot's effect for another,
+  or fills an empty slot. REMOVE empties it. Rows still drag to change the order. Swapping,
+  adding, removing and moving are each one undo step, and a swap cross-fades, so it does not
+  click.
+- New: **Stereo** (width, mono below a frequency, pan, output), **Tremolo** (free or synced,
+  shape, stereo phase up to auto-pan), **Rotary** (a spinning speaker with slow and fast speeds
+  and its own inertia), **Tape** (wow, flutter, saturation, hiss, age), **Lo-fi** (sample rate,
+  bits, jitter, crackle, tone), **Transient** (attack and sustain), **Shifter** (frequency
+  shifter or ring modulator), **Pitch** (pitch shifter with feedback), **Vowel** (three formant
+  filters with their own LFO and envelope follower), **Grains** (granular delay with freeze),
+  **Stutter** (repeats slices in time with the song, by chance), **Resonator** (four tuned
+  strings on the key held or a fixed note, in a chord) and **Spectral** (blur, freeze, tilt and
+  shift of the spectrum; its wet signal is 43 ms late).
+- Each effect keeps its own settings, so automation, presets and modulation routes mean what
+  they did. The new settings come after all earlier ones, so no parameter index moves. An effect
+  that automation or a learned controller switches on joins the rack where it usually goes, in
+  place of one that is off if the rack is full, so a project that switches effects on keeps
+  them (up to eight on at once). Routes to an effect not in the rack are shown dimmed on the
+  ROUTING page.
+- Presets and projects saved before the rack load with the effects that are on (and the ones
+  whose settings were changed) in the order they had, up to eight: every factory preset sounds
+  as before. Files now also save `"rack"`, and still save the old `"fx"` order.
+- Checked by engine tests (each new effect does what it says, stays finite with any setting,
+  passes silence as silence, does not depend on the host's block size, and a swap does not
+  click), processor tests (loading, saving, undo) and pictures of the page drawn off-screen.
+  Listened to only as measurements so far; not tried in a host.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.

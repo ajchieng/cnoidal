@@ -227,6 +227,17 @@ void randomPatches (Kind kind, int patches, uint32_t seed)
                 }
             }
             if (rnd.chance (0.05f)) engine->setResources (someResources (rnd, holes));
+            if (rnd.chance (0.05f))
+            {
+                // a new rack: one to eight effects in a random order, put in and taken out while notes play
+                uint8_t all[Fx::Count];
+                for (int fx = 0; fx < Fx::Count; ++fx) all[fx] = (uint8_t) fx;
+                for (int i = Fx::Count - 1; i > 0; --i) std::swap (all[i], all[rnd.below (i + 1)]);
+                FxRack rack = FxRack::empty();
+                rack.count = (uint8_t) (1 + rnd.below (kRackSlots));
+                std::copy (all, all + rack.count, rack.slot);
+                engine->setFxRack (rack);
+            }
             if (rnd.chance (0.03f)) engine->requestPanic();
             if (rnd.chance (0.02f)) engine->requestReset();
             if (rnd.chance (0.05f)) { tr.ppq = rnd.uni() * 64.0; tr.playing = ! tr.playing; }

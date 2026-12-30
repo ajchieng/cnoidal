@@ -40,8 +40,10 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
 - **Modulation matrix**: drag a source's code onto any fader. 25 sources, up to 64 routes, each
   with a depth, a polarity and a second "via" source, drawn as a route map. Eight macros.
 - **Arpeggiator** with seven modes, swing, gate and hold.
-- **Eleven effects** in any order: distortion (9 types), filter, hyper / dimension, chorus,
-  flanger, phaser, delay, reverb, EQ, compressor, multiband compressor. Master limiter.
+- **A rack of up to eight effects** in any order, from 24: distortion (9 types), filter,
+  hyper / dimension, chorus, flanger, phaser, delay, reverb, EQ, compressor, multiband
+  compressor, stereo, tremolo, rotary, tape, lo-fi, transient, frequency shifter, pitch shifter,
+  vowel, grains, stutter, resonator and spectral. Master limiter.
 - **MPE**, poly aftertouch, mono and legato modes with glide, 1x / 2x / 4x oversampling.
 - **511 factory presets** in 17 categories and 13 packs, tagged, with a browser that searches
   names, tags and notes.

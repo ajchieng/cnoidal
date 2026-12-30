@@ -54,6 +54,7 @@ constexpr int lfoRate (int lfo) noexcept    { return lfoParam (lfo, LfoP::Rate);
 struct Sound
 {
     FactoryPreset p;
+    std::vector<int> firstFx;               // the effects fxFirst put first
 
     Sound (const char* category, const char* name, const char* notes = "")
     {
@@ -366,21 +367,31 @@ struct Sound
     // The effects named here run first, in this order; the rest keep their usual order after them.
     Sound& fxFirst (std::initializer_list<int> first)
     {
-        FxOrder order;
-        int n = 0;
-        bool used[Fx::Count] {};
+        firstFx.clear();
         for (int fx : first)
         {
-            if (fx < 0 || fx >= Fx::Count || used[fx])
+            if (fx < 0 || fx >= Fx::Count || std::find (firstFx.begin(), firstFx.end(), fx) != firstFx.end())
                 fail (p.patch.name, "bad effect order");
-            order.slot[n++] = (uint8_t) fx;
-            used[fx] = true;
+            firstFx.push_back (fx);
         }
-        for (int fx = 0; fx < Fx::Count; ++fx)
-            if (! used[fx])
-                order.slot[n++] = (uint8_t) fx;
-        p.patch.fxOrder = order;
         return *this;
+    }
+
+    // The rack, once the sound is set: as a sound from before the rack would have it.
+    void finishRack()
+    {
+        uint8_t order[Fx::Count];
+        int n = 0;
+        for (int fx : firstFx) order[n++] = (uint8_t) fx;
+        for (int u = 0; u < Fx::Count; ++u)
+            if (const int fx = fxUsualOrder()[u]; std::find (firstFx.begin(), firstFx.end(), fx) == firstFx.end()) order[n++] = (uint8_t) fx;
+        p.patch.fxRack = Patch::rackFromOrder (order, n, p.values.v);
+        int legacy = 0;
+        for (int i = 0; i < n; ++i)
+            if (order[i] < kFxLegacy) p.patch.fxLegacy[legacy++] = order[i];
+        for (int fx = 0; fx < Fx::Count; ++fx)
+            if (p.values[fxOnParam (fx)] > 0.5f && ! p.patch.fxRack.contains (fx))
+                fail (p.patch.name, "more effects are on than the rack holds");
     }
 
 private:

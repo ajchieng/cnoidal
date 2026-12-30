@@ -173,9 +173,27 @@ juce::var Patch::toVar (const float* values) const
         set (root, "seq", seqList);
     }
 
-    juce::Array<juce::var> order;
-    for (int i = 0; i < cno::Fx::Count; ++i) order.add (cno::fxId (fxOrder.slot[i]));
-    set (root, "fx", order);
+    juce::Array<juce::var> rack;
+    for (int i = 0; i < fxRack.count; ++i) rack.add (cno::fxId (fxRack.slot[i]));
+    set (root, "rack", rack);
+
+    // For builds before the rack (1.2 and earlier), which run every effect that is on in the order
+    // "fx" gives: the order the sound had there, with the places of the rack's members taken by
+    // them in the rack's order (a sound loaded from those builds writes the order it was given).
+    {
+        uint8_t legacyMembers[cno::kFxLegacy];
+        int numMembers = 0;
+        for (int i = 0; i < fxRack.count; ++i)
+            if (fxRack.slot[i] < cno::kFxLegacy) legacyMembers[numMembers++] = fxRack.slot[i];
+        juce::Array<juce::var> order;
+        int next = 0;
+        for (int i = 0; i < cno::kFxLegacy; ++i)
+        {
+            const int fx = fxLegacy[i];
+            order.add (cno::fxId (fxRack.contains (fx) && next < numMembers ? legacyMembers[next++] : fx));
+        }
+        set (root, "fx", order);
+    }
 
     juce::Array<juce::var> oscList;
     for (const auto& o : osc)
@@ -209,6 +227,23 @@ juce::var Patch::toVar (const float* values) const
     if (anyTables) set (root, "tables", tables);
 
     return root;
+}
+
+// ---------------------------------------------------------------------------------------------
+cno::FxRack Patch::rackFromOrder (const uint8_t* order, int n, const float* values)
+{
+    const auto& table = cno::paramTable();
+    const cno::FxRack standard;
+    int rank[cno::Fx::Count] {};
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+    {
+        const int on = cno::fxOnParam (fx);
+        bool tweaked = false;
+        for (int id = on + 1; id < on + cno::fxParamCount (fx); ++id)
+            tweaked = tweaked || ! juce::exactlyEqual (values[id], table[(size_t) id].def);
+        rank[fx] = values[on] > 0.5f ? 3 : (tweaked ? 2 : (standard.contains (fx) ? 1 : 0));
+    }
+    return cno::FxRack::choose (order, n, rank);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -334,21 +369,40 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         }
     }
 
-    if (auto* order = data["fx"].getArray())
+    // the eleven effects' order of 1.0 to 1.2 (any left out where they always were)
+    uint8_t order[cno::Fx::Count];
+    int n = 0;
     {
-        cno::FxOrder o;
         bool used[cno::Fx::Count] {};
-        int n = 0;
-        for (const auto& item : *order)
-        {
-            const juce::String id = item.toString();
-            for (int fx = 0; fx < cno::Fx::Count; ++fx)
-                if (id == cno::fxId (fx) && ! used[fx] && n < cno::Fx::Count) { o.slot[n++] = (uint8_t) fx; used[fx] = true; }
-        }
-        for (int fx = 0; fx < cno::Fx::Count; ++fx)             // effects the data did not list keep their usual place
-            if (! used[fx] && n < cno::Fx::Count) o.slot[n++] = (uint8_t) fx;
-        if (o.isValid()) patch.fxOrder = o;
+        if (auto* list = data["fx"].getArray())
+            for (const auto& item : *list)
+            {
+                const int fx = cno::fxFromId (item.toString().toStdString());
+                if (fx >= 0 && fx < cno::kFxLegacy && ! used[fx]) { order[n++] = (uint8_t) fx; used[fx] = true; }
+            }
+        for (int u = 0; u < cno::Fx::Count; ++u)
+            if (const int fx = cno::fxUsualOrder()[u]; fx < cno::kFxLegacy && ! used[fx]) { order[n++] = (uint8_t) fx; used[fx] = true; }
+        std::copy (order, order + cno::kFxLegacy, patch.fxLegacy);
     }
+
+    if (auto* rack = data["rack"].getArray())
+    {
+        // as saved, but for effects this build does not know and any listed twice or past the eighth
+        cno::FxRack r = cno::FxRack::empty();
+        for (const auto& item : *rack)
+        {
+            const int fx = cno::fxFromId (item.toString().toStdString());
+            if (fx >= 0 && ! r.contains (fx) && r.count < cno::kRackSlots) r.slot[r.count++] = (uint8_t) fx;
+        }
+        patch.fxRack = r;
+    }
+    else
+    {
+        // From before the rack, when all eleven effects were always there, in that order.
+        patch.fxRack = rackFromOrder (order, n, values);
+    }
+    // an effect that is switched on is in the rack (while there is room)
+    patch.fxRack = cno::FxRack::holdingOn (patch.fxRack, values);
 
     if (auto* oscList = data["osc"].getArray())
     {
@@ -505,17 +559,14 @@ namespace
         return true;
     }
 
-    bool same (const cno::FxOrder& a, const cno::FxOrder& b) noexcept
-    {
-        return std::memcmp (a.slot, b.slot, sizeof (a.slot)) == 0;
-    }
+    bool same (const cno::FxRack& a, const cno::FxRack& b) noexcept { return a == b; }
 }
 
 bool Patch::sameAs (const Patch& o) const noexcept
 {
     if (name != o.name || author != o.author || category != o.category || notes != o.notes || pack != o.pack || tags != o.tags)
         return false;
-    if (! same (matrix, o.matrix) || ! same (fxOrder, o.fxOrder) || userTables != o.userTables)
+    if (! same (matrix, o.matrix) || ! same (fxRack, o.fxRack) || userTables != o.userTables)
         return false;
     for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (lfos.shape[l], o.lfos.shape[l])) return false;
@@ -537,7 +588,11 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     if (from.pack != to.pack)           target.pack = to.pack;
     if (from.tags != to.tags)           target.tags = to.tags;
     if (! same (from.matrix, to.matrix))    target.matrix = to.matrix;
-    if (! same (from.fxOrder, to.fxOrder))  target.fxOrder = to.fxOrder;
+    if (! same (from.fxRack, to.fxRack))
+    {
+        target.fxRack = to.fxRack;
+        std::copy (to.fxLegacy, to.fxLegacy + cno::kFxLegacy, target.fxLegacy);
+    }
 
     for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (from.lfos.shape[l], to.lfos.shape[l]))

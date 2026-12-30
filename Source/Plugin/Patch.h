@@ -1,5 +1,5 @@
 // Cnoidal - a patch: everything in a sound that is not a host parameter (modulation routes, LFO
-// shapes, effect order, wavetable and sample choices), plus its conversion to and from the JSON
+// shapes, the effects rack, wavetable and sample choices), plus its conversion to and from the JSON
 // used for presets and for the state saved in a session.
 #pragma once
 
@@ -32,7 +32,10 @@ struct Patch
 
     cno::ModMatrix matrix;
     cno::LfoShapes lfos;
-    cno::FxOrder   fxOrder;
+    cno::FxRack    fxRack;
+    // The order of the eleven effects of 1.0 to 1.2, written beside the rack for those builds:
+    // as a sound from them had it, with the rack's own members moved to run as the rack runs.
+    uint8_t        fxLegacy[cno::kFxLegacy] {};
     OscSource      osc[cno::kNumOscs];
     juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "MACRO 5", "MACRO 6", "MACRO 7", "MACRO 8" };
     std::map<juce::String, cno::WavetablePtr> userTables;     // imported wavetables, by name
@@ -61,6 +64,14 @@ struct Patch
     // longer than this version has room for. Empty for anything this version or an earlier one
     // wrote. fromVar skips them; the caller decides what to keep and what to tell.
     static juce::StringArray unknownParts (const juce::var& data);
+
+    // The rack for a sound from before there was one, whose effects all ran in `order` (n of them):
+    // those that are on, then those set away from their defaults, then those of a new sound's
+    // rack, eight at most, in `order`'s sequence. It sounds the same, as an effect that is off
+    // does nothing.
+    static cno::FxRack rackFromOrder (const uint8_t* order, int n, const float* values);
+
+    Patch() { std::copy (cno::fxUsualOrder(), cno::fxUsualOrder() + cno::kFxLegacy, fxLegacy); }
 
     static constexpr int kFormatVersion = 1;
     static constexpr int kMaxTags = 32, kMaxTagLength = 40;         // more, or longer, in a file are dropped

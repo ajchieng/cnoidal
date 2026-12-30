@@ -1478,6 +1478,283 @@ juce::String fingerprintDifference (const juce::var& then, const Fingerprint& no
     return differs.joinIntoString ("; ");
 }
 
+void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held = 0.0);
+
+// ---------------------------------------------------------------------------------------------
+// fx-audition <folder>: each effect that came with the rack, on a pad, a pluck, a bass and a drum
+// loop (rendered dry, their own effects off), with measurements and a page to listen from.
+namespace fxaudition
+{
+    namespace pid = cno::pid;
+}
+namespace fxaudition
+{
+    struct Source { const char* name; const char* preset; const char* category; float held; };
+    const Source kSources[] = { { "pad", "Warm Analog", "Pad", 48.0f }, { "pluck", "Classic Pluck", "Pluck", 60.0f },
+                                { "bass", "Acid Line", "Bass", 36.0f }, { "drums", nullptr, "Drums", -1.0f } };
+
+    struct Demo { int fx; std::vector<std::pair<int, float>> set; const char* settings; };
+
+    std::vector<Demo> demos()
+    {
+        return {
+            { cno::Fx::Stereo,    { { pid::StereoWidth, 1.8f }, { pid::StereoMono, 150.0f } }, "width 180 %, mono below 150 Hz" },
+            { cno::Fx::Tremolo,   { { pid::TremDepth, 0.7f }, { pid::TremStereo, 0.5f } }, "1/8, depth 70 %, stereo 50 %" },
+            { cno::Fx::Rotary,    { { pid::RotSpeed, 1.0f } }, "fast, the rest as set" },
+            { cno::Fx::Tape,      { { pid::TapeWow, 0.5f }, { pid::TapeFlutter, 0.3f }, { pid::TapeSat, 0.5f }, { pid::TapeHiss, 0.3f }, { pid::TapeAge, 0.4f } },
+                                  "wow 50 %, flutter 30 %, saturation 50 %, hiss 30 %, age 40 %" },
+            { cno::Fx::Lofi,      {}, "as set: 12 kHz, 10 bits, jitter 10 %, crackle 20 %" },
+            { cno::Fx::Transient, { { pid::TransAttack, 0.6f }, { pid::TransSustain, -0.4f } }, "attack +60 %, sustain -40 %" },
+            { cno::Fx::Shifter,   { { pid::ShiftFreq, 90.0f }, { pid::ShiftFb, 0.3f }, { pid::ShiftStereo, 0.5f } }, "shift 90 Hz, feedback 30 %, stereo 50 %, mix 50 %" },
+            { cno::Fx::Pitch,     {}, "as set: +12 semitones, grain 60 ms, mix 50 %" },
+            { cno::Fx::Vowel,     { { pid::VowelDepth, 0.6f }, { pid::VowelRate, 0.3f } }, "from A, motion 0.3 Hz, depth 60 %" },
+            { cno::Fx::Grains,    {}, "as set: 250 ms back, 80 ms grains, 12 a second, spray 30 %, feedback 30 %, mix 40 %" },
+            { cno::Fx::Stutter,   { { pid::StutChance, 0.7f } }, "1/16 slices, 4 repeats, chance 70 %" },
+            { cno::Fx::Resonator, {}, "as set: follows the keys, octaves, 1.5 s, mix 50 %" },
+            { cno::Fx::Spectral,  { { pid::SpecBlur, 0.7f }, { pid::SpecTilt, 0.3f } }, "blur 70 %, tilt +30 %, mix 50 %" } };
+    }
+
+    // A dry source: the preset with its effects off, or a two-bar beat at 120 bpm.
+    void renderSource (const Source& src, std::vector<float>& l, std::vector<float>& r)
+    {
+        const auto dryHost = [] (Host& host, const char* preset)
+        {
+            host.load (juce::String (preset));
+            for (int fx = 0; fx < cno::Fx::Count; ++fx) host.setParam (cno::fxOnParam (fx), 0.0f);
+        };
+        if (src.preset != nullptr)
+        {
+            Host host;
+            dryHost (host, src.preset);
+            playDemo (host, src.category, l, r);
+            return;
+        }
+        // kick, snare, hats; each part rendered on its own and summed
+        struct Part { const char* preset; int note; std::vector<double> beats; };
+        const Part parts[] = { { "Kick Punch", 36, { 0, 1.5, 2, 4, 5.5, 6 } }, { "Snare Tight", 48, { 1, 3, 5, 7 } },
+                               { "Hat Closed", 60, { 0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5 } } };
+        const int blocks = (int) (6.0 * kRate / kBlock);
+        l.assign ((size_t) (blocks * kBlock), 0.0f);
+        r.assign (l.size(), 0.0f);
+        for (const auto& part : parts)
+        {
+            Host host;
+            dryHost (host, part.preset);
+            host.proc.reset();
+            host.run (8);
+            std::vector<float> pl, pr;
+            for (int b = 0; b < blocks; ++b)
+            {
+                for (double beat : part.beats)
+                {
+                    const int at = (int) std::lround (beat * 0.5 * kRate / kBlock);
+                    if (at == b) host.noteOn (part.note, 0.8f);
+                    if (at + 8 == b) host.noteOff (part.note);
+                }
+                host.run (1, &pl, &pr);
+            }
+            for (size_t i = 0; i < l.size(); ++i) { l[i] += pl[i] * 0.7f; r[i] += pr[i] * 0.7f; }
+        }
+    }
+
+    struct Numbers { double rmsDb = 0, changeDb = 0, centroidDry = 0, centroidWet = 0, widthDry = 0, widthWet = 0, peak = 0; bool finite = true; };
+
+    double centroid (const std::vector<float>& l, const std::vector<float>& r)
+    {
+        constexpr int N = 4096;
+        std::vector<std::complex<float>> buf (N);
+        double num = 0, den = 0;
+        for (size_t start = 0; start + N <= l.size(); start += N / 2)
+        {
+            for (int k = 0; k < N; ++k)
+            {
+                const float w = 0.5f - 0.5f * std::cos (cno::kTwoPiF * (float) k / (float) N);
+                buf[(size_t) k] = { 0.5f * (l[start + (size_t) k] + r[start + (size_t) k]) * w, 0.0f };
+            }
+            cno::fft (buf.data(), N, false);
+            for (int k = 1; k < N / 2; ++k)
+            {
+                const double m = std::abs (buf[(size_t) k]);
+                num += m * k * kRate / N; den += m;
+            }
+        }
+        return den > 0 ? num / den : 0.0;
+    }
+
+    double width (const std::vector<float>& l, const std::vector<float>& r)
+    {
+        double m = 0, s = 0;
+        for (size_t i = 0; i < l.size(); ++i) { m += (l[i] + r[i]) * (l[i] + r[i]); s += (l[i] - r[i]) * (l[i] - r[i]); }
+        return m > 0 ? std::sqrt (s / m) : 0.0;
+    }
+
+    Numbers compare (const std::vector<float>& dl, const std::vector<float>& dr, const std::vector<float>& wl, const std::vector<float>& wr)
+    {
+        Numbers n;
+        double ed = 0, ew = 0, diff = 0;
+        for (size_t i = 0; i < dl.size(); ++i)
+        {
+            n.finite = n.finite && std::isfinite (wl[i]) && std::isfinite (wr[i]);
+            ed += dl[i] * dl[i] + dr[i] * dr[i];
+            ew += wl[i] * wl[i] + wr[i] * wr[i];
+            diff += (wl[i] - dl[i]) * (wl[i] - dl[i]) + (wr[i] - dr[i]) * (wr[i] - dr[i]);
+            n.peak = std::max ({ n.peak, (double) std::abs (wl[i]), (double) std::abs (wr[i]) });
+        }
+        n.rmsDb = 10.0 * std::log10 ((ew + 1e-20) / (ed + 1e-20));
+        n.changeDb = 10.0 * std::log10 ((diff + 1e-20) / (ed + 1e-20));
+        n.centroidDry = centroid (dl, dr); n.centroidWet = centroid (wl, wr);
+        n.widthDry = width (dl, dr); n.widthWet = width (wl, wr);
+        return n;
+    }
+}
+
+// fx-cpu: the share of one core each effect takes alone (all its switches on, the rest as set), at
+// 48 and 192 kHz, and a full rack of the eight heaviest.
+int fxCpu (const juce::StringArray&)
+{
+    double cost[cno::Fx::Count] {};
+    const auto measureRack = [] (const cno::FxRack& rack, double rate)
+    {
+        auto chain = std::make_unique<cno::FxChain>();
+        chain->prepare (rate);
+        cno::ParamValues values;
+        for (int fx = 0; fx < cno::Fx::Count; ++fx) values[cno::fxOnParam (fx)] = 1.0f;
+        values[cno::pid::GrainDensity] = 60.0f;                     // (the most grains)
+        const int seconds = 4, total = (int) rate * seconds;
+        std::vector<float> l (256), r (256);
+        cno::Rng rng (3);
+        cno::FxContext context;
+        context.playing = true;
+        double busy = 0.0;
+        for (int pos = 0; pos < total; pos += 256)
+        {
+            for (int i = 0; i < 256; ++i) { l[(size_t) i] = 0.3f * rng.bi(); r[(size_t) i] = 0.3f * rng.bi(); }
+            const auto start = juce::Time::getHighResolutionTicks();
+            for (int at = 0; at < 256; at += cno::kControlBlock)
+            {
+                context.ppq = (double) (pos + at) * 2.0 / rate;
+                chain->process (l.data() + at, r.data() + at, cno::kControlBlock, values.v, rack, context, cno::kControlBlock);
+            }
+            busy += juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - start);
+        }
+        return 100.0 * busy / seconds;
+    };
+    for (double rate : { 48000.0, 192000.0 })
+    {
+        std::cout << "at " << rate / 1000.0 << " kHz:" << std::endl;
+        for (int fx = 0; fx < cno::Fx::Count; ++fx)
+        {
+            cno::FxRack one = cno::FxRack::empty();
+            one.slot[one.count++] = (uint8_t) fx;
+            cost[fx] = measureRack (one, rate);
+            std::cout << "  " << juce::String (cno::fxName (fx)).paddedRight (' ', 12) << juce::String (cost[fx], 2) << " %" << std::endl;
+        }
+        int order[cno::Fx::Count];
+        for (int fx = 0; fx < cno::Fx::Count; ++fx) order[fx] = fx;
+        std::sort (order, order + cno::Fx::Count, [&] (int a, int b) { return cost[a] > cost[b]; });
+        cno::FxRack heavy = cno::FxRack::empty();
+        juce::String names;
+        for (int i = 0; i < cno::kRackSlots; ++i) { heavy.slot[heavy.count++] = (uint8_t) order[i]; names << cno::fxName (order[i]) << " "; }
+        std::cout << "  the eight heaviest together (" << names.trim() << "): " << juce::String (measureRack (heavy, rate), 2) << " %" << std::endl;
+    }
+    return 0;
+}
+
+int fxAudition (const juce::StringArray& args)
+{
+    using namespace fxaudition;
+    if (args.size() < 2) return 2;
+    const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+    folder.createDirectory();
+    const double bpm = 120.0;
+
+    std::vector<float> dry[4][2];
+    for (int s = 0; s < 4; ++s)
+    {
+        renderSource (kSources[s], dry[s][0], dry[s][1]);
+        writeWav (folder.getChildFile (juce::String ("dry-") + kSources[s].name + ".wav"), dry[s][0], dry[s][1]);
+    }
+
+    juce::String rows, csv = "effect,source,level change dB,difference dB,centroid dry Hz,centroid wet Hz,width dry,width wet,peak\n";
+    bool ok = true;
+    for (const auto& demo : demos())
+    {
+        cno::ParamValues values;
+        for (const auto& [id, value] : demo.set) values[id] = value;
+        values[cno::fxOnParam (demo.fx)] = 1.0f;
+        cno::FxRack rack = cno::FxRack::empty();
+        rack.slot[rack.count++] = (uint8_t) demo.fx;
+
+        juce::String cells;
+        for (int s = 0; s < 4; ++s)
+        {
+            cno::FxChain chain;
+            chain.prepare (kRate);
+            std::vector<float> wl = dry[s][0], wr = dry[s][1];
+            const int total = (int) wl.size();
+            for (int pos = 0; pos < total; pos += cno::kControlBlock)
+            {
+                cno::FxContext context;
+                context.bpm = bpm;
+                context.playing = true;
+                context.ppq = (double) pos * bpm / (60.0 * kRate);
+                if (kSources[s].held > 0) { context.numHeld = 1; context.heldPitch[0] = kSources[s].held; }
+                const int n = std::min (cno::kControlBlock, total - pos);
+                chain.process (wl.data() + pos, wr.data() + pos, n, values.v, rack, context, cno::kControlBlock);
+            }
+            const juce::String file = juce::String (cno::fxId (demo.fx)) + "-" + kSources[s].name + ".wav";
+            writeWav (folder.getChildFile (file), wl, wr);
+            const Numbers m = compare (dry[s][0], dry[s][1], wl, wr);
+            ok = ok && m.finite && m.peak < 2.0;
+            csv << cno::fxId (demo.fx) << "," << kSources[s].name << "," << juce::String (m.rmsDb, 1) << "," << juce::String (m.changeDb, 1) << ","
+                << juce::String (m.centroidDry, 0) << "," << juce::String (m.centroidWet, 0) << "," << juce::String (m.widthDry, 2) << ","
+                << juce::String (m.widthWet, 2) << "," << juce::String (m.peak, 2) << "\n";
+            std::cout << cno::fxName (demo.fx) << " / " << kSources[s].name << ": level " << juce::String (m.rmsDb, 1) << " dB, difference "
+                      << juce::String (m.changeDb, 1) << " dB, centroid " << juce::String (m.centroidDry, 0) << " -> " << juce::String (m.centroidWet, 0)
+                      << " Hz, width " << juce::String (m.widthDry, 2) << " -> " << juce::String (m.widthWet, 2) << ", peak " << juce::String (m.peak, 2)
+                      << (m.finite ? "" : "  NOT FINITE") << std::endl;
+            cells << "<tr><td>" << kSources[s].name << "</td><td><audio controls preload=none src=\"dry-" << kSources[s].name << ".wav\"></audio></td>"
+                  << "<td><audio controls preload=none src=\"" << file << "\"></audio></td><td class=n>level " << juce::String (m.rmsDb, 1)
+                  << " dB · brightness " << juce::String (m.centroidDry, 0) << " → " << juce::String (m.centroidWet, 0) << " Hz · width "
+                  << juce::String (m.widthDry, 2) << " → " << juce::String (m.widthWet, 2) << "</td></tr>\n";
+        }
+        const juce::String id = cno::fxId (demo.fx);
+        rows << "<section id=\"" << id << "\"><h2>" << cno::fxName (demo.fx) << "</h2><p>" << cno::fxBlurb (demo.fx) << "</p><p class=set>Settings: "
+             << demo.settings << "</p><table>" << cells << "</table><div class=verdict data-fx=\"" << id << "\">"
+             << "<label><input type=radio name=\"" << id << "\" value=keep> Keep</label>"
+             << "<label><input type=radio name=\"" << id << "\" value=fix> Fix</label>"
+             << "<label><input type=radio name=\"" << id << "\" value=drop> Drop</label>"
+             << "<input class=note placeholder=\"What to change (optional)\"></div></section>\n";
+    }
+
+    const juce::String page = R"(<!DOCTYPE html><html lang=en><meta charset=utf-8><title>Cnoidal: the new effects</title>
+<style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:1100px;margin:2em auto;padding:0 1em;color:#222}
+h1{font-size:1.5em}h2{margin:1.6em 0 .2em;font-size:1.2em}section{border-top:1px solid #ddd}td{padding:2px 8px 2px 0;vertical-align:middle}
+.n{color:#555;font-size:13px}.set{color:#555;margin:0}.verdict{margin:.5em 0 1em}.verdict label{margin-right:1em}.note{width:24em}
+audio{height:30px;width:260px}button{font:inherit;padding:.3em 1em}</style>
+<h1>The new effects: listen and judge</h1>
+<p>Each effect on four dry sources (their own effects off). Left: dry. Right: through the effect. The drum loop and the synced
+effects run at 120 bpm. The Resonator follows one held key per source here (the pad's and pluck's roots, the bass's), not every note.
+Spectral's wet signal is 43 ms late, by design. Choose keep, fix or drop for each, then press the button at the end and paste what it copies.</p>
+)" + rows + R"(<p><button id=copy>Copy my verdicts</button> <span id=done></span></p>
+<script>
+const key='cnoidal-fx-verdicts';const saved=JSON.parse(localStorage.getItem(key)||'{}');
+document.querySelectorAll('.verdict').forEach(d=>{const fx=d.dataset.fx,s=saved[fx]||{};
+ d.querySelectorAll('input[type=radio]').forEach(r=>{r.checked=r.value===s.v;r.onchange=save});
+ const n=d.querySelector('.note');n.value=s.n||'';n.oninput=save;});
+function collect(){const o={};document.querySelectorAll('.verdict').forEach(d=>{const r=d.querySelector('input:checked');
+ o[d.dataset.fx]={v:r?r.value:'',n:d.querySelector('.note').value};});return o}
+function save(){localStorage.setItem(key,JSON.stringify(collect()))}
+document.getElementById('copy').onclick=()=>{const o=collect();const t=Object.entries(o).map(([k,x])=>k+': '+(x.v||'?')+(x.n?' ('+x.n+')':'')).join('\n');
+ navigator.clipboard.writeText(t).then(()=>document.getElementById('done').textContent='Copied.')};
+</script></html>
+)";
+    folder.getChildFile ("index.html").replaceWithText (page);
+    folder.getChildFile ("results.csv").replaceWithText (csv);
+    std::cout << "Page: " << folder.getChildFile ("index.html").getFullPathName() << std::endl;
+    return ok ? 0 : 1;
+}
+
 int fingerprint (const juce::StringArray& args)
 {
     const juce::File file = args.contains ("--file") ? juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--file"))
@@ -2460,10 +2737,10 @@ int edits (const juce::StringArray&)
                     "a drag that comes after a turn of the wheel is a step of its own");
 
             proc.endUndoGroup();
-            cno::FxOrder order = proc.patch().fxOrder;
+            cno::FxRack order = proc.patch().fxRack;
             std::swap (order.slot[0], order.slot[3]);
-            proc.setFxOrder (order);
-            expect (proc.undoName() == "Effect Order", "so is the order of the effects");
+            proc.setFxRack (order, "Move Distortion");
+            expect (proc.undoName() == "Move Distortion", "so is the order of the effects");
 
             proc.endUndoGroup();
             proc.setMacroName (2, "GROWL");
@@ -5402,7 +5679,7 @@ int shortlistFor (const juce::StringArray& args)
 
 // A few seconds of the sound now loaded, played the way its category usually is, for listening to.
 // `held` (seconds, from slowStart) plays one long note or chord instead, for a sound that needs it.
-void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held = 0.0)
+void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held)
 {
     const bool low = category == "Bass" || category == "Drums";
     const bool mono = low || category == "Lead" || category == "FX" || category == "Cinematic";
@@ -8010,6 +8287,8 @@ static int run (const juce::StringArray& args)
     if (command == "repeat")   return repeatable (args);
     if (command == "survey")   return survey (args);
     if (command == "fingerprint") return fingerprint (args);
+    if (command == "fx-audition") return fxAudition (args);
+    if (command == "fx-cpu")      return fxCpu (args);
     if (command == "icon")     return appIcon (args);
     if (command == "ask")          return ask (args);
     if (command == "chat")         return chat (args);

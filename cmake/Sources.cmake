@@ -7,6 +7,7 @@ set(CNOIDAL_ENGINE_SOURCES
     Source/Engine/Oscillator.cpp
     Source/Engine/Filter.cpp
     Source/Engine/Effects.cpp
+    Source/Engine/MoreEffects.cpp
     Source/Engine/Voice.cpp
     Source/Engine/Engine.cpp
     Source/Engine/Scala.cpp)

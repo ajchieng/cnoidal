@@ -28,6 +28,7 @@ float ParamInfo::toValue (float n) const noexcept
         case PMap::Pow3:   return min + (max - min) * n * n * n;
         case PMap::Pow4:   { const float n2 = n * n; return min + (max - min) * n2 * n2; }
         case PMap::Exp:    return min * std::exp (n * logRange);
+        case PMap::BiPow3: { const float t = 2.0f * n - 1.0f; return max * t * t * t; }
     }
     return min;
 }
@@ -50,6 +51,7 @@ float ParamInfo::toNorm (float value) const noexcept
         case PMap::Pow3:   return std::cbrt (lin);
         case PMap::Pow4:   return std::sqrt (std::sqrt (lin));
         case PMap::Exp:    return std::log (value / min) / logRange;
+        case PMap::BiPow3: return 0.5f + 0.5f * std::cbrt (value / max);
     }
     return lin;
 }
@@ -608,6 +610,111 @@ std::vector<ParamInfo> buildTable()
         b.I (id (SeqP::Start), pre + "start", g + " Start",     "START",     g, 1, kMaxSeqSteps, 1, PUnit::None, A);
     }
 
+    // ---- the effects that came with the rack (1.2) ---------------------------------------------
+    b.B (pid::StereoOn,     "stereo_on",     "Stereo On",     "STEREO", "Stereo", false, A);
+    b.F (pid::StereoWidth,  "stereo_width",  "Stereo Width",  "WIDTH",  "Stereo", 0.0f, 2.0f, 1.0f, L, PUnit::Percent, AG);
+    b.F (pid::StereoMono,   "stereo_mono",   "Stereo Mono Below", "MONO BELOW", "Stereo", 0.0f, 500.0f, 0.0f, PMap::Pow2, PUnit::Hz, AG);
+    b.F (pid::StereoPan,    "stereo_pan",    "Stereo Pan",    "PAN",    "Stereo", -1.0f, 1.0f, 0.0f, L, PUnit::Pan, AG);
+    b.F (pid::StereoOut,    "stereo_out",    "Stereo Output", "OUTPUT", "Stereo", -24.0f, 12.0f, 0.0f, L, PUnit::Db, AG);
+
+    b.B (pid::TremOn,       "trem_on",       "Tremolo On",    "TREMOLO", "Tremolo", false, A);
+    b.B (pid::TremSync,     "trem_sync",     "Tremolo Sync",  "SYNC",   "Tremolo", true, A);
+    b.F (pid::TremRate,     "trem_rate",     "Tremolo Rate",  "RATE",   "Tremolo", 0.1f, 20.0f, 4.0f, PMap::Exp, PUnit::Hz, AG);
+    b.C (pid::TremDiv,      "trem_div",      "Tremolo Division", "RATE", "Tremolo", divisionChoices(), 11, A);
+    b.F (pid::TremDepth,    "trem_depth",    "Tremolo Depth", "DEPTH",  "Tremolo", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+    b.F (pid::TremShape,    "trem_shape",    "Tremolo Shape", "SHAPE",  "Tremolo", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::TremStereo,   "trem_stereo",   "Tremolo Stereo", "STEREO", "Tremolo", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::RotOn,        "rot_on",        "Rotary On",     "ROTARY", "Rotary", false, A);
+    b.C (pid::RotSpeed,     "rot_speed",     "Rotary Speed",  "SPEED",  "Rotary", { "Slow", "Fast" }, 0, A);
+    b.F (pid::RotAccel,     "rot_accel",     "Rotary Acceleration", "ACCEL", "Rotary", 0.2f, 5.0f, 1.5f, PMap::Exp, PUnit::Seconds, AG);
+    b.F (pid::RotBalance,   "rot_balance",   "Rotary Balance", "BALANCE", "Rotary", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+    b.F (pid::RotDepth,     "rot_depth",     "Rotary Depth",  "DEPTH",  "Rotary", 0.0f, 1.0f, 0.6f, L, PUnit::Percent, AG);
+    b.F (pid::RotDrive,     "rot_drive",     "Rotary Drive",  "DRIVE",  "Rotary", 0.0f, 1.0f, 0.2f, L, PUnit::Percent, AG);
+    b.F (pid::RotMix,       "rot_mix",       "Rotary Mix",    "MIX",    "Rotary", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::TapeOn,       "tape_on",       "Tape On",       "TAPE",   "Tape", false, A);
+    b.F (pid::TapeWow,      "tape_wow",      "Tape Wow",      "WOW",    "Tape", 0.0f, 1.0f, 0.3f, L, PUnit::Percent, AG);
+    b.F (pid::TapeFlutter,  "tape_flutter",  "Tape Flutter",  "FLUTTER", "Tape", 0.0f, 1.0f, 0.2f, L, PUnit::Percent, AG);
+    b.F (pid::TapeSat,      "tape_sat",      "Tape Saturation", "SATURATE", "Tape", 0.0f, 1.0f, 0.3f, L, PUnit::Percent, AG);
+    b.F (pid::TapeHiss,     "tape_hiss",     "Tape Hiss",     "HISS",   "Tape", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::TapeAge,      "tape_age",      "Tape Age",      "AGE",    "Tape", 0.0f, 1.0f, 0.2f, L, PUnit::Percent, AG);
+    b.F (pid::TapeMix,      "tape_mix",      "Tape Mix",      "MIX",    "Tape", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::LofiOn,       "lofi_on",       "Lo-fi On",      "LO-FI",  "Lo-fi", false, A);
+    b.F (pid::LofiRate,     "lofi_rate",     "Lo-fi Rate",    "RATE",   "Lo-fi", 1000.0f, 48000.0f, 12000.0f, PMap::Exp, PUnit::Hz, AG);
+    b.F (pid::LofiBits,     "lofi_bits",     "Lo-fi Bits",    "BITS",   "Lo-fi", 2.0f, 16.0f, 10.0f, L, PUnit::None, AG);
+    b.F (pid::LofiJitter,   "lofi_jitter",   "Lo-fi Jitter",  "JITTER", "Lo-fi", 0.0f, 1.0f, 0.1f, L, PUnit::Percent, AG);
+    b.F (pid::LofiCrackle,  "lofi_crackle",  "Lo-fi Crackle", "CRACKLE", "Lo-fi", 0.0f, 1.0f, 0.2f, L, PUnit::Percent, AG);
+    b.F (pid::LofiTone,     "lofi_tone",     "Lo-fi Tone",    "TONE",   "Lo-fi", 0.0f, 1.0f, 0.6f, L, PUnit::Percent, AG);
+    b.F (pid::LofiMix,      "lofi_mix",      "Lo-fi Mix",     "MIX",    "Lo-fi", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::TransOn,      "trans_on",      "Transient On",  "TRANSIENT", "Transient", false, A);
+    b.F (pid::TransAttack,  "trans_attack",  "Transient Attack", "ATTACK", "Transient", -1.0f, 1.0f, 0.0f, L, PUnit::BiPercent, AG);
+    b.F (pid::TransSustain, "trans_sustain", "Transient Sustain", "SUSTAIN", "Transient", -1.0f, 1.0f, 0.0f, L, PUnit::BiPercent, AG);
+    b.F (pid::TransSpeed,   "trans_speed",   "Transient Speed", "SPEED", "Transient", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+    b.F (pid::TransOut,     "trans_out",     "Transient Output", "OUTPUT", "Transient", -24.0f, 12.0f, 0.0f, L, PUnit::Db, AG);
+    b.F (pid::TransMix,     "trans_mix",     "Transient Mix", "MIX",    "Transient", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::ShiftOn,      "shift_on",      "Shifter On",    "SHIFTER", "Shifter", false, A);
+    b.C (pid::ShiftMode,    "shift_mode",    "Shifter Mode",  "MODE",   "Shifter", { "Shift", "Ring" }, 0, A);
+    b.F (pid::ShiftFreq,    "shift_freq",    "Shifter Frequency", "FREQ", "Shifter", -2000.0f, 2000.0f, 0.0f, PMap::BiPow3, PUnit::Hz, AG);
+    b.F (pid::ShiftFb,      "shift_fb",      "Shifter Feedback", "FEEDBACK", "Shifter", 0.0f, 0.95f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::ShiftStereo,  "shift_stereo",  "Shifter Stereo", "STEREO", "Shifter", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::ShiftMix,     "shift_mix",     "Shifter Mix",   "MIX",    "Shifter", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+
+    b.B (pid::PitchOn,      "pitch_on",      "Pitch On",      "PITCH",  "Pitch", false, A);
+    b.I (pid::PitchSemis,   "pitch_semis",   "Pitch Semitones", "SEMI", "Pitch", -24, 24, 12, PUnit::Semis, A);
+    b.F (pid::PitchFine,    "pitch_fine",    "Pitch Fine",    "FINE",   "Pitch", -100.0f, 100.0f, 0.0f, L, PUnit::Cents, AG);
+    b.F (pid::PitchGrain,   "pitch_grain",   "Pitch Grain",   "GRAIN",  "Pitch", 10.0f, 200.0f, 60.0f, PMap::Pow2, PUnit::Ms, AG);
+    b.F (pid::PitchFb,      "pitch_fb",      "Pitch Feedback", "FEEDBACK", "Pitch", 0.0f, 0.95f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::PitchTone,    "pitch_tone",    "Pitch Tone",    "TONE",   "Pitch", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+    b.F (pid::PitchMix,     "pitch_mix",     "Pitch Mix",     "MIX",    "Pitch", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+
+    b.B (pid::VowelOn,      "vowel_on",      "Vowel On",      "VOWEL",  "Vowel", false, A);
+    b.F (pid::VowelVowel,   "vowel_vowel",   "Vowel Position", "A E I O U", "Vowel", 0.0f, 4.0f, 0.0f, L, PUnit::None, AG);
+    b.F (pid::VowelShift,   "vowel_shift",   "Vowel Shift",   "SHIFT",  "Vowel", -12.0f, 12.0f, 0.0f, L, PUnit::Semis, AG);
+    b.F (pid::VowelRes,     "vowel_res",     "Vowel Resonance", "RES",  "Vowel", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+    b.F (pid::VowelRate,    "vowel_rate",    "Vowel Motion Rate", "RATE", "Vowel", 0.02f, 10.0f, 0.5f, PMap::Exp, PUnit::Hz, AG);
+    b.F (pid::VowelDepth,   "vowel_depth",   "Vowel Motion Depth", "DEPTH", "Vowel", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::VowelFollow,  "vowel_follow",  "Vowel Follow",  "FOLLOW", "Vowel", -1.0f, 1.0f, 0.0f, L, PUnit::BiPercent, AG);
+    b.F (pid::VowelMix,     "vowel_mix",     "Vowel Mix",     "MIX",    "Vowel", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::GrainOn,      "grain_on",      "Grains On",     "GRAINS", "Grains", false, A);
+    b.B (pid::GrainSync,    "grain_sync",    "Grains Sync",   "SYNC",   "Grains", false, A);
+    b.F (pid::GrainTime,    "grain_time",    "Grains Time",   "TIME",   "Grains", 10.0f, 2000.0f, 250.0f, PMap::Pow2, PUnit::Ms, AG);
+    b.C (pid::GrainDiv,     "grain_div",     "Grains Division", "TIME", "Grains", divisionChoices(), 11, A);
+    b.F (pid::GrainSize,    "grain_size",    "Grains Size",   "SIZE",   "Grains", 10.0f, 500.0f, 80.0f, PMap::Pow2, PUnit::Ms, AG);
+    b.F (pid::GrainDensity, "grain_density", "Grains Density", "DENSITY", "Grains", 1.0f, 60.0f, 12.0f, PMap::Exp, PUnit::PerSecond, AG);
+    b.F (pid::GrainPitch,   "grain_pitch",   "Grains Pitch",  "PITCH",  "Grains", -24.0f, 24.0f, 0.0f, L, PUnit::Semis, AG);
+    b.F (pid::GrainSpray,   "grain_spray",   "Grains Spray",  "SPRAY",  "Grains", 0.0f, 1.0f, 0.3f, L, PUnit::Percent, AG);
+    b.F (pid::GrainFb,      "grain_fb",      "Grains Feedback", "FEEDBACK", "Grains", 0.0f, 0.9f, 0.3f, L, PUnit::Percent, AG);
+    b.B (pid::GrainFreeze,  "grain_freeze",  "Grains Freeze", "FREEZE", "Grains", false, A);
+    b.F (pid::GrainMix,     "grain_mix",     "Grains Mix",    "MIX",    "Grains", 0.0f, 1.0f, 0.4f, L, PUnit::Percent, AG);
+
+    b.B (pid::StutOn,       "stut_on",       "Stutter On",    "STUTTER", "Stutter", false, A);
+    b.C (pid::StutDiv,      "stut_div",      "Stutter Length", "LENGTH", "Stutter", divisionChoices(), 14, A);
+    b.F (pid::StutChance,   "stut_chance",   "Stutter Chance", "CHANCE", "Stutter", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+    b.I (pid::StutRepeats,  "stut_repeats",  "Stutter Repeats", "REPEATS", "Stutter", 2, 16, 4, PUnit::None, A);
+    b.F (pid::StutDecay,    "stut_decay",    "Stutter Decay", "DECAY",  "Stutter", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::StutPitch,    "stut_pitch",    "Stutter Pitch Drop", "DROP", "Stutter", 0.0f, 1.0f, 0.0f, L, PUnit::Percent, AG);
+    b.F (pid::StutMix,      "stut_mix",      "Stutter Mix",   "MIX",    "Stutter", 0.0f, 1.0f, 1.0f, L, PUnit::Percent, AG);
+
+    b.B (pid::ResoOn,       "reso_on",       "Resonator On",  "RESONATOR", "Resonator", false, A);
+    b.C (pid::ResoFollow,   "reso_follow",   "Resonator Follow", "FOLLOW", "Resonator", { "Keys", "Fixed" }, 0, A);
+    b.I (pid::ResoNote,     "reso_note",     "Resonator Note", "NOTE",  "Resonator", 24, 96, 48, PUnit::Note, A);
+    b.C (pid::ResoChord,    "reso_chord",    "Resonator Chord", "CHORD", "Resonator", { "Unison", "Octave", "Fifth", "Major", "Minor", "Sus" }, 1, A);
+    b.F (pid::ResoDecay,    "reso_decay",    "Resonator Decay", "DECAY", "Resonator", 0.05f, 10.0f, 1.5f, PMap::Exp, PUnit::Seconds, AG);
+    b.F (pid::ResoBright,   "reso_bright",   "Resonator Brightness", "BRIGHT", "Resonator", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+    b.F (pid::ResoMix,      "reso_mix",      "Resonator Mix", "MIX",    "Resonator", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+
+    b.B (pid::SpecOn,       "spec_on",       "Spectral On",   "SPECTRAL", "Spectral", false, A);
+    b.F (pid::SpecBlur,     "spec_blur",     "Spectral Blur", "BLUR",   "Spectral", 0.0f, 1.0f, 0.3f, L, PUnit::Percent, AG);
+    b.B (pid::SpecFreeze,   "spec_freeze",   "Spectral Freeze", "FREEZE", "Spectral", false, A);
+    b.F (pid::SpecTilt,     "spec_tilt",     "Spectral Tilt", "TILT",   "Spectral", -1.0f, 1.0f, 0.0f, L, PUnit::BiPercent, AG);
+    b.F (pid::SpecShift,    "spec_shift",    "Spectral Shift", "SHIFT", "Spectral", -12.0f, 12.0f, 0.0f, L, PUnit::Semis, AG);
+    b.F (pid::SpecMix,      "spec_mix",      "Spectral Mix",  "MIX",    "Spectral", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
+
     // ---- added in 1.2 (see ParamInfo::since) --------------------------------------------------
     for (int o = 0; o < kNumOscs; ++o)
         b.t[(size_t) oscParam (o, OscP::Direct)].since = 2;
@@ -616,6 +723,8 @@ std::vector<ParamInfo> buildTable()
             b.t[(size_t) seqParam (q, p)].since = 2;
     for (int m = 4; m < kNumMacros; ++m)                             // macros 5 to 8
         b.t[(size_t) (pid::Macro1 + m)].since = 2;
+    for (int id = pid::StereoOn; id < pid::Count; ++id)
+        b.t[(size_t) id].since = 2;
 
     return std::move (b.t);
 }
