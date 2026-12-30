@@ -1092,31 +1092,55 @@ void serverStopsReading()
 {
     juce::StreamingSocket listener;
     listener.createListener (0, "127.0.0.1");
-    std::atomic<bool> done { false };
+    std::atomic<bool> done { false }, connected { false };
     std::thread deaf ([&]
     {
+        // It lets go of the connection in the end, well after the limit below, so that a request
+        // stuck in a write that CANCEL cannot reach fails the check and does not hang the run.
         std::unique_ptr<juce::StreamingSocket> held;
-        for (const double until = now() + 8000.0; ! done.load() && now() < until;)
+        double until = 0.0;
+        while (! done.load() && (held == nullptr || now() < until))
         {
             if (held == nullptr && listener.waitUntilReady (true, 50) == 1)
+            {
                 held.reset (listener.waitForNextConnection());              // and never reads from it
+                if (held != nullptr)
+                {
+                    until = now() + test::timeLimit (8000.0);
+                    connected.store (true);
+                }
+            }
             else
+            {
                 juce::Thread::sleep (20);
+            }
         }
     });
 
     auto client = clientFor (listener.getBoundPort());
     assist::ModelRequest q = question();
     q.messages.push_back ({ "user", juce::String::repeatedString ("a long request ", 1000000) });    // about 15 MB, more than the system holds for it
-    double cancelledAt = 0.0;
-    std::thread canceller ([&] { juce::Thread::sleep (500); cancelledAt = now(); client->cancel(); });
+    std::atomic<double> cancelledAt { 0.0 };
+    std::thread canceller ([&]
+    {
+        // Not before the request is on its way. Putting 15 MB into a request takes a while by
+        // itself (seconds under a sanitizer on a slow machine), and a CANCEL that came during
+        // that was timed to the end of it: the check then measured the wrong thing, and failed.
+        while (! connected.load() && ! done.load())
+            juce::Thread::sleep (10);
+        juce::Thread::sleep ((int) test::timeLimit (500.0));                // (the system's buffers are full by now, and the write waits)
+        cancelledAt.store (now());
+        client->cancel();
+    });
     const auto reply = client->complete (q);
-    const double after = now() - cancelledAt;
-    canceller.join();
+    const double returned = now();
     done.store (true);
+    canceller.join();
     deaf.join();
     listener.close();
-    expect (reply.cancelled && after < test::timeLimit (1000.0), "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after));
+    const double after = returned - cancelledAt.load();
+    expect (connected.load() && reply.cancelled && after >= 0.0 && after < test::timeLimit (1000.0),
+            "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after));
 }
 
 // STOP waiting for a model that does not stop gives up as soon as the window closes, so that
