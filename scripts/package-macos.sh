@@ -377,7 +377,8 @@ if [ "$RELEASE" = 1 ] || [ "$WITH_SOURCE" = 1 ]; then
     {
         echo "$NAME $VERSION, its complete source"
         echo
-        echo "$NAME at commit $COMMIT ($SOURCE_AT), from $CNOIDAL_SOURCE_URL"
+        if [ "$RELEASE" = 1 ]; then echo "$NAME at the tag v$VERSION (commit $COMMIT), from $CNOIDAL_SOURCE_URL"
+        else echo "$NAME at commit $COMMIT (not a release), from $CNOIDAL_SOURCE_URL"; fi
         echo "JUCE at $(git -C JUCE rev-parse HEAD) (tag $(sed -n 's/^JUCE_TAG=//p' scripts/bootstrap.sh)), in JUCE/"
         echo "clap-juce-extensions at $(git -C clap-juce-extensions rev-parse HEAD), with its submodules, in clap-juce-extensions/"
         echo
