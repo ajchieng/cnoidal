@@ -1308,7 +1308,8 @@ void Toast::place()
     const float textWidth = juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text);
     const int w = juce::jmax (0, juce::jmin (parent->getWidth() - 80, juce::roundToInt (textWidth) + 50));
     const float room = juce::jmax (1.0f, (float) w - 44.0f);
-    lines = juce::jlimit (1, kMaxLines, (int) std::ceil (textWidth / room * 1.08f));     // (a little over, for the breaks between words)
+    lines = textWidth <= room ? 1
+                              : juce::jlimit (2, kMaxLines, (int) std::ceil (textWidth * 1.08f / room));   // (a little over, for the breaks between words)
     const int h = 36 + (lines - 1) * kLineHeight;
     setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 96 - h, w, h);
 }
