@@ -4173,6 +4173,13 @@ int interfaceChecks (const juce::StringArray& args)
         parent.setSize (kEditorWidth, kEditorHeight);
         expect (toast.isVisible() && toast.getWidth() > 100 && toast.getBottom() < parent.getHeight() && toast.getY() > 0,
                 "a message shown before the window has its size is placed once it has one");
+
+        // a message wider than the window is shown whole, on more lines, not cut to one
+        const int oneLine = toast.getHeight();
+        toast.show ("This project's sound was saved by a newer version of Cnoidal, and some of its settings are not used here, "
+                    "so it may sound different. It is saved back as it came, as long as nothing is changed here.");
+        expect (toast.getHeight() > oneLine && toast.getWidth() <= parent.getWidth() - 80 && toast.getBottom() < parent.getHeight() && toast.getY() > 0,
+                "a message wider than the window is shown on more than one line, inside it");
     }
 
     // =========================================================================================

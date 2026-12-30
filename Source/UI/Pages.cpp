@@ -1470,7 +1470,7 @@ void MatrixPage::addRoute()
         return;                             // there is already an empty row waiting to be filled in
     if (m.add (cno::ModSrc::None, -1, 0.0f, false) < 0)
     {
-        if (ctx.showMessage) ctx.showMessage ("The modulation matrix is full");
+        if (ctx.showMessage) ctx.showMessage ("All " + juce::String (cno::kMaxModConnections) + " routes are in use: remove one first");
         return;
     }
     ctx.setMatrix (m);

@@ -1114,7 +1114,7 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
     // before saving it over the file, that the rest is not there
     if (isPreset && ! Patch::unknownParts (data).isEmpty())
     {
-        lastLoadNotice = "This sound was made with a newer version of Cnoidal: some of its settings are not used here.";
+        lastLoadNotice = "This sound was made with a newer version of Cnoidal: some of its settings are not used here. Saving it over its file would lose them.";
         ++loadNotices;
     }
     return {};

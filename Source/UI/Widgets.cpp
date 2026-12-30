@@ -191,7 +191,7 @@ bool UiContext::connect (int source, int dest)
     const bool bipolar = cno::modSourceIsBipolar (source);
     if (m.add (source, dest, bipolar ? 0.25f : 0.35f, bipolar) < 0)
     {
-        if (showMessage) showMessage ("The modulation matrix is full");
+        if (showMessage) showMessage ("All " + juce::String (cno::kMaxModConnections) + " routes are in use: remove one on the ROUTING page first");
         return false;
     }
     setMatrix (m);

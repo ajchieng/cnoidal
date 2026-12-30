@@ -1291,18 +1291,26 @@ void Toast::show (const juce::String& message)
     setVisible (true);
     toFront (false);
     repaint();
-    startTimer (2800);
+    // long enough to read: 2.8 s, and about 60 ms for each letter past the first 40, up to 12 s
+    startTimer (juce::jlimit (2800, 12000, 2800 + 60 * (message.length() - 40)));
+    // and read out by a screen reader, since it is shown nowhere else
+    juce::AccessibilityHandler::postAnnouncement (message, juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
-// Centred near the bottom of the window, as wide as its text. Placed again when the window gets
-// its size: a message shown while the window is being put together is not lost at no size.
+// Centred near the bottom of the window, as wide as its text, and on up to four lines when the
+// text is wider than the window allows. Placed again when the window gets its size: a message
+// shown while the window is being put together is not lost at no size.
 void Toast::place()
 {
     auto* parent = getParentComponent();
     if (parent == nullptr || text.isEmpty())
         return;
-    const int w = juce::jmax (0, juce::jmin (parent->getWidth() - 80, juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text)) + 50));
-    setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 132, w, 36);
+    const float textWidth = juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text);
+    const int w = juce::jmax (0, juce::jmin (parent->getWidth() - 80, juce::roundToInt (textWidth) + 50));
+    const float room = juce::jmax (1.0f, (float) w - 44.0f);
+    lines = juce::jlimit (1, kMaxLines, (int) std::ceil (textWidth / room * 1.08f));     // (a little over, for the breaks between words)
+    const int h = 36 + (lines - 1) * kLineHeight;
+    setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 96 - h, w, h);
 }
 
 void Toast::timerCallback()
@@ -1319,10 +1327,11 @@ void Toast::paint (juce::Graphics& g)
     g.setColour (col::ink);
     g.drawRect (b, 1.5f);
     g.setColour (col::buoy);
-    g.fillRect (b.getX() + 14.0f, b.getCentreY() - 3.0f, 6.0f, 6.0f);
+    g.fillRect (b.getX() + 14.0f, b.getY() + 15.0f, 6.0f, 6.0f);
     g.setColour (col::ink);
     g.setFont (uiFont (13.0f, Weight::Medium));
-    g.drawText (text, b.withTrimmedLeft (30.0f).withTrimmedRight (14.0f), juce::Justification::centredLeft, true);
+    g.drawFittedText (text, b.withTrimmedLeft (30.0f).withTrimmedRight (14.0f).reduced (0.0f, 9.0f).toNearestInt(),
+                      juce::Justification::centredLeft, lines, 1.0f);
 }
 
 } // namespace cnoidal

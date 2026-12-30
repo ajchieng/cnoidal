@@ -179,6 +179,8 @@ private:
     void place();
     void timerCallback() override;
     juce::String text;
+    static constexpr int kMaxLines = 4, kLineHeight = 17;
+    int lines = 1;
 };
 
 } // namespace cnoidal

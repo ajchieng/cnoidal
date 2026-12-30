@@ -217,7 +217,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     }
     if (needsNewerReader (data))
     {
-        error = "This preset was made with a newer version of Cnoidal.";
+        error = "This preset was made with a newer version of Cnoidal. Update Cnoidal to load it.";
         return false;
     }
 
