@@ -1398,6 +1398,37 @@ double strongest (const std::vector<float>& x, size_t from, double* toNext = nul
     return ((double) best + off) * 48000.0 / N;
 }
 
+// Where the spectrum of x peaks within a semitone of `hz`, in cents from it, to about 0.01 cent:
+// the spectrum of all of x, worked out at each frequency tried (x should have died away by its end).
+double peakCents (const std::vector<float>& x, double rate, double hz)
+{
+    const auto level = [&] (double cents)
+    {
+        const double w = kTwoPi * hz * std::exp2 (cents / 1200.0) / rate;
+        const std::complex<double> turn (std::cos (w), -std::sin (w));
+        std::complex<double> at (1.0, 0.0), sum (0.0, 0.0);
+        for (size_t i = 0; i < x.size(); ++i)
+        {
+            sum += (double) x[i] * at;
+            at *= turn;
+            if ((i & 1023) == 1023) at /= std::abs (at);
+        }
+        return std::abs (sum);
+    };
+    double best = -100.0, top = -1.0;
+    for (double c = -100.0; c <= 100.0; c += 4.0)
+        if (const double m = level (c); m > top) { top = m; best = c; }
+    // golden-section search between the neighbours of the best
+    const double g = 0.5 * (std::sqrt (5.0) - 1.0);
+    double a = best - 4.0, b = best + 4.0, c1 = b - g * (b - a), c2 = a + g * (b - a), f1 = level (c1), f2 = level (c2);
+    for (int i = 0; i < 40; ++i)
+    {
+        if (f1 > f2) { b = c2; c2 = c1; f2 = f1; c1 = b - g * (b - a); f1 = level (c1); }
+        else         { a = c1; c1 = c2; f1 = f2; c2 = a + g * (b - a); f2 = level (c2); }
+    }
+    return 0.5 * (a + b);
+}
+
 void newEffects()
 {
     // every effect, every setting not a number or endless, alone and all at once: the sound stays a number
@@ -1506,6 +1537,40 @@ void newEffects()
         expect (std::abs (ratio - std::round (ratio)) < 0.02, keys ? "Resonator: following the keys, it rings on the key held"
                                                                      : "Resonator: fixed, it rings on its note", "strongest at " + num (f) + " Hz");
     }
+
+    // Resonator: its strings are in tune, low and high, dull and bright. An impulse in; the peak
+    // of what rings out within a semitone of the note, found to a hundredth of a cent. At the
+    // usual BRIGHT, chord Fifth: no other string has anything near the note. At BRIGHT 0 % the
+    // high strings are so damped that they are broad, and every chord's other strings overlap the
+    // note; Unison's four (3 and 9 cents either side of it) run together into one peak on it.
+    // (The loop's DC blocker and low-pass were not made up for at the string's frequency: note 24
+    // was 48 cents sharp, and at BRIGHT 0 % note 96 over a semitone.)
+    for (const double rate : { 44100.0, 48000.0 })
+        for (const float bright : { 0.0f, paramInfo (pid::ResoBright).def })
+        {
+            double worst = 0.0;
+            std::string where;
+            for (int note = 24; note <= 96; note += 6)
+            {
+                OneEffect e (Fx::Resonator);
+                e.chain->prepare (rate);
+                e.v[pid::ResoFollow] = (float) ResoFollow::Fixed;
+                e.v[pid::ResoChord] = (float) (bright > 0.0f ? ResoChord::Fifth : ResoChord::Unison);
+                e.v[pid::ResoNote] = (float) note;
+                e.v[pid::ResoMix] = 1.0f;
+                e.v[pid::ResoBright] = bright;
+                Audio a;
+                a.l.assign ((size_t) (rate * 2.5), 0.0f);
+                a.l[0] = 1.0f;
+                a.r = a.l;
+                e.run (a);
+                for (size_t i = 0; i < a.l.size(); ++i) a.l[i] += a.r[i];
+                const double cents = peakCents (a.l, rate, 440.0 * std::exp2 ((note - 69) / 12.0));
+                if (std::abs (cents) >= worst) { worst = std::abs (cents); where = "note " + std::to_string (note) + ": " + num (cents) + " cents"; }
+            }
+            expect (worst < 3.0, "Resonator: each string rings on its note, within 3 cents, from note 24 to 96",
+                    num (rate) + " Hz, BRIGHT " + num (bright * 100.0f) + " %: worst " + where);
+        }
 
     // Spectral, with nothing to do: the sound comes back as it went in, one frame late
     {

@@ -712,7 +712,9 @@ public:
 private:
     float sr = 48000.0f, root = -1.0f;            // the note the strings are tuned on (-1: none yet)
     DelayLine line[kStrings];
-    float period[kStrings] {}, lp[kStrings] {}, dc[kStrings] {};
+    float period[kStrings] {}, lp[kStrings] {}, low[kStrings][2] {};   // (low: each string's two DC blockers on the way in)
+    float readAt[kStrings] {}, readTo[kStrings] {};     // how far back each line is read, and where that is gliding to
+    float tunedFor[kStrings][3] {};                     // the period, low-pass and decay readTo was worked out for
     bool fresh = true;
     FxRamp mix;
 };

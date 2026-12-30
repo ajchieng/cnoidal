@@ -870,9 +870,44 @@ void StutterFx::process (float* l, float* r, int n, const float* v, const FxCont
 // ---------------------------------------------------------------------------------------------
 // Resonator - four tuned, damped strings (a delay with a low-pass in its loop) that the sound
 // rings through: on the latest key held, or on a fixed note, in a chord.
+//
+// A string is tuned by how far back its delay line is read (see readBack). As every comb also
+// rings at 0 Hz, and lifts all that lies far below its note, what goes into a string is first
+// rid of what lies three octaves and more below it (two DC blockers there, outside the loop).
+// There used to be one DC blocker, at 6 Hz, inside each loop: its lead had the low strings sharp
+// (+48 cents at note 24; the low-pass's delay was also taken at 0 Hz, which had the high strings
+// sharp at BRIGHT 0 %, over +100 cents at note 96), and it did not stop the ring at 0 Hz but
+// moved it up: with chord Octave on note 69, the string on note 93 also rang at 40 Hz, as loud
+// as the strings on their notes (a sine there came out 16 dB up; now 16 dB down).
 // ---------------------------------------------------------------------------------------------
 namespace
 {
+    // How far back a string's line is read (behind the newest sample: the line delays by one
+    // more) for its resonance to peak `period` samples apart. In the loop are the line, the
+    // low-pass (1 - p) / (1 - p z^-1) and `gain`. The low-pass delays the note by an amount that
+    // depends on the note, so it is taken at the string's own frequency. And as the loop loses
+    // more above the note than below it, the peak lies a little below the frequency at which the
+    // loop comes round in phase (up to 20 cents, at BRIGHT 0 % and note 96): the phase is set
+    // where the peak falls on the note instead.
+    double readBack (double period, double p, double gain) noexcept
+    {
+        const double w = 2.0 * kPi / period, sw = std::sin (w), cw = std::cos (w);
+        const double s2 = 4.0 * std::sin (0.5 * w) * std::sin (0.5 * w);               // 2 - 2 cos w
+        const double q = (1.0 - p) * (1.0 - p) + p * s2;                                 // |1 - p e^-jw|^2
+        const double lag = std::atan2 (p * sw, (1.0 - p) + 0.5 * p * s2) / w;           // the low-pass's delay at w, in samples
+        // the loop's gain at w; how fast its log changes with w; how fast its phase does (the
+        // loop's delay, negated)
+        const double m = gain * (1.0 - p) / std::sqrt (q);
+        const double slope = -p * sw / q;
+        const double turn = -(period - lag + (p * cw - p * p) / q);
+        // 1 / |1 - loop| peaks where slope (cos phase - m) = turn sin phase
+        double phase = 0.0;
+        for (int i = 0; i < 3; ++i)
+            phase -= (slope * (std::cos (phase) - m) - turn * std::sin (phase)) / (-slope * std::sin (phase) - turn * std::cos (phase));
+        const double back = period - 1.0 - lag - phase / w;
+        return std::isfinite (back) ? back : period - 1.0;
+    }
+
     constexpr float kChord[ResoChord::Count][ResonatorFx::kStrings] = {
         { -0.09f, -0.03f, 0.03f, 0.09f }, { 0.0f, 12.0f, 24.0f, -12.0f }, { 0.0f, 7.0f, 12.0f, 19.0f },
         { 0.0f, 4.0f, 7.0f, 12.0f },      { 0.0f, 3.0f, 7.0f, 12.0f },     { 0.0f, 5.0f, 7.0f, 12.0f } };
@@ -890,7 +925,8 @@ void ResonatorFx::reset() noexcept
 {
     for (auto& d : line) d.forget();
     for (auto& s : lp) s = 0.0f;
-    for (auto& s : dc) s = 0.0f;
+    for (auto& s : low) s[0] = s[1] = 0.0f;
+    for (auto& t : tunedFor) std::fill (t, t + 3, 0.0f);
     root = -1.0f;
     fresh = true;
     mix.fresh = true;
@@ -909,32 +945,47 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
     const float decay = clamp (v[pid::ResoDecay], 0.05f, 10.0f);
     const float bright = clamp01 (v[pid::ResoBright]);
     const float lpCoef = 0.15f + 0.85f * bright * bright;
-    const float lpDelay = (1.0f - lpCoef) / lpCoef;                // what the low-pass adds to the loop, in samples
-    const float dcCoef = onePoleCoef (6.0f, sr);
     const float glide = onePoleCoef (40.0f, sr);
-    float target[kStrings], gl[kStrings], gr[kStrings];
+    const float longest = (float) line[0].capacity() - 4.0f;
+    float target[kStrings], lowCoef[kStrings], gl[kStrings], gr[kStrings];
     for (int k = 0; k < kStrings; ++k)
     {
         const float note = clamp (root + kChord[chord][k], 11.0f, 127.0f);
-        target[k] = clamp (sr / midiToHz (note), 3.0f + lpDelay, (float) line[k].capacity() - 4.0f);
+        target[k] = clamp (sr / midiToHz (note), 3.0f, longest);
+        lowCoef[k] = onePoleCoef (0.125f * sr / target[k], sr);         // (three octaves below the string)
+        // (worked out again only when something it depends on has moved)
+        const float key[3] = { target[k], lpCoef, decay };
+        if (! std::equal (key, key + 3, tunedFor[k]))
+        {
+            const double gain = std::exp2 (-9.9657843 * (double) target[k] / ((double) decay * (double) sr));
+            readTo[k] = clamp ((float) readBack (target[k], 1.0 - (double) lpCoef, gain), 2.0f, longest);
+            std::copy (key, key + 3, tunedFor[k]);
+        }
         panGains (kStringPan[k], gl[k], gr[k]);
     }
-    if (fresh) { std::copy (target, target + kStrings, period); fresh = false; }
+    if (fresh)
+    {
+        std::copy (target, target + kStrings, period);
+        std::copy (readTo, readTo + kStrings, readAt);
+        fresh = false;
+    }
     float* ch[2] = { l, r };
     mix.begin (clamp01 (v[pid::ResoMix]), ramp, n);
 
     for (int i = 0; i < n; ++i)
     {
-        const float x = 0.05f * (l[i] + r[i]);
+        const float in = 0.05f * (l[i] + r[i]);
         float out[2] = { 0.0f, 0.0f };
         for (int k = 0; k < kStrings; ++k)
         {
             period[k] += (target[k] - period[k]) * glide;
+            readAt[k] += (readTo[k] - readAt[k]) * glide;
             const float g = std::exp2 (-9.9657843f * period[k] / (decay * sr));      // 10^(-3 P / (decay sr))
-            const float back = line[k].readCubic (std::max (2.0f, period[k] - 1.0f - lpDelay));
+            const float back = line[k].readCubic (readAt[k]);
             lp[k] += (back - lp[k]) * lpCoef;
-            dc[k] += (lp[k] - dc[k]) * dcCoef;                      // (a comb rings at 0 Hz too: not this one)
-            const float y = x + g * (lp[k] - dc[k]);
+            low[k][0] += (in - low[k][0]) * lowCoef[k];
+            low[k][1] += (in - low[k][0] - low[k][1]) * lowCoef[k];
+            const float y = in - low[k][0] - low[k][1] + g * lp[k];
             line[k].write (y);
             out[0] += y * gl[k];
             out[1] += y * gr[k];
