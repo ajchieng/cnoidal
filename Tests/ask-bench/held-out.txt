@@ -1,0 +1,158 @@
+# Held-out requests for the ASK bench (docs/ask-plan.md, step 1; CnoidalTool ask-bench).
+#
+# Written on 30 December 2026, before any tuning against them. Do not read this file while
+# changing ASK's reference, prompts, shortlist or measurements, or the factory bank: run it and
+# read only the scores (ask-bench run, ask-bench report). A request that has been used to tune
+# ASK is no longer held out; then start a new file (held-out-2.txt) instead of editing this one,
+# since scores compare only between runs of the same file.
+#
+# They were written by Claude, the coding assistant, in the way people type requests: some vague,
+# some precise, some about a genre, some asking for real instruments. Requests from real use
+# (docs/ask-plan.md, step 4) should take their place over time.
+#
+# The format of Tests/ai-expectations.txt: one request per line; a line that starts with > changes
+# the sound of the line before it; after a | come expectations that can be measured without ears
+# (scoreExpectations in Tools/CnoidalTool.cpp lists the words). A line without expectations is
+# judged by ear only, on the page `ask-bench listen` writes.
+
+# pads
+warm pad that fades in slowly | attack>250 held>-8
+> make it darker | darker
+> a bit more movement
+dark evolving pad for a sad song | attack>150
+lush wide pad for the chorus of a pop song
+airy pad with lots of high end shimmer | bright>1500
+cold glassy pad, like ice
+pad that swells and opens up over a few seconds | attack>250 opens
+> less reverb | shorter
+dreamy lofi pad, slightly detuned and warbly
+thick 80s synth pad
+soft breathy pad that sounds a bit like a choir
+pad that slowly gets brighter the longer you hold it | opens
+
+# bass
+deep clean sub bass, no distortion | tuned off:dist_on
+reese bass for drum and bass
+acid bass that squelches
+> more resonance
+punchy short bass for techno | held<-12 tail<0.8
+fat analog bass like an old moog
+wobble bass for dubstep
+plucky funk bass | held<-10
+growly mid bass with lots of distortion | on:dist_on
+> brighter | brighter
+sliding bass that glides between notes
+long 808 style sub with a little distortion | tail>0.5
+round warm bass for house music
+rubbery bass that bounces
+
+# leads
+screaming lead for a festival drop
+soft flute-like lead | tuned
+> add a bit of vibrato
+retro 8-bit chiptune lead | tuned
+huge wide supersaw lead
+thin whistle lead, very pure | tuned
+lead that bends up into every note
+gritty sync lead for electro
+> less harsh | darker
+
+# plucks and keys
+short bright pluck for a melody | held<-12 tail<1.5
+> longer release | longer
+marimba-like pluck
+glassy pluck with a long delay tail | tail>1
+house piano chords
+soft felt piano for an intro
+warm mellow electric piano
+organ for a gospel tune
+music box sound | tail>0.5
+
+# bells
+church bell, big and dark | tail>2
+tiny sparkly bells
+> darker | darker
+a bell that rings forever | tail>3
+metallic gamelan hit
+
+# strings and brass
+slow string pad for a film scene
+short pizzicato strings | held<-12
+cello
+80s synth brass stab
+big horn section that swells in | attack>100
+
+# drums
+kick drum with a lot of punch | attack<30 held<-12
+> longer tail | longer
+snare with a lot of reverb | tail>0.8
+very short closed hi hat | held<-18 tail<0.5
+open hi hat | tail>0.2
+clap
+low tom
+cowbell
+trap 808 kick
+
+# fx and cinematic
+riser that builds over a few seconds | opens
+> make it rise more slowly | slower
+impact hit for a trailer | attack<50
+laser zap sound effect
+sci-fi computer bleeps
+whoosh for a transition
+alarm siren
+spooky horror stinger
+spaceship engine hum
+
+# textures and ambience
+rain on a window
+ocean waves texture
+dark ambient drone that never resolves | held>-10
+granular cloud of shimmering particles
+vinyl crackle noise bed
+wind howling through a canyon
+
+# voices
+big choir singing aah in a cathedral | tail>1.5
+robot voice
+whispery vocal texture
+talking bass that sounds like it says yeah
+
+# chords
+deep house chord stab | held<-10
+> add more echo
+lofi jazz chords, a little detuned
+trance stab
+dub techno chords with lots of delay | tail>1
+synthwave chords with chorus | on:chorus_on
+
+# arps and sequences
+arpeggio that goes up and down in 16ths | on:arp_on
+> slower
+pulsing gated pad in time with the beat
+random bleepy sequence
+
+# vague
+something for a chill lofi beat
+make me a cool sound
+something dark and aggressive
+a happy bright sound for a kids show
+something that sounds like the 80s
+an ethereal sound for meditation
+the sound of a dream
+something that sounds expensive
+
+# technical
+saw wave through a low pass filter with high resonance | tuned
+square wave with pulse width modulation
+pure sine wave, nothing else | tuned
+two operator fm, metallic
+white noise sweep from low to high | opens
+seven detuned unison saws
+
+# real instruments
+acoustic guitar
+grand piano
+violin
+flute
+solo trumpet | tuned

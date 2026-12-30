@@ -130,6 +130,8 @@ ModelReply LocalServerClient::complete (const ModelRequest& request, const OnTex
     juce::var body = object();
     set (body, "messages", messages);
     set (body, "temperature", request.temperature);
+    if (request.seed >= 0)
+        set (body, "seed", request.seed);
     set (body, "max_tokens", request.maxTokens);
     set (body, "stream", true);
     set (body, "stream_options", usage);

@@ -1,0 +1,235 @@
+# Round-trip requests for the ASK bench (docs/ask-plan.md, step 1; CnoidalTool ask-bench).
+#
+# Three lines per factory sound, as "name | request": the first sentence of its notes (with an
+# opening such as "Hold a chord:" taken off, as the bench does for --all), then two rewordings in
+# the way a person might ask. The bench asks ASK for each request with that sound left out of its
+# starting points, then ranks the whole bank by how near each sound measures to the answer. The
+# score is where the sound the request came from lands: 1 is nearest.
+#
+# The sounds: four per category (both Cinematic sounds of the listened-to packs), picked at random
+# by `CnoidalTool ask-bench pick` from the packs that have been listened to (the first bank, "Core",
+# and "Core II"), leaving out templates and sounds that use the step sequencers: 62 sounds.
+# The rewordings were written by Claude, the coding assistant, on 30 December 2026.
+#
+# Keep this file fixed: a score compares only with scores made with the same file and bank. If a
+# sound here is renamed or dropped, `ask-bench check` (ctest ask-bench) fails; put in its place the
+# next sound of its category that `ask-bench pick --per 8` lists.
+
+
+# Arp
+Fall and Rise | Thin, buzzing pulses fall two octaves and climb back up (Down / Up) in sixteenths, each one plucked by the filter.
+Fall and Rise | buzzy arp that runs down and back up in 16ths
+Fall and Rise | fast arpeggio going down two octaves then up again, thin and plucky
+Dotted Motion | A dotted-sixteenth pattern that shifts against the beat.
+Dotted Motion | syncopated arp in dotted 16ths
+Dotted Motion | an arpeggio with a dotted rhythm that feels off the grid
+Glass Steps | Glass bells walk up and back down in eighths.
+Glass Steps | glassy bell arp, up and down in 8ths
+Glass Steps | twinkly arpeggio that climbs and falls
+Octave Runner | A square bass line bounces over three octaves.
+Octave Runner | bouncy square arp jumping octaves
+Octave Runner | octave-jumping bassline arp, kind of retro
+
+# Bass
+Growl Machine | A talking mid-range bass over a clean sub.
+Growl Machine | growly talking bass with a clean sub under it
+Growl Machine | dubstep-ish mid bass that sort of talks
+Boom Bass | A sub kick-bass with a pitch drop at the front.
+Boom Bass | boomy sub bass with a pitch drop at the start
+Boom Bass | deep kick-like bass that drops in pitch when it hits
+Wobble Bass | Tempo-locked wobble.
+Wobble Bass | wobbly bass synced to the tempo
+Wobble Bass | dubstep wub bass that wobbles in time
+Mirror Reese | A drum and bass reese: two saws mirrored against themselves, beating slowly, folded by a sine shaper.
+Mirror Reese | dark reese bass for dnb
+Mirror Reese | thick detuned saw bass that slowly phases, drum and bass style
+
+# Bells
+Wood Mallets | Sampled wooden bars over a mallet tone: soft notes are woody, hard ones ring brighter.
+Wood Mallets | woody marimba-like mallets
+Wood Mallets | soft wooden bar percussion that gets brighter when you hit harder
+Cluster Chime | Wind-chime clusters: a metallic table amplitude-modulated by a high partner, so each strike shimmers.
+Cluster Chime | shimmery metallic wind chimes
+Cluster Chime | clangy chime hits that shimmer as they ring
+FM Bell | A clear FM bell: bright when struck, pure as it rings.
+FM Bell | clean bright bell
+FM Bell | a pure, clear bell that's bright on the hit and mellows as it rings
+Vibes | A vibraphone with its motor running.
+Vibes | vibraphone with tremolo
+Vibes | jazzy vibes with that wobbling motor sound
+
+# Brass
+Soft Horns | Warm, distant horns with a slow breath of an attack.
+Soft Horns | mellow horns, slow attack
+Soft Horns | soft, far-away horn section that breathes in
+Brass Section | A sampled brass ensemble reinforced with a brass wavetable.
+Brass Section | big brass section
+Brass Section | full brass ensemble for stabs and swells
+Fanfare | Bright trumpets whose tone opens with each note.
+Fanfare | bright trumpet fanfare
+Fanfare | heroic trumpets that brighten as each note starts
+Poly Brass | The classic analogue synth brass.
+Poly Brass | 80s analog synth brass
+Poly Brass | old-school poly synth brass, warm and punchy
+
+# Chords
+Supersaw Stab | A trance chord stab of seven detuned saws, punchy at the front and wide behind.
+Supersaw Stab | supersaw stab for trance
+Supersaw Stab | huge wide detuned chord stab, short and punchy
+Neon Chords | Synthwave chords from two pulse waves whose widths sweep slowly against each other, through a wide chorus.
+Neon Chords | synthwave chords with lots of chorus
+Neon Chords | retro 80s pulse chords that slowly move, wide and dreamy
+Deep Stab | A dub techno chord stab: a short, dark chord that vanishes into a long, filtered echo.
+Deep Stab | dub techno chord with echo
+Deep Stab | short dark chord stab that trails off into filtered delays
+Sync Swell | Bright 80s-style synth chords: octave-stacked saws with a synced bite on every note and a filter that swells open behind it.
+Sync Swell | bright 80s synth chords with a sync edge
+Sync Swell | biting saw chords that swell open, retro pop vibe
+
+# Cinematic
+Dread Bed | A tension bed: a dark loop with metal scraping through it in grains, and a reverse swell that rises into each new note.
+Dread Bed | creepy tension drone for a horror scene
+Dread Bed | dark unsettling bed with scraping metal and reverse swells
+Braam Wall | A huge braam for a trailer: the braam and a low choir swell together, an impact hits at the start, and Env 4 slowly opens the filter.
+Braam Wall | massive trailer braam
+Braam Wall | huge cinematic brass hit with a low choir that swells
+
+# Drums
+Crash | A washy cymbal made of noise and ringing metal.
+Crash | crash cymbal
+Crash | big washy cymbal hit
+Kick Boom | A long, round sub kick.
+Kick Boom | long boomy kick drum
+Kick Boom | deep round kick with a long sub tail
+Tom | A tuned tom: play different keys for a whole set.
+Tom | tom drum
+Tom | punchy tuned tom you can play across the keyboard
+Crack Snare | A tight snare: a cracking hit and a rounder one together, with a clap and bright noise on top.
+Crack Snare | tight cracking snare
+Crack Snare | snappy snare with a clap layered on top
+
+# FX
+UFO | A hovering saucer: a ring-modulated tone whose wobble speeds up and slows down.
+UFO | flying saucer sound effect
+UFO | sci-fi wobbling ring mod hover sound
+Downlifter | A bright burst falls two octaves and closes down over four seconds.
+Downlifter | downlifter fx
+Downlifter | falling sweep effect that drops and darkens over a few seconds
+Sub Drop | A sine that dives into the sub range, for the bar before the drop.
+Sub Drop | sub drop
+Sub Drop | deep pitch-dropping sine boom before the drop
+Underwater | Bubbles rise in pitch through a band-pass that climbs with them, as if surfacing over three seconds.
+Underwater | bubbly underwater effect
+Underwater | rising bubbles like coming up to the surface of water
+
+# Keys
+FM Tines | The glassy digital electric piano of the eighties.
+FM Tines | glassy 80s electric piano
+FM Tines | bright digital e-piano for ballads
+Chapel Pipes | A pipe organ of soft flue pipes with a little chiff when you play hard.
+Chapel Pipes | soft church organ
+Chapel Pipes | gentle pipe organ with a breathy attack
+Tine Piano | An electric piano that barks when you dig in.
+Tine Piano | electric piano that growls when you play hard
+Tine Piano | warm tine e-piano with some bark
+Funk Clav | A funky, nasal clav.
+Funk Clav | funky clavinet for a groove
+Funk Clav | nasal plucky keys for funk riffs
+
+# Lead
+Sync Sweep | A hard-sync lead that sweeps down as each note sounds.
+Sync Sweep | hard sync lead
+Sync Sweep | screaming sync lead with a downward sweep on every note
+Overtone Lead | A throat singer: a droning voice with one high overtone that the mod wheel steers up the harmonic series.
+Overtone Lead | throat singing lead
+Overtone Lead | droning voice with a whistling overtone on top
+Soft Pulse | A mellow, rounded square lead that also plays chords.
+Soft Pulse | mellow square lead
+Soft Pulse | soft round square wave lead, not harsh
+Reed Lead | A woody lead of clarinet and double-reed tones with breath in it.
+Reed Lead | breathy clarinet-like lead
+Reed Lead | woodwind-ish reedy lead for melodies
+
+# Pad
+Bloom Pad | Odd harmonics bloom on the left and even ones on the right, through two filters set halfway between serial and parallel.
+Bloom Pad | wide blooming stereo pad
+Bloom Pad | pad that opens up differently in the left and right speakers
+PWM Ensemble | Two pulse waves with slowly moving widths: the classic string-machine pad.
+PWM Ensemble | classic pwm pad
+PWM Ensemble | warm vintage string machine pad that slowly moves
+Phaser Dawn | Detuned saws through the phaser filter, whose notches drift slowly like a morning haze.
+Phaser Dawn | phasey saw pad
+Phaser Dawn | hazy detuned pad with a slow phaser sweep
+Cnoidal Tide | Two cnoidal tables in two filters side by side, a low-pass on the left and a band-pass on the right.
+Cnoidal Tide | pad that's dark on the left and nasal on the right
+Cnoidal Tide | stereo pad with two different filters side by side
+
+# Pluck
+Barking Bend | A struck synth tone from a decaying wavetable: it bends and barks when you dig in and rings on as the note holds.
+Barking Bend | plucky synth that bends when you hit hard
+Barking Bend | struck tone that barks and keeps ringing
+Rubber Pluck | An FM pluck with a rubbery bend: the modulator's depth and the note's pitch drop together at the start.
+Rubber Pluck | rubbery fm pluck
+Rubber Pluck | bouncy pluck with a little pitch drop at the start
+Soft Mallet | A marimba with a soft triangle underneath.
+Soft Mallet | soft marimba
+Soft Mallet | gentle mallet pluck, round and warm
+Kalimba Dream | A thumb piano with a sine an octave above and a wash of echo.
+Kalimba Dream | kalimba with echo
+Kalimba Dream | dreamy thumb piano pluck with delay
+
+# Sequence
+Pitch Pattern | LFO 1 plays an eight-note riff from it and LFO 2 plucks the filter on every step.
+Pitch Pattern | one-key riff that plays itself
+Pitch Pattern | hold a note and it plays a little plucky pattern
+Wave Stepper | The oscillator jumps to a different waveform on every sixteenth.
+Wave Stepper | waveform stepping sequence
+Wave Stepper | rhythmic sound that changes its wave every 16th note
+Sidechain Pump | The pad ducks on every beat as if a kick drum were pushing it down.
+Sidechain Pump | sidechained pumping pad
+Sidechain Pump | pad that ducks on every beat like house music
+Sample Hold Filter | The resonant filter lands on a new random pitch every sixteenth, as on early computer music.
+Sample Hold Filter | random sample and hold filter
+Sample Hold Filter | bleepy random resonant filter steps, old sci-fi computer style
+
+# Strings
+Ensemble Strings | Saws through a thick triple chorus: the seventies string ensemble.
+Ensemble Strings | 70s string ensemble
+Ensemble Strings | lush chorused string machine
+Silk Strings | A slow, dark ensemble of sampled strings and pulse waves whose widths drift, thinned by a high-pass ladder; it fades in and lingers.
+Silk Strings | slow dark strings that fade in
+Silk Strings | soft string ensemble with a slow attack and long release
+Analog Strings | A sampled string machine with its ensemble chorus.
+Analog Strings | vintage string machine
+Analog Strings | retro string synth for chord pads
+Cinema Strings | A full section over three octaves in a scoring stage.
+Cinema Strings | big orchestral strings
+Cinema Strings | full film score string section
+
+# Texture
+Frozen Piano | One moment of a piano note, held still and smeared into a pad.
+Frozen Piano | frozen piano texture
+Frozen Piano | a piano note stretched into an endless pad
+Abyss | A very low drone that shifts slowly, for tension that never resolves.
+Abyss | deep dark drone
+Abyss | low rumbling drone that slowly changes, very tense
+Cricket Field | A summer night: insects in drifting granular clouds over a soft wind, never quite repeating.
+Cricket Field | crickets at night ambience
+Cricket Field | summer night insects and wind atmosphere
+Air Choir | Breath and a distant granular choir.
+Air Choir | airy distant choir texture
+Air Choir | breathy ghostly voices far away
+
+# Vocal
+Choir Aah | A mixed choir singing an open vowel.
+Choir Aah | choir aah
+Choir Aah | big choir singing ahh
+Yai Bass | A bass that says "yai" on every note.
+Yai Bass | talking yai bass
+Yai Bass | vowel bass that sounds like it's saying yai
+Choir Ooh | A soft, closed-vowel choir for quiet moments.
+Choir Ooh | soft ooh choir
+Choir Ooh | gentle choir singing ooh, quiet
+Monks | Low male voices chanting in a stone hall.
+Monks | chanting monks
+Monks | deep male chant in a big reverberant church

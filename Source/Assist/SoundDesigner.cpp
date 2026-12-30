@@ -187,6 +187,8 @@ std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& r
     for (size_t i = 0; i < factory.size(); ++i)
     {
         const auto& e = factory[i];
+        if (leaveOut.contains (e.name))
+            continue;
         const auto name = matchWords (e.name), notes = matchWords (e.notes), pack = matchWords (e.pack);
         const auto category = matchWords (e.category);
         juce::StringArray tags;
@@ -220,7 +222,7 @@ std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& r
         added = false;
         std::set<juce::String> thisRound;
         for (size_t i = 0; i < factory.size() && (int) chosen.size() < kShortlist; ++i)
-            if (taken.count (i) == 0 && thisRound.insert (factory[i].category).second)
+            if (taken.count (i) == 0 && ! leaveOut.contains (factory[i].name) && thisRound.insert (factory[i].category).second)
             {
                 chosen.push_back (&factory[i]);
                 taken.insert (i);
@@ -235,6 +237,8 @@ std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& r
 
 const CatalogEntry* SoundDesigner::find (const juce::String& name) const
 {
+    if (leaveOut.contains (name))
+        return nullptr;
     for (const auto& entry : factory)
         if (entry.name == name) return &entry;
     return nullptr;
@@ -353,6 +357,7 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         q.grammar = choiceGrammar (names);
         q.maxTokens = 60;
         q.temperature = 0.2;
+        q.seed = seed;
         q.timeLimitMs = timeLeft();
         if (q.timeLimitMs <= 0)
             return done (false, tooLong);
@@ -438,6 +443,7 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         q.grammar = fresh && ! haveFirst ? grammar : changeGrammar;       // a new sound has to be named, once
         q.maxTokens = 2400;
         q.temperature = attempt > 0 ? 0.3 : 0.7;
+        q.seed = seed;
         q.timeLimitMs = timeLeft();
         if (q.timeLimitMs <= 0)
             return done (false, tooLong);
