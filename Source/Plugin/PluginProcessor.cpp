@@ -2138,8 +2138,9 @@ namespace
         return "";
     }
 
-    // The module's parameters: first id and how many. An effect's run from its switch to the
-    // next effect's switch (or to the oscillators, after the last).
+    // The module's parameters: first id and how many. An effect's are one run from its switch
+    // (fxParamCount): the rack's thirteen newer effects come after the sequencers, not before the
+    // oscillators, so the run is not found by looking for the next switch.
     std::pair<int, int> moduleParams (Module kind, int index)
     {
         switch (kind)
@@ -2149,15 +2150,7 @@ namespace
             case Module::Env:    return { cno::envParam (index, 0), cno::EnvP::Count };
             case Module::Lfo:    return { cno::lfoParam (index, 0), cno::LfoP::Count };
             case Module::Seq:    return { cno::seqParam (index, 0), cno::SeqP::Count };
-            case Module::Fx:
-            {
-                const int first = cno::fxOnParam (index);
-                int end = cno::pid::OscBase;
-                for (int fx = 0; fx < cno::Fx::Count; ++fx)
-                    if (const int on = cno::fxOnParam (fx); on > first && on < end)
-                        end = on;
-                return { first, end - first };
-            }
+            case Module::Fx:     return { cno::fxOnParam (index), cno::fxParamCount (index) };
         }
         return { 0, 0 };
     }

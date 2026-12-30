@@ -460,8 +460,8 @@ juce::StringArray Patch::unknownParts (const juce::var& data)
     // every key this version or an earlier one has written ("soliton": the mark before the
     // rename; "session": what a host's copy adds, which holds only this window's place)
     static const juce::StringArray knownKeys { "cnoidal", "soliton", "reader", "name", "author", "category", "notes",
-                                                "pack", "tags", "params", "mod", "lfo", "seq", "fx", "osc", "macros",
-                                                "tables", "session" };
+                                                "pack", "tags", "params", "mod", "lfo", "seq", "fx", "rack", "osc",
+                                                "macros", "tables", "session" };
     for (const auto& prop : root->getProperties())
         if (! knownKeys.contains (prop.name.toString()))
             unknown.add ("\"" + prop.name.toString() + "\"");

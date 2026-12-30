@@ -270,8 +270,8 @@ void parameterOrder()
     expect (first == 323 && hash == 0xf7b84447d721c87full, "the parameters of 1.1.0 are all there, in the order 1.1.0 had them",
             std::to_string (first) + " of them");
     expect (laterAreNumbered && first + later == kNumParams, "every parameter added since carries the number of its release");
-    // 1.2 as far as the sequencers keeps its place at the head of the table, and the effects that
-    // came with the rack come after it. No host keeps these indexes: an Audio Unit host's list goes
+    // 1.2 as far as the sequencers (with macros 5 to 8 after macro 4) keeps its place at the head
+    // of the table, and the effects that came with the rack come after it. No host keeps these indexes: an Audio Unit host's list goes
     // by `since` and then by a hash of the id (above), and AU addresses, VST3 and CLAP all go by
     // hashes of the ids, so saved automation stays in place by the ids and their `since` alone.
     // This keeps the table's own order, the order a host shows when it lists the parameters as the
@@ -281,7 +281,7 @@ void parameterOrder()
         for (const char c : paramInfo (id).id + "\n")
             hash12 = (hash12 ^ (uint64_t) (unsigned char) c) * 0x100000001b3ull;
     char hex[32]; std::snprintf (hex, sizeof (hex), "%016llx", (unsigned long long) hash12);
-    expect (pid::StereoOn == 344 && hash12 == 0xf53a77545a463c0full, "the parameters of 1.2 up to the sequencers keep their order",
+    expect (pid::StereoOn == 348 && hash12 == 0x3b65dd6499d5f8dbull, "the parameters of 1.2 up to the sequencers keep their order",
             std::to_string (pid::StereoOn) + " of them, " + hex);
     expect (paramInfo (oscParam (0, OscP::Direct)).since == 2 && paramInfo (seqParam (0, SeqP::Steps)).since == 2
                 && paramInfo (seqParam (kNumSeqs - 1, SeqP::Start)).since == 2,

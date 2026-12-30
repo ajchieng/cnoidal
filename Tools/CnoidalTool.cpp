@@ -3169,6 +3169,26 @@ int edits (const juce::StringArray&)
         Host second;
         expect (second.proc.pasteModule (M::Fx, cno::Fx::Reverb, reverb).isEmpty() && juce::exactlyEqual (second.proc.value (cno::pid::ReverbMix), 0.7f),
                 "paste: a reverb copied in one instance goes into another's reverb");
+
+        // every effect, the rack's newer ones (whose settings come after the sequencers) too: each
+        // of its settings, moved to the top of its range, arrives in the other instance
+        {
+            Host from, to;
+            juce::StringArray lost;
+            for (int fx = 0; fx < cno::Fx::Count; ++fx)
+            {
+                const int first = cno::fxOnParam (fx), count = cno::fxParamCount (fx);
+                for (int i = 0; i < count; ++i)
+                    from.proc.setValue (first + i, cno::paramInfo (first + i).max);
+                const juce::String error = to.proc.pasteModule (M::Fx, fx, from.proc.copyModule (M::Fx, fx));
+                int arrived = 0;
+                for (int i = 0; i < count; ++i)
+                    arrived += juce::exactlyEqual (to.proc.value (first + i), from.proc.value (first + i)) ? 1 : 0;
+                if (error.isNotEmpty() || count < 2 || arrived != count)
+                    lost.add (juce::String (cno::fxName (fx)) + " " + juce::String (arrived) + "/" + juce::String (count) + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+            }
+            expect (lost.isEmpty(), "paste: every effect's settings go into another instance's same effect (" + lost.joinIntoString (", ") + ")");
+        }
         TableDraft draft;
         draft.setShape (0, cno::wave::Shape::Square);
         expect (proc.applyUserTable (0, "Mine", draft.build ("Mine")).isEmpty(), "(Osc A plays a drawn table)");
