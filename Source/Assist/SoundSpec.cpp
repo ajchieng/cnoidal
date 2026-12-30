@@ -27,16 +27,18 @@ namespace
     bool isOffered (const std::string& id)
     {
         static const char* const hidden[] = { "master_volume", "master_tune", "limiter_on", "oversample", "mpe_on", "mpe_bend",
-                                              "macro1", "macro2", "macro3", "macro4" };
+                                              "macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8" };
         for (const auto* h : hidden)
             if (id == h) return false;
         return id.compare (0, 3, "seq") != 0;        // the step sequencers: the model is not taught them yet
     }
 
-    // The modulation sources the model may use (not the step sequencers, which it cannot draw).
+    // The modulation sources the model may use: not the step sequencers, which it cannot draw, and
+    // not macros 5 to 8 (it is taught to give a sound two to four macros, from the first four).
     bool isOfferedSource (int s)
     {
-        return s > cno::ModSrc::None && s < cno::ModSrc::Count && s != cno::ModSrc::Seq1 && s != cno::ModSrc::Seq2;
+        return s > cno::ModSrc::None && s < cno::ModSrc::Count && s != cno::ModSrc::Seq1 && s != cno::ModSrc::Seq2
+            && ! (s >= cno::ModSrc::Macro5 && s <= cno::ModSrc::Macro8);
     }
 
     // ---- modules that come in several identical copies --------------------------------------
@@ -520,7 +522,7 @@ juce::String referenceText()
              "Without it the route pushes one way from the setting.\n"
              "\"via\" names a second source that scales the first: lfo1 via modwheel is vibrato brought in with the wheel.\n"
              "LFO shapes: " << lfoShapeNames().joinIntoString (", ") << ". An LFO in \"One Shot\" mode with the decay shape is an extra envelope.\n"
-             "MACROS are the four knobs the player turns. Give a sound two to four of them: route macro1..macro4 to the "
+             "MACROS are the knobs the player turns. Give a sound two to four of them: route macro1..macro4 to the "
              "settings each should move, name each one (one or two words, upper case), and say in the notes what each does, "
              "written as M1, M2, M3, M4.\n";
     }

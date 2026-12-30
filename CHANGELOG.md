@@ -15,6 +15,49 @@ Cnoidal is yours; `CONTRIBUTING.md` and `SECURITY.md` say how to take part and h
 vulnerability. The ASK page and the manual call the model an AI language model, the About box
 says there is no warranty, and `•••` > Licences carries the added terms and the dedication.
 
+Eight macros, A/B compare, copy and paste of modules, microtuning and a tempo for the standalone
+app.
+
+- **Eight macros.** M5 to M8 join M1 to M4: in the code bar, in every source menu and as host
+  parameters. MACROS shows four at a time, with tabs 1–4 and 5–8; a click on M5 to M8 in the
+  code bar turns to them. The new parameters come after every earlier one in the list Audio
+  Unit hosts go by, so automation saved with 1.1 lands where it did. ASK leaves macros 5 to 8
+  alone, and so do the factory sounds: they are the player's. Every factory preset gains the
+  four new macros at 0 and their default names; no sound changes.
+- **A/B compare.** A and B beside SAVE. The first click on B makes it a copy of A; from then on a
+  click switches between the two sounds, each kept whole, modified mark and all. Every switch
+  is a step of undo. Right-click A or B, or open •••, to copy the sound playing onto the other
+  side. A preset loads into the side that is playing. The project saves both sides and which
+  one was playing.
+- **Copy and paste of modules.** Right-click an oscillator, a filter, the envelopes, the LFOs or
+  sequencers, or an effect: Copy, and Paste of a module that fits there. A copy goes on the
+  system clipboard as text, so it can be pasted into another instance or project. An oscillator
+  brings its wavetable or sample, an LFO its shape, a sequencer its pattern; an effect goes only
+  into the same effect. A drawn or imported wavetable that meets a different one of the same
+  name is pasted under a name of its own. Routes stay where they were. Each paste is one step of
+  undo.
+- **Microtuning.** TUNING on the PLAY line chooses a scale: twelve equal steps, seven built in
+  (5-limit just intonation, Pythagorean, quarter-comma meantone, 19, 24 and 31 equal steps,
+  Bohlen-Pierce), or any Scala scale (.scl), with or without a Scala keyboard mapping (.kbm).
+  Without a mapping, middle C plays the scale's first note at its usual pitch; keys a mapping
+  leaves out play nothing. Like MPE, the tuning belongs to the project rather than the sound:
+  presets play in it, both sides of A/B share it, and the project saves it. Choosing one is not
+  a step of undo. TUNING is lit while the tuning is not twelve equal steps. MTS-ESP is not
+  supported.
+- **Tempo in the standalone app.** TEMPO on the PLAY line, 20 to 300 beats a minute: the arrows,
+  a drag, the wheel, or a double-click to type one. Synced LFOs, sequencers, the arpeggiator
+  and the delay follow it, and it is saved with the session. A plug-in still follows its host,
+  and shows no TEMPO.
+- Checked by the tests: engine tests for reading Scala files (cents, ratios, comments, Windows
+  line ends, what is refused), the pitch of every key, keys a mapping leaves silent and the
+  pitch a tuned key plays at; processor tests for A/B (switching, undo and redo across sides,
+  presets, projects), copy and paste (every kind of module, undo, refusals, another instance,
+  wavetables of the same name, projects) and tuning (files, presets, projects); interface tests
+  with a scripted mouse for TEMPO, A and B, the macro tabs, TUNING and what the module menus
+  offer. Files saved by 1.1.0 still load with every setting they hold. None of it has been tried
+  in a host or listened to, and the right-click menus were checked as menus, not opened on
+  screen.
+
 Two step sequencers, S1 and S2, in the LFO panel: a row of up to 32 steps that can be dragged
 onto any fader like an LFO.
 
@@ -76,8 +119,8 @@ saved project loads as before.
 - The browser's index lists the factory packs under the categories; the sounds so far form the
   pack Core. A preset can carry a pack and tags; neither is written when empty, so existing
   presets and projects are unchanged byte for byte.
-- The plug-in carries the factory bank as one compressed file of about 80 KB, read when the
-  preset list is first needed, in place of a file per preset (1.7 MB). The browser's drawings
+- The plug-in carries the factory bank as one compressed file of about 300 KB, read when the
+  preset list is first needed, in place of a file per preset (5.9 MB for the 511 sounds). The browser's drawings
   of each sound's wave come with it, so nothing has to be worked out when the browser opens.
 - ASK no longer reads the whole factory bank in the fixed part of every request. For a new
   sound it is offered the 30 factory sounds that share the most words with the request, plus

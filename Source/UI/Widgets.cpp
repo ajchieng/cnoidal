@@ -1529,6 +1529,51 @@ void Panel::paintOverChildren (juce::Graphics& g)
     }
 }
 
+void Panel::mouseDown (const juce::MouseEvent& e)
+{
+    CnoidalProcessor::Module kind;
+    int index = 0;
+    if (e.mods.isPopupMenu() && shownModule (kind, index))
+        showModuleMenu (ctx, *this, kind, index);
+}
+
+void showModuleMenu (UiContext& ctx, juce::Component& target, CnoidalProcessor::Module kind, int index)
+{
+    moduleMenu (ctx, target, kind, index, juce::SystemClipboard::getTextFromClipboard())
+        .showMenuAsync (menuOptions (&target).withMousePosition());
+}
+
+juce::PopupMenu moduleMenu (UiContext& ctx, juce::Component& target, CnoidalProcessor::Module kind, int index, const juce::String& clip)
+{
+    using P = CnoidalProcessor;
+    const juce::String name = P::moduleName (kind, index);
+    P::Module copiedKind = kind;
+    int copied = 0;
+    const bool any = P::readModuleClip (clip, copiedKind, copied);
+    const bool fits = any && copiedKind == kind && (kind != P::Module::Fx || copied == index);
+
+    juce::Component::SafePointer<juce::Component> safe (&target);
+    UiContext* context = &ctx;
+    juce::PopupMenu m;
+    m.addItem ("Copy " + name, [safe, context, kind, index, name]
+    {
+        if (safe == nullptr) return;
+        juce::SystemClipboard::copyTextToClipboard (context->proc.copyModule (kind, index));
+        if (context->showMessage)
+            context->showMessage ("Copied " + name + ". Right-click another to paste it there.");
+    });
+    const juce::String paste = ! any ? juce::String ("Paste")
+                             : fits  ? "Paste " + P::moduleName (copiedKind, copied) + " into " + name
+                                     : "Paste " + P::moduleName (copiedKind, copied) + " (not into " + name + ")";
+    m.addItem (paste, fits, false, [safe, context, kind, index, clip]
+    {
+        if (safe == nullptr) return;
+        if (const juce::String error = context->proc.pasteModule (kind, index, clip); error.isNotEmpty() && context->showMessage)
+            context->showMessage (error);
+    });
+    return m;
+}
+
 juce::Rectangle<int> Panel::cell (juce::Rectangle<int> row, int index, int count, int span)
 {
     const float w = (float) row.getWidth() / (float) juce::jmax (1, count);

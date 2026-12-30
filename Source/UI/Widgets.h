@@ -379,6 +379,7 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;      // right-click: copy or paste the module shown
 
     static constexpr int kTitleHeight = 24;
     bool isOn() const                       { return power == nullptr || power->isOn(); }
@@ -388,10 +389,19 @@ public:
     // Column `index` of `count` equal columns across `row`, optionally spanning several.
     static juce::Rectangle<int> cell (juce::Rectangle<int> row, int index, int count, int span = 1);
 
+    // The module this block shows, for Copy and Paste on its right-click menu; none by default.
+    virtual bool shownModule (CnoidalProcessor::Module&, int& /*index*/) const     { return false; }
+
 protected:
     UiContext& ctx;
     juce::String title;
     std::unique_ptr<Toggle> power;
 };
+
+// The right-click menu of a module: copy it to the clipboard, or paste the module copied there
+// into it (an oscillator into an oscillator, an effect only into the same effect). moduleMenu
+// makes it for what `clip` holds, without showing it.
+void showModuleMenu (UiContext&, juce::Component& target, CnoidalProcessor::Module, int index);
+juce::PopupMenu moduleMenu (UiContext&, juce::Component& target, CnoidalProcessor::Module, int index, const juce::String& clip);
 
 } // namespace cnoidal

@@ -119,13 +119,78 @@ Header::Header (UiContext& c)
     save.onClick = [this] { if (onSave) onSave(); };
     menu.onClick = [this] { showMenu(); };
 
+    // A / B: two sounds to compare
+    for (auto* side : { &sideA, &sideB })
+    {
+        side->textHeight = 11.0f;
+        side->onRightClick = [this] { showCompareMenu(); };
+    }
+    sideA.setComponentID ("compareA");
+    sideB.setComponentID ("compareB");
+    sideA.onClick = [this] { if (ctx.proc.compareSlot() != 0 && ! ctx.proc.switchCompare() && ctx.showMessage) ctx.showMessage ("Sound A could not be put back"); };
+    sideB.onClick = [this] { if (ctx.proc.compareSlot() != 1 && ! ctx.proc.switchCompare() && ctx.showMessage) ctx.showMessage ("Sound B could not be put back"); };
+
     for (auto* b : { &previous, &next, &name, &save, &menu, &undo, &redo })
         addAndMakeVisible (*b);
+    addAndMakeVisible (sideA);
+    addAndMakeVisible (sideB);
     addAndMakeVisible (master);
 
     ctx.addListener (this);
     patchChanged();
     updateHistoryButtons();
+}
+
+void Header::SideButton::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+    {
+        if (onRightClick)
+            onRightClick();
+        return;
+    }
+    FlatButton::mouseDown (e);
+}
+
+void Header::SideButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu())
+        FlatButton::mouseUp (e);
+}
+
+void Header::updateCompareButtons()
+{
+    const int slot = ctx.proc.compareSlot();
+    const bool other = ctx.proc.hasOtherSound();
+    compareSeen = slot;
+    sideA.primary = slot == 0;
+    sideB.primary = slot == 1;
+    const juce::String otherName = ctx.proc.otherSoundName();
+    for (int s = 0; s < 2; ++s)
+    {
+        auto& b = s == 0 ? sideA : sideB;
+        const juce::String letter = CnoidalProcessor::compareName (s);
+        if (s == slot)
+            b.setTooltip ("Sound " + letter + ", playing. Right-click to copy it to the other side.");
+        else if (other)
+            b.setTooltip ("Switch to sound " + letter + ": " + otherName);
+        else
+            b.setTooltip ("Switch to sound " + letter + ", a copy of this one to change and compare");
+        b.setTitle ("Sound " + letter + (s == slot ? ", playing" : ""));
+        b.setToggleState (s == slot, juce::dontSendNotification);
+        b.repaint();
+    }
+}
+
+void Header::showCompareMenu()
+{
+    const int slot = ctx.proc.compareSlot();
+    juce::PopupMenu m;
+    juce::Component::SafePointer<Header> self (this);
+    m.addItem ("Copy " + CnoidalProcessor::compareName (slot) + " to " + CnoidalProcessor::compareName (1 - slot),
+               [self] { if (self != nullptr) self->ctx.proc.copyToOtherSide(); });
+    m.addItem ("Switch to " + CnoidalProcessor::compareName (1 - slot), [self] { if (self != nullptr) self->ctx.proc.switchCompare(); });
+    m.showMenuAsync (menuOptions (slot == 0 ? &sideA : &sideB));
 }
 
 Header::~Header()
@@ -142,10 +207,12 @@ void Header::resized()
     next.setBounds (presetBox.getRight() - 33, presetBox.getY() + 1, 32, 34);
     name.setBounds (presetBox.getX() + 33, presetBox.getY() + 1, presetBox.getWidth() - 66, 34);
 
-    save.setBounds (840, 19, 50, 26);
-    undo.setBounds (908, 18, 28, 28);
-    redo.setBounds (938, 18, 28, 28);
-    menu.setBounds (972, 18, 28, 28);
+    save.setBounds (832, 19, 50, 26);
+    sideA.setBounds (890, 19, 24, 26);
+    sideB.setBounds (913, 19, 24, 26);
+    undo.setBounds (946, 18, 28, 28);
+    redo.setBounds (974, 18, 28, 28);
+    menu.setBounds (1004, 18, 28, 28);
     master.setBounds (getWidth() - 24 - 110, 18, 110, Fader::kLineHeight);
 }
 
@@ -201,6 +268,7 @@ void Header::patchChanged()
         presetCategory = list.getReference (index).category;
     }
     name.repaint();
+    updateCompareButtons();
 }
 
 void Header::tick()
@@ -222,7 +290,12 @@ void Header::tick()
     }
 
     if (ctx.proc.historyVersion() != historySeen)
+    {
         updateHistoryButtons();
+        updateCompareButtons();
+    }
+    else if (ctx.proc.compareSlot() != compareSeen)
+        updateCompareButtons();
 }
 
 void Header::updateHistoryButtons()
@@ -244,6 +317,11 @@ void Header::showMenu()
 
     m.addItem ("New sound", [self] { if (self != nullptr) self->ctx.proc.initPatch(); });
     m.addItem ("Save preset...", [self] { if (self != nullptr && self->onSave) self->onSave(); });
+    {
+        const int slot = ctx.proc.compareSlot();
+        m.addItem ("Copy " + CnoidalProcessor::compareName (slot) + " to " + CnoidalProcessor::compareName (1 - slot),
+                   [self] { if (self != nullptr) self->ctx.proc.copyToOtherSide(); });
+    }
     m.addSeparator();
     {
         const juce::String back = ctx.proc.undoName(), forward = ctx.proc.redoName();
@@ -557,7 +635,7 @@ namespace
         for (int i = 1; i < targets.size(); ++i)
             list += (i == targets.size() - 1 ? " and " : ", ") + targets[i];
 
-        const juce::String who = best >= cno::ModSrc::Macro1 && best <= cno::ModSrc::Macro4 ? ctx.patch().macroName[best - cno::ModSrc::Macro1]
+        const juce::String who = best >= cno::ModSrc::Macro1 && best < cno::ModSrc::Macro1 + cno::kNumMacros ? ctx.patch().macroName[best - cno::ModSrc::Macro1]
                                                                                           : juce::String (cno::modSourceName (best));
         return juce::String (m.count) + juce::String::fromUTF8 (" \xc2\xb7 ") + who + " on " + list;
     }

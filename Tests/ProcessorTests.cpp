@@ -819,8 +819,9 @@ void lyingWavHeaders()
 
 // ---------------------------------------------------------------------------------------------
 // Text nested without end, or far longer than any sound could be, at every place the plug-in reads
-// text it did not write: a project's state, a preset file, a reply from the model. JUCE's JSON
-// reader has no limit of its own on either, so each is turned away before it gets that far.
+// text it did not write: a project's state, a preset file, a reply from the model, the clipboard.
+// JUCE's JSON reader has no limit of its own on either, so each is turned away before it gets
+// that far.
 void untrustedJson()
 {
     const auto repeated = [] (const char* text, int times) { return juce::String::repeatedString (text, times); };
@@ -941,6 +942,30 @@ void untrustedJson()
         timed ("a reply of 100,000 nested lists", [&] { applied = assist::applyReply (deep, sound, report, error); });
         expect (! applied, "... and it is not taken for a sound");
         expect (assist::parseChoice (deep).isEmpty(), "... nor for the choice of a starting point");
+    }
+
+    // ---- the clipboard: a right-click on any module reads whatever text is there, to offer Paste
+    {
+        using M = CnoidalProcessor::Module;
+        const juce::String clip = rig.proc.copyModule (M::Filter, 0);
+        M kind = M::Osc;
+        int index = -1;
+        expect (CnoidalProcessor::readModuleClip (clip, kind, index) && kind == M::Filter && index == 0,
+                "a module copied here is read from the clipboard (so the next checks can tell a clip that was refused)");
+
+        const auto refused = [&] (const juce::String& what, const juce::String& text)
+        {
+            bool read = true;
+            timed (what, [&] { read = CnoidalProcessor::readModuleClip (text, kind, index); });
+            expect (! read, "... and it is not taken for a module");
+            const int steps = rig.proc.historyVersion();
+            timed (what + ", pasted", [&] { error = rig.proc.pasteModule (M::Filter, 1, text); });
+            expect (error.isNotEmpty() && rig.proc.historyVersion() == steps, "... and pasting it is refused with a message (" + error + ")");
+        };
+        refused ("a clip of 100,000 nested lists", "{\"cnoidal\":1,\"module\":" + repeated ("[", 100000));
+        refused ("a clip of 100,000 nested objects", "{\"cnoidal\":1,\"module\":" + repeated ("{\"a\":", 100000));
+        refused ("a clip longer than any preset", clip + repeated (" ", (int) kMaxPresetBytes));
+        expect (rig.proc.pasteModule (M::Filter, 1, clip).isEmpty(), "a module copied here still pastes after them");
     }
 
     // ---- wavetables nobody plays: a file can carry hundreds, and none is unpacked

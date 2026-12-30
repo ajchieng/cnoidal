@@ -4,6 +4,7 @@
 #include "Controllers.h"
 #include "Library.h"
 #include "Settings.h"
+#include "Engine/Scala.h"
 
 #if CNOIDAL_ASSIST
  #include "Assist/Session.h"
@@ -544,7 +545,11 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         if (const auto position = head->getPosition())
         {
             // (a host has been known to hand over numbers that are not numbers; they are not used)
-            if (const auto bpm = position->getBpm(); bpm.hasValue() && std::isfinite (*bpm) && *bpm > 1.0) lastBpm = *bpm;
+            if (const auto bpm = position->getBpm(); bpm.hasValue() && std::isfinite (*bpm) && *bpm > 1.0)
+            {
+                lastBpm = *bpm;
+                hostTempoSeen = true;
+            }
             if (const auto ppq = position->getPpqPosition(); ppq.hasValue() && std::isfinite (*ppq))
             {
                 transport.ppq = *ppq;
@@ -552,7 +557,9 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             }
         }
     }
-    transport.bpm = lastBpm;
+    // A host that has given a tempo keeps its last one; with none (the standalone app) the
+    // tempo is the one set in the window.
+    transport.bpm = hostTempoSeen ? lastBpm : (double) ownTempo.load (std::memory_order_relaxed);
     transportRunning.store (transport.playing, std::memory_order_relaxed);
 
     // ---- audio ----
@@ -797,6 +804,12 @@ void CnoidalProcessor::setFxOrder (const cno::FxOrder& order)
     markModified();
 }
 
+void CnoidalProcessor::setOwnTempo (float bpm) noexcept
+{
+    if (std::isfinite (bpm))
+        ownTempo.store (juce::jlimit (kMinTempo, kMaxTempo, std::round (bpm * 10.0f) / 10.0f), std::memory_order_relaxed);
+}
+
 void CnoidalProcessor::setMacroName (int macro, const juce::String& name)
 {
     if (! juce::isPositiveAndBelow (macro, cno::kNumMacros))
@@ -1015,6 +1028,32 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
         session->setProperty ("uiTab", uiTab.load());
         session->setProperty ("uiOpenOsc", uiOpenOsc.load());
         session->setProperty ("uiKeyboardOctave", uiKeyboardOctave.load());
+        session->setProperty ("tempo", (double) ownTempo.load());
+        if (tuningFiles.scl.isNotEmpty() || tuningFiles.kbm.isNotEmpty())
+        {
+            auto* tuning = new juce::DynamicObject();
+            if (tuningFiles.scl.isNotEmpty())
+            {
+                tuning->setProperty ("scale", tuningFiles.scl);
+                tuning->setProperty ("scaleName", tuningFiles.sclName);
+            }
+            if (tuningFiles.kbm.isNotEmpty())
+            {
+                tuning->setProperty ("map", tuningFiles.kbm);
+                tuning->setProperty ("mapName", tuningFiles.kbmName);
+            }
+            session->setProperty ("tuning", juce::var (tuning));
+        }
+        if (otherSound != nullptr)
+        {
+            // the sound on the other side of A/B, whole, as a preset holds it
+            auto* compare = new juce::DynamicObject();
+            compare->setProperty ("playing", compareName (compareAt.load()));
+            compare->setProperty ("other", otherSound->patch.toVar (otherSound->values.data()));
+            compare->setProperty ("otherUser", otherSound->user);
+            compare->setProperty ("otherModified", otherSound->modified);
+            session->setProperty ("compare", juce::var (compare));
+        }
         root.getDynamicObject()->setProperty ("session", juce::var (session));
     }
     return root;
@@ -1084,6 +1123,36 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
             uiTab.store (intFrom (session.getProperty ("uiTab", 0), 0, 0, kNumPages - 1));
             uiOpenOsc.store (intFrom (session.getProperty ("uiOpenOsc", -1), -1, -1, cno::kNumOscs - 1));
             uiKeyboardOctave.store (intFrom (session.getProperty ("uiKeyboardOctave", 0), 0, -kKeyboardOctaveLimit, kKeyboardOctaveLimit));
+            setOwnTempo ((float) numberFrom (session.getProperty ("tempo", kDefaultTempo), kDefaultTempo, kMinTempo, kMaxTempo));
+        }
+
+        // the tuning; one that cannot be used now is let go, and the keys play as usual
+        {
+            const juce::var tuning = session.isObject() ? session["tuning"] : juce::var();
+            TuningFiles files;
+            if (tuning.isObject())
+                files = { tuning["scale"].toString(), tuning["scaleName"].toString(), tuning["map"].toString(), tuning["mapName"].toString() };
+            if (useTuning (files).isNotEmpty())
+                useTuning ({});
+        }
+
+        // A/B: the other side comes back too; one that cannot be read is let go, and A plays
+        otherSound = nullptr;
+        compareAt.store (0);
+        const juce::var compare = session.isObject() ? session["compare"] : juce::var();
+        if (compare.isObject())
+        {
+            auto kept = std::make_shared<KeptSound>();
+            kept->values.resize ((size_t) cno::kNumParams);
+            juce::String ignored;
+            if (Patch::fromVar (compare["other"], kept->patch, kept->values.data(), ignored))
+            {
+                pruneUserTables (kept->patch);
+                kept->user = (bool) compare.getProperty ("otherUser", false);
+                kept->modified = (bool) compare.getProperty ("otherModified", false);
+                otherSound = std::move (kept);
+                compareAt.store (compare.getProperty ("playing", "A").toString() == "B" ? 1 : 0);
+            }
         }
     }
 
@@ -1432,7 +1501,7 @@ void CnoidalProcessor::endEdit()
     e.modifiedAfter = modified.load();
 
     const bool patchMoved = ! e.patchBefore.sameAs (e.patchAfter);
-    if (! patchMoved && e.params.empty() && e.userBefore == e.userAfter)
+    if (! patchMoved && e.params.empty() && e.userBefore == e.userAfter && ! e.compare)
         return;                                         // nothing happened (the action failed, or changed nothing)
 
     e.hasPatch = e.isLoad || patchMoved;
@@ -1650,6 +1719,11 @@ void CnoidalProcessor::restore (const Edit& e, bool back)
     forgetControllerValues();
 
     modified.store (back ? e.modifiedBefore : e.modifiedAfter);
+    if (e.compare)
+    {
+        otherSound = back ? e.otherBefore : e.otherAfter;
+        compareAt.store (back ? e.slotBefore : e.slotAfter);
+    }
     restoring.store (false);
     patchChanged.sendChangeMessage();
     tellHostStateChanged();
@@ -1899,6 +1973,468 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
                           file.getParentDirectory() == folder ? juce::String ("User") : file.getParentDirectory().getFileName(),
                           ! inFolder, inFolder };
     return applyState (parsed, true, &naming);
+}
+
+// =============================================================================================
+// A/B compare
+// =============================================================================================
+std::shared_ptr<const KeptSound> CnoidalProcessor::keepCurrent() const
+{
+    auto kept = std::make_shared<KeptSound>();
+    kept->values.resize ((size_t) cno::kNumParams);
+    for (int i = 0; i < cno::kNumParams; ++i)
+        kept->values[(size_t) i] = valueForState (i);
+    {
+        const juce::ScopedLock sl (patchLock);
+        kept->patch = current;
+        kept->user = userPreset;
+    }
+    kept->modified = modified.load();
+    return kept;
+}
+
+bool CnoidalProcessor::hasOtherSound() const
+{
+    const juce::ScopedLock state (stateLock);
+    return otherSound != nullptr;
+}
+
+juce::String CnoidalProcessor::otherSoundName() const
+{
+    const juce::ScopedLock state (stateLock);
+    return otherSound != nullptr ? otherSound->patch.name : juce::String();
+}
+
+bool CnoidalProcessor::switchCompare()
+{
+    if (! onMessageThread())
+        return false;
+    closeControllerGestures (true);             // a controller that has only just moved belongs to this side
+
+    const juce::ScopedLock state (stateLock);
+    const auto here = keepCurrent();
+    const auto there = otherSound != nullptr ? otherSound : here;      // the first time, B starts as a copy of A
+    const int from = compareAt.load(), to = 1 - from;
+    const auto otherWas = otherSound;
+
+    const EditScope scope (*this, "Switch to " + compareName (to), "compare" + juce::String (++compareSteps), true);
+    if (const juce::String error = applyState (there->patch.toVar (there->values.data()), true); error.isNotEmpty())
+        return false;
+    {
+        const juce::ScopedLock sl (patchLock);
+        userPreset = there->user;
+    }
+    modified.store (there->modified);
+    otherSound = here;
+    compareAt.store (to);
+    if (editActive.load())
+    {
+        pendingEdit.compare = true;
+        pendingEdit.slotBefore = from;
+        pendingEdit.slotAfter = to;
+        pendingEdit.otherBefore = otherWas;
+        pendingEdit.otherAfter = here;
+    }
+    patchChanged.sendChangeMessage();           // (the side shown has changed even when the sound has not)
+    return true;
+}
+
+void CnoidalProcessor::copyToOtherSide()
+{
+    if (! onMessageThread())
+        return;
+    closeControllerGestures (true);
+
+    const juce::ScopedLock state (stateLock);
+    const int slot = compareAt.load();
+    Edit e;
+    e.name = "Copy " + compareName (slot) + " to " + compareName (1 - slot);
+    e.key = "compare" + juce::String (++compareSteps);
+    e.compare = true;
+    e.slotBefore = e.slotAfter = slot;
+    e.otherBefore = otherSound;
+    e.otherAfter = keepCurrent();
+    e.modifiedBefore = e.modifiedAfter = modified.load();
+    {
+        const juce::ScopedLock sl (patchLock);
+        e.userBefore = e.userAfter = userPreset;
+    }
+    otherSound = e.otherAfter;
+    addEdit (std::move (e));
+    patchChanged.sendChangeMessage();
+}
+
+// =============================================================================================
+// Copy and paste of one module
+// =============================================================================================
+namespace
+{
+    using Module = CnoidalProcessor::Module;
+
+    const char* moduleKindId (Module kind)
+    {
+        switch (kind)
+        {
+            case Module::Osc:    return "osc";
+            case Module::Filter: return "filter";
+            case Module::Env:    return "env";
+            case Module::Lfo:    return "lfo";
+            case Module::Seq:    return "seq";
+            case Module::Fx:     return "fx";
+        }
+        return "";
+    }
+
+    // The module's parameters: first id and how many. An effect's run from its switch to the
+    // next effect's switch (or to the oscillators, after the last).
+    std::pair<int, int> moduleParams (Module kind, int index)
+    {
+        switch (kind)
+        {
+            case Module::Osc:    return { cno::oscParam (index, 0), cno::OscP::Count };
+            case Module::Filter: return { cno::filterParam (index, 0), cno::FltP::Count };
+            case Module::Env:    return { cno::envParam (index, 0), cno::EnvP::Count };
+            case Module::Lfo:    return { cno::lfoParam (index, 0), cno::LfoP::Count };
+            case Module::Seq:    return { cno::seqParam (index, 0), cno::SeqP::Count };
+            case Module::Fx:
+            {
+                const int first = cno::fxOnParam (index);
+                int end = cno::pid::OscBase;
+                for (int fx = 0; fx < cno::Fx::Count; ++fx)
+                    if (const int on = cno::fxOnParam (fx); on > first && on < end)
+                        end = on;
+                return { first, end - first };
+            }
+        }
+        return { 0, 0 };
+    }
+
+    // Clipboard text as a copied sound, or void if it is not one. A right-click on any module
+    // reads whatever is on the clipboard, copied from anywhere, so it is read as warily as a
+    // preset from somewhere else: no longer than one may be, and through parseJson, because
+    // JUCE's own reader overflows the stack on text nested a hundred thousand deep. (The length
+    // first, before even the quick look: the clipboard can hold anything, of any length.)
+    juce::var clipData (const juce::String& text)
+    {
+        if (text.getNumBytesAsUTF8() > kMaxPresetBytes || ! text.trimStart().startsWith ("{") || ! text.contains ("\"module\""))
+            return {};
+        juce::var data;
+        if (parseJson (text, data, kMaxPresetBytes).failed() || ! (data.hasProperty ("cnoidal") || data.hasProperty ("soliton")))
+            return {};
+        return data;
+    }
+
+    // Which module a copied sound says it holds: false if none that Cnoidal has.
+    bool moduleInClip (const juce::var& data, Module& kind, int& index)
+    {
+        const juce::var module = data["module"];
+        if (! module.isObject())
+            return false;
+
+        const juce::String id = module["kind"].toString();
+        for (const Module k : { Module::Osc, Module::Filter, Module::Env, Module::Lfo, Module::Seq, Module::Fx })
+        {
+            if (id != moduleKindId (k))
+                continue;
+            const juce::var at = module["index"];
+            if (! at.isInt() && ! at.isInt64() && ! at.isDouble())
+                return false;
+            const double i = (double) at;
+            if (! (i >= 0.0 && i < (double) CnoidalProcessor::moduleCount (k)) || ! juce::exactlyEqual (i, std::floor (i)))
+                return false;
+            kind = k;
+            index = (int) i;
+            return true;
+        }
+        return false;
+    }
+
+    // The same table as a preset saves it (16-bit samples): one that has been through the
+    // clipboard is still the table it was copied from.
+    bool sameTable (const cno::Wavetable& a, const cno::Wavetable& b)
+    {
+        const auto& x = a.sourceData();
+        const auto& y = b.sourceData();
+        if (a.numFrames() != b.numFrames() || x.size() != y.size())
+            return false;
+        const auto saved = [] (float v) { return juce::jlimit (-32767, 32767, juce::roundToInt (v * 32767.0f)); };
+        for (size_t i = 0; i < x.size(); ++i)
+            if (saved (x[i]) != saved (y[i]))
+                return false;
+        return true;
+    }
+}
+
+int CnoidalProcessor::moduleCount (Module kind) noexcept
+{
+    switch (kind)
+    {
+        case Module::Osc:    return cno::kNumOscs;
+        case Module::Filter: return cno::kNumFilters;
+        case Module::Env:    return cno::kNumEnvs;
+        case Module::Lfo:    return cno::kNumLfos;
+        case Module::Seq:    return cno::kNumSeqs;
+        case Module::Fx:     return cno::Fx::Count;
+    }
+    return 0;
+}
+
+juce::String CnoidalProcessor::moduleName (Module kind, int index)
+{
+    const juce::String n (index + 1);
+    switch (kind)
+    {
+        case Module::Osc:    return oscName (index);
+        case Module::Filter: return "Filter " + n;
+        case Module::Env:    return "Env " + n;
+        case Module::Lfo:    return "LFO " + n;
+        case Module::Seq:    return "Seq " + n;
+        case Module::Fx:     return index == cno::Fx::Filter ? juce::String ("FX Filter") : juce::String (cno::fxName (index));
+    }
+    return {};
+}
+
+// The whole sound in the preset format, with a note of which module is meant: read back through
+// the same code as a preset, a clip is checked as carefully as one. Its routes are left out, and
+// any imported wavetable but the one the copied oscillator plays.
+juce::String CnoidalProcessor::copyModule (Module kind, int index) const
+{
+    if (! juce::isPositiveAndBelow (index, moduleCount (kind)))
+        return {};
+
+    juce::var data = stateToVar (false);
+    auto* root = data.getDynamicObject();
+    root->removeProperty ("mod");
+    if (auto* tables = data["tables"].getDynamicObject())
+    {
+        const juce::String table = data["osc"][index]["table"].toString();
+        juce::Array<juce::Identifier> others;
+        for (const auto& t : tables->getProperties())
+            if (kind != Module::Osc || "user:" + t.name.toString() != table)
+                others.add (t.name);
+        for (const auto& t : others)
+            tables->removeProperty (t);
+    }
+
+    auto* module = new juce::DynamicObject();
+    module->setProperty ("kind", moduleKindId (kind));
+    module->setProperty ("index", index);
+    module->setProperty ("name", moduleName (kind, index));
+    root->setProperty ("module", juce::var (module));
+    return juce::JSON::toString (data, true);
+}
+
+bool CnoidalProcessor::readModuleClip (const juce::String& text, Module& kind, int& index)
+{
+    return moduleInClip (clipData (text), kind, index);
+}
+
+juce::String CnoidalProcessor::pasteModule (Module kind, int index, const juce::String& text)
+{
+    if (! onMessageThread())
+        return "A module can only be pasted from the panel.";
+    if (! juce::isPositiveAndBelow (index, moduleCount (kind)))
+        return "There is no such module.";
+
+    const juce::var data = clipData (text);
+    Module fromKind;
+    int from = 0;
+    if (! moduleInClip (data, fromKind, from))
+        return "There is no copied module to paste.";
+    if (fromKind != kind || (kind == Module::Fx && from != index))
+        return moduleName (fromKind, from) + " cannot go into " + moduleName (kind, index) + ".";
+
+    Patch source;
+    std::vector<float> values ((size_t) cno::kNumParams);
+    juce::String error;
+    if (! Patch::fromVar (data, source, values.data(), error))
+        return error;
+
+    closeControllerGestures (true);
+    const juce::ScopedLock state (stateLock);
+    const EditScope scope (*this, "Paste into " + moduleName (kind, index), "paste" + juce::String (++pastes));
+    const Patch before = patch();
+    const auto [first, count] = moduleParams (kind, index);
+    const int sourceFirst = moduleParams (kind, from).first;
+    bool changed = false;
+
+    // what is not a parameter first, so a change of type finds its wavetable or sample in place
+    if (kind == Module::Osc)
+    {
+        Patch p = patch();
+        p.osc[index] = source.osc[from];
+        if (const juce::String ref = source.osc[from].table; ref.startsWith ("user:"))
+        {
+            const auto it = source.userTables.find (ref.substring (5));
+            if (it == source.userTables.end() || it->second == nullptr)
+            {
+                p.osc[index].table = Patch().osc[index].table;     // (the clip lacked it: the usual table)
+            }
+            else
+            {
+                // a table of the same name that is not the same table is not replaced (other
+                // oscillators may play it): this one comes in under a name of its own
+                const juce::String given = ref.substring (5);
+                juce::String name = given;
+                cno::WavetablePtr table = it->second;
+                for (int n = 2; p.userTables.count (name) > 0 && p.userTables.at (name) != nullptr
+                                && ! sameTable (*p.userTables.at (name), *table); ++n)
+                    name = given.substring (0, 44).trimEnd() + " " + juce::String (n);
+                if (p.userTables.count (name) == 0)
+                    p.userTables[name] = name == given ? std::move (table)
+                                                       : cno::Wavetable::fromFrames (name.toStdString(), table->sourceData().data(),
+                                                                                     table->numFrames(), cno::Wavetable::Normalize::None);
+                p.osc[index].table = "user:" + name;
+            }
+        }
+        pruneUserTables (p);
+        juce::String problems[cno::kNumOscs];
+        auto res = resolveResources (p, problems);
+        {
+            const juce::ScopedLock sl (patchLock);
+            current.osc[index] = p.osc[index];
+            current.userTables = p.userTables;
+            currentResources = res;
+            for (int o = 0; o < cno::kNumOscs; ++o) missing[o] = problems[o];
+        }
+        synth->setResources (withPreview (std::move (res)));
+    }
+    else if (kind == Module::Lfo || kind == Module::Seq)
+    {
+        cno::LfoShapes shapes;
+        {
+            const juce::ScopedLock sl (patchLock);
+            if (kind == Module::Lfo)
+                current.lfos.shape[index] = source.lfos.shape[from];
+            else
+                current.lfos.seq[index] = source.lfos.seq[from];
+            shapes = current.lfos;
+        }
+        synth->setLfoShapes (shapes);
+    }
+
+    for (int i = 0; i < count; ++i)
+    {
+        const float was = value (first + i);
+        setValue (first + i, values[(size_t) (sourceFirst + i)]);
+        changed = changed || ! juce::exactlyEqual (was, value (first + i));
+    }
+
+    if (changed || ! before.sameAs (patch()))
+        markModified();
+    return {};
+}
+
+// =============================================================================================
+// Tuning
+// =============================================================================================
+juce::String CnoidalProcessor::useTuning (const TuningFiles& files)
+{
+    cno::Scale scale;
+    cno::KeyMap map = cno::KeyMap::standard();
+    std::string error;
+    if (files.scl.isEmpty())
+    {
+        for (int i = 1; i <= 12; ++i)
+            scale.cents.push_back (100.0 * i);
+    }
+    else if (! cno::parseScale (files.scl.toStdString(), scale, error))
+        return toJuce (error);
+    if (files.kbm.isNotEmpty() && ! cno::parseKeyMap (files.kbm.toStdString(), map, error))
+        return toJuce (error);
+
+    cno::Tuning tuning;
+    if (! cno::makeTuning (scale, map, tuning, error))
+        return toJuce (error);
+
+    const juce::ScopedLock state (stateLock);
+    tuningFiles = files;
+    synth->setTuning (tuning);
+    return {};
+}
+
+juce::String CnoidalProcessor::loadTuningFile (const juce::File& file)
+{
+    if (file.getSize() > 1024 * 1024)
+        return file.getFileName() + " is too large to be a Scala file.";
+    const juce::String text = file.loadFileAsString();
+    const juce::String name = file.getFileNameWithoutExtension();
+    if (file.hasFileExtension ("kbm"))
+        return setKeyMap (text, name);
+    if (file.hasFileExtension ("scl"))
+        return setScale (text, name);
+    return file.getFileName() + " is neither a Scala scale (.scl) nor a keyboard mapping (.kbm).";
+}
+
+juce::String CnoidalProcessor::setScale (const juce::String& scl, const juce::String& name)
+{
+    TuningFiles files;
+    {
+        const juce::ScopedLock state (stateLock);
+        files = tuningFiles;
+    }
+    files.scl = scl;
+    files.sclName = name.trim().isNotEmpty() ? name.trim().substring (0, 64) : juce::String ("Scale");
+    if (const juce::String error = useTuning (files); error.isNotEmpty())
+        return error;
+    tellHostStateChanged();
+    patchChanged.sendChangeMessage();
+    return {};
+}
+
+juce::String CnoidalProcessor::setKeyMap (const juce::String& kbm, const juce::String& name)
+{
+    TuningFiles files;
+    {
+        const juce::ScopedLock state (stateLock);
+        files = tuningFiles;
+    }
+    files.kbm = kbm;
+    files.kbmName = name.trim().isNotEmpty() ? name.trim().substring (0, 64) : juce::String ("Mapping");
+    if (const juce::String error = useTuning (files); error.isNotEmpty())
+        return error;
+    tellHostStateChanged();
+    patchChanged.sendChangeMessage();
+    return {};
+}
+
+void CnoidalProcessor::resetScale()
+{
+    TuningFiles files;
+    {
+        const juce::ScopedLock state (stateLock);
+        files = tuningFiles;
+    }
+    files.scl = files.sclName = {};
+    if (useTuning (files).isNotEmpty())
+        useTuning ({});                     // (a mapping that needed that scale goes with it)
+    tellHostStateChanged();
+    patchChanged.sendChangeMessage();
+}
+
+void CnoidalProcessor::resetKeyMap()
+{
+    TuningFiles files;
+    {
+        const juce::ScopedLock state (stateLock);
+        files = tuningFiles;
+    }
+    files.kbm = files.kbmName = {};
+    useTuning (files);
+    tellHostStateChanged();
+    patchChanged.sendChangeMessage();
+}
+
+juce::String CnoidalProcessor::scaleName() const
+{
+    const juce::ScopedLock state (stateLock);
+    return tuningFiles.scl.isEmpty() ? juce::String() : tuningFiles.sclName;
+}
+
+juce::String CnoidalProcessor::keyMapName() const
+{
+    const juce::ScopedLock state (stateLock);
+    return tuningFiles.kbm.isEmpty() ? juce::String() : tuningFiles.kbmName;
 }
 
 juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::String& stepName)

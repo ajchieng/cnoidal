@@ -427,6 +427,8 @@ void Engine::prepareSeqNote (bool fromArp) noexcept
 
 void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
 {
+    if (note >= 0 && note < 128 && tuning.silent[note])
+        return;                                         // a key the tuning's keyboard mapping leaves out
     prepareSeqNote (fromArp);
     const int mode = toInt (baseValue[pid::VoiceMode]);
     const float glide = baseValue[pid::GlideTime];

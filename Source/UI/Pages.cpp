@@ -586,7 +586,12 @@ void FxStrip::mouseMove (const juce::MouseEvent& e)
 
 void FxStrip::mouseDown (const juce::MouseEvent& e)
 {
-    dragging = inGrip (e.getPosition()) && ! e.mods.isPopupMenu();
+    if (e.mods.isPopupMenu())
+    {
+        showModuleMenu (ctx, *this, CnoidalProcessor::Module::Fx, fx);
+        return;
+    }
+    dragging = inGrip (e.getPosition());
     if (dragging)
     {
         toFront (false);
@@ -700,7 +705,7 @@ namespace
 {
     juce::String sourceName (UiContext& ctx, int s)
     {
-        if (s >= cno::ModSrc::Macro1 && s <= cno::ModSrc::Macro4)
+        if (s >= cno::ModSrc::Macro1 && s < cno::ModSrc::Macro1 + cno::kNumMacros)
             return ctx.patch().macroName[s - cno::ModSrc::Macro1];
         return cno::modSourceName (s);
     }

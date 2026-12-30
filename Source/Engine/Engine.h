@@ -27,10 +27,13 @@ struct Transport
     bool   playing = false;
 };
 
-// Pitch of every key in MIDI note numbers (fractions allowed), for micro-tuning.
+// Pitch of every key in MIDI note numbers (fractions allowed), for micro-tuning. A silent key
+// (one a keyboard mapping leaves out) plays nothing.
 struct Tuning
 {
+    static constexpr float lowest = -64.0f, highest = 192.0f;       // the pitches the voices can play (0.2 Hz to 536 kHz)
     float pitch[128];
+    bool silent[128] {};
     Tuning() noexcept { for (int i = 0; i < 128; ++i) pitch[i] = (float) i; }
 };
 
@@ -157,7 +160,7 @@ public:
     {
         Tuning safe = t;
         for (int i = 0; i < 128; ++i)
-            safe.pitch[i] = std::isfinite (safe.pitch[i]) ? std::clamp (safe.pitch[i], -64.0f, 192.0f) : (float) i;
+            safe.pitch[i] = std::isfinite (safe.pitch[i]) ? std::clamp (safe.pitch[i], Tuning::lowest, Tuning::highest) : (float) i;
         tuningBox.post (safe);
     }
     void setResources (std::shared_ptr<const Resources> r) { resources.set (std::move (r)); }

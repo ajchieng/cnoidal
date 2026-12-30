@@ -7,6 +7,7 @@
 #include "Engine/Effects.h"
 #include "Engine/Engine.h"
 #include "Engine/Fft.h"
+#include "Engine/Scala.h"
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -488,6 +489,137 @@ void tuning()
         for (size_t i = 0; i < a.l.size(); ++i) finite = finite && std::isfinite (a.l[i]) && std::isfinite (a.r[i]);
         expect (finite && a.rms (4800) > 1.0e-3, "keys whose tuning is not a number, or far off the keyboard, still play",
                 "rms " + num (a.rms (4800)));
+    }
+}
+
+// Scala scales and keyboard mappings: what they say, the pitch of every key, what is refused,
+// and keys a mapping leaves out play nothing
+void scala()
+{
+    const auto tuningOf = [] (const std::string& scl, const std::string& kbm, std::string& error)
+    {
+        error.clear();
+        Scale scale;
+        KeyMap map = KeyMap::standard();
+        Tuning t;
+        if (! parseScale (scl, scale, error)) return std::make_pair (false, t);
+        if (! kbm.empty() && ! parseKeyMap (kbm, map, error)) return std::make_pair (false, t);
+        const bool ok = makeTuning (scale, map, t, error);
+        return std::make_pair (ok, t);
+    };
+    std::string error;
+
+    // twelve equal steps, written every way a step can be: the keyboard as it always was
+    {
+        const std::string scl = "! twelve.scl\n!\n12-tone equal temperament\n 12\n!\n100.0\n200.\n300.0 cents\n400.0\n500.0\n600.0\n"
+                                "700.0\n800.0\n900.0\n1000.0\n1100.0\n2/1\n";
+        Scale scale;
+        expect (parseScale (scl, scale, error) && scale.description == "12-tone equal temperament" && scale.cents.size() == 12,
+                "a Scala scale is read: its description and its notes", error);
+        const auto [ok, t] = tuningOf (scl, "", error);
+        float worst = 0.0f;
+        for (int k = 0; k < 128; ++k) worst = std::max (worst, std::abs (t.pitch[k] - (float) k));
+        expect (ok && worst < 1.0e-4f, "twelve equal steps tune every key as usual", "off by " + num (worst));
+    }
+
+    // a scale of ratios, Windows line ends, a blank description
+    {
+        const auto [ok, t] = tuningOf ("\r\n 7\r\n9/8\r\n5/4\r\n4/3\r\n3/2\r\n5/3\r\n15/8\r\n2\r\n", "", error);
+        expect (ok && std::abs (t.pitch[60] - 60.0f) < 1.0e-4f && std::abs (t.pitch[62] - (60.0f + 12.0f * (float) std::log2 (5.0 / 4.0))) < 1.0e-4f
+                 && std::abs (t.pitch[67] - 72.0f) < 1.0e-4f && std::abs (t.pitch[53] - 48.0f) < 1.0e-4f,
+                "a scale of ratios: middle C plays its first note, and it repeats an octave up and down", error);
+    }
+
+    // the scales that come with Cnoidal read, and 19 equal steps are 19 to the octave
+    for (const auto& s : builtInScales())
+    {
+        const auto [ok, t] = tuningOf (s.scl, "", error);
+        expect (ok && std::abs (t.pitch[60] - 60.0f) < 1.0e-4f, "a scale that comes with Cnoidal reads, with middle C in its place", s.name);
+    }
+    {
+        const auto [ok, t] = tuningOf (builtInScales()[3].scl, "", error);
+        expect (ok && std::abs (t.pitch[79] - 72.0f) < 1.0e-3f && std::abs (t.pitch[61] - (60.0f + 12.0f / 19.0f)) < 1.0e-4f,
+                "19 equal steps: 19 keys to the octave", num (t.pitch[79]));
+    }
+
+    // what is refused
+    {
+        Scale scale;
+        expect (! parseScale ("only a description\n", scale, error), "a scale with no number of notes is refused");
+        expect (! parseScale ("x\n 3\n100.0\n200.0\n", scale, error) && error.find ("3") != std::string::npos,
+                "a scale that lists fewer notes than it says is refused", error);
+        expect (! parseScale ("x\n 2\n100.0\nhello\n", scale, error), "a note that is neither cents nor a ratio is refused", error);
+        expect (! parseScale ("x\n 2\n-3/2\n2/1\n", scale, error) && ! parseScale ("x\n 2\n3/0\n2/1\n", scale, error),
+                "a ratio below zero, or over nothing, is refused");
+        expect (! parseScale ("x\n 0\n", scale, error) && ! parseScale ("x\n 100000\n", scale, error), "a scale of no notes, or far too many, is refused");
+        KeyMap map;
+        expect (! parseKeyMap ("12\n0\n127\n60\n", map, error), "a mapping that stops short is refused", error);
+        expect (! parseKeyMap ("12\n0\n200\n60\n69\n440.0\n12\n", map, error), "a mapping with a key beyond 127 is refused", error);
+        expect (! parseKeyMap ("0\n0\n127\n60\n69\n-440\n0\n", map, error), "a mapping with a frequency below zero is refused", error);
+    }
+
+    // a scale whose notes are too far apart to play as the file says is refused, with the reason;
+    // a scale of few notes, whose keys run past hearing at the ends of the keyboard, is not
+    {
+        const auto [huge, t1] = tuningOf ("huge\n 1\n1.e308\n", "", error);
+        expect (! huge && error.find ("no pitch") != std::string::npos, "a scale with a period of 1e308 cents is refused", error);
+        const auto [tiny, t2] = tuningOf ("tiny\n 1\n1/99999999999999999999\n", "", error);
+        expect (! tiny && error.find ("can be played") != std::string::npos, "a scale with a step of 1/99999999999999999999 is refused", error);
+        const auto [low, t3] = tuningOf ("twelve\n 1\n100.0\n", "0\n0\n127\n60\n69\n0.0001\n0\n", error);
+        expect (! low && error.find ("can be played") != std::string::npos, "a mapping whose reference is 0.0001 Hz is refused", error);
+
+        const auto [five, t5] = tuningOf ("five\n 5\n240.0\n480.0\n720.0\n960.0\n2/1\n", "", error);
+        expect (five && std::abs (t5.pitch[65] - 72.0f) < 1.0e-4f && std::abs (t5.pitch[55] - 48.0f) < 1.0e-4f
+                 && std::abs (t5.pitch[0] - Tuning::lowest) < 1.0e-4f && std::abs (t5.pitch[127] - Tuning::highest) < 1.0e-4f,
+                "five equal steps to the octave: read, with the keys past hearing held at the edge", error);
+        const auto [six, t6] = tuningOf ("whole tone\n 6\n200.0\n400.0\n600.0\n800.0\n1000.0\n2/1\n", "", error);
+        expect (six && std::abs (t6.pitch[66] - 72.0f) < 1.0e-4f && std::abs (t6.pitch[127] - Tuning::highest) < 1.0e-4f,
+                "a whole-tone scale is read", error);
+        const auto [one, t7] = tuningOf ("octaves\n 1\n2/1\n", "", error);
+        expect (one && std::abs (t7.pitch[61] - 72.0f) < 1.0e-4f && std::abs (t7.pitch[59] - 48.0f) < 1.0e-4f,
+                "a scale of one note, an octave a key, is read", error);
+    }
+
+    // a mapping of the white keys onto a scale of seven notes: the black keys are silent
+    const std::string seven = "seven\n 7\n200.0\n400.0\n500.0\n700.0\n900.0\n1100.0\n1200.0\n";
+    const std::string whiteKeys = "! white.kbm\n12\n0\n127\n60\n69\n440.0\n7\n0\nx\n1\nx\n2\n3\nx\n4\nx\n5\nx\n6\n";
+    {
+        const auto [ok, t] = tuningOf (seven, whiteKeys, error);
+        expect (ok && t.silent[61] && t.silent[70] && ! t.silent[60] && ! t.silent[72] && std::abs (t.pitch[69] - 69.0f) < 1.0e-4f
+                 && std::abs (t.pitch[72] - 72.0f) < 1.0e-4f && std::abs (t.pitch[48] - 60.0f) > 11.99f,
+                "a keyboard mapping: keys it leaves out are silent, its reference key is at its frequency", error);
+        const auto [ok2, t2] = tuningOf (seven, "12\n0\n127\n60\n61\n440.0\n7\n0\nx\n1\nx\n2\n3\nx\n4\nx\n5\nx\n6\n", error);
+        expect (! ok2, "a mapping whose reference key plays nothing is refused", error);
+        const auto [ok3, t3] = tuningOf (seven, "0\n48\n72\n60\n69\n440.0\n0\n", error);
+        expect (ok3 && t3.silent[47] && t3.silent[73] && ! t3.silent[48] && ! t3.silent[72], "keys outside a mapping's range are silent", error);
+    }
+
+    // in the engine: a silent key plays nothing, and a tuned key plays at its pitch
+    {
+        auto engine = std::make_unique<Engine>();
+        const double sr = 48000.0;
+        engine->prepare (sr);
+        engine->setResources (resources ("Sine"));
+        ParamValues p;
+        p[oscParam (0, OscP::UniVoices)] = 1.0f;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        engine->params() = p;
+        const auto [ok, t] = tuningOf (builtInScales()[3].scl, "", error);
+        engine->setTuning (t);
+        engine->reset();
+        const int n = (int) sr;
+        const Audio a = render (*engine, { on (0, 61), off (n - 2000, 61) }, n);
+        const double want = 440.0 * std::exp2 ((t.pitch[61] - 69.0) / 12.0);
+        const double got = frequencyOf (a.l, (size_t) (0.1 * sr), (size_t) (0.9 * sr), sr);
+        expect (ok && std::abs (1200.0 * std::log2 (got / want)) < 0.5, "a tuned key plays at its pitch", num (got) + " Hz instead of " + num (want));
+
+        const auto [ok2, t2] = tuningOf (seven, whiteKeys, error);
+        engine->setTuning (t2);
+        engine->reset();
+        const Audio b = render (*engine, { on (0, 61), on (0, 70) }, 12000);
+        expect (ok2 && b.peak() < 1.0e-6f, "a key the mapping leaves out plays nothing", "peak " + num (b.peak()));
+        const Audio c = render (*engine, { on (0, 60) }, 12000);
+        expect (c.peak() > 1.0e-2f, "and the keys it maps still play", "peak " + num (c.peak()));
     }
 }
 
@@ -1237,6 +1369,49 @@ void sequencers()
     }
 }
 
+// Every macro moves what it is routed to: a voice's filter, and MASTER, which belongs to no
+// voice. (Macros 5 to 8 came in 1.2; with the engine feeding only the first four, nothing else
+// in the tests noticed.)
+void macros()
+{
+    auto engine = std::make_unique<Engine>();
+    const double sr = 48000.0;
+    engine->prepare (sr);
+    engine->setResources (resources());
+
+    // the level of a held note, with the macro at `value` and routed to `dest`
+    const auto level = [&] (int macro, float value, int dest, float amount)
+    {
+        ParamValues p;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[filterParam (0, FltP::On)] = 1.0f;
+        p[filterParam (0, FltP::Cutoff)] = 200.0f;
+        p[filterParam (0, FltP::Res)] = 0.0f;
+        p[pid::Macro1 + macro] = value;
+        engine->params() = p;
+        ModMatrix m;
+        m.add (ModSrc::Macro1 + macro, dest, amount, false);
+        engine->setModMatrix (m);
+        engine->reset();
+        return render (*engine, { on (0, 72) }, (int) (0.4 * sr)).rms ((size_t) (0.2 * sr));
+    };
+
+    for (int macro = 0; macro < kNumMacros; ++macro)
+    {
+        const std::string name = "macro " + std::to_string (macro + 1);
+        const double closed = level (macro, 0.0f, filterParam (0, FltP::Cutoff), 1.0f),
+                     open   = level (macro, 1.0f, filterParam (0, FltP::Cutoff), 1.0f);
+        expect (closed > 1.0e-4 && open > 2.0 * closed, "a macro routed to a voice's filter opens it",
+                name + ": rms " + num (closed) + " at 0, " + num (open) + " at 1");
+
+        const double full = level (macro, 0.0f, pid::MasterVolume, -0.5f),
+                     down = level (macro, 1.0f, pid::MasterVolume, -0.5f);
+        expect (full > 1.0e-4 && down < 0.1 * full, "a macro routed to MASTER turns the whole sound down",
+                name + ": rms " + num (full) + " at 0, " + num (down) + " at 1");
+    }
+    engine->setModMatrix (ModMatrix());
+}
+
 // After a prepare or a reset (a bounce, the host's Reset, the end of a bypass) an effect that is on
 // is on from the first sample: the first note sounds like every later one. Every effect used to
 // fade in over the first 15 ms.
@@ -1344,6 +1519,7 @@ int main (int argc, char** argv)
     waveTools();
     importedTables();
     tuning();
+    scala();
     silenceAndRelease();
     blockSizes();
     oscDirect();
@@ -1352,6 +1528,7 @@ int main (int argc, char** argv)
     tableSwap();
     granularDensity();
     sequencers();
+    macros();
     effectsFromTheStart();
     reverb();
     randomPatches (quick ? 40 : 250);

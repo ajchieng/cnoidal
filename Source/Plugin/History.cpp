@@ -34,7 +34,7 @@ void EditHistory::add (Edit&& edit)
     edit.time = now;
 
     bool join = false;
-    if (! undoStack.empty())
+    if (! undoStack.empty() && ! edit.compare && ! undoStack.back().compare)
     {
         const Edit& top = undoStack.back();
         const juce::uint32 age = now - top.time;

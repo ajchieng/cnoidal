@@ -614,6 +614,8 @@ std::vector<ParamInfo> buildTable()
     for (int q = 0; q < kNumSeqs; ++q)
         for (int p = 0; p < SeqP::Count; ++p)
             b.t[(size_t) seqParam (q, p)].since = 2;
+    for (int m = 4; m < kNumMacros; ++m)                             // macros 5 to 8
+        b.t[(size_t) (pid::Macro1 + m)].since = 2;
 
     return std::move (b.t);
 }

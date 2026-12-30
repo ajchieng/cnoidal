@@ -34,7 +34,7 @@ struct Patch
     cno::LfoShapes lfos;
     cno::FxOrder   fxOrder;
     OscSource      osc[cno::kNumOscs];
-    juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4" };
+    juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "MACRO 5", "MACRO 6", "MACRO 7", "MACRO 8" };
     std::map<juce::String, cno::WavetablePtr> userTables;     // imported wavetables, by name
 
     // values: kNumParams real parameter values.
