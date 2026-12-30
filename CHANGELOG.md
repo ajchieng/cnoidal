@@ -602,6 +602,9 @@ Before release.
 - The installer puts the licence texts in `/Library/Application Support/Cnoidal/Licences`, and
   each plug-in and the application carry them too. Its first page names the version of the
   source and the trademarks it mentions. Hosts are given the project's web address.
+- Development: the processor test writes the files it imports in a temporary folder of its own,
+  so copies running at the same time (ctest in another build folder or checkout) no longer
+  overwrite or delete each other's files.
 
 ## 1.1.0
 

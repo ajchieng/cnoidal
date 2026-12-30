@@ -71,6 +71,26 @@ void deadline (unsigned seconds)
    #endif
 }
 
+// A folder of this run's own, for files a case writes outside the user folder. A fixed name
+// straight in the temporary folder is shared by every copy of this program running at the same
+// time (ctest in another build folder or another checkout), and they overwrite or delete each
+// other's files: a thread-sanitizer run failed "the same file again is the same sample" that way
+// while other suites were running. Removed when the run ends.
+const juce::File& runTemp()
+{
+    static const juce::File dir = []
+    {
+        juce::String name = "cnoidal-processor-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64());
+       #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+        name << "-" << (int) getpid();
+       #endif
+        const juce::File d = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name);
+        d.createDirectory();
+        return d;
+    }();
+    return dir;
+}
+
 struct Random
 {
     uint32_t s;
@@ -788,7 +808,7 @@ void writeWav (const juce::File& f, juce::uint32 rate, juce::uint16 channels, ju
 void bigSampleKeptInPart()
 {
     Rig rig;
-    const juce::File source = juce::File::createTempFile (".wav").getSiblingFile ("Long Take.wav");
+    const juce::File source = runTemp().getChildFile ("Long Take.wav");
     const juce::int64 rate = 48000, seconds = 175;
     writeWav (source, (juce::uint32) rate, 2, 16, (juce::uint32) (rate * seconds * 4), (int) (rate * seconds * 4));
     expect (source.getSize() > Library::kMaxCopyBytes, "(a file bigger than is copied whole)");
@@ -1774,7 +1794,7 @@ void destroyedOffTheMessageThread()
 struct GoneUnderneath {};
 void destroyedDuringLongCall()
 {
-    const juce::File source = juce::File::createTempFile (".wav").getSiblingFile ("Being Read.wav");
+    const juce::File source = runTemp().getChildFile ("Being Read.wav");
     writeWav (source, 48000, 1, 16, 48000 * 2, 48000 * 2);
     struct Shared
     {
@@ -1925,7 +1945,7 @@ void presetNamesForTheHost()
 
     juce::var inside = rig.proc.stateToVar (false);
     inside.getDynamicObject()->setProperty ("name", "Inner Name");
-    const juce::File outer = juce::File::createTempFile (".cnopreset").getSiblingFile ("Outer Name.cnopreset");
+    const juce::File outer = runTemp().getChildFile ("Outer Name.cnopreset");
     outer.replaceWithText (juce::JSON::toString (inside, true));
     expect (rig.proc.loadPresetFile (outer).isEmpty() && ear.programNameHeard == "Outer Name" && rig.proc.currentPatchName() == "Outer Name",
             "a preset file loaded is named after the file by the time the host is told (\"" + ear.programNameHeard + "\")");
@@ -1952,7 +1972,7 @@ void sampleNamesKept()
 {
    #if JUCE_MAC || JUCE_LINUX
     Rig rig;
-    const juce::File dir = juce::File::createTempFile ("").getSiblingFile ("cnoidal-names");
+    const juce::File dir = runTemp().getChildFile ("cnoidal-names");
     dir.createDirectory();
     const juce::File colon = dir.getChildFile ("Kick 12:8.wav");
     writeWav (colon, 48000, 1, 16, 48000 * 2, 48000 * 2);
@@ -2625,7 +2645,7 @@ void presetLoading()
     // a preset with a long sample of the user's own
     Rig rig;
     rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
-    const juce::File wav = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cnoidal-long-sample.wav");
+    const juce::File wav = runTemp().getChildFile ("cnoidal-long-sample.wav");
     {
         juce::AudioBuffer<float> audio (2, 48000 * 60);
         for (int i = 0; i < audio.getNumSamples(); ++i) audio.setSample (0, i, std::sin ((float) i * 0.05f) * 0.5f), audio.setSample (1, i, audio.getSample (0, i));
@@ -2938,6 +2958,7 @@ int processorTests (const juce::StringArray& args)
         return 2;
     }
 
+    runTemp().deleteRecursively();
     std::cout << checks << " checks, " << failures << " failed, " << pending << " cases pending" << std::endl;
     return failures == 0 ? 0 : 1;
 }
