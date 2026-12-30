@@ -82,7 +82,7 @@ namespace SeqP { enum : int { Steps, Sync, Rate, Div, Mode, Dir, Glide, Swing, S
 namespace pid { enum : int {
     MasterVolume, MasterTune, Transpose, PolyVoices, VoiceMode, GlideTime, GlideLegato, BendUp, BendDown,
     VelSens, AmpLevel, VoicePan, LimiterOn, Oversample, MpeOn, MpeBend, FilterRouting,
-    Macro1, Macro2, Macro3, Macro4,
+    Macro1, Macro2, Macro3, Macro4, Macro5, Macro6, Macro7, Macro8,
     SubOn, SubShape, SubOctave, SubLevel, SubPan, SubFilterBal, SubDirect,
     NoiseOn, NoiseType, NoiseLevel, NoisePan, NoiseColor, NoiseWidth, NoiseFilterBal, NoiseDirect,
     ArpOn, ArpMode, ArpOctaves, ArpRate, ArpGate, ArpSwing, ArpHold,

@@ -27,10 +27,12 @@ struct Transport
     bool   playing = false;
 };
 
-// Pitch of every key in MIDI note numbers (fractions allowed), for micro-tuning.
+// Pitch of every key in MIDI note numbers (fractions allowed), for micro-tuning. A silent key
+// (one a keyboard mapping leaves out) plays nothing.
 struct Tuning
 {
     float pitch[128];
+    bool silent[128] {};
     Tuning() noexcept { for (int i = 0; i < 128; ++i) pitch[i] = (float) i; }
 };
 

@@ -62,6 +62,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
+    bool shownModule (CnoidalProcessor::Module& kind, int& index) const override  { kind = CnoidalProcessor::Module::Osc; index = osc; return true; }
 
     static constexpr int kNormalHeight = 98, kOpenHeight = 238, kFoldedHeight = 28;
     static constexpr int kLeftWidth = 166, kRightX = 186;      // the source column, and where the controls start
@@ -114,9 +115,12 @@ public:
     ~FilterPanel() override;
     void resized() override;
 
+    bool shownModule (CnoidalProcessor::Module& kind, int& index) const override  { kind = CnoidalProcessor::Module::Filter; index = filter; return true; }
+
 private:
     void typeChanged();
 
+    const int filter;
     ChoiceBox type;
     FilterDisplay display;
     Fader* morph = nullptr;
@@ -130,6 +134,7 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     void select (int index);
+    bool shownModule (CnoidalProcessor::Module& kind, int& index) const override  { kind = CnoidalProcessor::Module::Env; index = selected; return true; }
 
 private:
     juce::OwnedArray<ModChip> tabs;
@@ -146,6 +151,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void select (int index);
+    bool shownModule (CnoidalProcessor::Module& kind, int& index) const override
+    {
+        kind = seqSelected() ? CnoidalProcessor::Module::Seq : CnoidalProcessor::Module::Lfo;
+        index = seqSelected() ? selected - cno::kNumLfos : selected;
+        return true;
+    }
 
 private:
     struct Set
@@ -189,14 +200,20 @@ public:
     ~MacroPanel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void showMacro (int macro);             // turns to the page of four that holds it
+
+    static constexpr int kPerPage = 4;
 
 private:
     void patchChanged() override;
     void beginRename (int macro);
     void endRename (bool keep);
+    void showPage (int index);
 
     juce::OwnedArray<Fader> faders;
     juce::OwnedArray<ModChip> chips;
+    Segmented pages { { juce::String::fromUTF8 ("1\xe2\x80\x93" "4"), juce::String::fromUTF8 ("5\xe2\x80\x93" "8") } };
+    int page = 0;
     std::unique_ptr<juce::TextEditor> editor;
     int renaming = -1;
     bool closing = false;
@@ -255,8 +272,36 @@ public:
     void drawBlackNote (int note, juce::Graphics&, juce::Rectangle<float> area, bool isDown, bool isOver, juce::Colour fill) override;
 };
 
+// TEMPO in the standalone app, where no song sets it: drag up or down (with Shift, in tenths),
+// turn the wheel, or double-click (or Alt-click) to type a number.
+class TempoBox : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit TempoBox (UiContext&);
+    ~TempoBox() override;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
+    void set (float bpm);                   // kept within the processor's range
+    juce::String text() const;              // "120" or "92.5"
+    std::function<void()> onChange;
+
+private:
+    void startTextEntry();
+    void closeTextEntry();
+
+    UiContext& ctx;
+    float dragStart = 0.0f;
+    std::unique_ptr<juce::TextEditor> entry;
+    bool closing = false;
+};
+
 // The Play row along the bottom of the window: voice settings and the keyboard.
-class KeyboardStrip : public juce::Component
+class KeyboardStrip : public juce::Component, private UiContext::Listener
 {
 public:
     explicit KeyboardStrip (UiContext&);
@@ -269,12 +314,22 @@ public:
 
 private:
     void showOctave();
+    void showTempo();
+    void patchChanged() override;           // (the tuning is shown with the sound)
+    void showTuning();
+    void showTuningMenu();
+    void chooseTuningFile (bool keyMap);
 
     UiContext& ctx;
     GridPanel voice;
     ChartKeyboard keyboard;
     FlatButton octaveDown, octaveUp;
     juce::Rectangle<float> octaveLabel, octaveValue;
+    FlatButton tempoDown, tempoUp;          // (only in the standalone app)
+    TempoBox tempo;
+    juce::Rectangle<float> tempoLabel;
+    FlatButton tuning { "TUNING" };         // the scale and keyboard mapping: lit when not the usual ones
+    std::unique_ptr<juce::FileChooser> chooser;
     int number = 5;
 };
 

@@ -1,6 +1,7 @@
 #include "SynthPanels.h"
 
 #include "Plugin/Library.h"
+#include "Engine/Scala.h"
 
 namespace cnoidal
 {
@@ -390,7 +391,7 @@ void OscPanel::paint (juce::Graphics& g)
 
 void OscPanel::mouseUp (const juce::MouseEvent& e)
 {
-    if (letterArea().contains (e.getPosition()) && e.mouseWasClicked() && onMore)
+    if (letterArea().contains (e.getPosition()) && e.mouseWasClicked() && ! e.mods.isPopupMenu() && onMore)
         onMore();
 }
 
@@ -621,6 +622,7 @@ void OscPanel::chooseFile (bool wavetable)
 // =============================================================================================
 FilterPanel::FilterPanel (UiContext& c, int f)
     : GridPanel (c, "FILTER " + juce::String (f + 1), cno::filterParam (f, cno::FltP::On)),
+      filter (f),
       type (c, cno::filterParam (f, cno::FltP::Type)),
       display (c, FilterIds { cno::filterParam (f, cno::FltP::On), cno::filterParam (f, cno::FltP::Type), cno::filterParam (f, cno::FltP::Cutoff),
                               cno::filterParam (f, cno::FltP::Res), cno::filterParam (f, cno::FltP::Drive), cno::filterParam (f, cno::FltP::Morph) })
@@ -1065,7 +1067,39 @@ MacroPanel::MacroPanel (UiContext& c) : Panel (c, "MACROS")
         chips.add (chip);
         addAndMakeVisible (chip);
     }
+
+    // four at a time, as the envelopes and LFOs are shown one at a time
+    pages.underline = true;
+    pages.packed = true;
+    pages.textHeight = 10.0f;
+    pages.setComponentID ("macroPages");
+    pages.setTitle ("Macros shown");
+    pages.onSelect = [this] (int index) { showPage (index); };
+    addAndMakeVisible (pages);
+    showPage (0);
     ctx.addListener (this);
+}
+
+void MacroPanel::showPage (int index)
+{
+    page = juce::jlimit (0, (faders.size() - 1) / kPerPage, index);
+    pages.setSelected (page);
+    for (int i = 0; i < faders.size(); ++i)
+    {
+        const bool shown = i / kPerPage == page;
+        faders[i]->setVisible (shown);
+        chips[i]->setVisible (shown);
+    }
+    if (editor != nullptr && renaming / kPerPage != page)
+        endRename (true);
+    resized();
+    repaint();
+}
+
+void MacroPanel::showMacro (int macro)
+{
+    if (juce::isPositiveAndBelow (macro, faders.size()))
+        showPage (macro / kPerPage);
 }
 
 MacroPanel::~MacroPanel()
@@ -1086,6 +1120,8 @@ void MacroPanel::paint (juce::Graphics& g)
     Panel::paint (g);
     for (int i = 0; i < chips.size(); ++i)
     {
+        if (! chips[i]->isVisible())
+            continue;
         const auto chip = chips[i]->getBounds().toFloat();
         drawValue (g, modCode (cno::ModSrc::Macro1 + i), juce::Rectangle<float> (chip.getX(), chip.getBottom() + 1.0f, chip.getWidth(), 13.0f),
                    col::slate, juce::Justification::centred, 10.0f);
@@ -1095,14 +1131,15 @@ void MacroPanel::paint (juce::Graphics& g)
 void MacroPanel::resized()
 {
     Panel::resized();
-    const int gap = 8, n = faders.size();
+    const int gap = 8, n = kPerPage;
     const float w = (float) (getWidth() - gap * (n - 1)) / (float) n;
-    for (int i = 0; i < n; ++i)
+    for (int i = 0; i < faders.size(); ++i)
     {
-        const int x = juce::roundToInt ((w + (float) gap) * (float) i), cw = juce::roundToInt (w);
+        const int x = juce::roundToInt ((w + (float) gap) * (float) (i % n)), cw = juce::roundToInt (w);
         faders[i]->setBounds (x, 24, cw, 106);
         chips[i]->setBounds (x - gap / 2, 132, cw + gap, 15);
     }
+    pages.setBounds (getWidth() - 70, titleTop, 70, kTitleHeight);
 }
 
 void MacroPanel::beginRename (int macro)
@@ -1260,6 +1297,7 @@ SynthPage::SynthPage (UiContext& c) : ctx (c), scope (c), meter (c), modBar (c),
         if (source >= ModSrc::Env1 && source <= ModSrc::Env4) envs.select (source - ModSrc::Env1);
         if (source >= ModSrc::Lfo1 && source <= ModSrc::Lfo4) lfos.select (source - ModSrc::Lfo1);
         if (source >= ModSrc::Seq1 && source <= ModSrc::Seq2) lfos.select (kNumLfos + source - ModSrc::Seq1);
+        if (source >= ModSrc::Macro1 && source < ModSrc::Macro1 + kNumMacros) macros.showMacro (source - ModSrc::Macro1);
     };
 
     openOsc (ctx.proc.uiOpenOsc.load());
@@ -1365,10 +1403,151 @@ void ChartKeyboard::drawBlackNote (int, juce::Graphics& g, juce::Rectangle<float
 }
 
 // =============================================================================================
+TempoBox::TempoBox (UiContext& c) : ctx (c)
+{
+    setComponentID ("tempo");                           // for the tools
+    setTitle ("Tempo");
+    setTooltip ("Tempo for the synced LFOs, sequencers, arpeggiator and delay. Drag, or double-click to type.");
+    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+}
+
+TempoBox::~TempoBox()
+{
+    closing = true;
+    entry.reset();
+}
+
+juce::String TempoBox::text() const
+{
+    const float bpm = ctx.proc.ownTempo.load();
+    return juce::exactlyEqual (bpm, std::round (bpm)) ? juce::String (juce::roundToInt (bpm)) : juce::String (bpm, 1);
+}
+
+void TempoBox::set (float bpm)
+{
+    const float before = ctx.proc.ownTempo.load();
+    ctx.proc.setOwnTempo (bpm);
+    if (juce::exactlyEqual (before, ctx.proc.ownTempo.load()))
+        return;
+    repaint();
+    if (auto* h = getAccessibilityHandler())
+        h->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+    if (onChange)
+        onChange();
+}
+
+void TempoBox::paint (juce::Graphics& g)
+{
+    drawValue (g, text(), getLocalBounds().toFloat(), col::ink, juce::Justification::centred);
+}
+
+void TempoBox::mouseDown (const juce::MouseEvent& e)
+{
+    dragStart = ctx.proc.ownTempo.load();
+    if (e.mods.isAltDown())                             // as on every fader
+        startTextEntry();
+}
+
+void TempoBox::mouseDrag (const juce::MouseEvent& e)
+{
+    const float perPixel = e.mods.isShiftDown() ? 0.1f : 0.5f;     // up is faster
+    const float moved = (float) -e.getDistanceFromDragStartY() * perPixel;
+    set (e.mods.isShiftDown() ? dragStart + moved : dragStart + std::round (moved));
+}
+
+void TempoBox::mouseDoubleClick (const juce::MouseEvent&)
+{
+    startTextEntry();
+}
+
+void TempoBox::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    if (! juce::exactlyEqual (w.deltaY, 0.0f))
+        set (std::round (ctx.proc.ownTempo.load()) + (w.deltaY > 0.0f ? 1.0f : -1.0f));
+}
+
+void TempoBox::startTextEntry()
+{
+    auto* root = uiRoot (this);
+    if (root == nullptr || entry != nullptr)
+        return;
+
+    closing = false;
+    entry = std::make_unique<juce::TextEditor>();
+    entry->setFont (monoFont (12.0f));
+    entry->setJustification (juce::Justification::centred);
+    entry->setIndents (2, 2);
+    entry->setInputRestrictions (6, "0123456789.,");
+    entry->setText (text(), false);
+    entry->setSelectAllWhenFocused (true);
+    const auto place = root->getLocalArea (this, getLocalBounds());
+    entry->setBounds (juce::Rectangle<int> (juce::jmax (60, place.getWidth()), 22).withCentre (place.getCentre())
+                          .constrainedWithin (root->getLocalBounds()));
+    root->addAndMakeVisible (*entry);
+    entry->grabKeyboardFocus();
+
+    entry->onReturnKey = [this]
+    {
+        const juce::String typed = entry->getText().trim().replaceCharacter (',', '.');
+        const double bpm = typed.getDoubleValue();
+        if (! typed.containsOnly ("0123456789.") || typed.isEmpty() || bpm < CnoidalProcessor::kMinTempo || bpm > CnoidalProcessor::kMaxTempo)
+        {
+            if (ctx.showMessage)
+                ctx.showMessage ("The tempo goes from " + juce::String (juce::roundToInt (CnoidalProcessor::kMinTempo)) + " to "
+                                 + juce::String (juce::roundToInt (CnoidalProcessor::kMaxTempo)) + " beats a minute");
+            entry->selectAll();
+            return;
+        }
+        set ((float) bpm);
+        closeTextEntry();
+    };
+    entry->onEscapeKey = [this] { closeTextEntry(); };
+    entry->onFocusLost = [this] { closeTextEntry(); };
+}
+
+void TempoBox::closeTextEntry()
+{
+    if (closing || entry == nullptr)
+        return;
+    closing = true;
+    entry->setVisible (false);
+    juce::Component::SafePointer<TempoBox> self (this);
+    juce::MessageManager::callAsync ([self]
+    {
+        if (self != nullptr)
+        {
+            self->entry.reset();
+            self->closing = false;
+        }
+    });
+}
+
+std::unique_ptr<juce::AccessibilityHandler> TempoBox::createAccessibilityHandler()
+{
+    struct Value final : public juce::AccessibilityValueInterface
+    {
+        explicit Value (TempoBox& b) : box (b) {}
+        bool isReadOnly() const override                        { return false; }
+        double getCurrentValue() const override                 { return box.ctx.proc.ownTempo.load(); }
+        juce::String getCurrentValueAsString() const override   { return box.text() + " BPM"; }
+        void setValue (double v) override                       { box.set ((float) v); }
+        void setValueAsString (const juce::String& t) override  { box.set ((float) t.getDoubleValue()); }
+        AccessibleValueRange getRange() const override
+        {
+            return AccessibleValueRange ({ CnoidalProcessor::kMinTempo, CnoidalProcessor::kMaxTempo }, 1.0);
+        }
+        TempoBox& box;
+    };
+    return std::make_unique<juce::AccessibilityHandler> (*this, juce::AccessibilityRole::slider, juce::AccessibilityActions(),
+                                                         juce::AccessibilityHandler::Interfaces { std::make_unique<Value> (*this) });
+}
+
+// =============================================================================================
 KeyboardStrip::KeyboardStrip (UiContext& c)
     : ctx (c),
       voice (c, {}),
-      keyboard (c.proc.keyboardState)
+      keyboard (c.proc.keyboardState),
+      tempo (c)
 {
     using namespace cno;
     voice.setGrid (0, 0, 132, Fader::kLineHeight, 42, 18);
@@ -1398,6 +1577,110 @@ KeyboardStrip::KeyboardStrip (UiContext& c)
     for (auto* b : { &octaveDown, &octaveUp })
         addAndMakeVisible (*b);
     showOctave();
+
+    // TEMPO < 120 >: only where no host sets it
+    if (ctx.proc.showsOwnTempo())
+    {
+        tempoDown.drawIcon = octaveDown.drawIcon;
+        tempoUp.drawIcon = octaveUp.drawIcon;
+        tempoDown.setComponentID ("tempoDown");
+        tempoUp.setComponentID ("tempoUp");
+        tempoDown.setTitle ("Tempo down");
+        tempoUp.setTitle ("Tempo up");
+        tempoDown.setTooltip ("One beat a minute slower");
+        tempoUp.setTooltip ("One beat a minute faster");
+        tempoDown.onClick = [this] { tempo.set (std::ceil (ctx.proc.ownTempo.load()) - 1.0f); };
+        tempoUp.onClick   = [this] { tempo.set (std::floor (ctx.proc.ownTempo.load()) + 1.0f); };
+        tempo.onChange = [this] { showTempo(); };
+        for (juce::Component* t : { (juce::Component*) &tempoDown, (juce::Component*) &tempo, (juce::Component*) &tempoUp })
+            addAndMakeVisible (t);
+        showTempo();
+    }
+
+    // TUNING: a scale and keyboard mapping, built in or from Scala files
+    tuning.setComponentID ("tuning");
+    tuning.onClick = [this] { showTuningMenu(); };
+    addAndMakeVisible (tuning);
+    showTuning();
+    ctx.addListener (this);
+}
+
+void KeyboardStrip::patchChanged()
+{
+    showTuning();
+}
+
+void KeyboardStrip::showTuning()
+{
+    const juce::String scale = ctx.proc.scaleName(), map = ctx.proc.keyMapName();
+    const bool usual = scale.isEmpty() && map.isEmpty();
+    const juce::String now = (scale.isEmpty() ? juce::String ("12 equal steps") : scale) + (map.isEmpty() ? juce::String() : ", mapped by " + map);
+    if (tuning.lit != ! usual)
+    {
+        tuning.lit = ! usual;
+        tuning.repaint();
+    }
+    tuning.setTooltip ("Tuning: " + now + ". Click to choose a scale or load a Scala file.");
+    tuning.setTitle ("Tuning: " + now);
+}
+
+void KeyboardStrip::showTuningMenu()
+{
+    const juce::String scale = ctx.proc.scaleName(), map = ctx.proc.keyMapName();
+    juce::Component::SafePointer<KeyboardStrip> self (this);
+    const auto use = [self] (const juce::String& error)
+    {
+        if (self == nullptr) return;
+        self->showTuning();
+        if (error.isNotEmpty() && self->ctx.showMessage)
+            self->ctx.showMessage (error);
+    };
+
+    juce::PopupMenu m;
+    m.addSectionHeader ("Scale");
+    m.addItem ("12 equal steps (as usual)", true, scale.isEmpty(), [self, use] { if (self != nullptr) { self->ctx.proc.resetScale(); use ({}); } });
+    bool builtIn = false;
+    for (const auto& s : cno::builtInScales())
+    {
+        const juce::String name (s.name), text (s.scl);
+        builtIn = builtIn || name == scale;
+        m.addItem (name, true, name == scale, [self, use, name, text] { if (self != nullptr) use (self->ctx.proc.setScale (text, name)); });
+    }
+    if (scale.isNotEmpty() && ! builtIn)
+        m.addItem (scale, false, true, [] {});
+    m.addItem ("Load a Scala scale (.scl)...", [self] { if (self != nullptr) self->chooseTuningFile (false); });
+    m.addSectionHeader ("Keyboard mapping");
+    m.addItem ("Middle C plays the first note", true, map.isEmpty(), [self, use] { if (self != nullptr) { self->ctx.proc.resetKeyMap(); use ({}); } });
+    if (map.isNotEmpty())
+        m.addItem (map, false, true, [] {});
+    m.addItem ("Load a keyboard mapping (.kbm)...", [self] { if (self != nullptr) self->chooseTuningFile (true); });
+    m.showMenuAsync (menuOptions (&tuning));
+}
+
+void KeyboardStrip::chooseTuningFile (bool keyMap)
+{
+    chooser = std::make_unique<juce::FileChooser> (keyMap ? "Load a Scala keyboard mapping" : "Load a Scala scale",
+                                                   juce::File::getSpecialLocation (juce::File::userHomeDirectory), keyMap ? "*.kbm" : "*.scl");
+    juce::Component::SafePointer<KeyboardStrip> self (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [self] (const juce::FileChooser& fc)
+                          {
+                              const auto file = fc.getResult();
+                              if (self == nullptr || ! file.existsAsFile())
+                                  return;
+                              const juce::String error = self->ctx.proc.loadTuningFile (file);
+                              self->showTuning();
+                              if (self->ctx.showMessage)
+                                  self->ctx.showMessage (error.isNotEmpty() ? error : "Tuning: " + file.getFileNameWithoutExtension());
+                          });
+}
+
+void KeyboardStrip::showTempo()
+{
+    const float bpm = ctx.proc.ownTempo.load();
+    tempoDown.setEnabled (bpm > CnoidalProcessor::kMinTempo);
+    tempoUp.setEnabled (bpm < CnoidalProcessor::kMaxTempo);
+    repaint();
 }
 
 void KeyboardStrip::shiftOctave (int delta)
@@ -1433,6 +1716,7 @@ void KeyboardStrip::showOctave()
 // and the note went on sounding with nothing left to release it.
 KeyboardStrip::~KeyboardStrip()
 {
+    ctx.removeListener (this);
     ctx.proc.releaseClickedKeys();
 }
 
@@ -1444,6 +1728,8 @@ void KeyboardStrip::paint (juce::Graphics& g)
 
     const int octave = ctx.proc.uiKeyboardOctave.load();
     drawLabel (g, "OCTAVE", octaveLabel, col::slate, juce::Justification::centredRight);
+    if (tempo.isVisible())
+        drawLabel (g, "TEMPO", tempoLabel, col::slate, juce::Justification::centredRight);
     drawValue (g, octave > 0 ? "+" + juce::String (octave) : juce::String (octave), octaveValue, col::ink, juce::Justification::centred);
 }
 
@@ -1460,6 +1746,11 @@ void KeyboardStrip::resized()
     octaveValue = { 404.0f, 9.0f, 30.0f, 22.0f };
     octaveDown.setBounds (382, 9, 22, 22);
     octaveLabel = { 300.0f, 9.0f, 78.0f, 22.0f };
+    tempoUp.setBounds (270, 9, 22, 22);                 // TEMPO < 120 > before it, in the standalone app
+    tempo.setBounds (226, 9, 44, 22);
+    tempoDown.setBounds (204, 9, 22, 22);
+    tempoLabel = { 130.0f, 9.0f, 70.0f, 22.0f };
+    tuning.setBounds (90, 9, 60, 22);                   // after the heading (and before TEMPO's label, which is set right)
     const juce::Rectangle<int> keys (480, 12, getWidth() - 480 - 24, getHeight() - 12 - 14);
     keyboard.setBounds (keys);
     keyboard.setKeyWidth ((float) keys.getWidth() / 29.0f);         // 29 white keys, C to C four octaves up

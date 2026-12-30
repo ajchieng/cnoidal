@@ -8,6 +8,8 @@
 
 #include <deque>
 #include <functional>
+#include <memory>
+#include <vector>
 
 namespace cnoidal
 {
@@ -16,6 +18,14 @@ struct ParamChange
 {
     int id = 0;
     float before = 0.0f, after = 0.0f;         // real values
+};
+
+// A whole sound kept aside: the other side of A/B compare.
+struct KeptSound
+{
+    Patch patch;
+    std::vector<float> values;                 // every parameter, real values
+    bool user = false, modified = false;       // from the user's folder; changed since it was loaded or saved
 };
 
 struct Edit
@@ -32,6 +42,12 @@ struct Edit
     bool userBefore = false, userAfter = false;
     bool modifiedBefore = false, modifiedAfter = false;
     juce::uint32 time = 0;
+
+    // A/B compare: which side was playing, and the sound kept on the other side, before and after.
+    // Such a step never joins another.
+    bool compare = false;
+    int slotBefore = 0, slotAfter = 0;
+    std::shared_ptr<const KeptSound> otherBefore, otherAfter;
 };
 
 class EditHistory

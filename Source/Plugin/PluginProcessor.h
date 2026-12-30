@@ -172,6 +172,32 @@ public:
     void holdUndoGroup (bool mouseIsDown);                   // one press of the mouse is one step
     int  historyVersion() const noexcept                     { return historyChanges.load (std::memory_order_relaxed); }
 
+    // ---- A/B compare (message thread) ----
+    // Two sounds side by side: the one playing, A or B, and the other, kept whole. Switching puts
+    // the other in place and keeps this one, as one step of undo (undoing it switches back). The
+    // first switch to B starts it as a copy of A. Both are saved with the project; a preset loads
+    // into the side that is playing.
+    int  compareSlot() const noexcept                        { return compareAt.load (std::memory_order_relaxed); }    // 0: A, 1: B
+    bool hasOtherSound() const;                              // false until the first switch
+    juce::String otherSoundName() const;                     // the name of the sound on the other side
+    bool switchCompare();                                    // false if the other sound could not be put in place
+    void copyToOtherSide();                                  // the other side becomes a copy of this sound (one step of undo)
+    static juce::String compareName (int slot)               { return slot == 0 ? "A" : "B"; }
+
+    // ---- copy and paste of one module (message thread) ----
+    // An oscillator (with its wavetable or sample), a filter, an envelope, an LFO (with its
+    // shape), a step sequencer (with its pattern) or an effect, as text for the clipboard; and
+    // such text put into a module of the same kind, here or in another instance, as one step of
+    // undo. An effect goes only into the same effect. Routes stay where they are: what modulates
+    // a module, and what it modulates, belongs to the sound around it.
+    enum class Module { Osc, Filter, Env, Lfo, Seq, Fx };
+    static int moduleCount (Module) noexcept;
+    static juce::String moduleName (Module, int index);     // "Osc B", "Filter 1", "Env 2", "LFO 3", "Seq 1", "Reverb"
+    juce::String copyModule (Module, int index) const;      // empty if there is no such module
+    // What clipboard text holds: false if it is not a module copied from Cnoidal.
+    static bool readModuleClip (const juce::String& text, Module& kind, int& index);
+    juce::String pasteModule (Module, int index, const juce::String& text);     // an error, or empty
+
     // ---- MIDI learn ----
     // The assignments themselves are in ControllerMap (shared by every instance).
     void learnController (int paramId);                      // the next controller that moves gets it; -1 cancels
@@ -208,6 +234,28 @@ public:
     static constexpr int kKeyboardOctaveLimit = 3;  // -3 starts at note 0, +3 ends at note 120
     std::atomic<int>   uiKeyboardOctave { 0 };
     std::atomic<float> cpuLoad { 0.0f };
+
+    // The tempo the synced LFOs, sequencers, arpeggiator and delay follow while the host gives
+    // none. The standalone app has no song, so this is its tempo. Saved with the project.
+    static constexpr float kMinTempo = 20.0f, kMaxTempo = 300.0f, kDefaultTempo = 120.0f;
+    std::atomic<float> ownTempo { kDefaultTempo };
+    void setOwnTempo (float bpm) noexcept;                   // kept within the range, to a tenth of a beat
+    // The window shows TEMPO in the standalone app, where nothing else sets it (and for the tools).
+    bool showsOwnTempo() const noexcept                      { return wrapperType == wrapperType_Standalone || ownTempoShown; }
+    bool ownTempoShown = false;
+
+    // ---- tuning (message thread) ----
+    // A Scala scale (.scl) and keyboard mapping (.kbm): the pitch of every key. Like MPE it
+    // belongs to the project, not to the sound: a preset plays in the tuning that is set (both
+    // sides of A/B too), and the project saves it. Without a mapping, middle C plays the scale's
+    // first note at its usual pitch. Not a step of undo.
+    juce::String loadTuningFile (const juce::File&);         // a .scl or a .kbm; an error, or empty
+    juce::String setScale (const juce::String& scl, const juce::String& name);       // an error, or empty
+    juce::String setKeyMap (const juce::String& kbm, const juce::String& name);
+    void resetScale();                                       // twelve equal steps
+    void resetKeyMap();                                      // the usual mapping
+    juce::String scaleName() const;                          // empty for twelve equal steps
+    juce::String keyMapName() const;                         // empty for the usual mapping
 
     // Not empty when the host handed over a state this version cannot read (one saved by a newer
     // Cnoidal): what to tell the player. That state is saved back unchanged until something is edited.
@@ -274,6 +322,18 @@ private:
     std::unique_ptr<ParamWatcher> watcher;
     std::vector<int> idOfIndex;                     // the host's parameter index -> our parameter id
 
+    // ---- A/B compare ----
+    std::shared_ptr<const KeptSound> keepCurrent() const;   // the sound playing now, whole (stateLock)
+    std::shared_ptr<const KeptSound> otherSound;            // the other side; empty until the first switch (stateLock)
+    std::atomic<int> compareAt { 0 };
+    int compareSteps = 0;                                    // for the steps' keys: no two are joined
+    int pastes = 0;                                          // the same, for module pastes
+
+    // ---- tuning ----
+    struct TuningFiles { juce::String scl, sclName, kbm, kbmName; };
+    TuningFiles tuningFiles;                                 // the texts the tuning was made from (stateLock)
+    juce::String useTuning (const TuningFiles&);             // made and sent to the engine; an error, or empty
+
     // ---- undo ----
     mutable juce::CriticalSection historyLock;
     EditHistory history;
@@ -335,6 +395,7 @@ private:
     std::vector<float> scratch;
     int scratchSize = 0;
     double lastBpm = 120.0;
+    bool hostTempoSeen = false;                     // the host has given a tempo: ownTempo is not used (audio thread)
 
     // preset loads from the window (message thread)
     std::unique_ptr<juce::ThreadPool> loader;

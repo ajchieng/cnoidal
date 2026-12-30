@@ -33,6 +33,17 @@ private:
     void importPreset();
     void exportPreset();
     void updateHistoryButtons();
+    void updateCompareButtons();
+    void showCompareMenu();
+
+    // A or B of A/B compare: a click switches to it, a right-click offers to copy one to the other.
+    struct SideButton : public FlatButton
+    {
+        using FlatButton::FlatButton;
+        std::function<void()> onRightClick;
+        void mouseDown (const juce::MouseEvent& e) override;
+        void mouseUp (const juce::MouseEvent& e) override;
+    };
 
     UiContext& ctx;
    #if CNOIDAL_ASSIST
@@ -41,11 +52,12 @@ private:
     Segmented tabs { { "VOICE", "EFFECTS", "ROUTING" } };
    #endif
     FlatButton previous, next, name, save { "SAVE" }, menu, undo, redo;
+    SideButton sideA { "A" }, sideB { "B" };
     Fader master;
     juce::Rectangle<int> presetBox;
     juce::String presetName, presetNumber, presetCategory;
     bool modified = false, browserOpen = false;
-    int voices = -1, cpu = -1, historySeen = -1;
+    int voices = -1, cpu = -1, historySeen = -1, compareSeen = -1;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 

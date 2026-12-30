@@ -413,14 +413,14 @@ struct SeqState
 // Modulation matrix
 // =============================================================================================
 namespace ModSrc { enum : int {
-    None, Env1, Env2, Env3, Env4, Lfo1, Lfo2, Lfo3, Lfo4, Macro1, Macro2, Macro3, Macro4,
+    None, Env1, Env2, Env3, Env4, Lfo1, Lfo2, Lfo3, Lfo4, Macro1, Macro2, Macro3, Macro4, Macro5, Macro6, Macro7, Macro8,
     Velocity, KeyTrack, ModWheel, Aftertouch, PitchBend, Random, Slide, Seq1, Seq2, Count }; }
 
 inline const char* modSourceName (int s) noexcept
 {
     static const char* const n[ModSrc::Count] = {
         "None", "Env 1", "Env 2", "Env 3", "Env 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4",
-        "Macro 1", "Macro 2", "Macro 3", "Macro 4",
+        "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Macro 5", "Macro 6", "Macro 7", "Macro 8",
         "Velocity", "Key Track", "Mod Wheel", "Aftertouch", "Pitch Bend", "Random", "MPE Slide", "Seq 1", "Seq 2" };
     return n[clampi (s, 0, ModSrc::Count - 1)];
 }
@@ -429,7 +429,7 @@ inline const char* modSourceId (int s) noexcept
 {
     static const char* const n[ModSrc::Count] = {
         "none", "env1", "env2", "env3", "env4", "lfo1", "lfo2", "lfo3", "lfo4",
-        "macro1", "macro2", "macro3", "macro4",
+        "macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8",
         "velocity", "keytrack", "modwheel", "aftertouch", "pitchbend", "random", "slide", "seq1", "seq2" };
     return n[clampi (s, 0, ModSrc::Count - 1)];
 }
@@ -448,13 +448,13 @@ inline const int* modSourceMenuOrder (int& count) noexcept
     static const int order[] = {
         ModSrc::Env1, ModSrc::Env2, ModSrc::Env3, ModSrc::Env4,
         ModSrc::Lfo1, ModSrc::Lfo2, ModSrc::Lfo3, ModSrc::Lfo4, ModSrc::Seq1, ModSrc::Seq2,
-        ModSrc::Macro1, ModSrc::Macro2, ModSrc::Macro3, ModSrc::Macro4,
+        ModSrc::Macro1, ModSrc::Macro2, ModSrc::Macro3, ModSrc::Macro4, ModSrc::Macro5, ModSrc::Macro6, ModSrc::Macro7, ModSrc::Macro8,
         ModSrc::Velocity, ModSrc::KeyTrack, ModSrc::ModWheel, ModSrc::Aftertouch, ModSrc::PitchBend, ModSrc::Random, ModSrc::Slide };
     static_assert (sizeof (order) / sizeof (order[0]) == ModSrc::Count - 1, "every source once");
     count = (int) (sizeof (order) / sizeof (order[0]));
     return order;
 }
-inline bool modSourceEndsGroup (int s) noexcept { return s == ModSrc::Env4 || s == ModSrc::Seq2 || s == ModSrc::Macro4; }
+inline bool modSourceEndsGroup (int s) noexcept { return s == ModSrc::Env4 || s == ModSrc::Seq2 || s == ModSrc::Macro8; }
 
 // Sources that naturally swing both ways around their rest position.
 inline bool modSourceIsBipolar (int s) noexcept

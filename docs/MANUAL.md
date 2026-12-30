@@ -19,6 +19,7 @@ an Audio Unit, VST3 and CLAP plug-in and as an application of its own.
 - [Arpeggiator](#arpeggiator)
 - [Effects](#effects)
 - [Voices and global settings](#voices-and-global-settings)
+- [Tuning](#tuning)
 - [Presets](#presets)
 - [Asking for a sound](#asking-for-a-sound)
 - [Automation and MIDI](#automation-and-midi)
@@ -64,8 +65,8 @@ you no longer want them ([Files and folders](#files-and-folders)).
 
 1. Click the preset name at the top to open the browser, pick a category on the left and click
    through a few presets. Double-click one, or press Esc, to close the browser.
-2. Play. The four **MACROS** in section 04 Motion are the controls each preset's author
-   thought you would reach for first.
+2. Play. **MACROS** 1 to 4 in section 04 Motion are the controls each preset's author
+   thought you would reach for first (5 to 8 are left for you).
 3. Move **CUTOFF** in FILTER 1. Drag along any fader (or up and down on it); hold Shift for
    fine steps.
 4. Make it move: drag the **L1** code from the code bar (the row of boxed codes at the top of
@@ -84,10 +85,10 @@ has a short code (E1, L1, M1, Vel ...) that marks the controls it moves.
 
 **The bar along the top** holds, from left to right: the four page tabs (VOICE, EFFECTS,
 ROUTING, ASK), the preset box (arrows on either side of the preset's number, name and category),
-SAVE, the undo and redo arrows, the `•••` menu, the number of voices sounding, the processor
+SAVE, **A** and **B** ([A/B compare](#ab-compare)), the undo and redo arrows, the `•••` menu, the number of voices sounding, the processor
 load, and the MASTER volume.
 
-The `•••` menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open
+The `•••` menu has: New sound, Save preset, Copy A to B (or B to A), Undo, Redo, Import preset, Export preset, Open
 preset folder, Window size, Night chart, MIDI controllers, Stop all notes, User manual (this
 text, opened in your browser), Licences (Cnoidal's own, the GNU AGPL, then those of the
 third-party software it is built with), and About.
@@ -109,7 +110,8 @@ computer: see [Asking for a sound](#asking-for-a-sound).
 **The Play row along the bottom** has the voice settings and a keyboard you can click. It stays
 in view when the preset browser or the wavetable editor is open, so you can play while you
 choose or draw. The keyboard shows four octaves, C1 to C5; the arrows by **OCTAVE** move them
-an octave down or up, as far as C-2 to C2 or C5 to C9.
+an octave down or up, as far as C-2 to C2 or C5 to C9. **TUNING** chooses the scale the keys
+play ([Tuning](#tuning)), and in the standalone application **TEMPO** sets the tempo.
 
 **Night chart** in the `•••` menu switches the whole window to light ink on a dark chart, which
 is easier on the eyes in a dark studio. The choice is remembered for every Cnoidal window.
@@ -132,6 +134,7 @@ windows open at from then on.
 | Remove a modulation | Double-click that tag |
 | Take back a change | The undo arrow in the top bar: see [Undo and redo](#undo-and-redo) |
 | Move it from a MIDI controller | Right-click > Learn MIDI controller, then move the knob or fader on the controller: see [MIDI learn](#midi-learn) |
+| Copy a whole oscillator, filter, envelope, LFO, sequencer or effect, or paste one | Right-click its title or an empty part of it: see [Copy and paste](#copy-and-paste) |
 
 Typed values understand units: `440`, `1.2k`, `250 ms`, `-6`, `C3`, `30 L`.
 
@@ -163,12 +166,43 @@ because looking through several presets in a row counts as one step, a single un
 back to where you started.
 
 Not part of it: automation played by the host, and the things that do not belong to a sound,
-such as the window size, MIDI controller assignments and the preset files on disk (undo does
+such as the window size, the tuning, MIDI controller assignments and the preset files on disk (undo does
 not un-save or un-delete a preset). The history belongs to the plug-in while it is open in a
 project; it starts empty when the project is loaded again.
 
 In a host, the keyboard shortcuts for undo are the host's and act on the host's own history.
 In the standalone application Cmd-Z and Shift-Cmd-Z are Cnoidal's undo and redo.
+
+### A/B compare
+
+**A** and **B** beside SAVE hold two sounds at once, to set one against the other. The side
+that is playing is filled in. The first click on **B** makes it a copy of A, to change and
+compare; from then on a click switches between the two, each kept whole with its own unsaved
+changes. Hold the pointer over the other side to see the name of its sound.
+
+Right-click A or B (or open the `•••` menu) and choose **Copy A to B** to make the other side a
+copy of the sound playing: to start a new variation from the one you like better. A preset you
+load goes into the side that is playing; the other keeps its sound.
+
+Every switch and copy is a step of undo, so undo takes you back through them. Both sides, and
+which one was playing, are saved with the project.
+
+### Copy and paste
+
+Right-click the title or an empty part of an oscillator, a filter, the envelopes, the LFOs (or
+step sequencers), or an effect's row on the EFFECTS page, and choose **Copy**. Then right-click
+another module of the same kind and choose **Paste**: it takes every setting of the one copied.
+
+- An oscillator brings its wavetable or sample with it, an LFO its shape and a step sequencer
+  its pattern. The envelope, LFO or sequencer copied or pasted into is the one shown.
+- An effect can only be pasted into the same effect, in this sound or another.
+- The copy is on the system clipboard, so it can go into another Cnoidal in the project, or
+  into another project. A wavetable you drew or imported comes with the copy; if the sound it
+  goes into has a different wavetable of the same name, the pasted one gets a name of its own.
+- Modulation routes are not copied: what modulates a module, and what it modulates, belongs to
+  the sound around it.
+- A paste is one step of undo. The Paste item says what is on the clipboard, and is greyed when
+  that cannot go there.
 
 ## Oscillators
 
@@ -499,7 +533,7 @@ something.
 | E1 to E4 | ENV 1 to 4 | The envelopes |
 | L1 to L4 | LFO 1 to 4 | The LFOs |
 | S1, S2 | SEQ 1, 2 | The [step sequencers](#step-sequencers) |
-| M1 to M4 | MACRO 1 to 4 | The macros |
+| M1 to M8 | MACRO 1 to 8 | The macros |
 | Vel | VELOCITY | How hard the key was hit |
 | Key | KEY | Which key: low keys pull one way, high keys the other, around C3 |
 | Whl | WHEEL | The modulation wheel |
@@ -540,12 +574,16 @@ quickest way to reach a control on another page. A sound can have up to 64 route
 
 ## Macros
 
-The four macro faders do nothing by themselves. Drag a macro's code (M1 to M4) onto any number
+The eight macro faders do nothing by themselves. Drag a macro's code (M1 to M8) onto any number
 of faders and it controls all of them, each by its own amount, so one gesture changes the whole
 character of a sound. Double-click a macro's name to rename it.
 
+MACROS shows four at a time: the tabs **1–4** and **5–8** beside its title turn between them, and
+clicking M5 to M8 in the code bar turns to the second four. The factory sounds use macros 1 to 4
+and leave 5 to 8 free for you; so does ASK.
+
 Macros are the best thing to automate in a host or to assign to a hardware controller, because
-they are the same four parameters in every preset.
+they are the same eight parameters in every preset.
 
 ## Arpeggiator
 
@@ -621,6 +659,28 @@ These are saved with each preset, except the two MPE settings: they describe the
 you are playing, so they stay as you set them while you change presets, and are saved with
 your project. **04 LOG** on the same page holds the preset's author and notes; the notes are
 shown in the browser.
+
+## Tuning
+
+**TUNING** on the Play row chooses the pitch of every key. It is lit while the tuning is not
+the usual twelve equal steps.
+
+- **Scale**: twelve equal steps (as usual); one of seven that come with Cnoidal (5-limit just
+  intonation, Pythagorean and quarter-comma meantone, all on C; 19, 24 and 31 equal steps to
+  the octave; Bohlen-Pierce, 13 equal steps to the tritave 3/1); or **Load a Scala scale
+  (.scl)...** for any scale in the Scala format, such as the thousands in the Scala archive.
+- **Keyboard mapping**: without one, middle C (C3 here, MIDI note 60) plays the scale's first
+  note at its usual pitch, and each key up or down plays the next note of the scale. **Load a
+  keyboard mapping (.kbm)...** loads a Scala mapping, which says which key plays which note of
+  the scale, which key is tuned to which frequency, and which keys play nothing (in a mapping of
+  a seven-note scale to the white keys, say).
+
+Like the MPE settings, the tuning belongs to what you are playing rather than to a sound: it
+stays as it is while you change presets, both sides of [A/B](#ab-compare) play in it, and it is
+saved with the project, not with presets. Choosing a tuning is not a step of undo. TUNE and
+TRANSPOSE still move every key, and pitch bend and glide work as before. A file that cannot be
+read is refused with a note saying why, and the tuning stays as it was. MTS-ESP is not
+supported.
 
 ## Presets
 
@@ -839,8 +899,11 @@ Cnoidal.app plays without a host. Click **Options** in its title bar and choose 
 Settings to pick the audio output, the sample rate and buffer size, and to switch on your MIDI
 keyboard. The same menu can save and reload the complete state of the application.
 
-The standalone application has no transport, so tempo-synced LFOs, delays and the arpeggiator
-run at 120 beats per minute.
+The standalone application has no song to follow, so it has a tempo of its own: **TEMPO** on
+the Play row, 20 to 300 beats per minute. Click the arrows, drag the number up or down (Shift
+for tenths), turn the scroll wheel over it, or double-click it to type one. Tempo-synced LFOs,
+step sequencers, the delay and the arpeggiator follow it, and it is saved with the
+application's state. In a host, Cnoidal follows the host's tempo and shows no TEMPO.
 
 Cmd-Z and Shift-Cmd-Z undo and redo, as the arrows in the top bar do.
 

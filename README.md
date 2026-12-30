@@ -33,13 +33,16 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
   free / trigger / one-shot modes and two random types.
 - **Two step sequencers** of up to 32 steps, with a chance and a slide on every step, swing,
   four playing orders and a per-note mode that moves on one step with every note.
-- **Modulation matrix**: drag a source's code onto any fader. 21 sources, up to 64 routes, each
-  with a depth, a polarity and a second "via" source, drawn as a route map. Four macros.
+- **Modulation matrix**: drag a source's code onto any fader. 25 sources, up to 64 routes, each
+  with a depth, a polarity and a second "via" source, drawn as a route map. Eight macros.
 - **Arpeggiator** with seven modes, swing, gate and hold.
 - **Eleven effects** in any order: distortion (9 types), filter, hyper / dimension, chorus,
   flanger, phaser, delay, reverb, EQ, compressor, multiband compressor. Master limiter.
 - **MPE**, poly aftertouch, mono and legato modes with glide, 1x / 2x / 4x oversampling.
-- **158 factory presets** in 15 categories, with a searchable browser.
+- **Microtuning** from Scala scales and keyboard mappings, with seven scales built in.
+- **204 factory presets** in 17 categories, with a searchable browser.
+- **A/B compare** of two sounds, and **copy and paste** of any oscillator, filter, envelope,
+  LFO, sequencer or effect, between instances too.
 - **Undo and redo** for everything done to a sound, including loading a preset by accident.
 - **MIDI learn**: right-click any control and move a knob on your controller.
 - **ASK**: type a description ("warm pad that opens slowly") and a language model running on

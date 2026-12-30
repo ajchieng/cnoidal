@@ -1,6 +1,6 @@
 // CnoidalTool - development helper. Not part of the product.
 //
-//   CnoidalTool snapshot <out.png> [--tab 0|1|2|3] [--browser] [--save] [--scale 1.0] [--preset "Name"] [--silent]
+//   CnoidalTool snapshot <out.png> [--tab 0|1|2|3] [--browser] [--save] [--scale 1.0] [--preset "Name"] [--silent] [--standalone]
 //                                 [--wavetable <osc> [--blank]] [--learn <parameter id>] [--do "click:x,y;..."]
 //                                 [--night] [--ask empty|reply|working|error|loading|reading|asleep|notinstalled|nomodel|failed]
 //                                 --ask puts a prepared conversation or model state on the ASK page; no model is asked
@@ -59,6 +59,7 @@
 #include "UI/Displays.h"
 #include "UI/Header.h"
 #include "UI/PluginEditor.h"
+#include "UI/SynthPanels.h"
 
 #include "FactoryPresets.h"
 #include "PresetBuilder.h"
@@ -68,6 +69,7 @@
 
 namespace cnoidal { int processorTests (const juce::StringArray& args); }      // Tests/ProcessorTests.cpp
 namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  // Tests/AssistServerTests.cpp
+#include "Engine/Scala.h"
 #include "Engine/Fft.h"
 #include "Engine/WavetableFactory.h"
 
@@ -471,6 +473,7 @@ int snapshot (const juce::StringArray& args)
     }
     if (const juce::String scene = option (args, "--ask"); scene.isNotEmpty())
         prepareAskScene (host, scene);
+    host.proc.ownTempoShown = args.contains ("--standalone");      // the window as the standalone app has it (TEMPO)
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (host.proc.createEditor());
     auto* cnoidal = dynamic_cast<CnoidalEditor*> (editor.get());
@@ -1709,7 +1712,9 @@ void stillHolds (const juce::var& was, const juce::var& now, const juce::String&
     }
     else if (const auto* list = was.getArray())
     {
-        if (now.getArray() == nullptr || now.size() != list->size())
+        // the one list that has grown with the product: the macros' names, four up to 1.1 and eight since
+        const bool grows = at == "macros ";
+        if (now.getArray() == nullptr || (grows ? now.size() < list->size() : now.size() != list->size()))
             differs.add (at + "had " + juce::String (list->size()) + " entries and has " + (now.isArray() ? juce::String (now.size()) : juce::String ("none")));
         else
             for (int i = 0; i < list->size(); ++i)
@@ -2617,6 +2622,290 @@ int edits (const juce::StringArray&)
             proc.getStateInformation (state);
             proc.setStateInformation (state.getData(), (int) state.getSize());
             expect (! proc.canUndo() && ! proc.canRedo() && near (proc.value (tune), 1.0f), "restoring a session empties the history and keeps the sound");
+        }
+    }
+
+    // =========================================================================================
+    // A/B compare
+    // =========================================================================================
+    {
+        juce::uint32 now = 1000;
+        Host host;
+        auto& proc = host.proc;
+        proc.setClockForTests ([&now] { return now; });
+        const auto later = [&] { proc.endUndoGroup(); now += 5000; };
+        juce::String why;
+
+        expect (proc.compareSlot() == 0 && ! proc.hasOtherSound(), "A/B: a new instance plays A and has no B yet");
+        proc.loadPreset (0);
+        later();
+        const Sound a0 (proc);
+        proc.setValue (cutoff, 500.0f);
+        later();
+        const Sound a1 (proc);
+
+        expect (proc.switchCompare() && proc.compareSlot() == 1 && proc.hasOtherSound(), "A/B: switching goes to B");
+        expect (Sound (proc).sameAs (a1, &why) && proc.isModified() == a1.modified, "A/B: B starts as a copy of A, modified mark and all (" + why + ")");
+        later();
+        proc.setValue (tune, 30.0f);
+        later();
+        const Sound b1 (proc);
+        expect (proc.switchCompare() && proc.compareSlot() == 0 && Sound (proc).sameAs (a1, &why), "A/B: back to A, as it was left (" + why + ")");
+        later();
+        expect (proc.switchCompare() && proc.compareSlot() == 1 && Sound (proc).sameAs (b1, &why), "A/B: and to B again, with its change (" + why + ")");
+        expect (proc.undoName() == "Switch to B", "A/B: a switch is a step of undo, and says so (" + proc.undoName() + ")");
+        later();
+
+        expect (proc.undo() && proc.compareSlot() == 0 && Sound (proc).sameAs (a1, &why), "A/B: undoing a switch goes back to the side before (" + why + ")");
+        expect (proc.undo() && proc.compareSlot() == 1 && Sound (proc).sameAs (b1, &why), "A/B: and the switch before that (" + why + ")");
+        expect (proc.undo() && proc.compareSlot() == 1 && near (proc.value (tune), 0.0f) && near (proc.value (cutoff), 500.0f, 0.5f),
+                "A/B: a change made on B is undone on B");
+        expect (proc.undo() && proc.compareSlot() == 0 && ! proc.hasOtherSound() && Sound (proc).sameAs (a1, &why),
+                "A/B: undoing the first switch leaves no B (" + why + ")");
+        expect (proc.undo() && Sound (proc).sameAs (a0, &why), "A/B: and the change on A before it is undone on A (" + why + ")");
+        for (int i = 0; i < 5; ++i)
+            proc.redo();
+        expect (proc.compareSlot() == 1 && Sound (proc).sameAs (b1, &why) && ! proc.canRedo(), "A/B: redo brings all of it back, ending on B (" + why + ")");
+        later();
+
+        proc.copyToOtherSide();
+        expect (proc.undoName() == "Copy B to A", "A/B: copying is a step of undo, and says which way (" + proc.undoName() + ")");
+        later();
+        expect (proc.switchCompare() && proc.compareSlot() == 0 && Sound (proc).sameAs (b1, &why), "A/B: after Copy B to A, A is the same as B (" + why + ")");
+        later();
+        proc.undo();
+        proc.undo();
+        later();
+        expect (proc.switchCompare() && proc.compareSlot() == 0 && Sound (proc).sameAs (a1, &why), "A/B: undoing the copy gives A its own sound back (" + why + ")");
+        later();
+
+        // a preset loads into the side that is playing; the other side keeps its sound
+        proc.loadPreset (1);
+        later();
+        const Sound a2 (proc);
+        expect (proc.switchCompare() && Sound (proc).sameAs (b1, &why), "A/B: a preset loads into the side playing, and the other keeps its sound (" + why + ")");
+        later();
+        proc.switchCompare();
+        later();
+
+        // the project keeps both sides, and which is playing
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        {
+            Host second;
+            second.proc.setStateInformation (state.getData(), (int) state.getSize());
+            expect (second.proc.compareSlot() == 0 && second.proc.hasOtherSound() && Sound (second.proc).sameAs (a2, &why),
+                    "A/B: a project brings back the side that was playing (" + why + ")");
+            expect (second.proc.switchCompare() && Sound (second.proc).sameAs (b1, &why), "A/B: and the sound on the other side (" + why + ")");
+        }
+        proc.switchCompare();
+        proc.getStateInformation (state);
+        {
+            Host third;
+            third.proc.setStateInformation (state.getData(), (int) state.getSize());
+            expect (third.proc.compareSlot() == 1 && Sound (third.proc).sameAs (b1, &why), "A/B: B too, when B was playing (" + why + ")");
+        }
+
+        // a project or preset saved before A/B has only A
+        const Patch plain;
+        const cno::ParamValues defaults;
+        proc.applyState (plain.toVar (defaults.v), false);
+        expect (proc.compareSlot() == 0 && ! proc.hasOtherSound(), "A/B: a project saved without a B comes back with A alone");
+    }
+
+    // =========================================================================================
+    // Tuning
+    // =========================================================================================
+    {
+        Host host;
+        auto& proc = host.proc;
+        const auto& nineteen = cno::builtInScales()[3];
+        expect (proc.scaleName().isEmpty() && proc.keyMapName().isEmpty(), "tuning: a new instance plays twelve equal steps");
+        expect (proc.setScale (nineteen.scl, nineteen.name).isEmpty() && proc.scaleName() == juce::String (nineteen.name),
+                "tuning: a scale can be set (" + proc.scaleName() + ")");
+        expect (proc.setScale ("not a scale", "Bad").isNotEmpty() && proc.scaleName() == juce::String (nineteen.name),
+                "tuning: one that cannot be read is refused, and the scale stays");
+        expect (proc.loadPreset (1).isEmpty() && proc.scaleName() == juce::String (nineteen.name), "tuning: a preset plays in the tuning set");
+
+        const juce::File kbm = root.getChildFile ("White keys.kbm"), scl = root.getChildFile ("Seven.scl"), other = root.getChildFile ("notes.txt");
+        kbm.replaceWithText ("! white keys\n12\n0\n127\n60\n69\n440.0\n7\n0\nx\n1\nx\n2\n3\nx\n4\nx\n5\nx\n6\n");
+        scl.replaceWithText ("Seven\n 7\n200.0\n400.0\n500.0\n700.0\n900.0\n1100.0\n2/1\n");
+        other.replaceWithText ("hello");
+        expect (proc.loadTuningFile (scl).isEmpty() && proc.loadTuningFile (kbm).isEmpty()
+                 && proc.scaleName() == "Seven" && proc.keyMapName() == "White keys",
+                "tuning: a scale and a keyboard mapping are loaded from files, and named after them");
+        expect (proc.loadTuningFile (other).isNotEmpty() && proc.scaleName() == "Seven", "tuning: a file that is neither is refused");
+
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        {
+            Host second;
+            second.proc.setStateInformation (state.getData(), (int) state.getSize());
+            expect (second.proc.scaleName() == "Seven" && second.proc.keyMapName() == "White keys", "tuning: the project keeps the scale and the mapping");
+        }
+
+        proc.resetKeyMap();
+        expect (proc.scaleName() == "Seven" && proc.keyMapName().isEmpty(), "tuning: the mapping goes back to the usual one on its own");
+        proc.resetScale();
+        expect (proc.scaleName().isEmpty(), "tuning: and the scale to twelve equal steps");
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        const Patch plain;
+        const cno::ParamValues defaults;
+        proc.applyState (plain.toVar (defaults.v), false);
+        expect (proc.scaleName().isEmpty() && proc.keyMapName().isEmpty(), "tuning: a project saved without one plays twelve equal steps");
+        for (const auto& f : { kbm, scl, other })
+            f.deleteFile();
+    }
+
+    // =========================================================================================
+    // Copy and paste of a module
+    // =========================================================================================
+    {
+        juce::uint32 now = 1000;
+        Host host;
+        auto& proc = host.proc;
+        proc.setClockForTests ([&now] { return now; });
+        const auto later = [&] { proc.endUndoGroup(); now += 5000; };
+        using M = CnoidalProcessor::Module;
+        juce::String why;
+        const auto sameParams = [&] (CnoidalProcessor& p, int first, int other, int count)
+        {
+            for (int i = 0; i < count; ++i)
+                if (! juce::exactlyEqual (p.value (first + i), p.value (other + i)))
+                    return false;
+            return true;
+        };
+        const auto sameShape = [] (const cno::LfoShape& a, const cno::LfoShape& b)
+        {
+            if (a.numPoints != b.numPoints) return false;
+            for (int i = 0; i < a.numPoints; ++i)
+                if (! juce::exactlyEqual (a.x[i], b.x[i]) || ! juce::exactlyEqual (a.y[i], b.y[i]) || ! juce::exactlyEqual (a.curve[i], b.curve[i]))
+                    return false;
+            return true;
+        };
+        const auto samePattern = [] (const cno::SeqPattern& a, const cno::SeqPattern& b)
+        {
+            for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+                if (! juce::exactlyEqual (a.value[i], b.value[i]) || ! juce::exactlyEqual (a.chance[i], b.chance[i]) || a.slide[i] != b.slide[i])
+                    return false;
+            return true;
+        };
+
+        // a sound whose Osc A, Filter 1, Env 2, LFO 2, Seq 1 and reverb are set apart from the rest
+        const juce::String otherTable = "factory:" + juce::String (cno::factoryTableInfo (cno::numFactoryTables() - 1).name);
+        proc.setValue (cno::oscParam (0, cno::OscP::Level), 0.3f);
+        proc.setValue (cno::oscParam (0, cno::OscP::Semi), 7.0f);
+        proc.setValue (cno::oscParam (0, cno::OscP::UniVoices), 5.0f);
+        proc.setOscTable (0, otherTable);
+        proc.setValue (cno::filterParam (0, cno::FltP::Cutoff), 321.0f);
+        proc.setValue (cno::filterParam (0, cno::FltP::Type), (float) cno::FilterType::BP24);
+        proc.setValue (cno::envParam (1, cno::EnvP::Attack), 0.8f);
+        proc.setValue (cno::lfoParam (1, cno::LfoP::Rate), 3.5f);
+        cno::LfoShape shape;
+        shape.add (0.0f, 0.2f); shape.add (0.3f, 1.0f, 0.5f); shape.add (1.0f, 0.0f);
+        proc.setLfoShape (1, shape);
+        cno::SeqPattern pattern = cno::SeqPattern::blank();
+        pattern.value[0] = 0.5f; pattern.value[3] = -0.25f; pattern.chance[1] = 0.5f; pattern.slide[2] = true;
+        proc.setSeqPattern (0, pattern);
+        proc.setValue (cno::pid::ReverbMix, 0.7f);
+        cno::ModMatrix routes = proc.patch().matrix;
+        routes.add (cno::ModSrc::Lfo1, cno::oscParam (0, cno::OscP::Level), 0.25f, false, cno::ModSrc::None);
+        proc.setModMatrix (routes);
+        later();
+        const Sound start (proc);
+        const juce::String lastStep = proc.undoName();
+
+        // copying changes nothing, and the clip says what it holds
+        const juce::String oscA = proc.copyModule (M::Osc, 0);
+        M kind = M::Fx;
+        int index = -1;
+        expect (CnoidalProcessor::readModuleClip (oscA, kind, index) && kind == M::Osc && index == 0, "copy: the clip says it holds Osc A");
+        expect (Sound (proc).sameAs (start, &why) && proc.undoName() == lastStep, "copy: copying changes nothing and is no step (" + why + ")");
+        expect (! CnoidalProcessor::readModuleClip ("Osc A", kind, index)
+                 && ! CnoidalProcessor::readModuleClip ("{\"module\": {\"kind\": \"osc\", \"index\": 0}}", kind, index)
+                 && ! CnoidalProcessor::readModuleClip (oscA.replace ("\"index\": 0", "\"index\": 9"), kind, index)
+                 && proc.copyModule (M::Osc, 3).isEmpty(),
+                "copy: other text, a clip that is not from Cnoidal, and a module that does not exist are none");
+
+        // an oscillator into another: every control, and its wavetable; one step of undo
+        expect (proc.pasteModule (M::Osc, 2, oscA).isEmpty(), "paste: Osc A goes into Osc C");
+        expect (sameParams (proc, cno::oscParam (2, 0), cno::oscParam (0, 0), cno::OscP::Count) && proc.patch().osc[2].table == otherTable,
+                "paste: Osc C now has every setting of Osc A, and its wavetable");
+        expect (proc.resources()->table[2] != nullptr && proc.resources()->table[2]->name() == proc.resources()->table[0]->name(),
+                "paste: and plays it");
+        {
+            const Sound now (proc);
+            bool alone = proc.patch().osc[1].table == start.patch.osc[1].table;
+            for (int i = 0; i < cno::OscP::Count; ++i)
+                alone = alone && juce::exactlyEqual (now.norm[(size_t) cno::oscParam (1, i)], start.norm[(size_t) cno::oscParam (1, i)]);
+            expect (alone, "paste: Osc B is left alone");
+        }
+        expect (proc.patch().matrix.count == start.patch.matrix.count, "paste: routes stay where they were");
+        expect (proc.undoName() == "Paste into Osc C" && proc.isModified(), "paste: it is a step of undo, and says so (" + proc.undoName() + ")");
+        const Sound pasted (proc);
+        expect (proc.undo() && Sound (proc).sameAs (start, &why), "paste: undo takes all of it back (" + why + ")");
+        expect (proc.redo() && Sound (proc).sameAs (pasted, &why), "paste: redo brings it back (" + why + ")");
+        later();
+
+        // a filter, an envelope, an LFO with its shape, a sequencer with its pattern
+        expect (proc.pasteModule (M::Filter, 1, proc.copyModule (M::Filter, 0)).isEmpty()
+                 && sameParams (proc, cno::filterParam (1, 0), cno::filterParam (0, 0), cno::FltP::Count),
+                "paste: Filter 1 into Filter 2");
+        later();
+        expect (proc.pasteModule (M::Env, 3, proc.copyModule (M::Env, 1)).isEmpty()
+                 && sameParams (proc, cno::envParam (3, 0), cno::envParam (1, 0), cno::EnvP::Count),
+                "paste: Env 2 into Env 4");
+        later();
+        expect (proc.pasteModule (M::Lfo, 3, proc.copyModule (M::Lfo, 1)).isEmpty()
+                 && sameParams (proc, cno::lfoParam (3, 0), cno::lfoParam (1, 0), cno::LfoP::Count)
+                 && sameShape (proc.patch().lfos.shape[3], shape),
+                "paste: LFO 2 into LFO 4, with its shape");
+        later();
+        expect (proc.pasteModule (M::Seq, 1, proc.copyModule (M::Seq, 0)).isEmpty()
+                 && sameParams (proc, cno::seqParam (1, 0), cno::seqParam (0, 0), cno::SeqP::Count)
+                 && samePattern (proc.patch().lfos.seq[1], pattern),
+                "paste: Seq 1 into Seq 2, with its pattern");
+        later();
+        const int steps = proc.historyVersion();
+        expect (proc.pasteModule (M::Seq, 1, proc.copyModule (M::Seq, 1)).isEmpty() && proc.historyVersion() == steps,
+                "paste: a module pasted onto itself changes nothing and is no step");
+
+        // what does not fit is refused, and nothing moves
+        const Sound beforeRefusals (proc);
+        const juce::String reverb = proc.copyModule (M::Fx, cno::Fx::Reverb);
+        expect (proc.pasteModule (M::Fx, cno::Fx::Delay, reverb).isNotEmpty(), "paste: a reverb does not go into the delay");
+        expect (proc.pasteModule (M::Filter, 0, oscA).isNotEmpty(), "paste: an oscillator does not go into a filter");
+        expect (proc.pasteModule (M::Osc, 0, "{ \"module\": 3 }").isNotEmpty() && proc.pasteModule (M::Osc, 5, oscA).isNotEmpty(),
+                "paste: nor does anything that is not a module, nor into a module that does not exist");
+        expect (Sound (proc).sameAs (beforeRefusals, &why) && proc.historyVersion() == steps, "paste: a refusal changes nothing (" + why + ")");
+
+        // into another instance: an effect, and an oscillator playing a wavetable of its own
+        Host second;
+        expect (second.proc.pasteModule (M::Fx, cno::Fx::Reverb, reverb).isEmpty() && juce::exactlyEqual (second.proc.value (cno::pid::ReverbMix), 0.7f),
+                "paste: a reverb copied in one instance goes into another's reverb");
+        TableDraft draft;
+        draft.setShape (0, cno::wave::Shape::Square);
+        expect (proc.applyUserTable (0, "Mine", draft.build ("Mine")).isEmpty(), "(Osc A plays a drawn table)");
+        const juce::String drawn = proc.copyModule (M::Osc, 0);
+        expect (proc.pasteModule (M::Osc, 1, drawn).isEmpty() && proc.patch().osc[1].table == "user:Mine" && proc.patch().userTables.size() == 1,
+                "paste: in its own instance, a drawn table is the one already there, though the clipboard holds it at 16 bits");
+        TableDraft otherDraft;
+        otherDraft.setShape (0, cno::wave::Shape::Saw);
+        expect (second.proc.applyUserTable (1, "Mine", otherDraft.build ("Mine")).isEmpty(), "(and the other instance's Osc B plays another of the same name)");
+        const auto theirs = second.proc.patch().userTables.at ("Mine");
+        expect (second.proc.pasteModule (M::Osc, 0, drawn).isEmpty() && second.proc.patch().osc[0].table == "user:Mine 2"
+                 && second.proc.patch().osc[1].table == "user:Mine" && second.proc.patch().userTables.at ("Mine") == theirs,
+                "paste: a drawn table comes along, under a name of its own where the name is taken");
+        expect (second.proc.pasteModule (M::Osc, 2, drawn).isEmpty() && second.proc.patch().osc[2].table == "user:Mine 2"
+                 && second.proc.patch().userTables.size() == 2,
+                "paste: and the same table pasted again is the one already there");
+        juce::MemoryBlock state;
+        second.proc.getStateInformation (state);
+        {
+            Host third;
+            third.proc.setStateInformation (state.getData(), (int) state.getSize());
+            expect (third.proc.patch().osc[0].table == "user:Mine 2" && third.proc.resources()->table[0] != nullptr,
+                    "paste: the pasted table is saved with the project");
         }
     }
 
@@ -3999,6 +4288,234 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
 
         proc.keyboardState.removeListener (&played);
         proc.uiKeyboardOctave.store (0);
+        host.run (4);
+    }
+
+    // ---- MACROS shows four at a time; the tabs and the codes M5 to M8 turn to the second four
+    if (wanted ("macro-pages"))
+    {
+        UiDriver d (host);
+        d.cnoidal().showTab (0);
+        d.settle();
+        auto* pages = d.find ("macroPages");
+        const auto anyControlFor = [] (juce::Component& root, int paramId)     // shown or not
+        {
+            ParamControl* found = nullptr;
+            std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
+            {
+                if (auto* p = dynamic_cast<ParamControl*> (&c); p != nullptr && p->paramId() == paramId && found == nullptr)
+                    found = p;
+                for (auto* child : c.getChildren())
+                    walk (*child);
+            };
+            walk (root);
+            return found;
+        };
+        auto* m1 = anyControlFor (d.root(), cno::pid::Macro1);
+        auto* m5 = anyControlFor (d.root(), cno::pid::Macro5);
+        expect (pages != nullptr && m1 != nullptr && m5 != nullptr && m1->isShowing() && ! m5->isShowing(),
+                "macro-pages: MACROS has tabs, and shows macros 1 to 4 to begin with");
+        if (pages != nullptr && m1 != nullptr && m5 != nullptr)
+        {
+            d.click (d.at (*pages, 0.6f, 0.5f));
+            expect (m5->isShowing() && ! m1->isShowing(), "macro-pages: the second tab shows macros 5 to 8");
+            d.click (d.at (*pages, 0.1f, 0.5f));
+            expect (m1->isShowing() && ! m5->isShowing(), "macro-pages: and the first tab 1 to 4 again");
+
+            ModChip* m7 = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* chip = dynamic_cast<ModChip*> (&c); chip != nullptr && m7 == nullptr && chip->source == cno::ModSrc::Macro7
+                                                               && chip->findParentComponentOfClass<ModBar>() != nullptr)
+                    m7 = chip;
+            });
+            expect (m7 != nullptr, "macro-pages: the code bar has M7");
+            if (m7 != nullptr)
+            {
+                d.click (d.at (*m7));
+                expect (m5->isShowing() && ! m1->isShowing(), "macro-pages: a click on M7 in the code bar turns to the second four");
+            }
+        }
+        host.run (4);
+    }
+
+    // ---- A and B in the header switch between two sounds
+    if (wanted ("compare-buttons"))
+    {
+        UiDriver d (host);
+        auto* a = dynamic_cast<juce::Button*> (d.find ("compareA"));
+        auto* b = dynamic_cast<juce::Button*> (d.find ("compareB"));
+        expect (a != nullptr && b != nullptr && proc.compareSlot() == 0 && a->getToggleState() && ! b->getToggleState(),
+                "compare-buttons: the header has A and B, with A playing");
+        if (a != nullptr && b != nullptr)
+        {
+            const float tuneWas = proc.value (cno::pid::MasterTune);
+            d.click (d.at (*b));
+            expect (proc.compareSlot() == 1 && b->getToggleState() && ! a->getToggleState(), "compare-buttons: a click on B switches to B");
+            proc.setValue (cno::pid::MasterTune, tuneWas + 7.0f);
+            d.click (d.at (*b));
+            expect (proc.compareSlot() == 1, "compare-buttons: a click on the side playing changes nothing");
+            d.click (d.at (*a));
+            expect (proc.compareSlot() == 0 && a->getToggleState() && std::abs (proc.value (cno::pid::MasterTune) - tuneWas) < 1.0e-3f,
+                    "compare-buttons: and one on A goes back to A's sound");
+            expect (b->getTooltip().contains (proc.otherSoundName()), "compare-buttons: B's tooltip names the sound on B (" + b->getTooltip() + ")");
+            d.cnoidal().grabKeyboardFocus();
+            proc.undo();
+            proc.undo();
+            proc.undo();
+            d.settle();
+            expect (proc.compareSlot() == 0 && ! proc.hasOtherSound() && a->getToggleState(), "compare-buttons: undone, the buttons follow");
+        }
+        host.run (4);
+    }
+
+    // ---- a right-click on a module offers Copy, and Paste of a module that fits. (The menu is
+    // made and its items read here; shown, it would be a real window.)
+    if (wanted ("module-menus"))
+    {
+        using M = CnoidalProcessor::Module;
+        UiDriver d (host);
+        d.cnoidal().showTab (0);
+        d.settle();
+
+        std::vector<Panel*> panels;
+        eachVisible (d.root(), [&] (juce::Component& c) { if (auto* p = dynamic_cast<Panel*> (&c)) panels.push_back (p); });
+        int oscs = 0, filters = 0, envs = 0, lfos = 0;
+        LfoPanel* lfoPanel = nullptr;
+        OscPanel* oscB = nullptr;
+        for (auto* p : panels)
+        {
+            M kind = M::Fx;
+            int index = -1;
+            if (! p->shownModule (kind, index))
+                continue;
+            oscs += kind == M::Osc;
+            filters += kind == M::Filter;
+            envs += kind == M::Env;
+            lfos += kind == M::Lfo;
+            if (kind == M::Lfo) lfoPanel = dynamic_cast<LfoPanel*> (p);
+            if (kind == M::Osc && index == 1) oscB = dynamic_cast<OscPanel*> (p);
+        }
+        expect (oscs == cno::kNumOscs && filters == cno::kNumFilters && envs == 1 && lfos == 1,
+                "module-menus: VOICE's oscillators, filters, envelopes and LFOs each say which module they show");
+
+        const auto items = [] (const juce::PopupMenu& m)
+        {
+            std::vector<std::pair<juce::String, bool>> list;
+            for (juce::PopupMenu::MenuItemIterator it (m); it.next();)
+                list.emplace_back (it.getItem().text, it.getItem().isEnabled);
+            return list;
+        };
+        UiContext menus (proc);                 // (what the menu needs of the window: the processor)
+        if (oscB != nullptr)
+        {
+            auto empty = items (moduleMenu (menus, *oscB, M::Osc, 1, "some text"));
+            expect (empty.size() == 2 && empty[0] == std::make_pair (juce::String ("Copy Osc B"), true) && ! empty[1].second,
+                    "module-menus: Osc B offers Copy Osc B, and no Paste while nothing fits");
+
+            proc.setValue (cno::oscParam (0, cno::OscP::Level), 0.25f);
+            proc.endUndoGroup();
+            const juce::String clip = proc.copyModule (M::Osc, 0);
+            const auto menu = moduleMenu (menus, *oscB, M::Osc, 1, clip);
+            const auto list = items (menu);
+            expect (list.size() == 2 && list[1] == std::make_pair (juce::String ("Paste Osc A into Osc B"), true),
+                    "module-menus: with Osc A copied, Paste Osc A into Osc B (" + (list.size() > 1 ? list[1].first : juce::String()) + ")");
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                if (it.getItem().text.startsWith ("Paste") && it.getItem().action)
+                    it.getItem().action();
+            d.settle();
+            expect (std::abs (proc.value (cno::oscParam (1, cno::OscP::Level)) - 0.25f) < 1.0e-4f && proc.undoName() == "Paste into Osc B",
+                    "module-menus: which pastes it, as a step of undo (" + proc.undoName() + ")");
+
+            const auto reverbIntoDelay = items (moduleMenu (menus, *oscB, M::Fx, cno::Fx::Delay, proc.copyModule (M::Fx, cno::Fx::Reverb)));
+            expect (reverbIntoDelay.size() == 2 && reverbIntoDelay[1] == std::make_pair (juce::String ("Paste Reverb (not into Delay)"), false),
+                    "module-menus: a copied reverb is not offered to the delay");
+        }
+        if (lfoPanel != nullptr)
+        {
+            lfoPanel->select (cno::kNumLfos + 1);
+            M kind = M::Fx;
+            int index = -1;
+            expect (lfoPanel->shownModule (kind, index) && kind == M::Seq && index == 1, "module-menus: with SEQ 2 chosen, the LFO block shows Seq 2");
+            lfoPanel->select (0);
+        }
+        host.run (4);
+    }
+
+    // ---- TUNING on the PLAY line: lit while the tuning is not the usual one
+    if (wanted ("tuning-button"))
+    {
+        UiDriver d (host);
+        auto* button = dynamic_cast<FlatButton*> (d.find ("tuning"));
+        expect (button != nullptr && button->isShowing() && ! button->lit, "tuning-button: PLAY has TUNING, not lit while the tuning is the usual one");
+        if (button != nullptr)
+        {
+            const auto& scale = cno::builtInScales()[0];
+            proc.setScale (scale.scl, scale.name);
+            d.settle();
+            expect (button->lit && button->getTooltip().contains (scale.name), "tuning-button: lit with a scale set, which its tooltip names (" + button->getTooltip() + ")");
+            proc.resetScale();
+            d.settle();
+            expect (! button->lit, "tuning-button: and not once it is back to twelve equal steps");
+        }
+        host.run (4);
+    }
+
+    // ---- TEMPO, in the standalone app only: arrows, typing, the clock the synth runs on, the project
+    if (wanted ("standalone-tempo"))
+    {
+        {
+            UiDriver d (host);
+            expect (d.find ("tempo") == nullptr && d.find ("tempoUp") == nullptr, "standalone-tempo: a plug-in's window has no TEMPO (the host sets it)");
+        }
+        proc.ownTempoShown = true;
+        proc.setOwnTempo (120.0f);
+        {
+            UiDriver d (host);
+            auto* down = dynamic_cast<juce::Button*> (d.find ("tempoDown"));
+            auto* up = dynamic_cast<juce::Button*> (d.find ("tempoUp"));
+            auto* box = d.find ("tempo");
+            expect (down != nullptr && up != nullptr && box != nullptr, "standalone-tempo: the standalone window has TEMPO and its two arrows");
+            if (down != nullptr && up != nullptr && box != nullptr)
+            {
+                d.click (d.at (*up));
+                expect (juce::exactlyEqual (proc.ownTempo.load(), 121.0f), "standalone-tempo: up is a beat a minute faster (" + juce::String (proc.ownTempo.load()) + ")");
+                d.click (d.at (*down));
+                d.click (d.at (*down));
+                expect (juce::exactlyEqual (proc.ownTempo.load(), 119.0f), "standalone-tempo: down a beat slower (" + juce::String (proc.ownTempo.load()) + ")");
+
+                const auto typeTempo = [&] (const juce::String& text)
+                {
+                    d.click (d.at (*box), juce::ModifierKeys::altModifier);
+                    auto* t = d.valueBox();
+                    if (t == nullptr)
+                        return false;
+                    t->setText (text, false);
+                    d.press (juce::KeyPress (juce::KeyPress::returnKey));
+                    return true;
+                };
+                expect (typeTempo ("92,5") && juce::exactlyEqual (proc.ownTempo.load(), 92.5f),
+                        "standalone-tempo: a typed tempo is taken, with a decimal comma (" + juce::String (proc.ownTempo.load()) + ")");
+                d.waitFor ([&] { return d.valueBox() == nullptr; }, 1000);
+                const bool opened = typeTempo ("1000");
+                expect (opened && d.valueBox() != nullptr && juce::exactlyEqual (proc.ownTempo.load(), 92.5f),
+                        "standalone-tempo: one out of range is refused and the box stays open to put it right");
+                d.press (juce::KeyPress (juce::KeyPress::escapeKey));
+                expect (d.waitFor ([&] { return d.valueBox() == nullptr; }, 1000), "standalone-tempo: Escape closes the box");
+            }
+        }
+        host.run (8);
+        const float heard = proc.engine().display().bpm.load();
+        expect (std::abs (heard - 92.5f) < 0.01f, "standalone-tempo: the synth runs at the tempo set (" + juce::String (heard) + ")");
+
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        proc.setOwnTempo (120.0f);
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        expect (juce::exactlyEqual (proc.ownTempo.load(), 92.5f), "standalone-tempo: and the project saves it (" + juce::String (proc.ownTempo.load()) + ")");
+
+        proc.ownTempoShown = false;
+        proc.setOwnTempo (120.0f);
         host.run (4);
     }
 
@@ -5785,7 +6302,8 @@ int assistCheck (const juce::StringArray& args)
     // not offered: the level and the player's setup, the macro positions, and the step sequencers (not taught yet)
     static const juce::StringArray hidden = []
     {
-        juce::StringArray h { "master_volume", "master_tune", "limiter_on", "oversample", "mpe_on", "mpe_bend", "macro1", "macro2", "macro3", "macro4" };
+        juce::StringArray h { "master_volume", "master_tune", "limiter_on", "oversample", "mpe_on", "mpe_bend",
+                              "macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8" };
         for (const auto& p : cno::paramTable())
             if (juce::String (p.id).startsWith ("seq")) h.add (p.id);
         return h;
@@ -6867,7 +7385,9 @@ int coverage (const juce::StringArray& args)
     for (const auto& c : choices (cno::pid::VoiceMode))                     feature ("voice", c);
     for (const auto& c : choices (cno::pid::ArpMode))                       feature ("arp", c);
     for (int fx = 0; fx < cno::Fx::Count; ++fx)               feature ("effect", cno::fxName (fx));
-    for (int src = 1; src < cno::ModSrc::Count; ++src)        feature ("source", cno::modSourceName (src));
+    for (int src = 1; src < cno::ModSrc::Count; ++src)        // (macros 5 to 8 are the player's: factory sounds leave them free)
+        if (src < cno::ModSrc::Macro5 || src > cno::ModSrc::Macro8)
+            feature ("source", cno::modSourceName (src));
     for (const char* r : { "serial", "parallel", "between" }) feature ("routing", r);
     for (const auto& g : bank::tagGroups())
         for (const auto& t : g.tags)                          feature ("tag", t);
