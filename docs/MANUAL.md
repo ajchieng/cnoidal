@@ -1,7 +1,7 @@
 # Cnoidal user manual
 
 Cnoidal is a synthesizer with three oscillators that can each be a wavetable, a sample or a
-granular source, two filters, a drag-and-drop modulation system and eleven effects. It runs as
+granular source, two filters, a drag-and-drop modulation system and a rack of 24 effects. It runs as
 an Audio Unit, VST3 and CLAP plug-in and as an application of its own.
 
 - [Installing](#installing)
@@ -96,8 +96,8 @@ third-party software it is built with), and About.
 oscillator and noise. 02 SHAPE: the two filters. 03 OUT: the amp, an oscilloscope and the
 output meter. 04 MOTION: the code bar, then envelopes, LFOs, macros and the arpeggiator.
 
-**EFFECTS** shows the eleven effects as rows on one line, in the order the sound passes
-through them.
+**EFFECTS** shows the rack: up to eight effects as rows on one line, in the order the sound
+passes through them, and under it the selected slot and the pool of all 24 effects.
 
 **ROUTING** draws every modulation route as a map and lists them in a table, and holds the
 settings that apply to the whole sound: quality, limiter, tuning, MPE, and the preset's log
@@ -567,12 +567,25 @@ host's tempo.
 
 ## Effects
 
-The EFFECTS page shows eleven effects as rows on one line. Sound runs through them from top to
-bottom. The dot on the line switches an effect on (filled orange) and off (hollow); **drag a
-row by its number or name to change the order.** Effect faders can be modulated like any other,
-using the code bar at the top of the page. The effects are
-shared by all notes, so sources that belong to a single note (envelopes, velocity) are taken
-from the most recent note.
+The EFFECTS page shows the rack: eight slots, each empty or holding one effect, as rows on one
+line. Sound runs through them from top to bottom. The dot on the line switches an effect on
+(filled orange) and off (hollow); **drag a row by its number or name to change the order.**
+Effect faders can be modulated like any other, using the code bar at the top of the page. The
+effects are shared by all notes, so sources that belong to a single note (envelopes, velocity)
+are taken from the most recent note.
+
+**Click a row to select its slot.** Under the rack, the slot's effect is drawn larger with a
+line about what it does, and beside it is the pool: all 24 effects by kind. Effects already in
+the rack are outlined, with their slot number. Click another effect to **swap** it into the
+selected slot (it comes in switched on, and the one it replaces fades out), click an empty slot
+("+ ADD EFFECT") and then an effect to **add** it, or press **REMOVE** to empty the slot. Each
+effect can be in the rack once. Swaps, additions, removals and moves are each one undo step.
+
+Each effect keeps its own settings whether it is in the rack or not, so taking one out and
+putting it back finds it as it was, and automation in a host always reaches the same effect. An
+effect that is switched on but not in the rack makes no sound; on the ROUTING page a route to
+it is drawn faint and marked "not in the rack". A preset made before the rack opens with the
+effects it had switched on, in their old order.
 
 | Effect | What it does and its controls |
 | --- | --- |
@@ -587,6 +600,19 @@ from the most recent note.
 | **EQ** | Low shelf, a mid band with Q, and high shelf, each ±18 dB |
 | **Compressor** | THRESHOLD, RATIO, ATTACK, RELEASE, MAKEUP, MIX |
 | **Multiband** | A three-band compressor that both lifts quiet detail (UPWARD) and holds down peaks (DOWNWARD). DEPTH is the overall amount, TIME the speed, LOW / MID / HIGH set the level of each band, OUTPUT the level after it. This is the dense, bright, "everything forward" sound; start with DEPTH around 30 % |
+| **Stereo** | WIDTH from mono (0 %) through as it is (100 %) to twice as wide (200 %). MONO BELOW makes everything under that frequency mono, so the bass stays centred. PAN moves the whole sound, OUTPUT sets its level |
+| **Tremolo** | The level rises and falls. SYNC switches RATE between note lengths (locked to the host's song position while it plays) and hertz. DEPTH, SHAPE (sine to nearly square), STEREO (the right side up to half a cycle behind: at 100 % the sound pans from side to side) |
+| **Rotary** | A spinning speaker: a horn above 800 Hz and a drum below, each heard by two microphones. SPEED Slow or Fast; ACCEL is how long the horn takes to change speed (the heavier drum takes longer). BALANCE between drum and horn, DEPTH of the movement, DRIVE, MIX |
+| **Tape** | WOW (slow, uneven speed changes), FLUTTER (fast ones), SATURATION, HISS (it comes and goes with the music, so silence stays silent), AGE (the highs roll off and the bass gains a bump), MIX. The tape adds 6 ms of delay |
+| **Lo-fi** | RATE (the sample rate it holds the sound at), BITS, JITTER (an uneven clock), CRACKLE (clicks while the music plays), TONE, MIX |
+| **Transient** | ATTACK makes the start of each note hit harder (+) or softer (−), SUSTAIN makes what follows ring longer (+) or shorter (−). SPEED, OUTPUT, MIX |
+| **Shifter** | MODE Shift moves every frequency by the same number of hertz (FREQ, up or down), which makes harmonic sounds clang; Ring multiplies the sound by a sine (both directions at once). FEEDBACK, STEREO (the right side moves the other way), MIX |
+| **Pitch** | A copy SEMI semitones and FINE cents away. GRAIN is the length of the pieces it is cut into (short: grainy and quick; long: smoother but smeared). FEEDBACK sends the copy back in, so it climbs or falls in steps; TONE darkens it. MIX |
+| **Vowel** | Three formant filters that make the sound say A, E, I, O or U (VOWEL, and the shades between). SHIFT moves them up or down, RES sharpens them. RATE and DEPTH move the vowel by an LFO of its own, FOLLOW by how loud the sound is. MIX |
+| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording, so the grains keep playing what they hold |
+| **Stutter** | Time is cut into slices of LENGTH, REPEATS of them to a group. At the start of each group a weighted coin (CHANCE) decides whether it stutters: if it does, the first slice plays and then repeats for the rest of the group, each repeat quieter (DECAY) and lower (DROP). The same place in a song always decides the same way. MIX |
+| **Resonator** | Four tuned strings the sound rings through. FOLLOW Keys tunes them to the key played most recently, Fixed to NOTE. CHORD: Unison, Octave, Fifth, Major, Minor, Sus. DECAY (how long they ring), BRIGHT, MIX |
+| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it, TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
 
 After the effects comes the **MASTER** volume and then a **limiter** that stops the output
 from clipping. On the VOICE page, an orange line in the output meter (in 03 OUT) grows from the

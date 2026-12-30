@@ -27,8 +27,9 @@ std::vector<FactoryPreset> buildFactoryPresets()
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
     result.reserve (all.sounds.size());
-    for (const auto& sound : all.sounds)
+    for (auto& sound : all.sounds)
     {
+        sound.finishRack();
         if (! names.insert (sound.p.patch.name).second)
             bank::fail (sound.p.patch.name, "two sounds share this name");
         validate (sound);

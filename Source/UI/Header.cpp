@@ -957,9 +957,9 @@ void PresetBrowser::paint (juce::Graphics& g)
     row ("Sources", sources, col::ink);
 
     juce::StringArray effects;
-    for (int i = 0; i < cno::Fx::Count; ++i)
+    for (int i = 0; i < patch.fxRack.count; ++i)
     {
-        const int fx = patch.fxOrder.slot[i];
+        const int fx = patch.fxRack.slot[i];
         if (ctx.value (cno::fxOnParam (fx)) > 0.5f)
             effects.add (cno::fxName (fx));
     }

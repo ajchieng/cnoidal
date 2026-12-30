@@ -97,7 +97,9 @@ public:
     void setModMatrix (const cno::ModMatrix& m);
     void setLfoShape (int lfo, const cno::LfoShape& shape);
     void setSeqPattern (int seq, const cno::SeqPattern& pattern);
-    void setFxOrder (const cno::FxOrder& order);
+    // A new rack, as one undo step named `editName`. An effect that leaves the rack is switched off
+    // and one that comes into it switched on; a rack that only moves effects changes no switch.
+    void setFxRack (const cno::FxRack& rack, const juce::String& editName = "Effect Rack");
     void setMacroName (int macro, const juce::String& name);
     void setPatchInfo (const juce::String& author, const juce::String& notes);
 

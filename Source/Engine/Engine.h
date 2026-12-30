@@ -150,7 +150,7 @@ public:
     // ---- any thread ----
     void setModMatrix (const ModMatrix& m) noexcept  { matrixBox.post (m); }
     void setLfoShapes (const LfoShapes& s) noexcept  { shapeBox.post (s); }
-    void setFxOrder (const FxOrder& o) noexcept      { if (o.isValid()) orderBox.post (o); }
+    void setFxRack (const FxRack& r) noexcept        { if (r.isValid()) rackBox.post (r); }
     // (A pitch that is not a number plays its own key, and one far off the keyboard is held to
     // its edges: the voices turn a pitch into a whole number of frames, which a NaN cannot be.)
     void setTuning (const Tuning& t) noexcept
@@ -184,6 +184,7 @@ private:
     void beginTick() noexcept;
     void restSources() noexcept;                    // globalSrc as it is with no voice sounding
     void renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& eventIndex) noexcept;
+    void noteHeldKeys() noexcept;
     void handleEvent (const Event& e) noexcept;
     void keyDown (int channel, int note, float velocity) noexcept;
     void keyUp (int channel, int note) noexcept;
@@ -212,7 +213,7 @@ private:
     // state shared with other threads
     Mailbox<ModMatrix> matrixBox;
     Mailbox<LfoShapes> shapeBox;
-    Mailbox<FxOrder>   orderBox;
+    Mailbox<FxRack>    rackBox;
     Mailbox<Tuning>    tuningBox;
     SharedSlot<Resources> resources;
     std::atomic<bool>  panic { false }, resetFlag { false };
@@ -220,7 +221,9 @@ private:
 
     ModPlan   voicePlan, globalPlan;
     LfoShapes shapes;
-    FxOrder   fxOrder;
+    FxRack    fxRack;
+    int       fxHeld = 0;                    // the keys the effects follow (FxContext), taken where each tick begins
+    float     fxHeldPitch[4] {};
     Tuning    tuning;
 
     // voices

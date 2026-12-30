@@ -230,6 +230,102 @@ void feedText (Rig& rig, const juce::String& what, const juce::String& json, boo
 }
 
 // ---------------------------------------------------------------------------------------------
+// The effects rack: read from sounds saved before it existed, saved and read again, and changed
+// as one undo step that switches effects on and off as they come and go.
+void effectsRack()
+{
+    namespace Fx = cno::Fx;
+    const auto ids = [] (const cno::FxRack& r)
+    {
+        juce::StringArray a;
+        for (int i = 0; i < r.count; ++i) a.add (cno::fxId (r.slot[i]));
+        return a.joinIntoString (",");
+    };
+    const auto read = [] (const juce::String& json, Patch& patch, cno::ParamValues& values)
+    {
+        juce::String error;
+        return Patch::fromVar (juce::JSON::parse (json), patch, values.v, error);
+    };
+
+    Patch patch;
+    cno::ParamValues values;
+
+    // from before the rack: what is on, then what was set, then a new sound's rack, in the saved order
+    expect (read (R"({"cnoidal": 1, "params": {"hyper_on": true, "delay_on": true, "flanger_mix": 0.9},
+                      "fx": ["reverb", "delay", "hyper", "flanger", "multiband", "distortion", "filter", "chorus", "phaser", "eq", "compressor"]})",
+                  patch, values)
+                && ids (patch.fxRack) == "reverb,delay,hyper,flanger,distortion,filter,chorus,phaser",
+            "an old sound's rack holds what is on and what was set, in its order: " + ids (patch.fxRack));
+    {
+        const juce::var written = patch.toVar (values.v);
+        juce::StringArray order;
+        for (const auto& f : *written["fx"].getArray()) order.add (f.toString());
+        expect (order.joinIntoString (",") == "reverb,delay,hyper,flanger,multiband,distortion,filter,chorus,phaser,eq,compressor",
+                "and it is saved again in the order it came with, for older builds: " + order.joinIntoString (","));
+    }
+
+    // nine effects on: eight fit
+    expect (read (R"({"cnoidal": 1, "params": {"dist_on": true, "fxf_on": true, "hyper_on": true, "chorus_on": true, "flanger_on": true,
+                      "phaser_on": true, "delay_on": true, "reverb_on": true, "eq_on": true}})", patch, values)
+                && patch.fxRack.isValid() && patch.fxRack.count == cno::kRackSlots && ! patch.fxRack.contains (Fx::Eq),
+            "an old sound with nine effects on keeps the first eight: " + ids (patch.fxRack));
+
+    // the rack itself: unknown, repeated and surplus effects are left out
+    expect (read (R"({"cnoidal": 1, "rack": ["eq", "warp-drive", "eq", "delay", "reverb", "chorus", "phaser", "flanger", "hyper", "filter", "distortion", "multiband"]})",
+                  patch, values)
+                && ids (patch.fxRack) == "eq,delay,reverb,chorus,phaser,flanger,hyper,filter",
+            "a saved rack is read as saved, without unknown, repeated or surplus effects: " + ids (patch.fxRack));
+    expect (read (R"({"cnoidal": 1, "rack": ["eq"], "params": {"delay_on": true}})", patch, values) && ids (patch.fxRack) == "delay,eq",
+            "an effect that is on joins a saved rack that lacks it, where the usual order puts it: " + ids (patch.fxRack));
+    expect (read (R"({"cnoidal": 1, "rack": []})", patch, values) && patch.fxRack.count == 0, "an empty rack stays empty");
+    {
+        Patch back;
+        cno::ParamValues backValues;
+        read (R"({"cnoidal": 1, "rack": ["multiband", "reverb"], "params": {"reverb_on": true}})", patch, values);
+        juce::String error;
+        expect (Patch::fromVar (patch.toVar (values.v), back, backValues.v, error) && back.fxRack == patch.fxRack && back.sameAs (patch),
+                "a rack comes back from a save as it was: " + ids (back.fxRack));
+    }
+
+    // in the plug-in: swapping is one step that also switches the two effects, and undo takes it all back
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const auto before = rig.proc.patch().fxRack;
+    rig.proc.endUndoGroup();
+    cno::FxRack swapped = before;
+    swapped.slot[before.indexOf (Fx::Distortion)] = Fx::Hyper;
+    rig.proc.setValue (cno::pid::DistOn, 1.0f);
+    rig.proc.endUndoGroup();
+    rig.proc.setFxRack (swapped, "Swap Distortion for Hyper");
+    expect (rig.proc.patch().fxRack == swapped && rig.proc.value (cno::pid::DistOn) < 0.5f && rig.proc.value (cno::pid::HyperOn) > 0.5f,
+            "a swap puts the new effect in, switched on, and the old one out, switched off");
+    expect (rig.proc.undoName() == "Swap Distortion for Hyper" && rig.proc.undo()
+                && rig.proc.patch().fxRack == before && rig.proc.value (cno::pid::DistOn) > 0.5f && rig.proc.value (cno::pid::HyperOn) < 0.5f,
+            "undo takes the swap back whole: the rack and both switches");
+    expect (rig.proc.redo() && rig.proc.patch().fxRack == swapped && rig.proc.value (cno::pid::HyperOn) > 0.5f, "and redo puts it back");
+
+    cno::FxRack moved = swapped;
+    std::swap (moved.slot[0], moved.slot[1]);
+    const float hyperWas = rig.proc.value (cno::pid::HyperOn), filterWas = rig.proc.value (cno::pid::FxfOn);
+    rig.proc.setFxRack (moved, "Move Filter");
+    expect (rig.proc.patch().fxRack == moved && juce::exactlyEqual (rig.proc.value (cno::pid::HyperOn), hyperWas)
+                && juce::exactlyEqual (rig.proc.value (cno::pid::FxfOn), filterWas),
+            "moving an effect switches nothing");
+
+    cno::FxRack tooBig = moved;
+    tooBig.count = cno::kRackSlots + 1;
+    rig.proc.setFxRack (tooBig);
+    expect (rig.proc.patch().fxRack == moved, "a rack of more than eight is refused");
+
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+    Rig other;
+    other.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+    expect (other.proc.patch().fxRack == moved, "a project saved with a rack opens with it: " + ids (other.proc.patch().fxRack));
+    expect (rig.play().isEmpty(), "and plays");
+}
+
+// ---------------------------------------------------------------------------------------------
 // A fixed list of hand-made bad states.
 void damagedStates()
 {
@@ -2269,6 +2365,7 @@ const Case cases[] = {
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
     { "sample-paths",          samplePaths,            nullptr },
     { "preset-loading",        presetLoading,          nullptr },
+    { "effects-rack",          effectsRack,            nullptr },
 };
 } // namespace
 

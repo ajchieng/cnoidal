@@ -1,55 +1,241 @@
-// Cnoidal engine - the effects rack. Eleven stereo effects that can be reordered freely,
+// Cnoidal engine - the effects: a pool of stereo effects, up to eight of them in a rack in any order,
 // plus the master limiter. Everything here runs at the host sample rate.
 #pragma once
 
 #include "Filter.h"
 #include "Halfband.h"
 #include "Params.h"
+#include <complex>
 #include <vector>
 
 namespace cno
 {
 
-namespace Fx { enum : int { Distortion, Filter, Hyper, Chorus, Flanger, Phaser, Delay, Reverb, Eq, Compressor, Multiband, Count }; }
+namespace Fx { enum : int { Distortion, Filter, Hyper, Chorus, Flanger, Phaser, Delay, Reverb, Eq, Compressor, Multiband,
+                            // came with the rack (ids are saved: only ever add at the end)
+                            Stereo, Tremolo, Rotary, Tape, Lofi, Transient, Shifter, Pitch, Vowel, Grains, Stutter, Resonator, Spectral,
+                            Count }; }
 
 inline const char* fxName (int fx) noexcept
 {
     static const char* const n[Fx::Count] = { "Distortion", "Filter", "Hyper", "Chorus", "Flanger", "Phaser",
-                                              "Delay", "Reverb", "EQ", "Compressor", "Multiband" };
+                                              "Delay", "Reverb", "EQ", "Compressor", "Multiband",
+                                              "Stereo", "Tremolo", "Rotary", "Tape", "Lo-fi", "Transient", "Shifter", "Pitch",
+                                              "Vowel", "Grains", "Stutter", "Resonator", "Spectral" };
     return n[clampi (fx, 0, Fx::Count - 1)];
 }
 
 inline const char* fxId (int fx) noexcept
 {
     static const char* const n[Fx::Count] = { "distortion", "filter", "hyper", "chorus", "flanger", "phaser",
-                                              "delay", "reverb", "eq", "compressor", "multiband" };
+                                              "delay", "reverb", "eq", "compressor", "multiband",
+                                              "stereo", "tremolo", "rotary", "tape", "lofi", "transient", "shifter", "pitch",
+                                              "vowel", "grains", "stutter", "resonator", "spectral" };
     return n[clampi (fx, 0, Fx::Count - 1)];
+}
+
+// The kinds the pool is sorted into.
+namespace FxKind { enum : int { Drive, FilterEq, Modulation, SpaceTime, PitchTone, Dynamics, Count }; }
+
+inline const char* fxKindName (int kind) noexcept
+{
+    static const char* const n[FxKind::Count] = { "Drive", "Filter & EQ", "Modulation", "Space & time", "Pitch & tone", "Level & width" };
+    return n[clampi (kind, 0, FxKind::Count - 1)];
+}
+
+inline int fxKind (int fx) noexcept
+{
+    static const int k[Fx::Count] = { FxKind::Drive, FxKind::FilterEq, FxKind::Modulation, FxKind::Modulation, FxKind::Modulation,
+                                      FxKind::Modulation, FxKind::SpaceTime, FxKind::SpaceTime, FxKind::FilterEq, FxKind::Dynamics,
+                                      FxKind::Dynamics,
+                                      FxKind::Dynamics, FxKind::Modulation, FxKind::Modulation, FxKind::Drive, FxKind::Drive,
+                                      FxKind::Dynamics, FxKind::PitchTone, FxKind::PitchTone, FxKind::FilterEq, FxKind::SpaceTime,
+                                      FxKind::SpaceTime, FxKind::PitchTone, FxKind::PitchTone };
+    return k[clampi (fx, 0, Fx::Count - 1)];
+}
+
+// What an effect does, in a line.
+inline const char* fxBlurb (int fx) noexcept
+{
+    static const char* const b[Fx::Count] = {
+        "Shapes the wave: soft and hard clipping, tube, tape, folding, crushing.",
+        "A filter over the whole mix, after the voices.",
+        "Thickens the mix with up to seven detuned copies.",
+        "A wavering copy beside the sound, for width and shimmer.",
+        "A short sweeping echo with feedback: the jet-plane whoosh.",
+        "Moving notches through the spectrum.",
+        "Echoes, free or locked to the tempo, stereo or ping-pong.",
+        "A room, hall or endless wash around the sound.",
+        "Three bands of tone: low shelf, a bell in the middle, high shelf.",
+        "Evens out the level: loud parts down, then made up.",
+        "Three bands squeezed and lifted on their own, for a dense, loud sound.",
+        "Narrows or widens the stereo image, makes the bass mono, pans the whole.",
+        "The level rises and falls, free or with the tempo; out of step on each side it pans.",
+        "A spinning speaker: horn and drum turning slow or fast, with their own pace.",
+        "Wobbling, saturated, darkened like a worn tape, with hiss under the music.",
+        "A lower sample rate and fewer bits, with a jittering clock and crackle.",
+        "Makes the start of each note hit harder or softer, and its ring longer or shorter.",
+        "Moves every frequency by the same number of hertz, or rings against a tone.",
+        "A copy shifted in pitch; fed back, it climbs or falls in steps.",
+        "Three formant peaks that sing a vowel, moved by their own LFO or the level.",
+        "Small grains of the recent past, scattered, pitched and held.",
+        "Repeats a slice in time with the song, by chance, falling away or dropping in pitch.",
+        "Tuned strings the sound rings through, on the keys played or on one note.",
+        "Smears and freezes the spectrum, tilts and moves it." };
+    return b[clampi (fx, 0, Fx::Count - 1)];
+}
+
+// The effects of every build before the rack (1.0 to 1.2), all of them always there.
+constexpr int kFxLegacy = 11;
+
+// The effect a saved id names, or -1.
+inline int fxFromId (const std::string& id) noexcept
+{
+    for (int fx = 0; fx < Fx::Count; ++fx)
+        if (id == fxId (fx)) return fx;
+    return -1;
 }
 
 // Parameter id of each effect's on/off switch.
 inline int fxOnParam (int fx) noexcept
 {
     static const int p[Fx::Count] = { pid::DistOn, pid::FxfOn, pid::HyperOn, pid::ChorusOn, pid::FlangerOn, pid::PhaserOn,
-                                      pid::DelayOn, pid::ReverbOn, pid::EqOn, pid::CompOn, pid::MbOn };
+                                      pid::DelayOn, pid::ReverbOn, pid::EqOn, pid::CompOn, pid::MbOn,
+                                      pid::StereoOn, pid::TremOn, pid::RotOn, pid::TapeOn, pid::LofiOn, pid::TransOn, pid::ShiftOn,
+                                      pid::PitchOn, pid::VowelOn, pid::GrainOn, pid::StutOn, pid::ResoOn, pid::SpecOn };
     return p[clampi (fx, 0, Fx::Count - 1)];
 }
 
-// Processing order of the rack (plain data, travels through a Mailbox).
-struct FxOrder
+// Each effect's parameters are one run of ids, its on/off switch first.
+inline int fxParamCount (int fx) noexcept
 {
-    uint8_t slot[Fx::Count];
-    FxOrder() noexcept { for (int i = 0; i < Fx::Count; ++i) slot[i] = (uint8_t) i; }
+    static const int c[Fx::Count] = { 6, 7, 6, 6, 6, 7, 9, 9, 8, 7, 9,
+                                      pid::TremOn - pid::StereoOn, pid::RotOn - pid::TremOn, pid::TapeOn - pid::RotOn,
+                                      pid::LofiOn - pid::TapeOn, pid::TransOn - pid::LofiOn, pid::ShiftOn - pid::TransOn,
+                                      pid::PitchOn - pid::ShiftOn, pid::VowelOn - pid::PitchOn, pid::GrainOn - pid::VowelOn,
+                                      pid::StutOn - pid::GrainOn, pid::ResoOn - pid::StutOn, pid::SpecOn - pid::ResoOn,
+                                      pid::Count - pid::SpecOn };
+    return c[clampi (fx, 0, Fx::Count - 1)];
+}
+
+// The effect a parameter belongs to, or -1.
+inline int fxOfParam (int id) noexcept
+{
+    for (int fx = 0; fx < Fx::Count; ++fx)
+        if (id >= fxOnParam (fx) && id < fxOnParam (fx) + fxParamCount (fx)) return fx;
+    return -1;
+}
+
+// The order effects take when nothing else says where they go (the fixed order of 1.0 to 1.2
+// for the first eleven).
+inline const uint8_t* fxUsualOrder() noexcept
+{
+    static const uint8_t o[Fx::Count] = { Fx::Distortion, Fx::Tape, Fx::Lofi, Fx::Transient, Fx::Filter, Fx::Vowel,
+                                          Fx::Shifter, Fx::Pitch, Fx::Resonator, Fx::Hyper, Fx::Chorus, Fx::Flanger,
+                                          Fx::Phaser, Fx::Tremolo, Fx::Rotary, Fx::Stutter, Fx::Grains, Fx::Delay,
+                                          Fx::Spectral, Fx::Reverb, Fx::Eq, Fx::Compressor, Fx::Multiband, Fx::Stereo };
+    return o;
+}
+
+// The rack: the effects a sound uses, up to kRackSlots of them, in the order the signal runs
+// through them. Each effect is in it at most once. Plain data, travels through a Mailbox.
+constexpr int kRackSlots = 8;
+
+struct FxRack
+{
+    uint8_t count = 0;
+    uint8_t slot[kRackSlots] {};
+
+    // The rack of a new sound: eight of the effects of 1.0 to 1.2, all off.
+    FxRack() noexcept
+    {
+        for (int fx : { Fx::Distortion, Fx::Filter, Fx::Chorus, Fx::Phaser, Fx::Delay, Fx::Reverb, Fx::Eq, Fx::Compressor })
+            slot[count++] = (uint8_t) fx;
+    }
+
+    static FxRack empty() noexcept { FxRack r; r.count = 0; std::fill (r.slot, r.slot + kRackSlots, (uint8_t) 0); return r; }
+
+    // Up to kRackSlots effects out of `order` (n of them), the highest `rank` first (ties: the
+    // earlier in `order`), in `order`'s sequence. An effect ranked 0 or less is left out.
+    static FxRack choose (const uint8_t* order, int n, const int* rank) noexcept
+    {
+        uint8_t byRank[Fx::Count];
+        int m = 0;
+        bool seen[Fx::Count] {};
+        for (int i = 0; i < n; ++i)
+            if (order[i] < Fx::Count && ! seen[order[i]] && rank[order[i]] > 0) { byRank[m++] = order[i]; seen[order[i]] = true; }
+        std::stable_sort (byRank, byRank + m, [rank] (uint8_t a, uint8_t b) { return rank[a] > rank[b]; });
+        bool take[Fx::Count] {};
+        for (int i = 0; i < std::min (m, kRackSlots); ++i) take[byRank[i]] = true;
+        FxRack r = empty();
+        for (int i = 0; i < n; ++i)
+            if (order[i] < Fx::Count && take[order[i]]) { r.slot[r.count++] = order[i]; take[order[i]] = false; }
+        return r;
+    }
+
+    // `base`, with every effect that `values` switch on in it: those of `base` first, in its order,
+    // then the others where the usual order puts them; effects of `base` that are off make room
+    // when the rack is full.
+    static FxRack holdingOn (const FxRack& base, const float* values) noexcept
+    {
+        uint8_t order[Fx::Count];
+        int n = 0, rank[Fx::Count] {};
+        bool listed[Fx::Count] {};
+        for (int i = 0; i < base.count; ++i) { order[n++] = base.slot[i]; listed[base.slot[i]] = true; rank[base.slot[i]] = 1; }
+        // effects not in base go after the last member of base that comes before them in the usual order
+        for (int u = 0; u < Fx::Count; ++u)
+        {
+            const uint8_t fx = fxUsualOrder()[u];
+            if (listed[fx]) continue;
+            int at = 0;
+            for (int k = 0; k < u; ++k)
+                for (int i = 0; i < n; ++i)
+                    if (order[i] == fxUsualOrder()[k]) at = std::max (at, i + 1);
+            std::copy_backward (order + at, order + n, order + n + 1);
+            order[at] = fx;
+            ++n;
+            listed[fx] = true;
+        }
+        for (int fx = 0; fx < Fx::Count; ++fx)
+            if (values[fxOnParam (fx)] > 0.5f) rank[fx] = 2;
+        return choose (order, n, rank);
+    }
+
+    bool contains (int fx) const noexcept { return indexOf (fx) >= 0; }
+    int indexOf (int fx) const noexcept
+    {
+        for (int i = 0; i < count && i < kRackSlots; ++i)
+            if (slot[i] == fx) return i;
+        return -1;
+    }
 
     bool isValid() const noexcept
     {
+        if (count > kRackSlots) return false;
         bool seen[Fx::Count] {};
-        for (int i = 0; i < Fx::Count; ++i)
+        for (int i = 0; i < count; ++i)
         {
             if (slot[i] >= Fx::Count || seen[slot[i]]) return false;
             seen[slot[i]] = true;
         }
         return true;
     }
+
+    bool operator== (const FxRack& o) const noexcept
+    {
+        return count == o.count && std::equal (slot, slot + count, o.slot);
+    }
+    bool operator!= (const FxRack& o) const noexcept { return ! (*this == o); }
+};
+
+// What the effects may know about the song and the keys, chunk by chunk.
+struct FxContext
+{
+    double bpm = 120.0;
+    double ppq = 0.0;                   // the song position at the start of the chunk, in quarter notes
+    bool playing = false;               // whether ppq is the host's (otherwise the effects keep time themselves)
+    int numHeld = 0;                    // keys held or ringing, latest first
+    float heldPitch[4] {};              // as notes (tuning applied)
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -299,6 +485,259 @@ private:
     float dimPhase = 0.0f;
 };
 
+// ---------------------------------------------------------------------------------------------
+// The effects that came with the rack (MoreEffects.cpp)
+// ---------------------------------------------------------------------------------------------
+
+// A value that moves to each new setting by the end of the control tick it was set in, however
+// the tick is cut into calls (see FxChain::process): begin() with the setting at the start of each
+// call, next() for each sample, end() after the call.
+struct FxRamp
+{
+    float cur = 0.0f, target = 0.0f, step = 0.0f;
+    bool fresh = true;
+    void begin (float to, int ramp, int n) noexcept
+    {
+        if (fresh || ! std::isfinite (cur)) { cur = to; fresh = false; }
+        target = to;
+        step = (to - cur) / (float) std::max ({ ramp, n, 1 });
+    }
+    float next() noexcept { cur += step; return cur; }
+    void end (int ramp, int n) noexcept { if (ramp <= n) cur = target; }
+};
+
+// A biquad in double, for corners far below the sample rate.
+struct BiquadD
+{
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
+    void butterworth (double freq, double rate, bool high) noexcept;
+    void reset() noexcept { z1 = z2 = 0.0; }
+    double tick (double x) noexcept
+    {
+        const double y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+};
+
+class StereoFx
+{
+public:
+    void prepare (float sampleRate) noexcept { sr = sampleRate; reset(); }
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f, monoAt = -1.0f;
+    BiquadD side[2];
+    FxRamp width, gainL, gainR;
+};
+
+class TremoloFx
+{
+public:
+    void prepare (float sampleRate) noexcept { sr = sampleRate; reset(); }
+    void reset() noexcept { phase = 0.0; depth.fresh = true; }
+    void process (float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    double phase = 0.0;
+    FxRamp depth;
+};
+
+class RotaryFx
+{
+public:
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    Biquad split[2][2];                     // [low, high][stage]
+    DelayLine line[2];                      // [drum, horn]
+    double phase[2] {};                     // [drum, horn], in turns
+    float speed[2] {};                      // turns a second
+    bool fresh = true;
+    FxRamp mix, drive;
+};
+
+class TapeFx
+{
+public:
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    HalfbandUp up[2];
+    HalfbandDown down[2];
+    float os[2][kMaxChunk * 2];
+    DelayLine line[2];
+    Biquad bump[2];
+    float loss[2][2] {}, hissLp[2] {}, env = 0.0f, wowSlow = 0.0f, wowTarget = 0.0f;
+    int wowLeft = 0;
+    double wowPhase = 0.0, flutterPhase = 0.0;
+    Rng rng;
+    FxRamp sat, mix;
+};
+
+class LofiFx
+{
+public:
+    void prepare (float sampleRate) noexcept { sr = sampleRate; reset(); }
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    double clock = 0.0;
+    float held[2] {}, tone[2][2] {}, click = 0.0f, env = 0.0f, jitterNow = 0.0f;
+    Rng rng;
+    FxRamp mix;
+};
+
+class TransientFx
+{
+public:
+    void prepare (float sampleRate) noexcept { sr = sampleRate; reset(); }
+    void reset() noexcept { fast = slowAtk = slowRel = 0.0f; out.fresh = mix.fresh = true; }
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f, fast = 0.0f, slowAtk = 0.0f, slowRel = 0.0f;
+    FxRamp out, mix;
+};
+
+// Niemitalo's pair of all-pass chains, whose outputs stay a quarter cycle apart from 20 Hz up at
+// 48 kHz (at higher rates every delay is stretched, so the band starts where it does at 48 kHz).
+class QuadraturePair
+{
+public:
+    void prepare (float sampleRate) noexcept;
+    void reset() noexcept;
+    void tick (float x, float& inPhase, float& quarter) noexcept;
+private:
+    static constexpr int kMaxStretch = 8;
+    float xs[2][4][2 * kMaxStretch] {}, ys[2][4][2 * kMaxStretch] {}, lag[kMaxStretch] {};
+    int stretch = 1, pos = 0, lagPos = 0;
+};
+
+class ShifterFx
+{
+public:
+    void prepare (float sampleRate) noexcept;
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    QuadraturePair pair[2];
+    double phase[2] {};
+    float last[2] {};
+    FxRamp mix;
+};
+
+class PitchFx
+{
+public:
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    DelayLine line[2];
+    double phase = 0.0;
+    float last[2] {}, tone[2] {};
+    FxRamp mix, grain;
+};
+
+class VowelFx
+{
+public:
+    void prepare (float sampleRate) noexcept { sr = sampleRate; reset(); }
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+    // Formant k (0 to 2) at a place from 0 (A) to 4 (U): its frequency and level.
+    static void formant (float place, int k, float& hz, float& db) noexcept;
+private:
+    void tune (const float* v) noexcept;
+    float sr = 48000.0f, env = 0.0f, makeup = 1.0f;
+    double lfo = 0.0;
+    Biquad band[2][3];
+    float gain[3] {};
+    int stepLeft = 0;
+    FxRamp mix;
+};
+
+class GrainsFx
+{
+public:
+    static constexpr float kSeconds = 4.0f;
+    static double timeSeconds (const float* v, double bpm) noexcept;   // how far back the grains start
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept;
+private:
+    struct Grain { double back = 0.0; int age = 0, length = 0; float gl = 1.0f, gr = 1.0f; bool live = false; };
+    static constexpr int kMaxGrains = 32;
+    float sr = 48000.0f, last[2] {};
+    DelayLine line[2];
+    Grain grains[kMaxGrains];
+    double untilNext = 0.0;
+    Rng rng;
+    FxRamp mix;
+};
+
+class StutterFx
+{
+public:
+    static constexpr float kSeconds = 8.0f;
+    static double sliceBeats (const float* v, double bpm) noexcept;    // one slice, made to fit the buffer
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept;
+private:
+    float sr = 48000.0f;
+    DelayLine line[2];
+    double ownBeats = 0.0;                  // the time kept here while the song is not playing
+    int64_t segment = INT64_MIN;            // the segment the decision below is for
+    bool stuttering = false;
+    FxRamp mix;
+};
+
+class ResonatorFx
+{
+public:
+    static constexpr int kStrings = 4;
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept;
+private:
+    float sr = 48000.0f, root = -1.0f;            // the note the strings are tuned on (-1: none yet)
+    DelayLine line[kStrings];
+    float period[kStrings] {}, lp[kStrings] {}, dc[kStrings] {};
+    bool fresh = true;
+    FxRamp mix;
+};
+
+// A short-time spectrum of each side, 2048 points every 512 samples: its wet signal is one frame
+// (2048 samples) late. The dry signal is not delayed.
+class SpectralFx
+{
+public:
+    static constexpr int kSize = 2048, kHop = 512, kBins = kSize / 2 + 1;
+    void prepare (float sampleRate);
+    void reset() noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
+    static int latency() noexcept { return kSize; }
+private:
+    void frame (int channel, const float* v) noexcept;
+    float sr = 48000.0f;
+    std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq;
+    std::vector<std::complex<float>> spec;
+    int fill = 0;                           // samples since the last frame
+    int pos = 0;                            // where the next sample goes in the rings
+    bool fresh[2] { true, true };           // no frame analysed yet since the reset
+    FxRamp mix;
+};
+
 class LimiterFx
 {
 public:
@@ -320,16 +759,19 @@ public:
     // ramp: the samples from here to the end of the control tick these values belong to (0: n).
     // The effects that ramp to new values arrive at the end of the tick, and a block that ends
     // before the tick does goes only part of the way: so the host's block size changes nothing.
-    void process (float* l, float* r, int n, const float* values, const FxOrder& order, double bpm, int ramp = 0) noexcept;
+    // An effect runs while it is in the rack and switched on. One that leaves the rack fades out
+    // where it was, as one switched off does, while one that comes in fades in.
+    void process (float* l, float* r, int n, const float* values, const FxRack& rack, const FxContext& context, int ramp = 0) noexcept;
 
     // Longest tail the current settings can produce, in seconds.
-    static double tailSeconds (const float* values, double bpm) noexcept;
+    static double tailSeconds (const float* values, const FxRack& rack, double bpm) noexcept;
 
     float compressorReductionDb() const noexcept { return compressor.gainReductionDb(); }
 
 private:
-    void run (int fx, float* l, float* r, int n, const float* v, double bpm, int ramp) noexcept;
+    void run (int fx, float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept;
     void resetOne (int fx) noexcept;
+    void follow (const FxRack& rack) noexcept;
 
     float sr = 48000.0f;
     DistortionFx distortion;
@@ -343,9 +785,25 @@ private:
     EqFx         eq;
     CompressorFx compressor;
     MultibandFx  multiband;
+    StereoFx     stereo;
+    TremoloFx    tremolo;
+    RotaryFx     rotary;
+    TapeFx       tape;
+    LofiFx       lofi;
+    TransientFx  transient;
+    ShifterFx    shifter;
+    PitchFx      pitch;
+    VowelFx      vowel;
+    GrainsFx     grains;
+    StutterFx    stutter;
+    ResonatorFx  resonator;
+    SpectralFx   spectral;
 
     float active[Fx::Count] {};          // 0..1 fade used when an effect is switched on or off
     bool fresh = true;                   // just prepared or reset: each effect starts as it is set, with no fade
+    FxRack rack = FxRack::empty();       // the rack as last processed
+    uint8_t runs[Fx::Count] {};          // what is processed: the rack, with any effects leaving it where they were
+    int numRuns = 0;
     float dryL[kMaxChunk], dryR[kMaxChunk];
 };
 

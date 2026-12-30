@@ -15,6 +15,7 @@
 #include <complex>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <random>
 #include <set>
@@ -154,6 +155,30 @@ struct Random
     int below (int n) { return std::min (n - 1, (int) (uni() * (float) n)); }
 };
 
+// Racks that between them hold every effect, eight at most to a rack, in the usual order.
+std::vector<FxRack> racksForEveryEffect()
+{
+    std::vector<FxRack> racks;
+    for (int u = 0; u < Fx::Count; ++u)
+    {
+        if (u % kRackSlots == 0) racks.push_back (FxRack::empty());
+        racks.back().slot[racks.back().count++] = fxUsualOrder()[u];
+    }
+    return racks;
+}
+
+// A random rack of one to eight effects.
+FxRack randomRack (Random& rnd)
+{
+    uint8_t all[Fx::Count];
+    for (int fx = 0; fx < Fx::Count; ++fx) all[fx] = (uint8_t) fx;
+    for (int i = Fx::Count - 1; i > 0; --i) std::swap (all[i], all[rnd.below (i + 1)]);
+    FxRack r = FxRack::empty();
+    r.count = (uint8_t) (1 + rnd.below (kRackSlots));
+    std::copy (all, all + r.count, r.slot);
+    return r;
+}
+
 // ---------------------------------------------------------------------------------------------
 void parameterTable()
 {
@@ -244,6 +269,15 @@ void parameterOrder()
     expect (first == 323 && hash == 0xf7b84447d721c87full, "the parameters of 1.1.0 are all there, in the order 1.1.0 had them",
             std::to_string (first) + " of them");
     expect (laterAreNumbered && first + later == kNumParams, "every parameter added since carries the number of its release");
+    // 1.2 as far as the sequencers (Logic projects saved with builds of 1.2 hold these indexes):
+    // the effects that came with the rack come after them, so these never move
+    uint64_t hash12 = 0xcbf29ce484222325ull;
+    for (int id = 0; id < pid::StereoOn; ++id)
+        for (const char c : paramInfo (id).id + "\n")
+            hash12 = (hash12 ^ (uint64_t) (unsigned char) c) * 0x100000001b3ull;
+    char hex[32]; std::snprintf (hex, sizeof (hex), "%016llx", (unsigned long long) hash12);
+    expect (pid::StereoOn == 344 && hash12 == 0xf53a77545a463c0full, "the parameters of 1.2 up to the sequencers keep their order",
+            std::to_string (pid::StereoOn) + " of them, " + hex);
     expect (paramInfo (oscParam (0, OscP::Direct)).since == 2 && paramInfo (seqParam (0, SeqP::Steps)).since == 2
                 && paramInfo (seqParam (kNumSeqs - 1, SeqP::Start)).since == 2,
             "DIRECT and the step sequencers are numbered as additions of 1.2");
@@ -507,15 +541,20 @@ void silenceAndRelease()
     expect (note.finite() && note.rms (4800, 24000) > 0.01, "a held note is heard", "rms " + num (note.rms (4800, 24000)));
     expect (note.peak (72000) < 1.0e-5f, "a released note falls silent", "peak " + num (note.peak (72000)));
 
-    // every effect on: the tail has to die away too, and the engine reports how long that takes
+    // every effect on, a full rack at a time: the tail has to die away too
     for (int fx = 0; fx < Fx::Count; ++fx) p[fxOnParam (fx)] = 1.0f;
     p[pid::DistDrive] = 0.2f;
-    engine->params() = p;
-    engine->reset();
-    const int tail = (int) (48000.0 * 30.0);
-    const Audio wet = render (*engine, { on (0, 60), off (24000, 60) }, tail);
-    expect (wet.finite() && wet.peak() <= 1.0f, "all effects on: finite and inside full scale", "peak " + num (wet.peak()));
-    expect (wet.peak ((size_t) tail - 48000) < 1.0e-4f, "all effects on: the tail dies away", "peak " + num (wet.peak ((size_t) tail - 48000)));
+    for (const auto& rack : racksForEveryEffect())
+    {
+        engine->setFxRack (rack);
+        engine->params() = p;
+        engine->reset();
+        const int tail = (int) (48000.0 * 30.0);
+        const Audio wet = render (*engine, { on (0, 60), off (24000, 60) }, tail);
+        expect (wet.finite() && wet.peak() <= 1.0f, "a full rack of effects on: finite and inside full scale", "peak " + num (wet.peak()));
+        expect (wet.peak ((size_t) tail - 48000) < 1.0e-4f, "a full rack of effects on: the tail dies away", "peak " + num (wet.peak ((size_t) tail - 48000)));
+    }
+    engine->setFxRack (FxRack());
 }
 
 void blockSizes()
@@ -569,10 +608,25 @@ void blockSizes()
     // last bit, and the delay, reverb and phaser feedback carry those last bits round: each effect
     // alone stays within about -100 dB, all of them together within about -80 dB.
     for (int fx = 0; fx < Fx::Count; ++fx) p[fxOnParam (fx)] = 1.0f;
-    engine->params() = p;
-    engine->reset();
-    const Audio everything = render (*engine, events, total, 256);
-    compare (everything, 3.0e-4f, "all effects on: the host's block size changes nothing that can be heard");
+    // each effect alone, so one that depends on the block size cannot hide behind the others
+    for (int fx = 0; fx < Fx::Count; ++fx)
+    {
+        FxRack one = FxRack::empty(); one.slot[one.count++] = (uint8_t) fx;
+        engine->setFxRack (one);
+        engine->params() = p;
+        engine->reset();
+        const Audio alone = render (*engine, events, total, 256);
+        compare (alone, 3.0e-4f, (std::string ("the host's block size changes nothing that can be heard: ") + fxName (fx)).c_str());
+    }
+    for (const auto& rack : racksForEveryEffect())
+    {
+        engine->setFxRack (rack);
+        engine->params() = p;
+        engine->reset();
+        const Audio everything = render (*engine, events, total, 256);
+        compare (everything, 3.0e-4f, "a full rack of effects on: the host's block size changes nothing that can be heard");
+    }
+    engine->setFxRack (FxRack());
 
     // and a fast LFO on the effects and the master: each value is read where a tick begins and
     // each ramp ends where the tick does, wherever the host's blocks begin and end
@@ -1254,6 +1308,9 @@ void effectsFromTheStart()
         p[fxOnParam (Fx::Eq)] = 1.0f;                                   // (effects with no movement of their own)
         p[fxOnParam (Fx::Compressor)] = 1.0f;
         p[fxOnParam (Fx::Multiband)] = 1.0f;
+        FxRack rack = FxRack::empty();
+        for (int fx : { Fx::Distortion, Fx::Eq, Fx::Compressor, Fx::Multiband }) rack.slot[rack.count++] = (uint8_t) fx;
+        e->setFxRack (rack);
         e->params() = p;
         e->reset();
         const Audio a = render (*e, { on (delay, 57) }, delay + 4800, 64);
@@ -1268,6 +1325,380 @@ void effectsFromTheStart()
     }
     expect (peak > 0.01f && worst <= 1.0e-5f * peak, "effects that are on are on from the first sample after a reset",
             "a note at once differs from the same note 100 ms later by " + num (20.0 * std::log10 (worst / std::max (peak, 1.0e-9f) + 1.0e-12)) + " dB");
+}
+
+// The rack: which effects it may hold and how it is chosen, that an effect out of it does
+// nothing, and that putting effects in and taking them out fades instead of clicking.
+
+// ---- the effects that came with the rack, each on its own ---------------------------------------
+// One effect in the rack, run sample-exactly in control ticks, with the song at 120 bpm.
+struct OneEffect
+{
+    std::unique_ptr<FxChain> chain = std::make_unique<FxChain>();
+    ParamValues v;
+    FxRack rack = FxRack::empty();
+    FxContext context;
+
+    explicit OneEffect (int fx)
+    {
+        chain->prepare (48000.0);
+        rack.slot[rack.count++] = (uint8_t) fx;
+        v[fxOnParam (fx)] = 1.0f;
+    }
+    void run (Audio& a, double ppqAtStart = 0.0)
+    {
+        for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+        {
+            const int n = (int) std::min ((size_t) kControlBlock, a.l.size() - pos);
+            FxContext c = context;
+            if (c.playing) c.ppq = ppqAtStart + (double) pos * c.bpm / (60.0 * 48000.0);
+            chain->process (a.l.data() + pos, a.r.data() + pos, n, v.v, rack, c, kControlBlock);
+        }
+    }
+};
+
+Audio sine (double hz, int samples, float level = 0.5f)
+{
+    Audio a;
+    a.l.resize ((size_t) samples);
+    for (int i = 0; i < samples; ++i) a.l[(size_t) i] = level * (float) std::sin (kTwoPi * hz * i / 48000.0);
+    a.r = a.l;
+    return a;
+}
+
+Audio noise (int samples, uint32_t seed = 7, float level = 0.3f)
+{
+    Rng rng (seed);
+    Audio a;
+    a.l.resize ((size_t) samples); a.r.resize ((size_t) samples);
+    for (int i = 0; i < samples; ++i) { a.l[(size_t) i] = level * rng.bi(); a.r[(size_t) i] = level * rng.bi(); }
+    return a;
+}
+
+// The strongest frequency in 8192 samples of one side, from `from` on (to a bin's width, 5.9 Hz).
+double strongest (const std::vector<float>& x, size_t from, double* toNext = nullptr, double near = -1.0)
+{
+    constexpr int N = 8192;
+    std::vector<std::complex<double>> b (N);
+    for (int i = 0; i < N; ++i)
+        b[(size_t) i] = x[from + (size_t) i] * (0.5 - 0.5 * std::cos (kTwoPi * i / N));
+    fft (b.data(), N, false);
+    int best = 1;
+    for (int k = 1; k < N / 2; ++k) if (std::abs (b[(size_t) k]) > std::abs (b[(size_t) best])) best = k;
+    if (toNext != nullptr && near > 0.0)
+    {
+        const int k = (int) std::lround (near * N / 48000.0);
+        double m = 0.0;
+        for (int j = std::max (1, k - 2); j <= k + 2; ++j) m = std::max (m, std::abs (b[(size_t) j]));
+        *toNext = 20.0 * std::log10 (m / std::abs (b[(size_t) best]) + 1e-12);
+    }
+    // between bins: the peak of a parabola through the best and its neighbours
+    const double a = std::abs (b[(size_t) best - 1]), c = std::abs (b[(size_t) best]), d = std::abs (b[(size_t) best + 1]);
+    const double off = (a - 2.0 * c + d) != 0.0 ? 0.5 * (a - d) / (a - 2.0 * c + d) : 0.0;
+    return ((double) best + off) * 48000.0 / N;
+}
+
+void newEffects()
+{
+    // every effect, every setting not a number or endless, alone and all at once: the sound stays a number
+    // (the engine hands effects only values inside their ranges; these must not need that)
+    for (int fx = kFxLegacy; fx < Fx::Count; ++fx)
+    {
+        bool ok = true;
+        for (const float bad : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                                 -std::numeric_limits<float>::infinity(), 1.0e30f })
+        {
+            for (int id = fxOnParam (fx) + 1; id <= fxOnParam (fx) + fxParamCount (fx); ++id)
+            {
+                OneEffect e (fx);
+                if (id < fxOnParam (fx) + fxParamCount (fx)) e.v[id] = bad;
+                else for (int k = fxOnParam (fx) + 1; k < id; ++k) e.v[k] = bad;
+                e.context.playing = true;
+                Audio a = noise (4800);
+                e.run (a);
+                ok = ok && a.finite();
+            }
+        }
+        expect (ok, "a setting that is not a number, or endless, leaves the sound a number", fxName (fx));
+    }
+
+    // silence in, silence out, and a level near the input's at the settings a new sound has
+    for (int fx = kFxLegacy; fx < Fx::Count; ++fx)
+    {
+        OneEffect e (fx);
+        Audio quiet; quiet.l.assign (48000, 0.0f); quiet.r = quiet.l;
+        e.run (quiet);
+        expect (quiet.peak() == 0.0f, "silence in, silence out", fxName (fx));
+
+        // (on a saw, whose overtones fall away as most music's do)
+        OneEffect f (fx);
+        Audio a = sine (110.0, 48000), dry;
+        for (size_t i = 0; i < a.l.size(); ++i) a.l[i] = a.r[i] = 0.4f * (2.0f * (float) std::fmod (110.0 * (double) i / 48000.0, 1.0) - 1.0f);
+        dry = a;
+        f.run (a);
+        const double db = 20.0 * std::log10 (a.rms (12000) / dry.rms (12000));
+        expect (std::abs (db) < 6.0, "as a new sound has it, the level stays near the input's", std::string (fxName (fx)) + ": " + num (db) + " dB");
+    }
+
+    // Stereo: no width is mono; mono below 200 Hz takes the bass out of the sides only
+    {
+        OneEffect e (Fx::Stereo);
+        e.v[pid::StereoWidth] = 0.0f;
+        Audio a = noise (9600);
+        e.run (a);
+        float worst = 0.0f;
+        for (size_t i = 0; i < a.l.size(); ++i) worst = std::max (worst, std::abs (a.l[i] - a.r[i]));
+        expect (worst < 1.0e-6f, "Stereo: no width leaves both sides the same");
+
+        const auto sideLevel = [] (double hz)
+        {
+            OneEffect m (Fx::Stereo);
+            m.v[pid::StereoMono] = 200.0f;
+            Audio s = sine (hz, 48000);
+            for (auto& x : s.r) x = -x;                                     // all side
+            m.run (s);
+            return 20.0 * std::log10 (s.rms (24000) / (0.5 / std::sqrt (2.0)));
+        };
+        expect (sideLevel (50.0) < -20.0 && std::abs (sideLevel (2000.0)) < 0.5, "Stereo: Mono Below takes only the bass out of the sides",
+                num (sideLevel (50.0)) + " dB at 50 Hz, " + num (sideLevel (2000.0)) + " dB at 2 kHz");
+    }
+
+    // Shifter: every frequency moves by the same number of hertz, up or down
+    for (const float by : { 100.0f, -100.0f })
+    {
+        OneEffect e (Fx::Shifter);
+        e.v[pid::ShiftFreq] = by; e.v[pid::ShiftMix] = 1.0f;
+        Audio a = sine (1000.0, 24000);
+        e.run (a);
+        double image = 0.0;
+        const double f = strongest (a.l, 12000, &image, 1000.0 - by);
+        expect (std::abs (f - (1000.0 + by)) < 8.0 && image < -30.0, "Shifter: a 1 kHz tone comes out moved by the setting",
+                num (by) + " Hz: strongest at " + num (f) + " Hz, mirror image " + num (image) + " dB");
+    }
+
+    // Pitch: up an octave doubles the frequency
+    {
+        OneEffect e (Fx::Pitch);
+        e.v[pid::PitchMix] = 1.0f;
+        Audio a = sine (300.0, 24000);
+        e.run (a);
+        const double f = strongest (a.l, 12000);
+        expect (std::abs (f - 600.0) < 8.0, "Pitch: +12 semitones doubles the frequency", "strongest at " + num (f) + " Hz");
+    }
+
+    // Resonator: it rings on the key held, or on its note
+    for (const bool keys : { true, false })
+    {
+        OneEffect e (Fx::Resonator);
+        e.v[pid::ResoFollow] = keys ? (float) ResoFollow::Keys : (float) ResoFollow::Fixed;
+        e.v[pid::ResoChord] = (float) ResoChord::Octave;
+        e.v[pid::ResoNote] = 69.0f;
+        e.v[pid::ResoMix] = 1.0f;
+        e.context.numHeld = 1; e.context.heldPitch[0] = 57.0f;
+        Audio a = noise (24000);
+        std::fill (a.l.begin() + 960, a.l.end(), 0.0f);
+        std::fill (a.r.begin() + 960, a.r.end(), 0.0f);
+        e.run (a);
+        const double want = keys ? 220.0 : 440.0;
+        // the strings are an octave apart: the strongest is one of them
+        const double f = strongest (a.l, 4800);
+        const double ratio = std::log2 (f / want);
+        expect (std::abs (ratio - std::round (ratio)) < 0.02, keys ? "Resonator: following the keys, it rings on the key held"
+                                                                     : "Resonator: fixed, it rings on its note", "strongest at " + num (f) + " Hz");
+    }
+
+    // Spectral, with nothing to do: the sound comes back as it went in, one frame late
+    {
+        OneEffect e (Fx::Spectral);
+        e.v[pid::SpecBlur] = 0.0f; e.v[pid::SpecMix] = 1.0f;
+        Audio a = noise (24000), dry = a;
+        e.run (a);
+        double err = 0.0, ref = 0.0;
+        for (size_t i = 8192; i < a.l.size(); ++i)
+        {
+            const float d = dry.l[i - (size_t) SpectralFx::latency()];
+            err += (a.l[i] - d) * (a.l[i] - d); ref += d * d;
+        }
+        expect (10.0 * std::log10 (err / ref) < -60.0, "Spectral: with nothing set it gives the sound back, one frame late",
+                num (10.0 * std::log10 (err / ref)) + " dB");
+    }
+
+    // Tremolo, synced: its level follows the song position, wherever playing starts
+    {
+        const auto at = [] (double startBeat)
+        {
+            OneEffect e (Fx::Tremolo);
+            e.v[pid::TremDepth] = 1.0f;
+            e.context.playing = true;
+            Audio a; a.l.assign (48000, 1.0f); a.r = a.l;
+            e.run (a, startBeat);
+            return a;
+        };
+        const Audio from0 = at (0.0), fromLater = at (0.75);            // three eighths in: 18000 samples
+        float worst = 0.0f;
+        for (size_t i = 0; i < 30000; ++i) worst = std::max (worst, std::abs (from0.l[i + 18000] - fromLater.l[i]));
+        expect (worst < 1.0e-3f, "Tremolo: synced, its level is the same at the same place in the song", num (worst));
+    }
+
+    // Stutter: never by chance 0; by chance 1, the later slices of each segment repeat the first
+    {
+        OneEffect never (Fx::Stutter);
+        never.v[pid::StutChance] = 0.0f;
+        never.context.playing = true;
+        Audio a = noise (48000), dry = a;
+        never.run (a);
+        expect (std::equal (a.l.begin(), a.l.end(), dry.l.begin()), "Stutter: by chance 0 the sound passes untouched");
+
+        OneEffect always (Fx::Stutter);
+        always.v[pid::StutChance] = 1.0f;
+        always.context.playing = true;
+        Audio b = noise (48000), dry2 = b;
+        always.run (b);
+        // a sixteenth at 120 bpm is 6000 samples; the second slice of the first segment plays the first
+        float worst = 0.0f;
+        for (size_t i = 6000 + 400; i < 12000 - 400; ++i) worst = std::max (worst, std::abs (b.l[i] - dry2.l[i - 6000]));
+        expect (worst < 1.0e-4f, "Stutter: by chance 1 the second slice repeats the first", num (worst));
+    }
+
+    // Grains: frozen, they go on playing what they hold after the sound has stopped
+    for (const bool freeze : { true, false })
+    {
+        OneEffect e (Fx::Grains);
+        e.v[pid::GrainMix] = 1.0f; e.v[pid::GrainFb] = 0.0f;
+        Audio a = noise (96000);
+        e.run (a);           // fills the buffer
+        e.v[pid::GrainFreeze] = freeze ? 1.0f : 0.0f;
+        Audio quiet; quiet.l.assign (96000, 0.0f); quiet.r = quiet.l;
+        e.run (quiet);
+        const double level = quiet.rms (48000);
+        expect (freeze ? level > 0.01 : level == 0.0, freeze ? "Grains: frozen, they play on after the sound stops"
+                                                             : "Grains: not frozen, they fall silent after the sound stops", num (level));
+    }
+
+    // Transient: Attack lifts the start of a hit, Sustain lowers its tail
+    {
+        const auto hit = [] (float attack, float sustain)
+        {
+            OneEffect e (Fx::Transient);
+            e.v[pid::TransAttack] = attack; e.v[pid::TransSustain] = sustain;
+            Audio a = sine (200.0, 24000);
+            for (size_t i = 0; i < a.l.size(); ++i) a.l[i] = a.r[i] = a.l[i] * std::exp (-(float) i / 6000.0f);
+            e.run (a);
+            return a;
+        };
+        const Audio plain = hit (0.0f, 0.0f), punch = hit (1.0f, -1.0f);
+        expect (punch.rms (0, 480) > plain.rms (0, 480) * 1.6 && punch.rms (9600, 19200) < plain.rms (9600, 19200) * 0.7,
+                "Transient: Attack lifts the start of a hit and Sustain lowers its tail",
+                num (punch.rms (0, 480) / plain.rms (0, 480)) + " at the start, " + num (punch.rms (9600, 19200) / plain.rms (9600, 19200)) + " in the tail");
+    }
+}
+
+void rack()
+{
+    // ---- the data ----
+    expect (FxRack().isValid() && FxRack().count == kRackSlots, "a new sound's rack is full and valid");
+    FxRack twice = FxRack::empty();
+    twice.slot[0] = twice.slot[1] = Fx::Delay; twice.count = 2;
+    FxRack tooMany = FxRack(); tooMany.count = kRackSlots + 1;
+    FxRack unknown = FxRack::empty(); unknown.slot[0] = (uint8_t) Fx::Count; unknown.count = 1;
+    expect (! twice.isValid() && ! tooMany.isValid() && ! unknown.isValid(), "a rack with an effect twice, more than eight or an unknown one is refused");
+    for (int fx = 0; fx < Fx::Count; ++fx)
+    {
+        expect (fxFromId (fxId (fx)) == fx, "each effect is found by its saved id");
+        for (int id = fxOnParam (fx); id < fxOnParam (fx) + fxParamCount (fx); ++id)
+            expect (fxOfParam (id) == fx && paramInfo (id).group == paramInfo (fxOnParam (fx)).group,
+                    "each effect's settings are one run of ids under its switch", paramInfo (id).id);
+    }
+    int counted = 0;
+    for (int id = 0; id < kNumParams; ++id) counted += fxOfParam (id) >= 0 ? 1 : 0;
+    int expected = 0;
+    for (int fx = 0; fx < Fx::Count; ++fx) expected += fxParamCount (fx);
+    expect (counted == expected, "no setting belongs to two effects");
+
+    {
+        // chosen by rank, kept in order
+        const uint8_t order[] = { Fx::Reverb, Fx::Delay, Fx::Chorus, Fx::Eq };
+        int rank[Fx::Count] {};
+        rank[Fx::Eq] = 3; rank[Fx::Reverb] = 1; rank[Fx::Chorus] = 2;
+        const FxRack r = FxRack::choose (order, 4, rank);
+        expect (r.count == 3 && r.slot[0] == Fx::Reverb && r.slot[1] == Fx::Chorus && r.slot[2] == Fx::Eq,
+                "choose keeps the ranked effects in the given order and leaves out those ranked 0");
+
+        // holdingOn: what is on gets in, where the usual order puts it
+        ParamValues v;
+        for (int fx = 0; fx < Fx::Count; ++fx) v[fxOnParam (fx)] = 0.0f;
+        v[fxOnParam (Fx::Hyper)] = 1.0f;
+        const FxRack held = FxRack::holdingOn (FxRack(), v.v);
+        expect (held.contains (Fx::Hyper) && held.count == kRackSlots && held.indexOf (Fx::Hyper) == held.indexOf (Fx::Filter) + 1,
+                "an effect switched on is put into a full rack, in its usual place, in place of one that is off");
+        expect (FxRack::holdingOn (held, v.v) == held, "and a rack that holds it is left as it is");
+    }
+
+    // ---- the sound ----
+    auto engine = std::make_unique<Engine>();
+    engine->prepare (48000.0);
+    engine->setResources (resources());
+    ParamValues p;
+    p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+    p[fxOnParam (Fx::Reverb)] = 1.0f;
+    p[fxOnParam (Fx::Distortion)] = 1.0f;
+    p[pid::DistDrive] = 0.9f;
+    p[pid::DistType] = (float) DistType::HardClip;
+
+    const auto play = [&] (const FxRack& r, const ParamValues& values, int length = 24000)
+    {
+        engine->setFxRack (r);
+        engine->params() = values;
+        engine->reset();
+        return render (*engine, { on (0, 57) }, length, 64);
+    };
+    FxRack noReverb = FxRack::empty();
+    noReverb.slot[noReverb.count++] = Fx::Distortion;
+    ParamValues reverbOff = p;
+    reverbOff[fxOnParam (Fx::Reverb)] = 0.0f;
+    const Audio out = play (noReverb, p), off = play (noReverb, reverbOff);
+    expect (std::memcmp (out.l.data(), off.l.data(), sizeof (float) * out.l.size()) == 0 && out.rms() > 0.01,
+            "an effect that is on but not in the rack does nothing");
+
+    // swapping the distortion for the EQ, then back, while a note plays: no jump bigger than the sound makes anyway
+    const auto steepest = [] (const Audio& a, size_t from, size_t to)
+    {
+        float worst = 0.0f;
+        for (size_t i = std::max<size_t> (from, 1); i < std::min (to, a.l.size()); ++i)
+            worst = std::max ({ worst, std::abs (a.l[i] - a.l[i - 1]), std::abs (a.r[i] - a.r[i - 1]) });
+        return worst;
+    };
+    FxRack withEq = FxRack::empty();
+    withEq.slot[withEq.count++] = Fx::Eq;
+    ParamValues loud = p;
+    loud[oscParam (0, OscP::On)] = 0.0f;                 // a sine, whose own steps are small: a cut would stand out
+    loud[pid::SubOn] = 1.0f;
+    loud[pid::SubShape] = (float) SubShape::Sine;
+    loud[pid::SubOctave] = 0.0f;
+    loud[fxOnParam (Fx::Eq)] = 1.0f;
+    loud[pid::EqMidGain] = 18.0f;
+    loud[fxOnParam (Fx::Reverb)] = 0.0f;
+    engine->setFxRack (noReverb);
+    engine->params() = loud;
+    engine->reset();
+    Audio swapped;
+    {
+        const int total = 48000, swapAt = 64 * 188, backAt = 64 * 375;      // (where blocks begin)
+        swapped.l.assign ((size_t) total, 0.0f);
+        swapped.r.assign ((size_t) total, 0.0f);
+        Event first = on (0, 57);
+        for (int pos = 0; pos < total; pos += 64)
+        {
+            if (pos == swapAt) engine->setFxRack (withEq);
+            if (pos == backAt) engine->setFxRack (noReverb);
+            engine->process (swapped.l.data() + pos, swapped.r.data() + pos, 64, pos == 0 ? &first : nullptr, pos == 0 ? 1 : 0, {});
+        }
+        const float before = std::max (steepest (swapped, 4800, swapAt - 64), steepest (swapped, swapAt + 2000, backAt - 64));
+        const float during = std::max (steepest (swapped, swapAt - 64, swapAt + 1500), steepest (swapped, backAt - 64, backAt + 1500));
+        expect (swapped.finite() && during <= 1.25f * before, "swapping one effect for another fades: no click",
+                "steepest step " + num (during) + " against " + num (before) + " before and after");
+    }
+    engine->setFxRack (FxRack());
 }
 
 void randomPatches (int patches)
@@ -1305,6 +1736,7 @@ void randomPatches (int patches)
                     m.add (1 + rnd.below (ModSrc::Count - 1), dest, rnd.uni() * 2.0f - 1.0f, rnd.uni() < 0.5f, rnd.uni() < 0.3f ? 1 + rnd.below (ModSrc::Count - 1) : (int) ModSrc::None);
             }
             engine->setModMatrix (m);
+            engine->setFxRack (randomRack (rnd));
             engine->params() = p;
             engine->reset();
 
@@ -1353,6 +1785,8 @@ int main (int argc, char** argv)
     granularDensity();
     sequencers();
     effectsFromTheStart();
+    rack();
+    newEffects();
     reverb();
     randomPatches (quick ? 40 : 250);
 

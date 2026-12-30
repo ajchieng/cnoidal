@@ -6,7 +6,7 @@ namespace cnoidal::assist
 namespace
 {
     // Why nothing routed to this setting can be heard, or nullptr when it can: its module is off.
-    const char* whyUnheard (int dest, const cno::ParamValues& values)
+    const char* whyUnheard (int dest, const cno::ParamValues& values, const cno::FxRack& rack)
     {
         using namespace cno;
         for (int o = 0; o < kNumOscs; ++o)
@@ -16,15 +16,15 @@ namespace
             if (dest >= filterParam (f, 0) && dest < filterParam (f, FltP::Count) && values[filterParam (f, FltP::On)] < 0.5f)
                 return "that filter is off";
 
+        if (const int fx = fxOfParam (dest); fx >= 0)
+        {
+            if (! rack.contains (fx)) return "that effect is not in the rack";
+            if (values[fxOnParam (fx)] < 0.5f) return "that module is off";
+        }
+
         struct Switch { int first, last, on; };
         static const Switch modules[] = {
-            { pid::DistOn, pid::DistLevel, pid::DistOn },         { pid::CompOn, pid::CompMix, pid::CompOn },
-            { pid::MbOn, pid::MbOut, pid::MbOn },                 { pid::ChorusOn, pid::ChorusMix, pid::ChorusOn },
-            { pid::FlangerOn, pid::FlangerMix, pid::FlangerOn },  { pid::PhaserOn, pid::PhaserMix, pid::PhaserOn },
-            { pid::DelayOn, pid::DelayMix, pid::DelayOn },        { pid::ReverbOn, pid::ReverbMix, pid::ReverbOn },
-            { pid::EqOn, pid::EqHighGain, pid::EqOn },            { pid::FxfOn, pid::FxfMix, pid::FxfOn },
-            { pid::HyperOn, pid::HyperMix, pid::HyperOn },        { pid::SubOn, pid::SubDirect, pid::SubOn },
-            { pid::NoiseOn, pid::NoiseDirect, pid::NoiseOn } };
+            { pid::SubOn, pid::SubDirect, pid::SubOn },           { pid::NoiseOn, pid::NoiseDirect, pid::NoiseOn } };
         for (const auto& m : modules)
             if (dest >= m.first && dest <= m.last && values[m.on] < 0.5f)
                 return "that module is off";
@@ -60,7 +60,7 @@ juce::StringArray bankRuleProblems (const Patch& patch, const cno::ParamValues& 
         const auto& dest = paramInfo (c.dest);
         if (c.amount == 0.0f)
             problems.add ("a route to " + juce::String (dest.id) + " has no depth");
-        if (const char* why = whyUnheard (c.dest, values))
+        if (const char* why = whyUnheard (c.dest, values, patch.fxRack))
             problems.add (juce::String (dest.id) + " is modulated but " + why);
     }
 
@@ -115,13 +115,13 @@ juce::StringArray dropLeftoverRoutes (Patch& patch, const cno::ParamValues& valu
     {
         const auto& c = patch.matrix.c[i];
         const int was = before.find (c.source, c.dest);
-        if (was < 0 || whyUnheard (c.dest, values) == nullptr)
+        if (was < 0 || whyUnheard (c.dest, values, patch.fxRack) == nullptr)
             continue;
         const auto& old = before.c[was];
         if (! juce::exactlyEqual (old.amount, c.amount) || old.bipolar != c.bipolar || old.via != c.via)
             continue;                                                   // the reply touched it: its author is asked
         dropped.insert (0, "route " + juce::String (cno::modSourceId (c.source)) + " -> " + juce::String (cno::paramInfo (c.dest).id)
-                              + ": removed, because " + whyUnheard (c.dest, values));
+                              + ": removed, because " + whyUnheard (c.dest, values, patch.fxRack));
         patch.matrix.remove (i);
     }
 

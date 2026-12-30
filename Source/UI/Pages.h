@@ -27,6 +27,19 @@ private:
     void paintEq (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
     void paintCompressor (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
     void paintMultiband (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintStereo (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintTremolo (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintRotary (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintTape (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintLofi (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintTransient (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintShifter (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintPitch (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintVowel (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintGrains (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintStutter (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintResonator (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+    void paintSpectral (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
 
     UiContext& ctx;
     const int fx;
@@ -37,8 +50,8 @@ private:
     std::vector<float> wave;
 };
 
-// One effect of the chain: its dot on the route line, number, name and type, faders, picture.
-// Drag the number or the name to move it up or down the chain.
+// One effect of the rack: its dot on the route line, number, name and type, faders, picture.
+// Drag the number or the name to move it up or down the rack; click it to pick its slot.
 class FxStrip : public juce::Component
 {
 public:
@@ -53,9 +66,11 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
 
     void setPosition (int index)            { if (index != position) { position = index; repaint(); } }
+    void setSelected (bool s)               { if (s != selected) { selected = s; repaint(); } }
 
     const int fx;
     std::function<void (int fx, int yInParent)> onDrag;
+    std::function<void (int fx)> onSelect;
 
     static constexpr int kHeight = 53, kDotX = 33, kFaderLeft = 238, kFaderWidth = 97, kFaderStep = 109;
 
@@ -73,19 +88,44 @@ private:
     }
 
     bool inGrip (juce::Point<int>) const;   // the number and the name: where a drag moves the effect
-    void updateDelayControls();
+    void updateSyncControls();             // a synced time shows its division, a free one its time
 
     UiContext& ctx;
     Toggle power;
     std::vector<Slot> slots;
     std::unique_ptr<ChoiceBox> type;        // under the name, for an effect that has kinds
     juce::String subtitle;                  // otherwise a word about it, or nothing
+    std::unique_ptr<Toggle> under;          // or a switch there (Grains' freeze)
     std::unique_ptr<juce::Component> viz;
-    Toggle* delaySync = nullptr;
-    Fader* delayTime = nullptr;
-    ChoiceBox* delayDivision = nullptr;
+    Toggle* sync = nullptr;
+    Fader* syncTime = nullptr;
+    ChoiceBox* syncDivision = nullptr;
     int position = 0;
-    bool dragging = false;
+    bool dragging = false, moved = false, selected = false;
+};
+
+// Every effect there is, by kind. The ones in the rack are lit; a click on one of the others puts
+// it into the selected slot, a click on a lit one selects its slot.
+class FxPool : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    FxPool();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+    void show (const cno::FxRack& rack, int selectedSlot);
+    std::function<void (int fx)> onPick;
+
+private:
+    int effectAt (juce::Point<int>) const;
+
+    juce::Rectangle<int> chip[cno::Fx::Count];
+    juce::Rectangle<int> kindArea[cno::FxKind::Count];
+    cno::FxRack rack;
+    int slot = 0, hover = -1;
 };
 
 class FxPage : public juce::Component, private UiContext::Listener
@@ -95,6 +135,7 @@ public:
     ~FxPage() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
 
     static constexpr int kRowsTop = 28;
 
@@ -102,11 +143,21 @@ private:
     void patchChanged() override;
     void layout (bool animate);
     void dragStrip (int fx, int y);
+    void select (int slot);
+    void pick (int fx);
+    void removeSelected();
+    void showSelected();                    // the picture and words of the selected slot
+    int  rowsBottom() const noexcept { return kRowsTop + cno::kRackSlots * FxStrip::kHeight; }
 
     UiContext& ctx;
     ModBar modBar;
-    juce::OwnedArray<FxStrip> strips;       // indexed by effect
-    cno::FxOrder order;
+    juce::OwnedArray<FxStrip> strips;       // indexed by effect; only those in the rack are shown
+    FxPool pool;
+    FlatButton remove { "REMOVE" };
+    std::unique_ptr<juce::Component> bigViz;
+    int bigVizFx = -1;
+    cno::FxRack rack;
+    int selected = 0;                       // the slot the panel is about (at most rack.count: the first empty one)
 };
 
 // ---------------------------------------------------------------------------------------------

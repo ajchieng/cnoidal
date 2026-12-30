@@ -147,7 +147,7 @@ void Engine::pullSharedState() noexcept
         displayCountdown = 0;
     }
     shapeBox.fetch (shapes);
-    orderBox.fetch (fxOrder);
+    rackBox.fetch (fxRack);
     tuningBox.fetch (tuning);
 
     // New wavetables or samples: every sounding voice must let go of its pointers into the old
@@ -710,6 +710,24 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
     }
 }
 
+// The keys held down (or by the pedal), newest first, for the effects that play along with them.
+void Engine::noteHeldKeys() noexcept
+{
+    fxHeld = 0;
+    uint64_t ages[4] {};
+    for (const auto& v : voices)
+    {
+        if (! v.isActive() || v.isReleased() || v.isKilling() || ! std::isfinite (v.pitch())) continue;
+        int at = fxHeld;
+        while (at > 0 && ages[at - 1] < v.age()) --at;
+        if (at >= 4) continue;
+        for (int k = std::min (fxHeld, 3); k > at; --k) { ages[k] = ages[k - 1]; fxHeldPitch[k] = fxHeldPitch[k - 1]; }
+        ages[at] = v.age();
+        fxHeldPitch[at] = v.pitch();
+        fxHeld = std::min (fxHeld + 1, 4);
+    }
+}
+
 void Engine::process (float* outL, float* outR, int numSamples, const Event* events, int numEvents,
                       const Transport& transport) noexcept
 {
@@ -752,6 +770,7 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
     {
         const int toTickEnd = tickLeft > 0 ? tickLeft : kControlBlock;
         const int chunk = std::min ({ kFxChunk, toTickEnd, numSamples - pos });
+        if (toTickEnd == kControlBlock) noteHeldKeys();      // (as the tick begins: block sizes change nothing)
         renderVoices (chunk, pos, events, numEvents, ev);
 
         // FM and folded waves can sit off-centre; take the offset out before it eats head-room
@@ -763,7 +782,13 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             chunkL[i] = dcOut[0] = yl; chunkR[i] = dcOut[1] = yr;
         }
 
-        fx.process (chunkL, chunkR, chunk, globalVal, fxOrder, bpm, toTickEnd);
+        FxContext fxContext;
+        fxContext.numHeld = fxHeld;
+        std::copy (fxHeldPitch, fxHeldPitch + 4, fxContext.heldPitch);
+        fxContext.bpm = bpm;
+        fxContext.playing = playing;
+        fxContext.ppq = playing ? ppq - (double) chunk * bpm / (60.0 * sr) : 0.0;     // (the voices moved ppq to the chunk's end)
+        fx.process (chunkL, chunkR, chunk, globalVal, fxRack, fxContext, toTickEnd);
 
         // master
         const float volume = globalVal[pid::MasterVolume];
@@ -850,7 +875,7 @@ void Engine::updateDisplay (int numSamples) noexcept
     disp.compressorDb.store (fx.compressorReductionDb(), std::memory_order_relaxed);
     disp.bpm.store ((float) bpm, std::memory_order_relaxed);
 
-    tail.store ((float) (FxChain::tailSeconds (globalVal, bpm) + (double) baseValue[envParam (0, EnvP::Release)]),
+    tail.store ((float) (FxChain::tailSeconds (globalVal, fxRack, bpm) + (double) baseValue[envParam (0, EnvP::Release)]),
                 std::memory_order_relaxed);
 
     displayCountdown -= numSamples;

@@ -681,18 +681,18 @@ void CnoidalProcessor::sendPatchToEngine()
     const juce::ScopedLock state (stateLock);
     cno::ModMatrix matrix;
     cno::LfoShapes shapes;
-    cno::FxOrder order;
+    cno::FxRack rack;
     std::shared_ptr<const cno::Resources> res;
     {
         const juce::ScopedLock sl (patchLock);
         matrix = current.matrix;
         shapes = current.lfos;
-        order = current.fxOrder;
+        rack = current.fxRack;
         res = currentResources;
     }
     synth->setModMatrix (matrix);
     synth->setLfoShapes (shapes);
-    synth->setFxOrder (order);
+    synth->setFxRack (rack);
     synth->setResources (withPreview (std::move (res)));
 }
 
@@ -748,17 +748,22 @@ void CnoidalProcessor::setSeqPattern (int seq, const cno::SeqPattern& pattern)
     markModified();
 }
 
-void CnoidalProcessor::setFxOrder (const cno::FxOrder& order)
+void CnoidalProcessor::setFxRack (const cno::FxRack& rack, const juce::String& editName)
 {
-    if (! order.isValid())
+    if (! rack.isValid())
         return;
     const juce::ScopedLock state (stateLock);
-    const EditScope scope (*this, "Effect Order", "fx");
+    const EditScope scope (*this, editName, "fx");
+    cno::FxRack before;
     {
         const juce::ScopedLock sl (patchLock);
-        current.fxOrder = order;
+        before = current.fxRack;
+        current.fxRack = rack;
     }
-    synth->setFxOrder (order);
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+        if (before.contains (fx) != rack.contains (fx))
+            setValue (cno::fxOnParam (fx), rack.contains (fx) ? 1.0f : 0.0f);
+    synth->setFxRack (rack);
     markModified();
 }
 
