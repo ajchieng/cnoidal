@@ -156,7 +156,10 @@ scripts/sanitize.sh thread     # data races, in ./build-tsan
 build everything with a sanitizer in a build folder of its own, run the same tests there and
 fail if any report comes from Cnoidal's own code. The tools need no window and read and write
 only a scratch folder: every `CnoidalTool` command leaves the real `~/Music/Cnoidal` and its
-settings alone unless it is given `--real-user-folder`.
+settings alone unless it is given `--real-user-folder` or a `CNOIDAL_USER_DIR`. The tests,
+which save and delete presets, samples and settings, go further: under ctest they ignore a
+`CNOIDAL_USER_DIR` exported in your shell, and run by hand they refuse `--real-user-folder` and
+any `CNOIDAL_USER_DIR` that is not an empty folder.
 
 ## Text to sound
 
@@ -347,8 +350,9 @@ for every preset, which helps when you cannot listen to all of them.
 Cnoidal keeps the user's presets, wavetables and samples in `~/Music/Cnoidal` and its settings
 (window size, Night chart, author name and MIDI controller assignments) in
 `~/Library/Application Support/Cnoidal/Settings.json`. Setting the environment variable
-`CNOIDAL_USER_DIR` to another folder moves both there; the tests use that to stay out of your
-real folders.
+`CNOIDAL_USER_DIR` to the full path of another folder moves both there (a path that is not a
+full path is ignored); the tests use that to stay out of your real folders, and never use a
+folder of yours that you set it to.
 
 The product name, manufacturer name, copyright line, bundle id and the two four-character
 plug-in codes are set at the top of `CMakeLists.txt`. Do not change the codes or the bundle id

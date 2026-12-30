@@ -1,4 +1,4 @@
-// Cnoidal - writing a file whole, or not at all.
+// Cnoidal - writing a file whole, or not at all; and telling a file from a device or a pipe.
 //
 // JUCE's File::replaceWithText and replaceWithData write to a temporary file and then move it
 // over the target, but they do not look at whether the writing worked: on a full disk a truncated
@@ -10,9 +10,26 @@
 #include <juce_core/juce_core.h>
 
 #include <cstring>
+#if ! JUCE_WINDOWS
+ #include <sys/stat.h>
+#endif
 
 namespace cnoidal
 {
+
+// A file that holds what its size says: a regular file, or a link to one. A device or a pipe given
+// a preset's or a sample's name has a size of 0, so no size limit stops it, and reading it may never
+// end (a link to /dev/zero) or never begin (a pipe nobody writes to: even opening it waits). Nothing
+// the user can put in a folder is read before it has passed here.
+inline bool isPlainFile (const juce::File& file)
+{
+   #if JUCE_WINDOWS
+    return file.existsAsFile();
+   #else
+    struct stat info;
+    return ::stat (file.getFullPathName().toRawUTF8(), &info) == 0 && S_ISREG (info.st_mode);
+   #endif
+}
 
 inline bool replaceFileSafely (const juce::File& target, const void* data, size_t size)
 {

@@ -968,6 +968,35 @@ void programVersion()
    #endif
 }
 
+// The end of the server's log, shown when the server ends by itself, is whatever it wrote, which
+// need not be text. A last line of blanks and a stray byte used to end the host (trim() on it
+// copied (size_t) -1 bytes). Now such a server is shown as ended, like any other.
+void logTailNotText()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    using State = assist::ModelServer::State;
+    const juce::File folder = Library::userRoot().getChildFile ("Log tail");
+    for (const char* tail : { "\\040\\211", "\\040\\240\\240\\040", "\\011\\200", "error: \\342\\202" })
+    {
+        auto config = serverConfig (folder, freePort());
+        config.program.replaceWithText ("#!/bin/sh\n" + juce::String (kVersion) + "echo 'loading'\nprintf '" + juce::String (tail) + "\\n'\nexit 3\n", false, false, "\n");
+        config.program.setExecutePermission (true);
+        assist::ModelServer server (config);
+        const juce::String error = server.start();
+        auto status = server.check();
+        for (double waited = 0; waited < test::timeLimit (10000.0) && status.state == State::loading; waited += 50)
+        {
+            juce::Thread::sleep (50);
+            status = server.check();
+        }
+        expect (error.isEmpty() && status.state != State::loading,
+                "a server whose log ends in bytes that are not text (" + juce::String (tail) + ") is shown as ended (state "
+                + juce::String ((int) status.state) + ", " + status.detail + ")");
+    }
+    folder.deleteRecursively();
+   #endif
+}
+
 // Two STARTs at the same moment (two windows, or a window and the script): one server, the one
 // the process file names. (Before, both began one, and the first was recorded nowhere.)
 void twoStarts()
@@ -1215,6 +1244,7 @@ const Case cases[] = {
     { "orphans",              orphans, true },
     { "session-cancels",      sessionCancels, true },
     { "two-starts",           twoStarts, true },
+    { "log-tail-not-text",    logTailNotText, true },
     { "server-collected",     serverCollected, true },
     { "trusted-server-changes", trustedServerChanges },
     { "record-folder-checked", recordFolderChecked, true },

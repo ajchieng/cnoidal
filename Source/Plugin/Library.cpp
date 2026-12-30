@@ -1,6 +1,7 @@
 #include "Library.h"
 
 #include "Patch.h"
+#include "SafeFile.h"
 
 namespace cnoidal
 {
@@ -119,6 +120,11 @@ cno::SamplePtr Library::sampleFromFile (const juce::File& file, juce::String& er
         error = "File not found: " + file.getFileName();
         return {};
     }
+    if (! isPlainFile (file))                       // (a device or a pipe: reading it may never end, or never begin)
+    {
+        error = "Could not read " + file.getFileName();
+        return {};
+    }
 
     const juce::String key = "file:" + file.getFullPathName() + "@" + juce::String (file.getLastModificationTime().toMilliseconds());
     {
@@ -233,6 +239,11 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
         error = "File not found: " + file.getFileName();
         return {};
     }
+    if (! isPlainFile (file))
+    {
+        error = "Could not read " + file.getFileName();
+        return {};
+    }
 
     std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
     if (reader == nullptr || reader->lengthInSamples < 16 || ! channelsCanBeRead (*reader))
@@ -345,6 +356,11 @@ juce::File Library::keepSample (const juce::File& linked, juce::String& error, c
     if (! source.existsAsFile())
     {
         error = "File not found: " + source.getFileName();
+        return {};
+    }
+    if (! isPlainFile (source))
+    {
+        error = "Could not read " + source.getFileName();
         return {};
     }
     if (folder.createDirectory().failed())

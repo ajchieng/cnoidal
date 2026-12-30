@@ -438,14 +438,28 @@ void ModelServer::removeRecord (const Record& r) const
 juce::String ModelServer::logTail() const
 {
     // The end of the log alone: it is everything the server has said since START, of any length.
+    if (! isPlainFile (settings.logFile))
+        return {};
     juce::FileInputStream in (settings.logFile);
     if (! in.openedOk())
         return {};
-    in.setPosition (juce::jmax ((juce::int64) 0, in.getTotalLength() - 4096));
+    const juce::int64 from = juce::jmax ((juce::int64) 0, in.getTotalLength() - 4096);
+    in.setPosition (from);
     juce::MemoryBlock end;
     in.readIntoMemoryBlock (end, 4096);
+    // Whatever the server wrote, which need not be text. juce::String takes UTF-8 on trust, and a
+    // line of blanks and a stray byte then made trim() copy (size_t) -1 bytes, which ended the host.
+    // So the end starts on a whole character (it is cut where the file says, which can be inside
+    // one), and is read the way a file is: as UTF-8 if it is that, else byte by byte.
+    const char* bytes = static_cast<const char*> (end.getData());
+    size_t size = end.getSize();
+    for (int skipped = 0; from > 0 && size > 0 && skipped < 3 && ((unsigned char) *bytes & 0xC0) == 0x80; ++skipped)
+    {
+        ++bytes;
+        --size;
+    }
     juce::StringArray lines;
-    lines.addLines (juce::String::fromUTF8 (static_cast<const char*> (end.getData()), (int) end.getSize()));
+    lines.addLines (juce::String::createStringFromData (bytes, (int) size));
     for (int i = lines.size(); --i >= 0;)
         if (const juce::String line = lines[i].trim(); line.isNotEmpty())
             return line.substring (0, 240);

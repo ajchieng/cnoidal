@@ -4,6 +4,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include "SafeFile.h"
+
 #include <cmath>
 
 namespace cnoidal
@@ -104,13 +106,34 @@ inline juce::Result parseJson (const juce::String& text, juce::var& result, size
     return juce::JSON::parse (text, result);
 }
 
+// The text of a file of at most `maxBytes`, read as File::loadFileAsString reads it. Only a plain
+// file is read (see isPlainFile), and its size is not taken on trust: no more than `maxBytes` and
+// one byte more is ever read, whatever the file holds by the time it is read.
+inline juce::Result readTextFile (const juce::File& file, juce::String& text, size_t maxBytes)
+{
+    text = {};
+    if (! isPlainFile (file))
+        return juce::Result::fail (file.exists() ? "The file is not a plain file." : "The file is not there.");
+    if (file.getSize() > (juce::int64) maxBytes)
+        return juce::Result::fail ("The file is too large.");
+    juce::FileInputStream in (file);
+    if (! in.openedOk())
+        return juce::Result::fail ("The file could not be opened.");
+    juce::MemoryBlock data;
+    if (in.readIntoMemoryBlock (data, (juce::pointer_sized_int) maxBytes + 1) > maxBytes)
+        return juce::Result::fail ("The file is too large.");
+    text = juce::String::createStringFromData (data.getData(), (int) data.getSize());
+    return juce::Result::ok();
+}
+
 // A file is measured before it is read at all.
 inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
 {
     result = juce::var();
-    if (file.getSize() > (juce::int64) maxBytes)
-        return juce::Result::fail ("The file is too large.");
-    return parseJson (file.loadFileAsString(), result, maxBytes, maxDepth);
+    juce::String text;
+    if (const juce::Result read = readTextFile (file, text, maxBytes); read.failed())
+        return read;
+    return parseJson (text, result, maxBytes, maxDepth);
 }
 
 // Text from a stream that says nothing true about its length (packed data, a reply from a

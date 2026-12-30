@@ -6351,24 +6351,62 @@ static void setEnvironment (const char* name, const juce::String& value)
    #endif
 }
 
+// The commands that are tests. They save, rename and delete presets, samples and settings as they
+// go, and `processor` deletes whole folders of them.
+static bool isTestCommand (const juce::String& command)
+{
+    return juce::StringArray { "user", "edits", "ui", "processor", "assist-check", "assist-server" }.contains (command);
+}
+
 // Every command works in a scratch user folder of its own, so that no test and no picture reads or
 // writes the real ~/Music/Cnoidal and its settings. CNOIDAL_USER_DIR names another folder (the
-// tests that write set it); --real-user-folder asks for the real one.
+// tests that write are given one); --real-user-folder asks for the real one.
 //
-// Nor does any of them find the model's server, unless it is one of the commands that ask it:
-// the ASK page in a picture would otherwise look at the real server's record, and could stop a
-// server it took for one nobody uses. They get a record folder of their own, and a port nothing
-// listens on, unless CNOIDAL_AI_RUN_DIR and CNOIDAL_AI_PORT say otherwise.
+// A test never works in a folder that holds anything: not the real one, and not one that
+// CNOIDAL_USER_DIR names, which may be the library of someone who keeps it on another disk and
+// exports the variable in their shell. And a CNOIDAL_USER_DIR that is not a full path is refused
+// by every command: the plug-in's own code ignores it and uses the real folder.
+//
+// Nor does any command find the model's server, unless it is one of those that ask it: the ASK
+// page in a picture would otherwise look at the real server's record, and could stop a server it
+// took for one nobody uses. They get a record folder of their own, and a port nothing listens on,
+// unless CNOIDAL_AI_RUN_DIR and CNOIDAL_AI_PORT say otherwise. The tests get their own whatever
+// those say.
 static juce::File scratchUserFolder (juce::StringArray& args)
 {
     const bool real = args.contains ("--real-user-folder");
     args.removeString ("--real-user-folder");
+    // (`assist-server --hold-lease` is that test's other program, run inside the test's own folder; it only holds a lease)
+    const bool test = isTestCommand (args[0]) && ! args.contains ("--hold-lease");
+    const juce::String given = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_USER_DIR", {});
+    if (given.isNotEmpty() && ! juce::File::isAbsolutePath (given))
+    {
+        std::cout << "CNOIDAL_USER_DIR is \"" << given << "\", which is not a full path: Cnoidal would use the real folder instead. "
+                  << "Give the whole path of a folder, or unset it." << std::endl;
+        std::exit (2);
+    }
+    if (test && real)
+    {
+        std::cout << args[0] << " is a test: it saves and deletes presets, samples and settings, so it never runs in the real user folder." << std::endl;
+        std::exit (2);
+    }
+    if (test && given.isNotEmpty())
+    {
+        const juce::File named (given);
+        if (named.existsAsFile() || (named.isDirectory() && named.getNumberOfChildFiles (juce::File::findFilesAndDirectories) > 0))
+        {
+            std::cout << "CNOIDAL_USER_DIR names " << given << ", which is not empty. " << args[0] << " is a test: it saves and deletes "
+                      << "presets, samples and settings in that folder. Unset CNOIDAL_USER_DIR, or set it to an empty folder." << std::endl;
+            std::exit (2);
+        }
+    }
+
     const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
                                   .getChildFile ("CnoidalTool-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
     const auto unset = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}).isEmpty(); };
-    const bool userFolder = ! real && unset ("CNOIDAL_USER_DIR");
+    const bool userFolder = ! real && given.isEmpty();
     const bool asksModel = juce::StringArray { "ask", "chat", "ask-batch", "ask-score", "assist-live" }.contains (args[0]);
-    const bool runFolder = ! real && ! asksModel && unset ("CNOIDAL_AI_RUN_DIR");
+    const bool runFolder = ! real && ! asksModel && (test || unset ("CNOIDAL_AI_RUN_DIR"));
     if (! userFolder && ! runFolder)
         return {};
     if (! folder.createDirectory())
@@ -6384,7 +6422,7 @@ static juce::File scratchUserFolder (juce::StringArray& args)
     if (runFolder)
     {
         setEnvironment ("CNOIDAL_AI_RUN_DIR", folder.getChildFile ("Run").getFullPathName());
-        if (unset ("CNOIDAL_AI_PORT"))
+        if (test || unset ("CNOIDAL_AI_PORT"))
         {
             juce::StreamingSocket probe;                            // a port that was free a moment ago
             if (probe.createListener (0, "127.0.0.1"))

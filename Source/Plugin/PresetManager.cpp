@@ -156,7 +156,7 @@ void PresetManager::rescan()
                         categories->add (f);
                     continue;
                 }
-                if (! f.hasFileExtension (fileExtension()))
+                if (! f.hasFileExtension (fileExtension()) || ! isPlainFile (f))      // (a device or a pipe so named is no preset)
                     continue;
                 PresetInfo info;
                 info.factory = false;
@@ -227,14 +227,14 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
         const char* data = CnoidalAssets::getNamedResource (info.resource.toRawUTF8(), size);
         if (data != nullptr && size > 0) text = juce::String::fromUTF8 (data, size);
     }
-    else if (info.file.existsAsFile())
+    else if (info.file.exists())
     {
         if (info.file.getSize() > (juce::int64) kMaxPresetBytes)
         {
             error = "The preset \"" + info.name + "\" is too large to load.";
             return {};
         }
-        text = info.file.loadFileAsString();
+        readTextFile (info.file, text, kMaxPresetBytes);       // (nothing, from a device or a pipe, or a file grown past the limit)
     }
 
     if (text.isEmpty())

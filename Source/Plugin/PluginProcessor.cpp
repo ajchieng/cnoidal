@@ -306,6 +306,36 @@ void MessageThreadHold::release()
     held.reset();
 }
 
+bool LongCalls::enter()
+{
+    const std::lock_guard<std::mutex> l (lock);
+    if (closed)
+        return false;
+    ++running;
+    return true;
+}
+
+void LongCalls::leave()
+{
+    {
+        const std::lock_guard<std::mutex> l (lock);
+        --running;
+    }
+    ended.notify_all();
+}
+
+void LongCalls::close()
+{
+    const std::lock_guard<std::mutex> l (lock);
+    closed = true;
+}
+
+void LongCalls::waitForRunning()
+{
+    std::unique_lock<std::mutex> l (lock);
+    ended.wait (l, [&] { return running == 0; });
+}
+
 CnoidalProcessor::~CnoidalProcessor()
 {
     // A host may let go of the plug-in on a thread of its own. The controller timer, the
@@ -313,12 +343,17 @@ CnoidalProcessor::~CnoidalProcessor()
     // message thread, and one of them could be in the middle of doing so as the members it uses
     // go. With the message thread held until the last member has gone, none of them is.
     //
-    // The message thread is waited for two seconds at most. One that does not come is not handling
-    // messages at all (its host is waiting for this thread, or has no message loop), so none of
-    // those calls can come either while this goes on without it.
+    // A call that can take seconds (a long sample being read, see LongCalls) is waited for to its
+    // end first, wherever it runs: none starts from here on. Then the message thread is waited for
+    // two seconds at most. One that does not come is not handling messages at all (its host is
+    // waiting for this thread, or has no message loop), so none of those calls can come either
+    // while this goes on without it.
     alive->store (false);                           // (a preset still loading in the background is let go of)
+    longCalls.close();
     if (loader != nullptr)
         loader->removeAllJobs (true, 10000);
+    if (! juce::MessageManager::existsAndIsCurrentThread())
+        longCalls.waitForRunning();                 // (on the message thread, one under way would be below this, on the same thread)
     if (! juce::MessageManager::existsAndIsCurrentThread() && juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         teardownHold.holdWithin (2000);
 
@@ -791,6 +826,9 @@ void CnoidalProcessor::setPatchInfo (const juce::String& author, const juce::Str
 // ---------------------------------------------------------------------------------------------
 juce::String CnoidalProcessor::setOscTable (int osc, const juce::String& reference)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
 
@@ -821,6 +859,9 @@ juce::String CnoidalProcessor::setOscTable (int osc, const juce::String& referen
 
 juce::String CnoidalProcessor::importWavetable (int osc, const juce::File& file)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
 
@@ -837,6 +878,9 @@ juce::String CnoidalProcessor::importWavetable (int osc, const juce::File& file)
 
 juce::String CnoidalProcessor::applyUserTable (int osc, const juce::String& name, cno::WavetablePtr table)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
     if (table == nullptr)
@@ -885,6 +929,9 @@ std::shared_ptr<const cno::Resources> CnoidalProcessor::withPreview (std::shared
 
 juce::String CnoidalProcessor::setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
         return "No such oscillator.";
 
@@ -922,6 +969,9 @@ juce::String CnoidalProcessor::setOscSample (int osc, const juce::String& refere
 
 juce::String CnoidalProcessor::importSample (int osc, const juce::File& file)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     // read first, then keep a copy in the samples folder, which is where the sound names it from
     juce::String error;
     const auto sample = Library::instance().sampleFromFile (file, error);
@@ -930,6 +980,8 @@ juce::String CnoidalProcessor::importSample (int osc, const juce::File& file)
     const juce::File kept = Library::keepSample (file, error, sample.get());
     if (kept == juce::File())
         return error;
+    if (whileImportingForTests)
+        whileImportingForTests();
     return setOscSample (osc, Library::sampleReference (kept), true);
 }
 
@@ -1098,6 +1150,9 @@ void CnoidalProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return;
     if (data == nullptr || sizeInBytes <= 0)
         return;
 
@@ -1166,6 +1221,9 @@ int CnoidalProcessor::currentPresetIndex() const
 
 juce::String CnoidalProcessor::loadPreset (int index)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! juce::isPositiveAndBelow (index, presets.presets().size()))
         return "No such preset.";
 
@@ -1281,6 +1339,9 @@ juce::String CnoidalProcessor::loadPresetFrom (const PresetInfo& info, const juc
 
 void CnoidalProcessor::stepPreset (int direction)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return;
     const int n = presets.presets().size();
     if (n == 0)
         return;
@@ -1469,6 +1530,9 @@ void CnoidalProcessor::holdUndoGroup (bool mouseIsDown)
 
 bool CnoidalProcessor::undo()
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return false;
     if (! onMessageThread())
         return false;
     closeControllerGestures (true);             // a controller that has only just moved is the newest step
@@ -1489,6 +1553,9 @@ bool CnoidalProcessor::undo()
 
 bool CnoidalProcessor::redo()
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return false;
     if (! onMessageThread())
         return false;
     closeControllerGestures (true);             // (and, being a new change, leaves nothing to redo)
@@ -1735,6 +1802,9 @@ float CnoidalProcessor::valueForState (int id) const noexcept
 
 juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     juce::String cleanName = PresetManager::legalName (name);
     juce::String cleanCategory = PresetManager::legalName (category.isEmpty() ? juce::String ("User") : category);
     if (cleanName.isEmpty())
@@ -1782,13 +1852,16 @@ juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const j
 
 juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     if (! file.existsAsFile())
         return "File not found: " + file.getFileName();
 
     juce::var parsed;
     if (file.getSize() > (juce::int64) kMaxPresetBytes)
         return file.getFileName() + " is too large to be a Cnoidal preset.";
-    if (parseJsonFile (file, parsed, kMaxPresetBytes).failed())
+    if (parseJsonFile (file, parsed, kMaxPresetBytes).failed())         // (a device or a pipe so named is read as nothing)
         return file.getFileName() + " is not a Cnoidal preset.";
 
     const juce::ScopedLock state (stateLock);
@@ -1804,6 +1877,9 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
 
 juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::String& stepName)
 {
+    const LongCalls::Scope call (longCalls);
+    if (! call)
+        return "Cnoidal is closing.";
     const juce::ScopedLock state (stateLock);
 
     // A key of its own: unlike presets clicked through in the browser, two of these in a row are

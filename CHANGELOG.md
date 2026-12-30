@@ -391,6 +391,23 @@ measure as before, within 0.2 dB.
   tuning to a few cents; `CnoidalTool presets` swaps the whole folder at once and leaves a
   folder of someone's own presets alone without `--replace`.
 
+Fixes from a fourth read of the whole code (2026-12-30).
+
+- A preset, sample, wavetable or settings file that is really a pipe or a device (one made with
+  `mkfifo`, or a link to `/dev/zero`) is no longer read. The preset browser leaves it out,
+  loading or dropping it is refused, and a settings file like that reads as no settings. Before,
+  Cnoidal waited on it without end, or read it without end, and the window stopped responding.
+- A host that closes the plug-in from another thread while the window is loading a sample,
+  wavetable, preset or project no longer crashes. The plug-in waits for that load to finish,
+  and refuses loads asked for while it closes.
+- ASK: when a server that START began stops, ASK shows the last line of its log. A log that
+  ended in something other than text, or partway through a character, crashed the plug-in at
+  that point.
+- Development: the tests never touch your own Cnoidal folder. Under ctest they ignore an
+  exported `CNOIDAL_USER_DIR`, `CNOIDAL_AI_RUN_DIR` and `CNOIDAL_AI_PORT`. Run by hand, they
+  refuse `--real-user-folder` and a `CNOIDAL_USER_DIR` that is not an empty folder, and every
+  `CnoidalTool` command refuses a `CNOIDAL_USER_DIR` that is not a full path.
+
 ## 1.1.0
 
 - Wavetable editor: draw the frames of a wavetable, set their harmonics, add, remove and
