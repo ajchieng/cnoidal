@@ -1,4 +1,3 @@
-<!-- Draft for the owner's review, written 2026-12-30. Not yet read by a trademark lawyer. Remove this line when adopted. -->
 # The name "Cnoidal"
 
 Cnoidal's code is free software under the GNU Affero General Public License, version 3: you

@@ -1,4 +1,3 @@
-<!-- Draft for the owner's review, written 2026-12-30. It relies on GitHub's private vulnerability reporting, which the owner has to switch on in the repository's settings. Remove this line when adopted. -->
 # Security
 
 ## Reporting a vulnerability

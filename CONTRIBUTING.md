@@ -1,4 +1,3 @@
-<!-- Draft for the owner's review, written 2026-12-30. Remove this line when adopted. -->
 # Taking part in Cnoidal
 
 ## What helps most

@@ -1,7 +1,6 @@
-<!-- Draft for the owner's review, written 2026-12-30. Not yet read by a lawyer. Remove this line when adopted. -->
 # Cnoidal: notices
 
-Copyright (c) 2026 Chieng.
+Copyright (c) 2026 Alexander Jin Sing Chieng.
 
 Cnoidal is free software: you can redistribute it and/or modify it under the terms of the GNU
 Affero General Public License, version 3, as published by the Free Software Foundation. It is

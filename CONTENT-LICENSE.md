@@ -1,4 +1,3 @@
-<!-- Draft for the owner's review, written 2026-12-30. Not yet read by a lawyer. A dedication like this cannot be taken back once published. Remove this line when adopted. -->
 # Cnoidal's factory sounds: CC0 1.0
 
 To the extent possible under law, the copyright holder of Cnoidal has waived all copyright and

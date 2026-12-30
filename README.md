@@ -362,9 +362,10 @@ distributed in the hope that it will be useful, but without any warranty; withou
 implied warranty of merchantability or fitness for a particular purpose. The full text is in
 [LICENSE](LICENSE).
 
-Copyright (c) 2026 Chieng (the copyright line in `CMakeLists.txt`). Cnoidal's code, factory
-sounds, interface and documentation were written with an AI coding assistant under the
-developer's direction and review. [NOTICE.md](NOTICE.md) has the notices in full.
+Copyright (c) 2026 Alexander Jin Sing Chieng (the copyright holder in `CMakeLists.txt`).
+Cnoidal's code, factory sounds, interface and documentation were written with an AI coding
+assistant under the developer's direction and review. [NOTICE.md](NOTICE.md) has the notices
+in full.
 
 **The name.** The licence covers the code, not the name. Cnoidal™ and its logo are the
 project's trademarks, and a changed version that you give to other people needs a different

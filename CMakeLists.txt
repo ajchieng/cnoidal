@@ -15,8 +15,10 @@ set(CNOIDAL_COMPANY_NAME      "Chieng"              CACHE STRING "Manufacturer n
 set(CNOIDAL_BUNDLE_ID         "com.chieng.cnoidal"  CACHE STRING "Bundle identifier / CLAP id")
 set(CNOIDAL_MANUFACTURER_CODE "Chng"                CACHE STRING "4 characters, at least one upper case")
 set(CNOIDAL_PLUGIN_CODE       "Cnoi"                CACHE STRING "4 characters, at least one upper case")
-set(CNOIDAL_COPYRIGHT_HOLDER  "${CNOIDAL_COMPANY_NAME}" CACHE STRING "Who holds the copyright: a person's or a company's full legal name. The manufacturer name above is the brand and need not be the same")
-set(CNOIDAL_COPYRIGHT         "Copyright (c) 2026 ${CNOIDAL_COPYRIGHT_HOLDER}" CACHE STRING "Copyright line written into the bundles")
+set(CNOIDAL_COPYRIGHT_HOLDER  "Alexander Jin Sing Chieng" CACHE STRING "Who holds the copyright: a person's or a company's full legal name. The manufacturer name above is the brand and need not be the same")
+# The copyright line written into the bundles and the Licences page. Not cached, so it follows
+# the holder also in a build folder that was configured before the holder was named.
+set(CNOIDAL_COPYRIGHT         "Copyright (c) 2026 ${CNOIDAL_COPYRIGHT_HOLDER}")
 set(CNOIDAL_SOURCE_URL        "https://github.com/ajchieng/cnoidal" CACHE STRING "Where the source is published (named in the built-in licence notice, as the AGPL asks)")
 
 option(CNOIDAL_UNIVERSAL   "Build a universal (arm64 + x86_64) binary on macOS"             OFF)
