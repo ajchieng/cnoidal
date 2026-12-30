@@ -182,9 +182,9 @@ float loudness (const std::vector<float>& l, const std::vector<float>& r)
 Audition audition (Player& player, const juce::String& category, double held)
 {
     const bool low = category == "Bass" || category == "Drums";
-    const bool mono = low || category == "Lead" || category == "FX";
+    const bool mono = low || category == "Lead" || category == "FX" || category == "Cinematic";
     const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
-                        || category == "Arp" || category == "Sequence" || category == "FX" || held > 0.0;
+                        || category == "Arp" || category == "Sequence" || category == "FX" || category == "Cinematic" || held > 0.0;
     const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
     const int phrase = (int) ((sustained ? juce::jmax (6.0, held * 1.5) : 0.5) * kRate / kBlock);   // two thirds of it held
     const int repeats = sustained ? 1 : 4;
@@ -227,7 +227,8 @@ Audition audition (Player& player, const juce::String& category, double held)
 Measured measureNote (Player& player, const juce::String& c, int noteOption)
 {
     const bool low = c == "Bass" || c == "Drums";
-    const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX";
+    const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX"
+                        || c == "Cinematic";
     const int root = noteOption >= 0 ? noteOption : (low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48));
     const double hold = sustained ? 4.0 : 1.0;
 

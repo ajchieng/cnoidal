@@ -162,6 +162,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addSynthSounds (all);
     bank::addSpaceSounds (all);
     bank::addMotionSounds (all);
+    bank::addCoreII (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;

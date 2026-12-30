@@ -1,202 +1,57 @@
 # Parts of the engine no factory sound uses yet, and expression targets the bank misses.
 # Written by `CnoidalTool coverage --write-allowed`; the presets-coverage test fails on any gap not
 # listed here, and on any listed gap that has been filled. The list is to be empty after Phase E.
-arp/Down / Up
-category/Chords
-category/Cinematic
-cross-mod/AM
-distortion/Rectify
-distortion/Sine Fold
 expression/aftertouch
 expression/mod-wheel
 expression/mpe
 expression/velocity
-filter/Comb -
 filter/Ladder BP12
-filter/Ladder HP24
-filter/Ladder LP12
-filter/Morph 12
-filter/Morph 24
-filter/Peak
-filter/Phaser
-noise/Blue
-noise/Digital
-routing/between
-routing/parallel
-sample/Bass Choir
-sample/Braam
-sample/Breath
-sample/Bubbles
-sample/Choir Eeh
-sample/Choir Ehh
-sample/Choir Ohh
-sample/Clap
-sample/Closed Hat
 sample/Cowbell
 sample/Crash
-sample/Fire
-sample/Impact
 sample/Kick
 sample/Kick Punch
-sample/Metal Scrape
-sample/Night Insects
-sample/Open Hat
-sample/Reverse Swell
 sample/Rim
 sample/Riser
-sample/Shaker
-sample/Snare
-sample/Snare Crack
 sample/Sub Boom
 sample/Sub Drop
-sample/Tension Bed
 sample/Tom High
 sample/Tom Low
-sample/Whisper
-sample/Wind Gusts
-source/Env 1
-source/Env 4
-source/Key Track
-source/MPE Slide
-source/Pitch Bend
-tag/aftertouch
-tag/aggressive
-tag/airy
-tag/ambient
-tag/analog
-tag/arp
-tag/bright
-tag/chiptune
-tag/cinematic
 tag/clean
-tag/cnoidal
-tag/dark
-tag/deep
-tag/detuned
-tag/digital
-tag/dirty
-tag/dnb
 tag/downtempo
-tag/dreamy
-tag/dubstep
-tag/eerie
-tag/electro
-tag/evolving
-tag/experimental
-tag/fm
-tag/glassy
-tag/glitchy
-tag/granular
 tag/gritty
 tag/hip-hop
-tag/hollow
-tag/house
 tag/lo-fi
 tag/long
-tag/lush
-tag/metallic
-tag/mod-wheel
-tag/mpe
-tag/noisy
-tag/organic
-tag/parallel-filter
-tag/percussive
-tag/plucky
-tag/pop
-tag/punchy
-tag/rhythmic
-tag/sample
-tag/sequencer
-tag/short
 tag/smooth
-tag/soft
-tag/sub
-tag/synthwave
-tag/techno
 tag/thin
-tag/trance
-tag/unison
-tag/velocity
-tag/vintage
-tag/warm
-tag/warp
-tag/wavetable
-tag/wide
-warp/Asym
-warp/Bend +
-warp/Bend +/-
-warp/Bend -
-warp/Flip
-warp/Mirror
-warp/PWM
-warp/Quantize
-warp/Sync
-warp/Sync Smooth
 wavetable/Band Sweep
-wavetable/Bitwise
-wavetable/Cello
-wavetable/Chip Pulse
-wavetable/Chip Saw
-wavetable/Chip Triangle
-wavetable/Chip Wave
 wavetable/Chirp
-wavetable/Clarinet
 wavetable/Clavinet
 wavetable/Clipped Sine
-wavetable/Cnoidal
 wavetable/Cnoidal Fold
-wavetable/Cnoidal Lean
-wavetable/Cnoidal Pair
-wavetable/Data Steps
 wavetable/Donk
-wavetable/Double Reed
 wavetable/Dual Formant
-wavetable/Dual Saw
-wavetable/Even Bloom
 wavetable/FM 3-2
 wavetable/FM 7-1
-wavetable/FM 7-2
 wavetable/FM Cascade
 wavetable/FM Feedback
 wavetable/FM Octave
-wavetable/Fibonacci
-wavetable/Gauss Pulse
-wavetable/Glottal
 wavetable/Harpsichord
 wavetable/High Pass Sweep
-wavetable/Hum to Ah
 wavetable/Impulse
-wavetable/Mallet Decay
-wavetable/Metal Cluster
 wavetable/Muted Horn
-wavetable/Octave Saw
-wavetable/Odd Bloom
 wavetable/Odd Even
-wavetable/Overtone Singer
 wavetable/Partial Scatter
 wavetable/Phase Distortion
-wavetable/Pipe Organ
-wavetable/Power Stack
-wavetable/Prime Partials
 wavetable/Rectifier
 wavetable/Reso Window
 wavetable/Resonant Square
 wavetable/Sample Hold
-wavetable/Saw
 wavetable/Saw Build
 wavetable/Saw Fold
-wavetable/Soliton Collision
-wavetable/Soliton Train
-wavetable/Square
 wavetable/Square Build
-wavetable/Steel Pan
 wavetable/Sync Square
-wavetable/Talking Bass
-wavetable/Tine Decay
 wavetable/Tri to Saw
-wavetable/Triangle
 wavetable/Triangle Fold
 wavetable/Triangle Sync
-wavetable/Tube Bass
-wavetable/Vowel Shift
 wavetable/Wavefolder

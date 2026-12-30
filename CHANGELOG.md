@@ -73,7 +73,8 @@ saved project loads as before.
   sound it is offered the 30 factory sounds that share the most words with the request, plus
   Init. The fixed part it reads once after START is about 4,000 tokens shorter, and no longer
   grows with the bank (it would have reached about 30,000). A new sound no longer keeps the pack
-  and tags of the factory sound it began as.
+  and tags of the factory sound it began as, and can be filed under the new categories Chords
+  and Cinematic.
 - For whoever writes presets: `docs/preset-style-guide.md`, `docs/preset-tags.md`, rules that
   refuse a sound in a pack without tags, velocity, a mod wheel route where one belongs, notes
   for its macros, QUALITY 2x and the limiter (and any sound named after a maker or model); and

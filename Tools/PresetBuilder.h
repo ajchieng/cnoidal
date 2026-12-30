@@ -435,4 +435,8 @@ void addSynthSounds (Bank&);        // Templates, Bass, Lead, Pluck, Keys, Brass
 void addSpaceSounds (Bank&);        // Pad, Strings, Bells, Texture, Vocal
 void addMotionSounds (Bank&);       // Arp, Sequence, FX, Drums
 
+// One function per pack, each in its own file in Tools/Bank, called in this order at the end of
+// buildFactoryPresets() in FactoryPresets.cpp.
+void addCoreII (Bank&);             // Tools/Bank/CoreII.cpp: the pilot pack, every category
+
 } // namespace cnoidal::bank

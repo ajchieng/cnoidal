@@ -334,8 +334,8 @@ sound joins the bank it has to keep the rules in
 from a brief to the bank. Three commands help with that: `coverage` counts the sounds that use
 each part of the engine, `similar` finds sounds that are near-copies by ear or by their
 settings, and `audition-page <pack>` writes a page to listen to a pack on and mark each sound
-keep, fix or drop. `shortlist "<request>"` prints the factory sounds ASK would offer the model
-for a request.
+keep, fix or drop (`--only "<sound>, <sound>"` for just those, to hear fixes again).
+`shortlist "<request>"` prints the factory sounds ASK would offer the model for a request.
 
 After changing `docs/MANUAL.md`:
 

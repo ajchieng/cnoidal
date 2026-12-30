@@ -755,7 +755,9 @@ int writePresets (const juce::StringArray& args)
             const juce::File file = target.getChildFile (presetFileName (bank[i].patch));
             if (parseJsonFile (file, was, kMaxPresetBytes).wasOk() && Patch::fromVar (was, patch, values.v, error))
             {
-                levels[i].master = values[cno::pid::MasterVolume];
+                // Read back through the parameter's 0..1 range, 4.3 comes out as 4.3000045. Levels
+                // are written in tenths of a dB, so rounding to that gives back what the file holds.
+                levels[i].master = std::round (values[cno::pid::MasterVolume] * 10.0f) / 10.0f;
                 continue;
             }
         }
@@ -3400,16 +3402,23 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             const int headingRow = proc.presets.categories().size() + 1;
             expect (! packs.isEmpty() && index->getListBoxModel()->getNumRows() == headingRow + 1 + packs.size(),
                     "browser-packs: the index lists every pack under the categories (" + packs.joinIntoString (", ") + ")");
+            // The index scrolls once the categories and packs no longer fit, so each row is brought
+            // into view before it is clicked.
+            const auto clickRow = [&] (int row)
+            {
+                index->scrollToEnsureRowIsOnscreen (row);
+                d.click (d.root().getLocalPoint (index, index->getRowPosition (row, true).getCentre().toFloat()));
+            };
             if (! packs.isEmpty())
             {
                 const auto before = shown();
-                d.click (d.root().getLocalPoint (index, index->getRowPosition (headingRow, true).getCentre().toFloat()));
+                clickRow (headingRow);
                 expect (shown() == before, "browser-packs: a click on the Packs heading changes nothing");
-                d.click (d.root().getLocalPoint (index, index->getRowPosition (headingRow + 1, true).getCentre().toFloat()));
+                clickRow (headingRow + 1);
                 const auto inPack = wantedBy ([&] (const PresetInfo& p) { return p.pack == packs[0]; });
                 expect (! inPack.isEmpty() && shown() == inPack, "browser-packs: a click on the pack " + packs[0] + " shows its "
                                                                    + juce::String (inPack.size()) + " sounds and only those");
-                d.click (d.root().getLocalPoint (index, index->getRowPosition (0, true).getCentre().toFloat()));
+                clickRow (0);
             }
 
             // every word, in any order, in any of the sound's texts
@@ -4466,9 +4475,9 @@ int shortlistFor (const juce::StringArray& args)
 void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held = 0.0)
 {
     const bool low = category == "Bass" || category == "Drums";
-    const bool mono = low || category == "Lead" || category == "FX";
+    const bool mono = low || category == "Lead" || category == "FX" || category == "Cinematic";
     const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
-                        || category == "Arp" || category == "Sequence" || category == "FX";
+                        || category == "Arp" || category == "Sequence" || category == "FX" || category == "Cinematic";
     const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
     const auto blocks = [] (double seconds) { return (int) (seconds * kRate / kBlock); };
     const auto play = [&] (std::initializer_list<int> notes, double down, double gap)
@@ -6800,15 +6809,32 @@ int auditionPage (const juce::StringArray& args)
     if (args.size() < 2 || args[1].startsWith ("--"))
         return 2;
     const juce::String pack = args[1];
-    const juce::String slug = pack.replaceCharacters (" /\\:", "____");
+    // --only "A, B, C" lists just those sounds of the pack, for listening again after fixes. The page
+    // then keeps its choices and saves its file apart from the full pack's (verdicts-again.json).
+    juce::StringArray only = juce::StringArray::fromTokens (option (args, "--only", ""), ",", "");
+    only.trim();
+    only.removeEmptyStrings();
+    const bool again = ! only.isEmpty();
+    const juce::String title = again ? pack + ", again" : pack;
+    const juce::String slug = title.replace (", ", "_").replaceCharacters (" /\\:", "____");
     const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--out", "build/audition/" + slug));
 
     Host host;
-    const auto sounds = bankSounds (host.proc, pack);
+    auto sounds = bankSounds (host.proc, pack);
     if (sounds.empty())
     {
         std::cerr << "no factory sound is in a pack called " << pack << " (packs: " << host.proc.presets.packs().joinIntoString (", ") << ")" << std::endl;
         return 1;
+    }
+    if (again)
+    {
+        for (const auto& name : only)
+            if (std::none_of (sounds.begin(), sounds.end(), [&] (const BankSound& s) { return s.info.name == name; }))
+            {
+                std::cerr << "no sound called " << name << " is in " << pack << std::endl;
+                return 1;
+            }
+        sounds.erase (std::remove_if (sounds.begin(), sounds.end(), [&] (const BankSound& s) { return ! only.contains (s.info.name); }), sounds.end());
     }
     folder.createDirectory();
 
@@ -6848,17 +6874,17 @@ int auditionPage (const juce::StringArray& args)
     }
 
     juce::String html;
-    html << "<!DOCTYPE html><html><head><meta charset=utf-8><title>Cnoidal: " << htmlText (pack) << "</title><style>"
+    html << "<!DOCTYPE html><html><head><meta charset=utf-8><title>Cnoidal: " << htmlText (title) << "</title><style>"
             "body{font:14px -apple-system,system-ui,sans-serif;margin:24px auto;max-width:860px;padding:0 16px}"
             "section{border-top:1px solid #ddd;padding:10px 0}h2{font-size:16px;margin:4px 0}.n{color:#999;font-weight:400;margin-right:6px}"
             ".c{color:#777;font-weight:400;font-size:13px;margin-left:8px}p{margin:4px 0}.meta{color:#777;font-size:12px}audio{width:100%;margin:6px 0}"
             ".v{display:flex;gap:14px;align-items:center}.note{flex:1;padding:4px 6px}#bar{position:sticky;top:0;background:#fff;padding:8px 0;"
             "display:flex;gap:12px;align-items:center;border-bottom:1px solid #ddd}button{font:inherit;padding:4px 12px}</style></head><body>"
-         << "<h1>" << htmlText (pack) << "</h1><p>" << sounds.size() << " sounds. Mark each one keep, fix or drop, add a note for anything to fix, "
+         << "<h1>" << htmlText (title) << "</h1><p>" << sounds.size() << " sounds. Mark each one keep, fix or drop, add a note for anything to fix, "
             "then save the verdicts. Choices are kept in this browser until then.</p>"
          << "<div id=bar><button id=save>Save verdicts</button><span id=count></span></div>\n" << rows
          << "<script>\n"
-            "const pack=" << juce::JSON::toString (pack) << ", key='cnoidal-verdicts-'+pack;\n"
+            "const pack=" << juce::JSON::toString (pack) << ", key='cnoidal-verdicts-'+" << juce::JSON::toString (title) << ";\n"
             "const all=[...document.querySelectorAll('section')];\n"
             "const saved=JSON.parse(localStorage.getItem(key)||'{}');\n"
             "function collect(){return all.map(s=>{const c=s.querySelector('input[type=radio]:checked');return {name:s.dataset.name,category:s.dataset.category,"
@@ -6869,12 +6895,12 @@ int auditionPage (const juce::StringArray& args)
             "s.querySelector('.note').value=was.note||'';}s.addEventListener('input',update);});\n"
             "document.getElementById('save').onclick=()=>{const a=document.createElement('a');"
             "a.href=URL.createObjectURL(new Blob([JSON.stringify({pack,verdicts:collect()},null,1)],{type:'application/json'}));"
-            "a.download='verdicts.json';a.click();};\n"
+            "a.download='" << (again ? "verdicts-again.json" : "verdicts.json") << "';a.click();};\n"
             "update();\n"
             "</script></body></html>\n";
     if (! folder.getChildFile ("index.html").replaceWithText (html))
         return 1;
-    std::cout << sounds.size() << " sounds of " << pack << " written to " << folder.getFullPathName() << ". Open index.html in a browser to listen." << std::endl;
+    std::cout << sounds.size() << " sounds of " << title << " written to " << folder.getFullPathName() << ". Open index.html in a browser to listen." << std::endl;
     return 0;
 }
 
