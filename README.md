@@ -299,15 +299,32 @@ clap-juce-extensions exactly as `bootstrap.sh` pins them, with all four formats 
 test passing; the names, codes and minimum macOS are read afresh from `CMakeLists.txt` each
 time. `--not-a-release` packages whatever is there, as `Cnoidal-<version>-unreleased-macOS.pkg`,
 for trying the installer out. Either way the installer is taken apart and checked once it is
-written (`Tests/package-test.sh`: where each format goes, the signatures, and the uninstaller it
-carries), and CI makes and checks one on every pull request. Run
-`scripts/validate.sh build-release` (pluginval and auval) before publishing.
+written (`Tests/package-test.sh`: where each format goes, the signatures, the licence texts it
+installs beside the uninstaller and inside each bundle, and the uninstaller it carries), and CI
+makes and checks one on every pull request.
 
-Without further settings the result is signed ad hoc, which is fine on your own machines. To
-give it to other people it has to be signed with an Apple Developer ID and notarized, or
-Gatekeeper will warn them; the script does both when you set `SIGN_APP`, `SIGN_INSTALLER` and
-`NOTARY_PROFILE` (see the comments at its top). It refuses to run with some of the three set
-and not all.
+A release also gets `dist/Cnoidal-<version>-macOS.pkg.sha256` and
+`dist/Cnoidal-<version>-source.tar.gz`: the repository at the tag with JUCE and
+clap-juce-extensions as pinned, the whole source of what the installer holds, so that it does
+not depend on those two repositories staying where they are (`--with-source` makes both for a
+`--not-a-release` too). The steps, in order:
+
+1. Commit, then tag and push: `git tag v<version>` and `git push origin v<version>`.
+2. `scripts/package-macos.sh`, with the three signing settings below for a public release.
+3. `scripts/validate.sh build-release` (pluginval and auval), and install the result on a Mac
+   other than the one that built it.
+4. `gh release create v<version>` with the installer, the source archive and the checksum file,
+   and notes that give the commit, what it needs (macOS, and for ASK llama.cpp, the model and
+   memory), what is known not to work yet and how to uninstall. The script prints the command
+   for the files; it publishes nothing itself.
+
+Without further settings the result is signed ad hoc, which is fine on your own machines. On
+anyone else's Mac, macOS 15 and later refuse to open it until it is allowed in System Settings >
+Privacy & Security (Open Anyway), and quarantined plug-ins may fail a host's scan. To give it to
+other people it has to be signed with an Apple Developer ID and notarized; the script does both
+when you set `SIGN_APP`, `SIGN_INSTALLER` and `NOTARY_PROFILE` (see the comments at its top),
+then checks the installer as Gatekeeper on another Mac would and removes it if that fails. It
+refuses to run with some of the three set and not all.
 
 Before the first public release, read [Licensing](#licensing).
 

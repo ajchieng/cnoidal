@@ -38,7 +38,13 @@ part() {
     local exe="$files/$bundle/Contents/MacOS/$NAME" built="$ART/$folder/$bundle/Contents/MacOS/$NAME"
     check '[ -f "$exe" ] && [ "$(lipo -archs "$exe" 2> /dev/null)" = "$(lipo -archs "$built" 2> /dev/null)" ]' "$p: holds $bundle, built for $(lipo -archs "$built" 2> /dev/null)"
     check 'codesign --verify --strict --all-architectures "$files/$bundle" 2> /dev/null' "$p: and it is signed"
+    check 'grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" "$files/$bundle/Contents/Resources/Licences.txt" 2> /dev/null' "$p: and carries the licence texts"
 }
+# AppleDouble "._" files in a payload are put back on the user's Mac as attributes of the files
+# beside them (the build machine's provenance mark, say)
+for p in au vst3 clap app uninstaller; do
+    check '! tar -tf "$X/$p.pkg/Payload" 2> /dev/null | grep -qE "(^|/)\._"' "$p: no AppleDouble (._) files"
+done
 part au   "/Library/Audio/Plug-Ins/Components"   "$NAME.component" AU
 part vst3 "/Library/Audio/Plug-Ins/VST3"         "$NAME.vst3"      VST3
 part clap "/Library/Audio/Plug-Ins/CLAP"         "$NAME.clap"      CLAP
@@ -47,7 +53,12 @@ part uninstaller "/Library/Application Support/$NAME" ""           ""
 
 check 'grep -q "<os-version min=\"$MACOS_MIN\"/>" "$X/Distribution" && grep -q "macOS $MACOS_MIN or later" "$X/Resources/welcome.txt"' \
       "the installer asks for macOS $MACOS_MIN, as the build does, and says so"
-check 'grep -qF "$CNOIDAL_SOURCE_URL" "$X/Resources/welcome.txt"' "its welcome page says where the source code is ($CNOIDAL_SOURCE_URL)"
+check 'grep -qF "$CNOIDAL_SOURCE_URL" "$X/Resources/welcome.txt" && grep -qE "the tag v$VERSION|commit [0-9a-f]{12}" "$X/Resources/welcome.txt"' \
+      "its welcome page says where the source code is ($CNOIDAL_SOURCE_URL) and which version of it"
+L="$X/uninstaller.pkg/files/Licences"
+check 'grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" "$L/LICENSE.txt" && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" "$L/$NAME Licences.txt" && grep -q "FLAC" "$L/$NAME Licences.txt" \
+       && [ -f "$L/NOTICE.md" ] && [ -f "$L/THIRD-PARTY.md" ] && [ -f "$L/CONTENT-LICENSE.md" ] && [ -f "$L/TRADEMARKS.md" ] && [ -f "$L/CC0-1.0.txt" ]' \
+      "the licence texts are installed beside the uninstaller"
 check '[ "$(grep -c "<choice id=" "$X/Distribution")" = 5 ] && grep -q "<choice id=\"uninstaller\".*enabled=\"false\" selected=\"true\"" "$X/Distribution"' \
       "it offers the four formats, and always adds the uninstaller"
 

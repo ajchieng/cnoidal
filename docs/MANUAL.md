@@ -864,9 +864,13 @@ Units are scanned at start. If it is still missing, open Logic's Settings > Plug
 find Cnoidal under Chieng and press Reset & Rescan Selection. Restarting the Mac clears the
 system's Audio Unit cache, which fixes most remaining cases.
 
-**The installer or the application will not open ("unidentified developer").** That copy was
-not signed and notarized with an Apple Developer ID. Right-click it and choose Open, or allow
-it under System Settings > Privacy & Security.
+**The installer or the application will not open ("cannot be opened", "Apple could not verify
+it is free of malware").** That copy was not signed and notarized with an Apple Developer ID.
+Double-click it once and close the message. Then open System Settings > Privacy & Security,
+scroll down to Security, click **Open Anyway** next to its name and confirm with your password.
+It opens normally from then on. (Before macOS 15, right-clicking it and choosing Open also
+worked; from macOS 15 on it does not.) If it came in a zip file, do this with the file inside
+the zip after unpacking it, before installing anything from it.
 
 **A host other than Logic does not find it.** Check the host scans the standard folders in the
 table under [Installing](#installing), and run its plug-in rescan.
