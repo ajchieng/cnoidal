@@ -179,26 +179,30 @@ struct FxRack
     static FxRack holdingOn (const FxRack& base, const float* values) noexcept
     {
         uint8_t order[Fx::Count];
-        int n = 0, rank[Fx::Count] {};
-        bool listed[Fx::Count] {};
-        for (int i = 0; i < base.count; ++i) { order[n++] = base.slot[i]; listed[base.slot[i]] = true; rank[base.slot[i]] = 1; }
-        // effects not in base go after the last member of base that comes before them in the usual order
-        for (int u = 0; u < Fx::Count; ++u)
-        {
-            const uint8_t fx = fxUsualOrder()[u];
-            if (listed[fx]) continue;
-            int at = 0;
-            for (int k = 0; k < u; ++k)
-                for (int i = 0; i < n; ++i)
-                    if (order[i] == fxUsualOrder()[k]) at = std::max (at, i + 1);
-            std::copy_backward (order + at, order + n, order + n + 1);
-            order[at] = fx;
-            ++n;
-            listed[fx] = true;
-        }
+        const int n = withTheRest (base, order);
+        int rank[Fx::Count] {};
+        for (int i = 0; i < n; ++i) rank[order[i]] = base.contains (order[i]) ? 1 : 0;
         for (int fx = 0; fx < Fx::Count; ++fx)
             if (values[fxOnParam (fx)] > 0.5f) rank[fx] = 2;
         return choose (order, n, rank);
+    }
+
+    // `base` with `fx` in it as well, where holdingOn would put it. In a full rack it takes the
+    // place of an effect that `values` leave off (the last of them, as holdingOn chooses); when
+    // every slot holds an effect that is on there is no room, and `base` comes back as it was.
+    // An effect of `base` that is on is never taken out.
+    static FxRack adding (const FxRack& base, int fx, const float* values) noexcept
+    {
+        if (fx < 0 || fx >= Fx::Count || base.contains (fx))
+            return base;
+        uint8_t order[Fx::Count];
+        const int n = withTheRest (base, order);
+        int rank[Fx::Count] {};
+        for (int i = 0; i < n; ++i)
+            if (base.contains (order[i])) rank[order[i]] = values[fxOnParam (order[i])] > 0.5f ? 3 : 1;
+        rank[fx] = 2;
+        const FxRack r = choose (order, n, rank);
+        return r.contains (fx) ? r : base;
     }
 
     bool contains (int fx) const noexcept { return indexOf (fx) >= 0; }
@@ -226,6 +230,32 @@ struct FxRack
         return count == o.count && std::equal (slot, slot + count, o.slot);
     }
     bool operator!= (const FxRack& o) const noexcept { return ! (*this == o); }
+
+private:
+    // Every effect, in an order of `base`'s effects first, in base's order, and each of the others
+    // after the last effect already placed that comes before it in the usual order. Returns how
+    // many: all of them.
+    static int withTheRest (const FxRack& base, uint8_t* order) noexcept
+    {
+        int n = 0;
+        bool listed[Fx::Count] {};
+        for (int i = 0; i < base.count && i < kRackSlots; ++i)
+            if (base.slot[i] < Fx::Count && ! listed[base.slot[i]]) { order[n++] = base.slot[i]; listed[base.slot[i]] = true; }
+        for (int u = 0; u < Fx::Count; ++u)
+        {
+            const uint8_t fx = fxUsualOrder()[u];
+            if (listed[fx]) continue;
+            int at = 0;
+            for (int k = 0; k < u; ++k)
+                for (int i = 0; i < n; ++i)
+                    if (order[i] == fxUsualOrder()[k]) at = std::max (at, i + 1);
+            std::copy_backward (order + at, order + n, order + n + 1);
+            order[at] = fx;
+            ++n;
+            listed[fx] = true;
+        }
+        return n;
+    }
 };
 
 // What the effects may know about the song and the keys, chunk by chunk.

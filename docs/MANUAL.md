@@ -583,9 +583,12 @@ effect can be in the rack once. Swaps, additions, removals and moves are each on
 
 Each effect keeps its own settings whether it is in the rack or not, so taking one out and
 putting it back finds it as it was, and automation in a host always reaches the same effect. An
-effect that is switched on but not in the rack makes no sound; on the ROUTING page a route to
-it is drawn faint and marked "not in the rack". A preset made before the rack opens with the
-effects it had switched on, in their old order.
+effect that host automation or a learned controller switches on joins the rack within a moment,
+where it usually goes; in a full rack it takes the place of an effect that is off. This is not a
+step for undo, and the rack is saved with the project. Only when all eight slots hold effects
+that are on does it stay out, and make no sound. On the ROUTING page a route to an effect that
+is not in the rack is drawn faint and marked "not in the rack". A preset or project made before
+the rack opens with the effects it had switched on, in their old order.
 
 | Effect | What it does and its controls |
 | --- | --- |

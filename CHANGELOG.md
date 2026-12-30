@@ -43,7 +43,10 @@ thirteen new ones.
   shift of the spectrum; its wet signal is 43 ms late).
 - Each effect keeps its own settings, so automation, presets and modulation routes mean what
   they did. The new settings come after all earlier ones, so no parameter index moves. An effect
-  switched on outside the rack does nothing; routes to it are shown dimmed on the ROUTING page.
+  that automation or a learned controller switches on joins the rack where it usually goes, in
+  place of one that is off if the rack is full, so a project that switches effects on keeps
+  them (up to eight on at once). Routes to an effect not in the rack are shown dimmed on the
+  ROUTING page.
 - Presets and projects saved before the rack load with the effects that are on (and the ones
   whose settings were changed) in the order they had, up to eight: every factory preset sounds
   as before. Files now also save `"rack"`, and still save the old `"fx"` order.

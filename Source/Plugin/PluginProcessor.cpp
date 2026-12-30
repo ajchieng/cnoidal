@@ -128,7 +128,13 @@ struct CnoidalProcessor::ControllerTimer : public juce::Timer
 {
     explicit ControllerTimer (CnoidalProcessor& p) : owner (p)   { startTimerHz (30); }
     ~ControllerTimer() override                                  { stopTimer(); }
-    void timerCallback() override                                { owner.serviceControllers(); owner.showPlayedKeys(); owner.tellAudioUnitHost(); }
+    void timerCallback() override
+    {
+        owner.serviceControllers();
+        owner.putSwitchedOnEffectsInRack();
+        owner.showPlayedKeys();
+        owner.tellAudioUnitHost();
+    }
 
     CnoidalProcessor& owner;
 };
@@ -765,6 +771,42 @@ void CnoidalProcessor::setFxRack (const cno::FxRack& rack, const juce::String& e
             setValue (cno::fxOnParam (fx), rack.contains (fx) ? 1.0f : 0.0f);
     synth->setFxRack (rack);
     markModified();
+}
+
+void CnoidalProcessor::putSwitchedOnEffectsInRack()
+{
+    if (! onMessageThread() || loading.load() || restoring.load())
+        return;
+    // (a whole sound being put in place on another thread holds this: then it waits for the next tick)
+    const juce::ScopedTryLock state (stateLock);
+    if (! state.isLocked())
+        return;
+
+    cno::FxRack rack;
+    {
+        const juce::ScopedLock sl (patchLock);
+        rack = current.fxRack;
+    }
+    float switches[cno::kNumParams] {};
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+        switches[cno::fxOnParam (fx)] = value (cno::fxOnParam (fx));
+
+    cno::FxRack next = rack;
+    for (int u = 0; u < cno::Fx::Count; ++u)
+    {
+        const int fx = cno::fxUsualOrder()[u];
+        if (switches[cno::fxOnParam (fx)] > 0.5f && ! next.contains (fx))
+            next = cno::FxRack::adding (next, fx, switches);
+    }
+    if (next == rack || ! next.isValid())
+        return;
+
+    {
+        const juce::ScopedLock sl (patchLock);
+        current.fxRack = next;
+    }
+    synth->setFxRack (next);
+    patchChanged.sendChangeMessage();
 }
 
 void CnoidalProcessor::setMacroName (int macro, const juce::String& name)

@@ -28,6 +28,11 @@ a rack of up to eight slots, filled from a pool of 24 effects: the eleven, and t
 - **Editing.** `CnoidalProcessor::setFxRack` sets the rack and switches on the effect that comes
   in and off the one that leaves, as one undo step ("Swap Delay for Tape", "Add Reverb",
   "Remove Phaser", "Move Chorus").
+- **Switched on from outside.** Host automation or a learned controller can switch on an effect
+  the rack lacks. On the message thread, thirty times a second,
+  `CnoidalProcessor::putSwitchedOnEffectsInRack` puts it in where `holdingOn` would
+  (`FxRack::adding`: in a full rack in place of an effect that is off, never of one that is on),
+  with no undo step. The audio thread only receives the new rack through the `Mailbox`.
 
 ## The new effects (`Source/Engine/MoreEffects.cpp`)
 

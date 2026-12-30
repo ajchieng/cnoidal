@@ -1721,6 +1721,21 @@ void rack()
         expect (held.contains (Fx::Hyper) && held.count == kRackSlots && held.indexOf (Fx::Hyper) == held.indexOf (Fx::Filter) + 1,
                 "an effect switched on is put into a full rack, in its usual place, in place of one that is off");
         expect (FxRack::holdingOn (held, v.v) == held, "and a rack that holds it is left as it is");
+
+        // adding: one more effect, where holdingOn puts it; in a full rack in place of one that is
+        // off, never of one that is on (the plug-in adds an effect switched on from outside the rack)
+        expect (FxRack::adding (FxRack(), Fx::Hyper, v.v) == held && FxRack::adding (held, Fx::Hyper, v.v) == held,
+                "adding an effect puts it where holdingOn does, and adding one already there changes nothing");
+        ParamValues allOn = v;
+        for (int i = 0; i < FxRack().count; ++i) allOn[fxOnParam (FxRack().slot[i])] = 1.0f;
+        expect (FxRack::adding (FxRack(), Fx::Hyper, allOn.v) == FxRack(), "with every slot holding an effect that is on, there is no room");
+        allOn[fxOnParam (Fx::Delay)] = 0.0f;
+        const FxRack swapped = FxRack::adding (FxRack(), Fx::Hyper, allOn.v);
+        bool kept = true;
+        for (int i = 0; i < FxRack().count; ++i)
+            kept = kept && (FxRack().slot[i] == Fx::Delay || swapped.contains (FxRack().slot[i]));
+        expect (swapped.contains (Fx::Hyper) && ! swapped.contains (Fx::Delay) && kept && swapped.count == kRackSlots,
+                "with one effect off, the new one takes its place and every effect that is on stays");
     }
 
     // ---- the sound ----
@@ -1746,8 +1761,10 @@ void rack()
     ParamValues reverbOff = p;
     reverbOff[fxOnParam (Fx::Reverb)] = 0.0f;
     const Audio out = play (noReverb, p), off = play (noReverb, reverbOff);
+    // (the plug-in puts an effect that is switched on into the rack, where there is room: the
+    // processor test effects-switched-on)
     expect (std::memcmp (out.l.data(), off.l.data(), sizeof (float) * out.l.size()) == 0 && out.rms() > 0.01,
-            "an effect that is on but not in the rack does nothing");
+            "the engine plays only the rack: an effect that is on but not in it does nothing there");
 
     // swapping the distortion for the EQ, then back, while a note plays: no jump bigger than the sound makes anyway
     const auto steepest = [] (const Audio& a, size_t from, size_t to)
