@@ -22,7 +22,7 @@ that can be checked are checked: `CnoidalTool presets` refuses to write a bank t
   synth brass the Chords "Sync Swell", the electric piano patch the Pluck "Barking Bend".
 - **Notes.** What the sound is and how to play it, in a sentence or two, then what each macro
   does: "Hollow pulse bass that growls when played hard. M1 opens the filter, M2 adds drive."
-  Every macro that has a route is named in the notes as M1, M2, M3 or M4.
+  Every macro that has a route is named in the notes as M1 to M8.
 - **Macros.** Each one changes the sound itself: a filter, a wave position, a detune, an envelope.
   At most one macro may do nothing but turn an effect's mix up.
 - **Tags.** At least two, from `docs/preset-tags.md`. A tag about expression or the engine

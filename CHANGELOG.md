@@ -114,8 +114,8 @@ saved project loads as before.
 - The browser's index lists the factory packs under the categories; the sounds so far form the
   pack Core. A preset can carry a pack and tags; neither is written when empty, so existing
   presets and projects are unchanged byte for byte.
-- The plug-in carries the factory bank as one compressed file of about 80 KB, read when the
-  preset list is first needed, in place of a file per preset (1.7 MB). The browser's drawings
+- The plug-in carries the factory bank as one compressed file of about 110 KB, read when the
+  preset list is first needed, in place of a file per preset (2.3 MB). The browser's drawings
   of each sound's wave come with it, so nothing has to be worked out when the browser opens.
 - ASK no longer reads the whole factory bank in the fixed part of every request. For a new
   sound it is offered the 30 factory sounds that share the most words with the request, plus

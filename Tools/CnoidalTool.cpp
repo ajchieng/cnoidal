@@ -2834,10 +2834,10 @@ int edits (const juce::StringArray&)
         expect (proc.resources()->table[2] != nullptr && proc.resources()->table[2]->name() == proc.resources()->table[0]->name(),
                 "paste: and plays it");
         {
-            const Sound now (proc);
+            const Sound after (proc);
             bool alone = proc.patch().osc[1].table == start.patch.osc[1].table;
             for (int i = 0; i < cno::OscP::Count; ++i)
-                alone = alone && juce::exactlyEqual (now.norm[(size_t) cno::oscParam (1, i)], start.norm[(size_t) cno::oscParam (1, i)]);
+                alone = alone && juce::exactlyEqual (after.norm[(size_t) cno::oscParam (1, i)], start.norm[(size_t) cno::oscParam (1, i)]);
             expect (alone, "paste: Osc B is left alone");
         }
         expect (proc.patch().matrix.count == start.patch.matrix.count, "paste: routes stay where they were");
