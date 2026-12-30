@@ -44,6 +44,18 @@ struct Patch
     bool sameAs (const Patch& other) const noexcept;
     static void applyDifference (const Patch& from, const Patch& to, Patch& target);
 
+    // Whether data says this version cannot read it without loss: a newer format, or a "reader"
+    // above this format. A later version writes "reader" (the oldest format that reads its data
+    // in full) whenever it saves something an older version would drop, so that this one keeps
+    // such a sound as it came instead of playing and saving a part of it.
+    static bool needsNewerReader (const juce::var& data);
+
+    // The parts of data this version does not know, each named: parameters, choices, modulation
+    // sources and targets, effects and other keys that only a later version writes, and lists
+    // longer than this version has room for. Empty for anything this version or an earlier one
+    // wrote. fromVar skips them; the caller decides what to keep and what to tell.
+    static juce::StringArray unknownParts (const juce::var& data);
+
     static constexpr int kFormatVersion = 1;
 };
 

@@ -1109,6 +1109,14 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
     // VST3 and CLAP hosts would mark the project as changed the moment it opens.
     if (isPreset && onMessageThread())
         updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true).withProgramChanged (true));
+
+    // a preset from a newer version: what this one knows of it plays, and the player is told,
+    // before saving it over the file, that the rest is not there
+    if (isPreset && ! Patch::unknownParts (data).isEmpty())
+    {
+        lastLoadNotice = "This sound was made with a newer version of Cnoidal: some of its settings are not used here.";
+        ++loadNotices;
+    }
     return {};
 }
 
@@ -1173,7 +1181,7 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (newer)
         {
             if ((size_t) sizeInBytes <= kMaxStateBytes)
-                keepUnreadable (data, sizeInBytes);
+                keepUnreadable (data, sizeInBytes, false);
             return;
         }
         juce::MemoryInputStream in (bytes + 8, (size_t) sizeInBytes - 8, false);
@@ -1190,26 +1198,44 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (parseJson (json, parsed, kMaxStateBytes).failed())
         return;
 
-    // Cnoidal's, and from a newer version: not read, and kept to be saved back unchanged.
-    const char* mark = parsed.hasProperty ("cnoidal") ? "cnoidal" : "soliton";
-    newer = newer || (parsed.hasProperty (mark) && intFrom (parsed[mark], 0, 0, 1000000) > Patch::kFormatVersion);
+    // Cnoidal's, and from a newer version that says this one cannot read it: not read, and kept
+    // to be saved back unchanged.
+    newer = newer || Patch::needsNewerReader (parsed);
     if (! newer && applyState (parsed, false).isEmpty())
     {
+        // Read, but with parts only a newer version knows (its new controls, choices, routes or
+        // effects): what this one knows plays, and the original is what is saved back, so that
+        // opening the project here and saving it does not take those parts away. (Kept after the
+        // sound is in place: that change is not the player's.)
+        if (! Patch::unknownParts (parsed).isEmpty())
+        {
+            keepUnreadable (data, sizeInBytes, true);
+            return;
+        }
         const juce::ScopedLock state (stateLock);
         unreadableState.reset();
         return;
     }
     if (newer)
-        keepUnreadable (data, sizeInBytes);
+        keepUnreadable (data, sizeInBytes, false);
 }
 
-void CnoidalProcessor::keepUnreadable (const void* data, int sizeInBytes)
+void CnoidalProcessor::keepUnreadable (const void* data, int sizeInBytes, bool partly)
 {
     const juce::ScopedLock state (stateLock);
     unreadableState.replaceAll (data, (size_t) sizeInBytes);
-    unreadableNotice = "This project's sound was saved by a newer version of Cnoidal, which this one cannot read. "
-                       "It is kept as it was, and saved back unchanged, as long as nothing is changed here.";
+    unreadableNotice = partly
+        ? "This project's sound was saved by a newer version of Cnoidal, and some of its settings are not used here, "
+          "so it may sound different. It is saved back as it came, as long as nothing is changed here."
+        : "This project's sound was saved by a newer version of Cnoidal, which this one cannot read. "
+          "It is kept as it was, and saved back unchanged, as long as nothing is changed here.";
     unreadableAt = historyChanges.load() + stateEpoch.load();
+}
+
+juce::String CnoidalProcessor::loadNotice() const
+{
+    const juce::ScopedLock state (stateLock);
+    return lastLoadNotice;
 }
 
 // ---------------------------------------------------------------------------------------------

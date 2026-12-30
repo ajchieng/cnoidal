@@ -100,6 +100,7 @@ UiContext::UiContext (CnoidalProcessor& p) : proc (p)
     cached = proc.patch();
     res = proc.resources();
     seenLearns = proc.learnCount();
+    seenLoadNotices = proc.loadNoticeCount();
     proc.patchChanged.addChangeListener (this);
     startTimerHz (30);
 }
@@ -133,6 +134,13 @@ void UiContext::timerCallback()
         const int param = proc.lastLearnedParam();
         if (showMessage && juce::isPositiveAndBelow (param, cno::kNumParams))
             showMessage ("MIDI controller " + juce::String (proc.lastLearnedController()) + " now moves " + toJuce (cno::paramInfo (param).name));
+    }
+    // a sound from a newer version has just loaded: say that part of it is not used here
+    if (const int notices = proc.loadNoticeCount(); notices != seenLoadNotices)
+    {
+        seenLoadNotices = notices;
+        if (showMessage)
+            showMessage (proc.loadNotice());
     }
 
     listeners.call ([] (Listener& l) { l.tick(); });

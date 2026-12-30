@@ -2,6 +2,7 @@
 
 #include "SafeJson.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -214,7 +215,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         error = "This is not a Cnoidal preset.";
         return false;
     }
-    if (intFrom (data[mark], 0, 0, 1000000) > kFormatVersion)
+    if (needsNewerReader (data))
     {
         error = "This preset was made with a newer version of Cnoidal.";
         return false;
@@ -370,6 +371,99 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     }
 
     return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+bool Patch::needsNewerReader (const juce::var& data)
+{
+    if (! data.isObject())
+        return false;
+    const char* mark = data.hasProperty ("cnoidal") ? "cnoidal" : "soliton";
+    return intFrom (data[mark], 0, 0, 1000000) > kFormatVersion
+        || intFrom (data["reader"], 0, 0, 1000000) > kFormatVersion;
+}
+
+juce::StringArray Patch::unknownParts (const juce::var& data)
+{
+    juce::StringArray unknown;
+    auto* root = data.getDynamicObject();
+    if (root == nullptr)
+        return unknown;
+
+    // every key this version or an earlier one has written ("soliton": the mark before the
+    // rename; "session": what a host's copy adds, which holds only this window's place)
+    static const juce::StringArray knownKeys { "cnoidal", "soliton", "reader", "name", "author", "category", "notes",
+                                                "params", "mod", "lfo", "seq", "fx", "osc", "macros", "tables", "session" };
+    for (const auto& prop : root->getProperties())
+        if (! knownKeys.contains (prop.name.toString()))
+            unknown.add ("\"" + prop.name.toString() + "\"");
+
+    const auto& table = cno::paramTable();
+    if (auto* params = data["params"].getDynamicObject())
+    {
+        for (const auto& prop : params->getProperties())
+        {
+            const int id = cno::findParam (prop.name.toString().toStdString());
+            if (id < 0)
+            {
+                unknown.add ("parameter " + prop.name.toString());
+                continue;
+            }
+            // a choice by a name this version does not have (one added later): fromVar plays the
+            // usual choice in its place
+            const auto& info = table[(size_t) id];
+            if (info.type == cno::PType::Choice && prop.value.isString())
+            {
+                const std::string text = prop.value.toString().toStdString();
+                float ignored = 0.0f;
+                if (std::find (info.choices.begin(), info.choices.end(), text) == info.choices.end() && ! info.parse (text, ignored))
+                    unknown.add (prop.name.toString() + " \"" + prop.value.toString() + "\"");
+            }
+        }
+    }
+
+    const auto sourceKnown = [] (const juce::var& v, bool emptyIsNone)
+    {
+        const juce::String id = v.toString();
+        return (emptyIsNone && id.isEmpty()) || id == "none" || cno::modSourceFromId (id.toStdString()) > cno::ModSrc::None;
+    };
+    if (auto* mods = data["mod"].getArray())
+        for (const auto& m : *mods)
+        {
+            if (! sourceKnown (m.getProperty ("src", ""), false))
+                unknown.add ("modulation source " + m.getProperty ("src", "").toString());
+            if (! sourceKnown (m.getProperty ("via", ""), true))
+                unknown.add ("modulation source " + m.getProperty ("via", "").toString());
+            if (cno::findParam (m.getProperty ("dst", "").toString().toStdString()) < 0)
+                unknown.add ("modulation target " + m.getProperty ("dst", "").toString());
+        }
+
+    if (auto* order = data["fx"].getArray())
+        for (const auto& item : *order)
+        {
+            bool found = false;
+            for (int fx = 0; fx < cno::Fx::Count && ! found; ++fx)
+                found = item.toString() == cno::fxId (fx);
+            if (! found)
+                unknown.add ("effect " + item.toString());
+        }
+
+    // more of something than this version has (a later one with more oscillators, LFOs, steps or macros)
+    const auto longer = [&unknown] (const juce::var& list, int room, const char* what)
+    {
+        if (auto* a = list.getArray(); a != nullptr && a->size() > room)
+            unknown.add (juce::String (a->size()) + " " + what);
+    };
+    longer (data["osc"], cno::kNumOscs, "oscillators");
+    longer (data["lfo"], cno::kNumLfos, "LFOs");
+    longer (data["seq"], cno::kNumSeqs, "sequencers");
+    longer (data["macros"], cno::kNumMacros, "macros");
+    if (auto* seqList = data["seq"].getArray())
+        for (const auto& entry : *seqList)
+            for (const char* key : { "v", "c" })
+                longer (entry[key], cno::kMaxSeqSteps, "steps");
+
+    return unknown;
 }
 
 // ---------------------------------------------------------------------------------------------

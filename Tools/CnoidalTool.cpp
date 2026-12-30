@@ -1504,6 +1504,12 @@ int releasedFilesLoad()
                 stillHolds (was, host.proc.stateToVar (session), {}, differs);
                 if (host.proc.currentPatchName() != name)
                     differs.add ("it loads as \"" + host.proc.currentPatchName() + "\", not \"" + name + "\"");
+                // nothing an earlier release wrote is taken for a part only a newer version knows
+                // (which would keep the file as it came and tell the player it is from a newer one)
+                if (const auto unknown = Patch::unknownParts (was); ! unknown.isEmpty())
+                    differs.add ("it is taken for a newer version's: " + unknown.joinIntoString (", "));
+                if (host.proc.stateNotice().isNotEmpty())
+                    differs.add ("it shows the notice for a newer version's state");
                 const auto note = playOneNote (host);
                 float peak = 0.0f;
                 bool finite = true;

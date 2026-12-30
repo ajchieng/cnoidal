@@ -88,7 +88,7 @@ private:
     Patch cached;
     std::shared_ptr<const cno::Resources> res;
     juce::ListenerList<Listener> listeners;
-    int ticks = 0, seenLearns = 0;
+    int ticks = 0, seenLearns = 0, seenLoadNotices = 0;
 };
 
 // How a parameter control is drawn. Every one is a label, a value and a line under them: a

@@ -244,9 +244,15 @@ public:
     std::atomic<int>   uiKeyboardOctave { 0 };
     std::atomic<float> cpuLoad { 0.0f };
 
-    // Not empty when the host handed over a state this version cannot read (one saved by a newer
-    // Cnoidal): what to tell the player. That state is saved back unchanged until something is edited.
+    // Not empty when the host handed over a state this version cannot read, or can read only in
+    // part (one saved by a newer Cnoidal): what to tell the player. That state is saved back
+    // unchanged until something is edited.
     juce::String stateNotice() const;
+
+    // A preset or sound loaded with parts this version does not know (one from a newer Cnoidal):
+    // the count goes up with each, and the window says what loadNotice() holds.
+    int  loadNoticeCount() const noexcept                    { return loadNotices.load (std::memory_order_relaxed); }
+    juce::String loadNotice() const;
 
     // The whole sound as JSON (the preset format); with the session extras when asked.
     juce::var stateToVar (bool forSession) const;
@@ -380,10 +386,13 @@ private:
     int failedStep = -1, failedStepFrom = -1;       // a preset stepped to that could not be loaded, and the sound's index then
     juce::String loadPresetFrom (const PresetInfo& info, const juce::var& data);
 
-    // a state this version could not read, kept to be handed back as it was (stateLock)
-    void keepUnreadable (const void* data, int sizeInBytes);
+    // a state this version could not read, or read only in part (partly: what it plays is what it
+    // knows), kept to be handed back as it was (stateLock)
+    void keepUnreadable (const void* data, int sizeInBytes, bool partly);
     juce::MemoryBlock unreadableState;
     juce::String unreadableNotice;
+    std::atomic<int> loadNotices { 0 };
+    juce::String lastLoadNotice;                    // (stateLock)
     int unreadableAt = 0;                           // historyChanges + stateEpoch when it came: any edit moves it
     double loadSmoothed = 0.0;
 

@@ -181,6 +181,12 @@ The plug-in and its saved state.
   thread wait.
 - A project saved by a newer Cnoidal keeps its sound here and is saved back unchanged until you
   change something; the window says so. Loading a preset tells the host the sound changed.
+- A project from a newer Cnoidal that this version can read only in part (it holds controls,
+  choices, routes, effects or more macros that this one does not have) plays what this version
+  knows, the window says some of its settings are not used, and it is saved back as it came
+  until you change something, so opening it here and saving does not take those parts away. A
+  preset like that loads with the same note. A newer version can mark what it saves as needing
+  a newer reader, and then this one keeps it unread.
 - A host that saves while a preset loads, or that lets go of the plug-in on another thread, no
   longer catches it half-way.
 - Instances no longer read the whole preset folder when they are made, and presets loaded from

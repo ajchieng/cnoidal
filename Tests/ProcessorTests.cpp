@@ -2015,6 +2015,162 @@ void newerStateKept()
     }
 }
 
+// A project or preset from a later version in the same format, holding what this one does not
+// know (new controls, choices, routes, effects, keys, more macros): what is known plays, the
+// original is what saving hands back until something is changed here, and the player is told.
+// A later version that says this one cannot read its data at all ("reader") is kept unread. And
+// nothing this version writes is taken for a later version's.
+void newerPartsKept()
+{
+    const auto pack = [] (const juce::var& v)
+    {
+        const juce::String json = juce::JSON::toString (v, true);
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const auto setKey = [] (const juce::var& v, const char* key, const juce::var& value) { v.getDynamicObject()->setProperty (key, value); };
+    const auto withParam = [&] (juce::var v, const char* id, const juce::var& value) { setKey (v["params"], id, value); return v; };
+    const auto withRoute = [&] (juce::var v, const char* src, const char* dst, const char* via)
+    {
+        juce::var m (new juce::DynamicObject());
+        setKey (m, "src", src); setKey (m, "dst", dst); setKey (m, "amt", 0.5);
+        if (via != nullptr) setKey (m, "via", via);
+        v["mod"].getArray()->add (m);
+        return v;
+    };
+    const auto longer = [&] (juce::var v, const char* key)
+    {
+        auto* a = v[key].getArray();
+        a->add (a->getLast().isObject() ? juce::JSON::parse (juce::JSON::toString (a->getLast())) : a->getLast());
+        return v;
+    };
+
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::var base = rig.proc.stateToVar (true);
+    setKey (base, "name", "Partly Known");
+    if (! base["seq"].isArray())                                      // (Init's patterns are the default, so not written)
+    {
+        juce::Array<juce::var> seq;
+        for (int q = 0; q < cno::kNumSeqs; ++q)
+        {
+            juce::var pattern (new juce::DynamicObject());
+            juce::Array<juce::var> steps;
+            for (int i = 0; i < cno::kMaxSeqSteps; ++i) steps.add (0.0);
+            setKey (pattern, "v", steps);
+            seq.add (pattern);
+        }
+        setKey (base, "seq", seq);
+    }
+    expect (Patch::unknownParts (base).isEmpty(), "this version's own state holds nothing unknown");
+
+    struct Variant { const char* what; juce::var data; };
+    juce::var seqLonger = juce::JSON::parse (juce::JSON::toString (base));
+    seqLonger["seq"].getArray()->getReference (0)["v"].getArray()->add (0.5);
+    juce::var withRack = juce::JSON::parse (juce::JSON::toString (base));
+    setKey (withRack, "rack", juce::Array<juce::var> { "grains", "resonator" });
+    juce::var withFx = juce::JSON::parse (juce::JSON::toString (base));
+    withFx["fx"].getArray()->add ("grains");
+    const Variant variants[] = {
+        { "a new key",                       withRack },
+        { "a new control",                   withParam (juce::JSON::parse (juce::JSON::toString (base)), "macro5", 0.7) },
+        { "a new choice",                    withParam (juce::JSON::parse (juce::JSON::toString (base)), "flt1_type", "Formant 9") },
+        { "a route from a new source",       withRoute (juce::JSON::parse (juce::JSON::toString (base)), "macro5", "flt1_cutoff", nullptr) },
+        { "a route through a new source",    withRoute (juce::JSON::parse (juce::JSON::toString (base)), "lfo1", "flt1_cutoff", "macro6") },
+        { "a route to a new control",        withRoute (juce::JSON::parse (juce::JSON::toString (base)), "lfo1", "grains_size", nullptr) },
+        { "a new effect",                    withFx },
+        { "more macros",                     longer (juce::JSON::parse (juce::JSON::toString (base)), "macros") },
+        { "more oscillators",                longer (juce::JSON::parse (juce::JSON::toString (base)), "osc") },
+        { "more LFOs",                       longer (juce::JSON::parse (juce::JSON::toString (base)), "lfo") },
+        { "more sequencer steps",            seqLonger },
+    };
+    for (const auto& v : variants)
+    {
+        expect (! Patch::unknownParts (v.data).isEmpty(), juce::String ("a state with ") + v.what + " is seen to hold something unknown");
+
+        Rig r;
+        r.proc.loadPreset (r.proc.presets.indexOf ("Acid Arp", {}));
+        const juce::MemoryBlock future = pack (v.data);
+        r.proc.setStateInformation (future.getData(), (int) future.getSize());
+        for (int i = 0; i < 5; ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);    // whatever follows a load on its own
+        juce::MemoryBlock saved;
+        r.proc.getStateInformation (saved);
+        expect (r.proc.currentPatchName() == "Partly Known" && saved == future && r.proc.stateNotice().isNotEmpty(),
+                juce::String ("a state with ") + v.what + " plays what is known, is saved back as it came, and has a notice to show");
+
+        r.proc.setValue (cno::pid::AmpLevel, 0.4f);                                // an edit here
+        r.proc.getStateInformation (saved);
+        expect (saved != future && r.proc.stateNotice().isEmpty(), "... until something is changed here");
+    }
+
+    // a later version that says this one cannot read it: not played, kept as it came
+    {
+        juce::var unreadable = juce::JSON::parse (juce::JSON::toString (base));
+        setKey (unreadable, "reader", 2);
+        const juce::MemoryBlock future = pack (unreadable);
+        Rig r;
+        r.proc.loadPreset (r.proc.presets.indexOf ("Acid Arp", {}));
+        r.proc.setStateInformation (future.getData(), (int) future.getSize());
+        juce::MemoryBlock saved;
+        r.proc.getStateInformation (saved);
+        expect (r.proc.currentPatchName() == "Acid Arp" && saved == future && r.proc.stateNotice().isNotEmpty(),
+                "a state whose \"reader\" is newer is not played, and is saved back as it came");
+        juce::var stillRead = juce::JSON::parse (juce::JSON::toString (base));
+        setKey (stillRead, "reader", 1);
+        expect (Patch::unknownParts (stillRead).isEmpty() && ! Patch::needsNewerReader (stillRead), "\"reader\": 1 is this version's own");
+    }
+
+    // presets: what is known loads, and the window is told; a newer "reader" is refused
+    {
+        const juce::File folder = Library::presetDir().getParentDirectory().getChildFile ("Newer Parts");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        juce::var preset = withParam (juce::JSON::parse (juce::JSON::toString (base)), "macro5", 0.7);
+        preset.getDynamicObject()->removeProperty ("session");
+        const juce::File file = folder.getChildFile ("From Later" + PresetManager::fileExtension());
+        file.replaceWithText (juce::JSON::toString (preset, true));
+        Rig r;
+        const int before = r.proc.loadNoticeCount();
+        const juce::String error = r.proc.loadPresetFile (file);
+        expect (error.isEmpty() && r.proc.currentPatchName() == "From Later" && r.proc.loadNoticeCount() == before + 1
+                    && r.proc.loadNotice().isNotEmpty(),
+                "a preset with a new control loads, and the window has a notice to show (" + error + ")");
+        r.proc.loadPreset (r.proc.presets.indexOf ("Init", {}));
+        expect (r.proc.loadNoticeCount() == before + 1, "a factory preset brings no notice");
+
+        setKey (preset, "reader", 2);
+        file.replaceWithText (juce::JSON::toString (preset, true));
+        expect (r.proc.loadPresetFile (file).isNotEmpty() && r.proc.currentPatchName() == "Init", "a preset whose \"reader\" is newer is refused");
+        folder.deleteRecursively();
+    }
+
+    // every factory sound, as a preset and as a session, holds nothing unknown
+    Rig all;
+    int flagged = 0;
+    juce::String first;
+    for (int i = 0; i < all.proc.presets.presets().size(); ++i)
+    {
+        if (! all.proc.presets.presets().getReference (i).factory)
+            continue;
+        all.proc.loadPreset (i);
+        for (const bool session : { false, true })
+            if (const auto unknown = Patch::unknownParts (all.proc.stateToVar (session)); ! unknown.isEmpty())
+            {
+                if (flagged++ == 0)
+                    first = all.proc.currentPatchName() + ": " + unknown.joinIntoString (", ");
+            }
+    }
+    expect (flagged == 0, "no factory sound is taken for a newer version's (" + juce::String (flagged) + "; " + first + ")");
+}
+
 // A preset, the settings or a sample that is not a plain file: a pipe nobody writes to, a link to a
 // device that never ends. Their size reads as 0, so the size limits never stopped them: the pipe
 // held whatever read it for good (the preset loader, or the message thread for a preset dropped on
@@ -2430,6 +2586,7 @@ const Case cases[] = {
     { "save-during-load",      saveDuringLoad,         nullptr },
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
     { "newer-state-kept",      newerStateKept,         nullptr },
+    { "newer-parts-kept",      newerPartsKept,         nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
