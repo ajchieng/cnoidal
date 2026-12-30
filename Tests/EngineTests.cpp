@@ -269,8 +269,12 @@ void parameterOrder()
     expect (first == 323 && hash == 0xf7b84447d721c87full, "the parameters of 1.1.0 are all there, in the order 1.1.0 had them",
             std::to_string (first) + " of them");
     expect (laterAreNumbered && first + later == kNumParams, "every parameter added since carries the number of its release");
-    // 1.2 as far as the sequencers (Logic projects saved with builds of 1.2 hold these indexes):
-    // the effects that came with the rack come after them, so these never move
+    // 1.2 as far as the sequencers keeps its place at the head of the table, and the effects that
+    // came with the rack come after it. No host keeps these indexes: an Audio Unit host's list goes
+    // by `since` and then by a hash of the id (above), and AU addresses, VST3 and CLAP all go by
+    // hashes of the ids, so saved automation stays in place by the ids and their `since` alone.
+    // This keeps the table's own order, the order a host shows when it lists the parameters as the
+    // plug-in gives them, as builds of 1.2 had it; it is stricter than any host needs.
     uint64_t hash12 = 0xcbf29ce484222325ull;
     for (int id = 0; id < pid::StereoOn; ++id)
         for (const char c : paramInfo (id).id + "\n")
