@@ -211,7 +211,10 @@ public:
                      juce::String hint = "Drag a code onto any value");
     void paint (juce::Graphics&) override;
     void resized() override;
-    std::function<void (int source)> onSourceClicked;
+
+    // What a click on a chip does, for the sources that has shows something for (the others can
+    // only be dragged, and a screen reader is not told they can be pressed).
+    void onSourceClicked (std::function<bool (int source)> has, std::function<void (int source)> click);
 
 private:
     juce::OwnedArray<ModChip> chips;

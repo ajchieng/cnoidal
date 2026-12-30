@@ -1160,9 +1160,17 @@ ModBar::ModBar (UiContext& c, juce::String sectionNumber, juce::String sectionTi
     for (int k = 0; k < numSources; ++k)
     {
         const int s = sources[k];
-        auto* chip = chips.add (new ModChip (c, s));
-        chip->onClick = [this, s] { if (onSourceClicked) onSourceClicked (s); };
-        addAndMakeVisible (chip);
+        addAndMakeVisible (chips.add (new ModChip (c, s)));
+    }
+}
+
+void ModBar::onSourceClicked (std::function<bool (int)> has, std::function<void (int)> click)
+{
+    for (auto* chip : chips)
+    {
+        const int s = chip->source;
+        chip->onClick = has (s) ? std::function<void()> ([click, s] { click (s); }) : std::function<void()>();
+        chip->invalidateAccessibilityHandler();         // (a button now, or still only a name)
     }
 }
 
@@ -1255,12 +1263,18 @@ SynthPage::SynthPage (UiContext& c) : ctx (c), scope (c), meter (c), modBar (c),
     addAndMakeVisible (lfos);
     addAndMakeVisible (macros);
 
-    modBar.onSourceClicked = [this] (int source)
-    {
-        if (source >= ModSrc::Env1 && source <= ModSrc::Env4) envs.select (source - ModSrc::Env1);
-        if (source >= ModSrc::Lfo1 && source <= ModSrc::Lfo4) lfos.select (source - ModSrc::Lfo1);
-        if (source >= ModSrc::Seq1 && source <= ModSrc::Seq2) lfos.select (kNumLfos + source - ModSrc::Seq1);
-    };
+    // a click on an envelope, LFO or sequencer shows it in its panel; the other sources have none
+    modBar.onSourceClicked ([] (int source)
+                            {
+                                return (source >= ModSrc::Env1 && source <= ModSrc::Env4) || (source >= ModSrc::Lfo1 && source <= ModSrc::Lfo4)
+                                    || (source >= ModSrc::Seq1 && source <= ModSrc::Seq2);
+                            },
+                            [this] (int source)
+                            {
+                                if (source >= ModSrc::Env1 && source <= ModSrc::Env4) envs.select (source - ModSrc::Env1);
+                                if (source >= ModSrc::Lfo1 && source <= ModSrc::Lfo4) lfos.select (source - ModSrc::Lfo1);
+                                if (source >= ModSrc::Seq1 && source <= ModSrc::Seq2) lfos.select (kNumLfos + source - ModSrc::Seq1);
+                            });
 
     openOsc (ctx.proc.uiOpenOsc.load());
 }

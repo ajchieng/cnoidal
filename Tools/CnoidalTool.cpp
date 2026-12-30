@@ -3542,6 +3542,37 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         }
         else
             expect (false, "accessibility: there is a switch on the page (for the screen reader's toggle)");
+
+        // A code chip is a button to a screen reader only when pressing it shows something (an
+        // envelope, LFO or sequencer in its panel); the others can only be dragged.
+        int chipButtons = 0;
+        juce::StringArray idleButtons;
+        for (int tab = 0; tab < 2; ++tab)
+        {
+            d.cnoidal().showTab (tab);
+            d.settle();
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* chip = dynamic_cast<ModChip*> (&c))
+                {
+                    const auto h = c.createAccessibilityHandler();
+                    if (h == nullptr || h->getRole() != juce::AccessibilityRole::button)
+                        return;
+                    const int s = chip->source;
+                    const bool shows = (s >= cno::ModSrc::Env1 && s <= cno::ModSrc::Env4) || (s >= cno::ModSrc::Lfo1 && s <= cno::ModSrc::Lfo4)
+                                    || (s >= cno::ModSrc::Seq1 && s <= cno::ModSrc::Seq2);
+                    if (tab == 0 && shows && chip->onClick)
+                        ++chipButtons;
+                    else
+                        idleButtons.add (juce::String (pages[tab]) + " " + chip->getText());
+                }
+            });
+        }
+        d.cnoidal().showTab (0);
+        d.settle();
+        expect (chipButtons >= 10 && idleButtons.isEmpty(), "accessibility: only the code chips that show something when pressed are buttons ("
+                                                              + juce::String (chipButtons) + " that do; said of " + juce::String (idleButtons.size())
+                                                              + " that do not: " + idleButtons.joinIntoString (", ").substring (0, 120) + ")");
     }
 
     // ---- the Play row's OCTAVE arrows move the keys shown, stop at the ends of MIDI, and are kept
