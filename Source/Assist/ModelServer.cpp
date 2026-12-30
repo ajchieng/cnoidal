@@ -705,8 +705,17 @@ int ModelServer::programBuild (const juce::File& program) const
     if (! collected)
         endChild (pid);
 
+    // "version: 1.2.0 (build 13368, commit ...)" from llama.cpp 1.0 on; before that "version: 4000
+    // (abc1234)", the build number itself (those builds were let through as saying nothing)
     const juce::String text = juce::String::fromUTF8 (said.data(), (int) said.size());
-    const juce::String number = text.fromFirstOccurrenceOf ("(build ", false, false).initialSectionContainingOnly ("0123456789");
+    juce::String number = text.fromFirstOccurrenceOf ("(build ", false, false).initialSectionContainingOnly ("0123456789");
+    if (number.isEmpty())
+    {
+        const juce::String after = text.fromFirstOccurrenceOf ("version: ", false, false);
+        const juce::String digits = after.initialSectionContainingOnly ("0123456789");
+        if (digits.isNotEmpty() && after.substring (digits.length()).startsWith (" ("))
+            number = digits;
+    }
     return number.isNotEmpty() ? juce::jlimit (0, 100000000, number.getIntValue()) : 0;
    #else
     juce::ignoreUnused (program);

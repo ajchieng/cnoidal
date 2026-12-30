@@ -936,18 +936,20 @@ void serverHangsUp()
 }
 
 // START asks the program which build of llama.cpp it is, and refuses one older than the build it
-// was tried with.
+// was tried with, in the version format of llama.cpp 1.0 and later and in the one before it.
 void programVersion()
 {
    #if JUCE_MAC || JUCE_LINUX
     using State = assist::ModelServer::State;
     const juce::File folder = Library::userRoot().getChildFile ("Program version");
-    struct Case { const char* what; const char* says; bool runs; };
+    struct Case { const char* what; const char* says; bool runs; const char* build = ""; };
     const Case cases[] = {
-        { "an older build",                       "version: 1.0.0 (build 9000, commit abc)",  false },
+        { "an older build",                       "version: 1.0.0 (build 9000, commit abc)",  false, "build 9000" },
         { "the build it was tried with",          "version: 1.2.0 (build 13368, commit abc)", true },
         { "a newer build",                        "version: 2.0.0 (build 20000, commit abc)", true },
+        { "an older build that says it the old way", "version: 4000 (abc1234)",               false, "build 4000" },
         { "a program that does not say",          "",                                          true },
+        { "a version without a build",            "version: 3.1.4",                            true },
     };
     for (const auto& c : cases)
     {
@@ -960,7 +962,7 @@ void programVersion()
         if (c.runs)
             expect (error.isEmpty() && status.state == State::loading, juce::String (c.what) + " is run" + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
         else
-            expect (error.contains ("build 9000") && error.contains ("13368") && status.state != State::loading && ! config.pidFile.existsAsFile(),
+            expect (error.contains (c.build) && error.contains ("13368") && status.state != State::loading && ! config.pidFile.existsAsFile(),
                     juce::String (c.what) + " is refused, and START says why (" + error + ")");
         server.stop();
     }
