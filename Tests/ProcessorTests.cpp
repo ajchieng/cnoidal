@@ -1662,6 +1662,7 @@ void destroyedDuringLongCall()
             "a plug-in let go of on another thread while the message thread reads a long sample into it waits for the reading to end ("
             + juce::String (returned ? "returned: " + error : juce::String ("ended by the plug-in going")) + ")");
     source.deleteFile();
+    Library::sampleDir().getChildFile (source.getFileName()).deleteFile();     // (the copy the import kept: sample-paths counts what is there)
 }
 
 // A disk that fills up while a preset or the settings are written: the file that was there stays

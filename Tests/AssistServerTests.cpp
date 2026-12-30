@@ -1121,14 +1121,17 @@ void serverStopsReading()
 {
     juce::StreamingSocket listener;
     listener.createListener (0, "127.0.0.1");
-    std::atomic<bool> done { false };
+    std::atomic<bool> done { false }, connected { false };
     std::thread deaf ([&]
     {
         std::unique_ptr<juce::StreamingSocket> held;
-        for (const double until = now() + 8000.0; ! done.load() && now() < until;)
+        for (const double until = now() + test::timeLimit (8000.0); ! done.load() && now() < until;)
         {
             if (held == nullptr && listener.waitUntilReady (true, 50) == 1)
+            {
                 held.reset (listener.waitForNextConnection());              // and never reads from it
+                connected.store (held != nullptr);
+            }
             else
                 juce::Thread::sleep (20);
         }
@@ -1137,15 +1140,28 @@ void serverStopsReading()
     auto client = clientFor (listener.getBoundPort());
     assist::ModelRequest q = question();
     q.messages.push_back ({ "user", juce::String::repeatedString ("a long request ", 1000000) });    // about 15 MB, more than the system holds for it
+    // CANCEL comes once the request is being sent (the server has the connection) and has filled
+    // what the system holds for it. Turning 15 MB into JSON comes before that, and under a
+    // sanitizer it takes seconds: a CANCEL at a fixed time came during it, and timed that instead.
     double cancelledAt = 0.0;
-    std::thread canceller ([&] { juce::Thread::sleep (500); cancelledAt = now(); client->cancel(); });
+    std::thread canceller ([&]
+    {
+        for (const double until = now() + test::timeLimit (8000.0); ! connected.load() && now() < until;)
+            juce::Thread::sleep (5);
+        juce::Thread::sleep (300);
+        cancelledAt = now();
+        client->cancel();
+    });
     const auto reply = client->complete (q);
     const double after = now() - cancelledAt;
     canceller.join();
+    const bool wasSending = connected.load();
     done.store (true);
     deaf.join();
     listener.close();
-    expect (reply.cancelled && after < test::timeLimit (1000.0), "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after));
+    expect (wasSending && reply.cancelled && after < test::timeLimit (1000.0),
+            "CANCEL while a request is being sent to a server that has stopped reading ends it within " + ms (after)
+                + (wasSending ? juce::String() : juce::String (" (the request was never being sent)")));
 }
 
 // STOP waiting for a model that does not stop gives up as soon as the window closes, so that
