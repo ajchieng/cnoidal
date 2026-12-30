@@ -27,32 +27,40 @@ struct Transport
     bool   playing = false;
 };
 
-// Pitch of every key in MIDI note numbers (fractions allowed), for micro-tuning.
+// Pitch of every key in MIDI note numbers (fractions allowed), for micro-tuning. A silent key
+// (one a keyboard mapping leaves out) plays nothing.
 struct Tuning
 {
+    static constexpr float lowest = -64.0f, highest = 192.0f;       // the pitches the voices can play (0.2 Hz to 536 kHz)
     float pitch[128];
+    bool silent[128] {};
     Tuning() noexcept { for (int i = 0; i < 128; ++i) pitch[i] = (float) i; }
 };
 
+// The drawn parts of the modulators: the LFO shapes and the step sequencers' patterns.
 struct LfoShapes
 {
     LfoShape shape[kNumLfos];
+    SeqPattern seq[kNumSeqs];
     LfoShapes() noexcept { for (auto& s : shape) s = LfoShape::triangle(); }
 };
 
 constexpr int kNumPhysicalVoices = kMaxVoices + 8;      // spare voices let stolen notes fade out instead of click
-constexpr int kFxChunk = 64;                            // host samples between effect-parameter updates
+constexpr int kFxChunk = 64;                            // most host samples the effects are given at once (they work tick by tick, kControlBlock)
 constexpr int kScopeSize = 2048;
 
 // What the user interface reads back. Written on the audio thread.
 struct EngineDisplay
 {
     std::atomic<int>   activeVoices { 0 };
+    std::atomic<int>   guardTrips { 0 };                         // times the output's safety net has had to step in
     std::atomic<float> peakL { 0.0f }, peakR { 0.0f };          // highest output sample since the UI last took it
     std::atomic<float> limiterGain { 1.0f }, compressorDb { 0.0f };
     std::atomic<float> modNorm[kNumParams];                      // modulated position 0..1, or -1 if not modulated
     std::atomic<float> oscPos[kNumOscs];                         // playback position (sample / granular) or phase
     std::atomic<float> lfoPhase[kNumLfos], lfoValue[kNumLfos];
+    std::atomic<int>   seqStep[kNumSeqs];                        // pattern index playing, -1 when silent
+    std::atomic<float> seqValue[kNumSeqs];                       // -1..1
     std::atomic<float> envLevel[kNumEnvs];
     std::atomic<int>   envStage[kNumEnvs];                       // Envelope::Stage of the newest voice
     std::atomic<float> envPos[kNumEnvs];                         // 0..1 through that stage
@@ -67,6 +75,8 @@ struct EngineDisplay
         for (auto& o : oscPos) o.store (0.0f);
         for (auto& p : lfoPhase) p.store (0.0f);
         for (auto& v : lfoValue) v.store (0.5f);
+        for (auto& q : seqStep) q.store (-1);
+        for (auto& q : seqValue) q.store (0.0f);
         for (auto& e : envLevel) e.store (0.0f);
         for (auto& e : envStage) e.store (0);
         for (auto& e : envPos) e.store (0.0f);
@@ -143,8 +153,16 @@ public:
     // ---- any thread ----
     void setModMatrix (const ModMatrix& m) noexcept  { matrixBox.post (m); }
     void setLfoShapes (const LfoShapes& s) noexcept  { shapeBox.post (s); }
-    void setFxOrder (const FxOrder& o) noexcept      { if (o.isValid()) orderBox.post (o); }
-    void setTuning (const Tuning& t) noexcept        { tuningBox.post (t); }
+    void setFxRack (const FxRack& r) noexcept        { if (r.isValid()) rackBox.post (r); }
+    // (A pitch that is not a number plays its own key, and one far off the keyboard is held to
+    // its edges: the voices turn a pitch into a whole number of frames, which a NaN cannot be.)
+    void setTuning (const Tuning& t) noexcept
+    {
+        Tuning safe = t;
+        for (int i = 0; i < 128; ++i)
+            safe.pitch[i] = std::isfinite (safe.pitch[i]) ? std::clamp (safe.pitch[i], Tuning::lowest, Tuning::highest) : (float) i;
+        tuningBox.post (safe);
+    }
     void setResources (std::shared_ptr<const Resources> r) { resources.set (std::move (r)); }
     void collectGarbage()                            { resources.collectGarbage(); }
     void requestPanic() noexcept                     { panic.store (true, std::memory_order_release); }     // stop all notes
@@ -156,23 +174,25 @@ public:
     double tailSeconds() const noexcept              { return (double) tail.load (std::memory_order_relaxed); }
 
 private:
-    struct Sink
+    struct Sink                                      // where the arpeggiator's notes go
     {
         Engine& e;
-        void noteOn (int ch, int note, float velocity) noexcept { e.noteOn (ch, note, velocity); }
-        void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note); }
+        void noteOn (int ch, int note, float velocity) noexcept { e.noteOn (ch, note, velocity, true); }
+        void noteOff (int ch, int note) noexcept                { e.noteOff (ch, note, false); }
     };
 
     void pullSharedState() noexcept;
     void updateParams() noexcept;
     void setOversample (int factor) noexcept;
     void beginTick() noexcept;
+    void restSources() noexcept;                    // globalSrc as it is with no voice sounding
     void renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& eventIndex) noexcept;
+    void noteHeldKeys() noexcept;
     void handleEvent (const Event& e) noexcept;
     void keyDown (int channel, int note, float velocity) noexcept;
     void keyUp (int channel, int note) noexcept;
-    void noteOn (int channel, int note, float velocity) noexcept;
-    void noteOff (int channel, int note) noexcept;
+    void noteOn (int channel, int note, float velocity, bool fromArp = false) noexcept;
+    void noteOff (int channel, int note, bool pedalHolds = true) noexcept;
     void releaseAll (bool immediately) noexcept;
     Voice* currentMonoVoice() noexcept;
     Voice* allocateVoice() noexcept;
@@ -186,6 +206,7 @@ private:
     // parameters
     ParamValues target;
     float lastTarget[kNumParams], targetNorm[kNumParams], baseNorm[kNumParams], baseValue[kNumParams], globalVal[kNumParams];
+    float freeLfoValues[kNumParams];                // the free LFOs' and sequencers' parameters with their routes applied
     bool  moving[kNumParams];
     int   movingList[kNumParams];
     int   numMoving = 0;
@@ -195,7 +216,7 @@ private:
     // state shared with other threads
     Mailbox<ModMatrix> matrixBox;
     Mailbox<LfoShapes> shapeBox;
-    Mailbox<FxOrder>   orderBox;
+    Mailbox<FxRack>    rackBox;
     Mailbox<Tuning>    tuningBox;
     SharedSlot<Resources> resources;
     std::atomic<bool>  panic { false }, resetFlag { false };
@@ -203,7 +224,9 @@ private:
 
     ModPlan   voicePlan, globalPlan;
     LfoShapes shapes;
-    FxOrder   fxOrder;
+    FxRack    fxRack;
+    int       fxHeld = 0;                    // the keys the effects follow (FxContext), taken where each tick begins
+    float     fxHeldPitch[4] {};
     Tuning    tuning;
 
     // voices
@@ -214,14 +237,25 @@ private:
     ChannelState global, channel[16];
     LfoState freeLfo[kNumLfos];
     float lockedPhase[kNumLfos] {};
+    SeqState freeSeq[kNumSeqs];
+    // How far a route to RATE has moved a synced free LFO (in cycles) or sequencer (in steps) on
+    // from where the song position puts it, since the transport started or jumped.
+    double lfoAhead[kNumLfos] {}, seqAhead[kNumSeqs] {};
+    double lastTickPpq = 0.0;
+    bool   lastTickPlaying = false;
+    Rng      seqRng { kSeqSeed };
+    int64_t  seqNoteCounter = 0;
+    uint64_t tickCount = 0, seqSeedTick = ~0ull;
     ModSources globalSrc;
     float modWheel = 0.0f, modWheelTarget = 0.0f, bendSmoothed = 0.0f;
     bool  sustainDown = false;
     uint64_t ageCounter = 0;
-    static constexpr uint32_t kEngineSeed = 0x2545f491u, kFreeLfoSeed = 0x1234u;
+    static constexpr uint32_t kEngineSeed = 0x2545f491u, kFreeLfoSeed = 0x1234u, kSeqSeed = 0x6a09e667u;
+    void prepareSeqNote (bool fromArp) noexcept;
     Rng   rng { kEngineSeed };
     float lastPitch = -1.0f;
-    int   numHeld = 0;
+    int   numHeld = 0;                              // keys held down: counted from `keyIsDown`, not from messages
+    bool  keyIsDown[16][128] {};
     int   numActive = 0;
     Voice* newest = nullptr;
 

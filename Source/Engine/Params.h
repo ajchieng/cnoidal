@@ -12,7 +12,7 @@ namespace cno
 {
 
 enum class PType : uint8_t { Float, Int, Choice, Bool };
-enum class PMap  : uint8_t { Linear, Pow2, Pow3, Pow4, Exp };
+enum class PMap  : uint8_t { Linear, Pow2, Pow3, Pow4, Exp, BiPow3 };   // BiPow3: a range centred on 0, finer near it (min = -max)
 enum class PUnit : uint8_t { None, Percent, BiPercent, Db, Hz, Seconds, Ms, Semis, Cents, Octaves, Pan, Ratio, Degrees, Voices, Note, PerSecond, Times };
 
 enum PFlags : uint32_t
@@ -34,6 +34,17 @@ struct ParamInfo
     std::vector<std::string> choices;
     float logRange = 0.0f;                           // log (max / min), cached for PMap::Exp
 
+    // The release this parameter first shipped in: 1 for everything in 1.0 and 1.1, 2 for 1.2.
+    // It is the "version hint" given to the host. Audio Unit hosts (Logic, GarageBand) know a
+    // parameter by its place in the list, and the list is sorted by this number first, so a
+    // parameter added later must carry a higher number than every parameter before it, or
+    // automation saved with an older release lands on the wrong control. Never lower one, and
+    // never reuse 1: kParamRelease is the number for whatever is being added now.
+    // Hosts save automation as 0..1 across the range, so a choice added to a parameter that has
+    // shipped, or an Int's range widened, moves what saved automation plays for it as well: make
+    // a new parameter instead.
+    int since = 1;
+
     bool isDiscrete() const noexcept    { return type != PType::Float; }
     bool isModulatable() const noexcept { return (flags & (kModVoice | kModGlobal)) != 0; }
     int  numSteps() const noexcept      { return isDiscrete() ? (int) std::lround (max - min) : 0; }
@@ -43,27 +54,35 @@ struct ParamInfo
     float defNorm() const noexcept { return toNorm (def); }
 
     std::string format (float value) const;         // "1.20 kHz", "-6.0 dB", "Ping Pong" ...
-    bool parse (const std::string& text, float& valueOut) const;
+    // A decimal comma is read as a point ("2,5k"). typed: text a person typed, where anything after
+    // the number must be a unit this parameter knows ("440 bananas", "2,5 kHz" with the comma read
+    // as the end of the number, are refused rather than taken as 440 or 2); otherwise, as from a
+    // file, what follows the number is read only as far as it is understood.
+    bool parse (const std::string& text, float& valueOut, bool typed = false) const;
 };
 
 // --------------------------------------------------------------------------------------------
+constexpr int kParamRelease = 2;                  // see ParamInfo::since: raise it with the first parameter added after a release
+
 // Per-module parameter offsets
 namespace OscP { enum : int {
     On, Type, Level, Pan, Octave, Semi, Fine, Coarse, Pos, WarpMode, Warp, XmodMode, XmodSrc, Xmod,
     UniVoices, UniDetune, UniBlend, UniWidth, Phase, PhaseRand, FilterBal, KeyTrack,
     SmpLoop, SmpLoopStart, SmpLoopEnd, SmpXfade, SmpReverse, SmpRoot,
     GrnSize, GrnDensity, GrnSpray, GrnPitchRand, GrnSpeed, GrnShape, GrnWidth, GrnReverse,
+    Direct,
     Count }; }
 
 namespace FltP { enum : int { On, Type, Cutoff, Res, Drive, Morph, KeyTrack, Mix, Level, Pan, Count }; }
 namespace EnvP { enum : int { Delay, Attack, Hold, Decay, Sustain, Release, AtkCurve, DecCurve, RelCurve, Count }; }
 namespace LfoP { enum : int { Type, Sync, Rate, Div, Mode, Phase, Delay, Fade, Smooth, Count }; }
+namespace SeqP { enum : int { Steps, Sync, Rate, Div, Mode, Dir, Glide, Swing, Start, Count }; }
 
 // Global parameter ids. Module blocks follow at the *Base ids.
 namespace pid { enum : int {
     MasterVolume, MasterTune, Transpose, PolyVoices, VoiceMode, GlideTime, GlideLegato, BendUp, BendDown,
     VelSens, AmpLevel, VoicePan, LimiterOn, Oversample, MpeOn, MpeBend, FilterRouting,
-    Macro1, Macro2, Macro3, Macro4,
+    Macro1, Macro2, Macro3, Macro4, Macro5, Macro6, Macro7, Macro8,
     SubOn, SubShape, SubOctave, SubLevel, SubPan, SubFilterBal, SubDirect,
     NoiseOn, NoiseType, NoiseLevel, NoisePan, NoiseColor, NoiseWidth, NoiseFilterBal, NoiseDirect,
     ArpOn, ArpMode, ArpOctaves, ArpRate, ArpGate, ArpSwing, ArpHold,
@@ -83,7 +102,25 @@ namespace pid { enum : int {
     FilterBase = OscBase + kNumOscs * OscP::Count,
     EnvBase    = FilterBase + kNumFilters * FltP::Count,
     LfoBase    = EnvBase + kNumEnvs * EnvP::Count,
-    Count      = LfoBase + kNumLfos * LfoP::Count
+    SeqBase    = LfoBase + kNumLfos * LfoP::Count,
+
+    // The effects that came with the rack (1.2), after everything earlier, so no id before them moves.
+    // Each effect's settings are one run, its switch first (see fxOnParam and fxParamCount).
+    StereoOn   = SeqBase + kNumSeqs * SeqP::Count, StereoWidth, StereoMono, StereoPan, StereoOut,
+    TremOn, TremSync, TremRate, TremDiv, TremDepth, TremShape, TremStereo,
+    RotOn, RotSpeed, RotAccel, RotBalance, RotDepth, RotDrive, RotMix,
+    TapeOn, TapeWow, TapeFlutter, TapeSat, TapeHiss, TapeAge, TapeMix,
+    LofiOn, LofiRate, LofiBits, LofiJitter, LofiCrackle, LofiTone, LofiMix,
+    TransOn, TransAttack, TransSustain, TransSpeed, TransOut, TransMix,
+    ShiftOn, ShiftMode, ShiftFreq, ShiftFb, ShiftStereo, ShiftMix,
+    PitchOn, PitchSemis, PitchFine, PitchGrain, PitchFb, PitchTone, PitchMix,
+    VowelOn, VowelVowel, VowelShift, VowelRes, VowelRate, VowelDepth, VowelFollow, VowelMix,
+    GrainOn, GrainSync, GrainTime, GrainDiv, GrainSize, GrainDensity, GrainPitch, GrainSpray, GrainFb, GrainFreeze, GrainMix,
+    StutOn, StutDiv, StutChance, StutRepeats, StutDecay, StutPitch, StutMix,
+    ResoOn, ResoFollow, ResoNote, ResoChord, ResoDecay, ResoBright, ResoMix,
+    SpecOn, SpecBlur, SpecFreeze, SpecTilt, SpecShift, SpecMix,
+
+    Count
 }; }
 
 constexpr int kNumParams = pid::Count;
@@ -92,6 +129,7 @@ constexpr int oscParam (int osc, int p) noexcept    { return pid::OscBase + osc 
 constexpr int filterParam (int f, int p) noexcept   { return pid::FilterBase + f * FltP::Count + p; }
 constexpr int envParam (int e, int p) noexcept      { return pid::EnvBase + e * EnvP::Count + p; }
 constexpr int lfoParam (int l, int p) noexcept      { return pid::LfoBase + l * LfoP::Count + p; }
+constexpr int seqParam (int s, int p) noexcept      { return pid::SeqBase + s * SeqP::Count + p; }
 
 // Choice lists that the engine switches on
 namespace OscType   { enum : int { Wavetable, Sample, Granular, Count }; }
@@ -106,6 +144,10 @@ namespace LfoType   { enum : int { Shape, SampleHold, SmoothRandom, Count }; }
 namespace LfoMode   { enum : int { Free, Trigger, OneShot, Count }; }
 namespace ArpMode   { enum : int { Up, Down, UpDown, DownUp, Random, Played, Chord, Count }; }
 namespace DelayMode { enum : int { Stereo, PingPong, Wide, Count }; }
+namespace RotSpeed   { enum : int { Slow, Fast, Count }; }
+namespace ShiftMode  { enum : int { Shift, Ring, Count }; }
+namespace ResoFollow { enum : int { Keys, Fixed, Count }; }
+namespace ResoChord  { enum : int { Unison, Octave, Fifth, Major, Minor, Sus, Count }; }
 namespace DistType  { enum : int { SoftClip, HardClip, Tube, Tape, Fold, SineFold, Rectify, Bitcrush, Downsample, Count }; }
 namespace FilterType { enum : int {
     LP12, LP24, HP12, HP24, BP12, BP24, Notch, Peak, Morph12, Morph24,

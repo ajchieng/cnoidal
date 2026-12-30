@@ -89,14 +89,20 @@ public:
         set.octaves = clampi (set.octaves, 1, 4);
 
         stepBeats = divisionBeats (set.division);
-        samplesPerBeat = 60.0 / std::max (bpm, 20.0) * sampleRate;
+        samplesPerBeat = 60.0 / std::max (bpm, 1.0) * sampleRate;
         stepLen = stepBeats * samplesPerBeat;
+
+        // Where the song was expected to be by now (advance() has kept count), against where the
+        // host says it is. A host that loops a region, or a playhead moved by hand, jumps: then the
+        // grid is found again. Without this a jump back of two steps or less (a 1/2 arpeggio on a
+        // 1-bar loop) looked like ordinary waiting, for a step the loop never reached.
+        const bool jumped = playing && std::abs (ppq - ppqNow) > stepBeats * 0.25;
         ppqNow = ppq;
 
         if (isPlaying && running && ! immediate)
         {
             double until = (stepTime (nextGridStep) - ppq) * samplesPerBeat;
-            if (! playing || divisionChanged || until < -stepLen * 0.5 || until > stepLen * 2.0)
+            if (! playing || divisionChanged || jumped || until < -stepLen * 0.5 || until > stepLen * 2.0)
             {
                 nextGridStep = (int64_t) std::ceil (ppq / stepBeats - 1.0e-9);   // transport moved: find the grid again
                 until = (stepTime (nextGridStep) - ppq) * samplesPerBeat;
@@ -127,7 +133,7 @@ public:
         double next = running ? toStep : 1.0e9;
         for (int i = 0; i < numActive; ++i)
             if (! active[i].legato) next = std::min (next, active[i].left);
-        return (int) clamp ((float) std::ceil (next), 1.0f, 1.0e6f);
+        return next >= 1.0 ? (int) std::min (std::ceil (next), 1.0e6) : 1;      // (a NaN is not >= 1 either)
     }
 
     void advance (int samples) noexcept

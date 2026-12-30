@@ -19,10 +19,17 @@ for arg in "$@"; do
 done
 
 GENERATOR=()
-if command -v ninja > /dev/null 2>&1; then GENERATOR=(-G Ninja); fi
+JOBS=()
+if command -v ninja > /dev/null 2>&1; then
+    GENERATOR=(-G Ninja)
+else
+    # CMake then drives make, and a bare --parallel is make -j with no limit: every file of JUCE,
+    # the plug-in and the tools compiled at once, more than a Mac's memory holds.
+    JOBS=("$(getconf _NPROCESSORS_ONLN)")
+fi
 
 cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=$UNIVERSAL
-cmake --build "$DIR" --config Release --parallel
+cmake --build "$DIR" --config Release --parallel ${JOBS[@]+"${JOBS[@]}"}
 
 if [ "$TESTS" = 1 ]; then
     (cd "$DIR" && ctest --output-on-failure -C Release)

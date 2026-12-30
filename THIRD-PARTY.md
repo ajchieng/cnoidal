@@ -3,14 +3,14 @@
 Cnoidal itself is free software under the GNU Affero General Public License, version 3 (see
 [LICENSE](LICENSE)). It is built with the components below. JUCE and clap-juce-extensions are
 not stored in this repository: `scripts/bootstrap.sh` fetches them, and CLAP itself arrives
-with the latter. The Inter font files are in `Assets/Fonts`.
+with the latter. The IBM Plex font files are in `Assets/Fonts`.
 
 | Component | Used for | Licence |
 | --- | --- | --- |
-| [JUCE](https://juce.com) 8.0.13 | plug-in formats, windows, drawing, audio file reading | AGPLv3 or the commercial JUCE licence (`JUCE/LICENSE.md`); Cnoidal uses the AGPLv3 |
+| [JUCE](https://juce.com) 8.0.18-security | plug-in formats, windows, drawing, audio file reading | AGPLv3 or the commercial JUCE licence (`JUCE/LICENSE.md`); Cnoidal uses the AGPLv3 |
 | [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) | the CLAP format | MIT |
 | [CLAP](https://github.com/free-audio/clap) and clap-helpers | the CLAP format | MIT |
-| [Inter](https://rsms.me/inter/) | interface typeface | SIL Open Font License 1.1 (`Assets/Fonts/Inter-LICENSE.txt`) |
+| [IBM Plex](https://github.com/IBM/plex) Sans Condensed and Mono | interface typefaces | SIL Open Font License 1.1 (`Assets/Fonts/IBM-Plex-LICENSE.txt`) |
 
 JUCE in turn bundles third-party code that ends up in the binary, each part under its own
 licence:
@@ -29,11 +29,12 @@ licence:
 
 `cmake/Licences.cmake` reads the licence texts from the copies of these libraries that are
 actually compiled and collects them into `Cnoidal Licences.txt`, which is built into the
-plug-in; `•••` > Licences in the plug-in's window opens it. If you change the JUCE version,
-check the configure output for a warning that a text was not found.
+plug-in; `•••` > Licences in the plug-in's window opens it. If you change the JUCE version and a
+text is no longer where it was, the configure step stops and says which (a Debug build only warns).
 
-VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units and Logic Pro
-are trademarks of Apple Inc. Other product names in the documentation belong to their owners
+VST is a registered trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of
+Bitwig GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc.
+Other product names in the documentation belong to their owners
 and are mentioned only to say which hosts the plug-in works with.
 
 Everything that makes sound in Cnoidal (the engine, the wavetables, the built-in samples and

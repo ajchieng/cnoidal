@@ -1,5 +1,8 @@
 #include "Patch.h"
 
+#include "SafeJson.h"
+
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -31,6 +34,14 @@ namespace
             if (juce::exactlyEqual ((float) std::strtod (buf, nullptr), v)) break;
         }
         return std::strtod (buf, nullptr);
+    }
+
+    bool same (const cno::SeqPattern& a, const cno::SeqPattern& b) noexcept
+    {
+        for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+            if (! juce::exactlyEqual (a.value[i], b.value[i]) || ! juce::exactlyEqual (a.chance[i], b.chance[i]) || a.slide[i] != b.slide[i])
+                return false;
+        return true;
     }
 
     // Wavetable frames as base64 of 16-bit little-endian samples.
@@ -78,6 +89,13 @@ juce::var Patch::toVar (const float* values) const
     set (root, "author", author);
     set (root, "category", category);
     if (notes.isNotEmpty()) set (root, "notes", notes);
+    if (pack.isNotEmpty()) set (root, "pack", pack);
+    if (! tags.isEmpty())
+    {
+        juce::Array<juce::var> words;
+        for (const auto& t : tags) words.add (t);
+        set (root, "tags", words);
+    }
 
     // parameters: numbers, except choices (stored by name, so the lists can grow) and switches
     juce::var params = object();
@@ -127,9 +145,55 @@ juce::var Patch::toVar (const float* values) const
     }
     set (root, "lfo", lfoList);
 
-    juce::Array<juce::var> order;
-    for (int i = 0; i < cno::Fx::Count; ++i) order.add (cno::fxId (fxOrder.slot[i]));
-    set (root, "fx", order);
+    // step sequencer patterns: written only when one differs from the default, so presets that
+    // do not use them stay as they were
+    bool seqDefault = true;
+    for (const auto& pattern : lfos.seq)
+        seqDefault = seqDefault && same (pattern, cno::SeqPattern());
+    if (! seqDefault)
+    {
+        juce::Array<juce::var> seqList;
+        for (const auto& pattern : lfos.seq)
+        {
+            juce::var q = object();
+            juce::Array<juce::var> stepValues, chances, slides;
+            bool anyChance = false, anySlide = false;
+            for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+            {
+                stepValues.add (tidy (pattern.value[i]));
+                chances.add (tidy (pattern.chance[i]));
+                anyChance = anyChance || pattern.chance[i] < 1.0f;
+                if (pattern.slide[i]) { slides.add (i + 1); anySlide = true; }
+            }
+            set (q, "v", stepValues);
+            if (anyChance) set (q, "c", chances);
+            if (anySlide)  set (q, "s", slides);
+            seqList.add (q);
+        }
+        set (root, "seq", seqList);
+    }
+
+    juce::Array<juce::var> rack;
+    for (int i = 0; i < fxRack.count; ++i) rack.add (cno::fxId (fxRack.slot[i]));
+    set (root, "rack", rack);
+
+    // For builds before the rack (1.2 and earlier), which run every effect that is on in the order
+    // "fx" gives: the order the sound had there, with the places of the rack's members taken by
+    // them in the rack's order (a sound loaded from those builds writes the order it was given).
+    {
+        uint8_t legacyMembers[cno::kFxLegacy];
+        int numMembers = 0;
+        for (int i = 0; i < fxRack.count; ++i)
+            if (fxRack.slot[i] < cno::kFxLegacy) legacyMembers[numMembers++] = fxRack.slot[i];
+        juce::Array<juce::var> order;
+        int next = 0;
+        for (int i = 0; i < cno::kFxLegacy; ++i)
+        {
+            const int fx = fxLegacy[i];
+            order.add (cno::fxId (fxRack.contains (fx) && next < numMembers ? legacyMembers[next++] : fx));
+        }
+        set (root, "fx", order);
+    }
 
     juce::Array<juce::var> oscList;
     for (const auto& o : osc)
@@ -166,6 +230,23 @@ juce::var Patch::toVar (const float* values) const
 }
 
 // ---------------------------------------------------------------------------------------------
+cno::FxRack Patch::rackFromOrder (const uint8_t* order, int n, const float* values)
+{
+    const auto& table = cno::paramTable();
+    const cno::FxRack standard;
+    int rank[cno::Fx::Count] {};
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+    {
+        const int on = cno::fxOnParam (fx);
+        bool tweaked = false;
+        for (int id = on + 1; id < on + cno::fxParamCount (fx); ++id)
+            tweaked = tweaked || ! juce::exactlyEqual (values[id], table[(size_t) id].def);
+        rank[fx] = values[on] > 0.5f ? 3 : (tweaked ? 2 : (standard.contains (fx) ? 1 : 0));
+    }
+    return cno::FxRack::choose (order, n, rank);
+}
+
+// ---------------------------------------------------------------------------------------------
 bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::String& error)
 {
     // a preset written before the synth was renamed carries the old name as its mark, and loads all the same
@@ -176,9 +257,9 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         error = "This is not a Cnoidal preset.";
         return false;
     }
-    if ((int) data[mark] > kFormatVersion)
+    if (needsNewerReader (data))
     {
-        error = "This preset was made with a newer version of Cnoidal.";
+        error = "This preset was made with a newer version of Cnoidal. Update Cnoidal to load it.";
         return false;
     }
 
@@ -191,6 +272,12 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     patch.author = data.getProperty ("author", "").toString();
     patch.category = data.getProperty ("category", "User").toString();
     patch.notes = data.getProperty ("notes", "").toString();
+    if (const juce::var& p = data["pack"]; p.isString())
+        patch.pack = p.toString().substring (0, 64);
+    if (auto* words = data["tags"].getArray())
+        for (const auto& w : *words)
+            if (w.isString() && w.toString().isNotEmpty() && w.toString().length() <= kMaxTagLength && patch.tags.size() < kMaxTags)
+                patch.tags.addIfNotAlreadyThere (w.toString());
 
     if (auto* params = data["params"].getDynamicObject())
     {
@@ -213,8 +300,10 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             else if (v.isBool())  value = (bool) v ? 1.0f : 0.0f;
             else if (v.isInt() || v.isInt64() || v.isDouble()) value = (float) (double) v;
 
+            // held to the range, and a step of a stepped parameter; any other value is kept as it
+            // was saved (through its position on the knob and back, it moved by a hair each time)
             if (std::isfinite (value))
-                values[id] = info.toValue (info.toNorm (value));          // clamps and snaps
+                values[id] = info.isDiscrete() ? info.toValue (info.toNorm (value)) : juce::jlimit (info.min, info.max, value);
         }
     }
 
@@ -225,7 +314,9 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             const int source = cno::modSourceFromId (m.getProperty ("src", "").toString().toStdString());
             const int dest = cno::findParam (m.getProperty ("dst", "").toString().toStdString());
             if (source <= cno::ModSrc::None || dest < 0 || ! table[(size_t) dest].isModulatable()) continue;
-            const float amount = juce::jlimit (-1.0f, 1.0f, (float) (double) m.getProperty ("amt", 0.0));
+            const juce::var amt = m.getProperty ("amt", 0.0);
+            if (! isFiniteNumber (amt)) continue;                         // "nan" and its like: no route at all
+            const float amount = (float) numberFrom (amt, 0.0, -1.0, 1.0);
             const int via = cno::modSourceFromId (m.getProperty ("via", "none").toString().toStdString());
             patch.matrix.add (source, dest, amount, (bool) m.getProperty ("bi", false), via);
         }
@@ -243,9 +334,12 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             {
                 auto* xyz = p.getArray();
                 if (xyz == nullptr || xyz->size() < 2) continue;
-                const float x = juce::jlimit (lastX, 1.0f, (float) (double) xyz->getReference (0));
-                const float y = juce::jlimit (0.0f, 1.0f, (float) (double) xyz->getReference (1));
-                const float c = xyz->size() > 2 ? juce::jlimit (-1.0f, 1.0f, (float) (double) xyz->getReference (2)) : 0.0f;
+                if (! isFiniteNumber (xyz->getReference (0)) || ! isFiniteNumber (xyz->getReference (1))
+                    || (xyz->size() > 2 && ! isFiniteNumber (xyz->getReference (2))))
+                    continue;                                             // a point that is not a place is left out
+                const float x = (float) numberFrom (xyz->getReference (0), 0.0, (double) lastX, 1.0);
+                const float y = (float) numberFrom (xyz->getReference (1), 0.0, 0.0, 1.0);
+                const float c = xyz->size() > 2 ? (float) numberFrom (xyz->getReference (2), 0.0, -1.0, 1.0) : 0.0f;
                 shape.add (x, y, c);
                 lastX = x;
             }
@@ -253,21 +347,62 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         }
     }
 
-    if (auto* order = data["fx"].getArray())
+    if (auto* seqList = data["seq"].getArray())
     {
-        cno::FxOrder o;
-        bool used[cno::Fx::Count] {};
-        int n = 0;
-        for (const auto& item : *order)
+        for (int q = 0; q < juce::jmin (cno::kNumSeqs, seqList->size()); ++q)
         {
-            const juce::String id = item.toString();
-            for (int fx = 0; fx < cno::Fx::Count; ++fx)
-                if (id == cno::fxId (fx) && ! used[fx] && n < cno::Fx::Count) { o.slot[n++] = (uint8_t) fx; used[fx] = true; }
+            const juce::var& entry = seqList->getReference (q);
+            cno::SeqPattern pattern = cno::SeqPattern::blank();
+            // through numberFrom / intFrom: "nan" read as a number passes any range check, and a
+            // number beyond an int's range is undefined to convert straight to one
+            if (auto* stepValues = entry["v"].getArray())
+                for (int i = 0; i < juce::jmin (cno::kMaxSeqSteps, stepValues->size()); ++i)
+                    pattern.value[i] = (float) numberFrom (stepValues->getReference (i), (double) pattern.value[i], -1.0, 1.0);
+            if (auto* chances = entry["c"].getArray())
+                for (int i = 0; i < juce::jmin (cno::kMaxSeqSteps, chances->size()); ++i)
+                    pattern.chance[i] = (float) numberFrom (chances->getReference (i), (double) pattern.chance[i], 0.0, 1.0);
+            if (auto* slides = entry["s"].getArray())
+                for (const auto& step : *slides)
+                    if (const int k = intFrom (step, 0, 0, cno::kMaxSeqSteps); k >= 1)
+                        pattern.slide[k - 1] = true;
+            patch.lfos.seq[q] = pattern;
         }
-        for (int fx = 0; fx < cno::Fx::Count; ++fx)             // effects the data did not list keep their usual place
-            if (! used[fx] && n < cno::Fx::Count) o.slot[n++] = (uint8_t) fx;
-        if (o.isValid()) patch.fxOrder = o;
     }
+
+    // the eleven effects' order of 1.0 to 1.2 (any left out where they always were)
+    uint8_t order[cno::Fx::Count];
+    int n = 0;
+    {
+        bool used[cno::Fx::Count] {};
+        if (auto* list = data["fx"].getArray())
+            for (const auto& item : *list)
+            {
+                const int fx = cno::fxFromId (item.toString().toStdString());
+                if (fx >= 0 && fx < cno::kFxLegacy && ! used[fx]) { order[n++] = (uint8_t) fx; used[fx] = true; }
+            }
+        for (int u = 0; u < cno::Fx::Count; ++u)
+            if (const int fx = cno::fxUsualOrder()[u]; fx < cno::kFxLegacy && ! used[fx]) { order[n++] = (uint8_t) fx; used[fx] = true; }
+        std::copy (order, order + cno::kFxLegacy, patch.fxLegacy);
+    }
+
+    if (auto* rack = data["rack"].getArray())
+    {
+        // as saved, but for effects this build does not know and any listed twice or past the eighth
+        cno::FxRack r = cno::FxRack::empty();
+        for (const auto& item : *rack)
+        {
+            const int fx = cno::fxFromId (item.toString().toStdString());
+            if (fx >= 0 && ! r.contains (fx) && r.count < cno::kRackSlots) r.slot[r.count++] = (uint8_t) fx;
+        }
+        patch.fxRack = r;
+    }
+    else
+    {
+        // From before the rack, when all eleven effects were always there, in that order.
+        patch.fxRack = rackFromOrder (order, n, values);
+    }
+    // an effect that is switched on is in the rack (while there is room)
+    patch.fxRack = cno::FxRack::holdingOn (patch.fxRack, values);
 
     if (auto* oscList = data["osc"].getArray())
     {
@@ -285,17 +420,118 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             if (macros->getReference (m).toString().isNotEmpty())
                 patch.macroName[m] = macros->getReference (m).toString().substring (0, 24);
 
+    // Only the tables an oscillator plays are unpacked. Any other would be dropped again straight
+    // away, and a file can carry hundreds of them, each a megabyte to unpack and to build.
     if (auto* tables = data["tables"].getDynamicObject())
     {
         for (const auto& prop : tables->getProperties())
         {
             const juce::String tableName = prop.name.toString();
-            auto t = decodeTable (tableName, (int) prop.value.getProperty ("frames", 1), prop.value.getProperty ("data", "").toString());
+            bool used = false;
+            for (const auto& o : patch.osc) used = used || o.table == "user:" + tableName;
+            if (! used) continue;
+
+            auto t = decodeTable (tableName, intFrom (prop.value.getProperty ("frames", 1), 1, 0, cno::Wavetable::kMaxFrames),
+                                  prop.value.getProperty ("data", "").toString());
             if (t != nullptr) patch.userTables[tableName] = t;
         }
     }
 
     return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+bool Patch::needsNewerReader (const juce::var& data)
+{
+    if (! data.isObject())
+        return false;
+    const char* mark = data.hasProperty ("cnoidal") ? "cnoidal" : "soliton";
+    return intFrom (data[mark], 0, 0, 1000000) > kFormatVersion
+        || intFrom (data["reader"], 0, 0, 1000000) > kFormatVersion;
+}
+
+juce::StringArray Patch::unknownParts (const juce::var& data)
+{
+    juce::StringArray unknown;
+    auto* root = data.getDynamicObject();
+    if (root == nullptr)
+        return unknown;
+
+    // every key this version or an earlier one has written ("soliton": the mark before the
+    // rename; "session": what a host's copy adds, which holds only this window's place)
+    static const juce::StringArray knownKeys { "cnoidal", "soliton", "reader", "name", "author", "category", "notes",
+                                                "pack", "tags", "params", "mod", "lfo", "seq", "fx", "rack", "osc",
+                                                "macros", "tables", "session" };
+    for (const auto& prop : root->getProperties())
+        if (! knownKeys.contains (prop.name.toString()))
+            unknown.add ("\"" + prop.name.toString() + "\"");
+
+    const auto& table = cno::paramTable();
+    if (auto* params = data["params"].getDynamicObject())
+    {
+        for (const auto& prop : params->getProperties())
+        {
+            const int id = cno::findParam (prop.name.toString().toStdString());
+            if (id < 0)
+            {
+                unknown.add ("parameter " + prop.name.toString());
+                continue;
+            }
+            // a choice by a name this version does not have (one added later): fromVar plays the
+            // usual choice in its place
+            const auto& info = table[(size_t) id];
+            if (info.type == cno::PType::Choice && prop.value.isString())
+            {
+                const std::string text = prop.value.toString().toStdString();
+                float ignored = 0.0f;
+                if (std::find (info.choices.begin(), info.choices.end(), text) == info.choices.end() && ! info.parse (text, ignored))
+                    unknown.add (prop.name.toString() + " \"" + prop.value.toString() + "\"");
+            }
+        }
+    }
+
+    const auto sourceKnown = [] (const juce::var& v, bool emptyIsNone)
+    {
+        const juce::String id = v.toString();
+        return (emptyIsNone && id.isEmpty()) || id == "none" || cno::modSourceFromId (id.toStdString()) > cno::ModSrc::None;
+    };
+    if (auto* mods = data["mod"].getArray())
+        for (const auto& m : *mods)
+        {
+            if (! sourceKnown (m.getProperty ("src", ""), false))
+                unknown.add ("modulation source " + m.getProperty ("src", "").toString());
+            if (! sourceKnown (m.getProperty ("via", ""), true))
+                unknown.add ("modulation source " + m.getProperty ("via", "").toString());
+            if (cno::findParam (m.getProperty ("dst", "").toString().toStdString()) < 0)
+                unknown.add ("modulation target " + m.getProperty ("dst", "").toString());
+        }
+
+    if (auto* order = data["fx"].getArray())
+        for (const auto& item : *order)
+        {
+            bool found = false;
+            for (int fx = 0; fx < cno::Fx::Count && ! found; ++fx)
+                found = item.toString() == cno::fxId (fx);
+            if (! found)
+                unknown.add ("effect " + item.toString());
+        }
+
+    // more of something than this version has (a later one with more oscillators, LFOs, steps or macros)
+    const auto longer = [&unknown] (const juce::var& list, int room, const char* what)
+    {
+        if (auto* a = list.getArray(); a != nullptr && a->size() > room)
+            unknown.add (juce::String (a->size()) + " " + what);
+    };
+    longer (data["osc"], cno::kNumOscs, "oscillators");
+    longer (data["lfo"], cno::kNumLfos, "LFOs");
+    longer (data["seq"], cno::kNumSeqs, "sequencers");
+    longer (data["macros"], cno::kNumMacros, "macros");
+    if (auto* seqList = data["seq"].getArray())
+        for (const auto& entry : *seqList)
+            for (const char* key : { "v", "c" })
+                longer (entry[key], cno::kMaxSeqSteps, "steps");
+
+    return unknown;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -323,20 +559,19 @@ namespace
         return true;
     }
 
-    bool same (const cno::FxOrder& a, const cno::FxOrder& b) noexcept
-    {
-        return std::memcmp (a.slot, b.slot, sizeof (a.slot)) == 0;
-    }
+    bool same (const cno::FxRack& a, const cno::FxRack& b) noexcept { return a == b; }
 }
 
 bool Patch::sameAs (const Patch& o) const noexcept
 {
-    if (name != o.name || author != o.author || category != o.category || notes != o.notes)
+    if (name != o.name || author != o.author || category != o.category || notes != o.notes || pack != o.pack || tags != o.tags)
         return false;
-    if (! same (matrix, o.matrix) || ! same (fxOrder, o.fxOrder) || userTables != o.userTables)
+    if (! same (matrix, o.matrix) || ! same (fxRack, o.fxRack) || userTables != o.userTables)
         return false;
     for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (lfos.shape[l], o.lfos.shape[l])) return false;
+    for (int q = 0; q < cno::kNumSeqs; ++q)
+        if (! same (lfos.seq[q], o.lfos.seq[q])) return false;
     for (int i = 0; i < cno::kNumOscs; ++i)
         if (osc[i].table != o.osc[i].table || osc[i].sample != o.osc[i].sample) return false;
     for (int m = 0; m < cno::kNumMacros; ++m)
@@ -350,12 +585,21 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     if (from.author != to.author)       target.author = to.author;
     if (from.category != to.category)   target.category = to.category;
     if (from.notes != to.notes)         target.notes = to.notes;
+    if (from.pack != to.pack)           target.pack = to.pack;
+    if (from.tags != to.tags)           target.tags = to.tags;
     if (! same (from.matrix, to.matrix))    target.matrix = to.matrix;
-    if (! same (from.fxOrder, to.fxOrder))  target.fxOrder = to.fxOrder;
+    if (! same (from.fxRack, to.fxRack))
+    {
+        target.fxRack = to.fxRack;
+        std::copy (to.fxLegacy, to.fxLegacy + cno::kFxLegacy, target.fxLegacy);
+    }
 
     for (int l = 0; l < cno::kNumLfos; ++l)
         if (! same (from.lfos.shape[l], to.lfos.shape[l]))
             target.lfos.shape[l] = to.lfos.shape[l];
+    for (int q = 0; q < cno::kNumSeqs; ++q)
+        if (! same (from.lfos.seq[q], to.lfos.seq[q]))
+            target.lfos.seq[q] = to.lfos.seq[q];
 
     for (int i = 0; i < cno::kNumOscs; ++i)
     {

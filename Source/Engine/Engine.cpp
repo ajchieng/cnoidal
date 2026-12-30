@@ -29,6 +29,10 @@ Engine::Engine()
     ctx.plan = &voicePlan;
     ctx.lfoShape = shapes.shape;
     ctx.freeLfo = freeLfo;
+    ctx.seqPattern = shapes.seq;
+    ctx.freeSeq = freeSeq;
+    for (int q = 0; q < kNumSeqs; ++q)
+        ctx.seqFixedSeed[q] = kSeqSeed + (uint32_t) (q + 1) * 7919u;
     ctx.tuning = tuning.pitch;
     ctx.global = &global;
     ctx.channel = channel;
@@ -71,7 +75,7 @@ void Engine::setOversample (int factor) noexcept
     const float rate = (float) (sr * os);
     ctx.engineRate = rate;
     for (int v = 0; v < kNumPhysicalVoices; ++v)
-        voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize);
+        voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize, os);
     for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
     monoVoice = -1;
     numActive = 0;
@@ -91,6 +95,7 @@ void Engine::reset() noexcept
     sustainDown = false;
     monoCount = 0; monoVoice = -1;
     numHeld = 0; numActive = 0; newest = nullptr;
+    std::memset (keyIsDown, 0, sizeof (keyIsDown));
     lastPitch = -1.0f;
     tickLeft = 0;
     masterFresh = true;
@@ -115,7 +120,17 @@ void Engine::reset() noexcept
     {
         freeLfo[l].trigger (0.0f, kFreeLfoSeed + (uint32_t) l * 7919u);
         lockedPhase[l] = 0.0f;
+        lfoAhead[l] = 0.0;
     }
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        freeSeq[q].trigger (ctx.seqFixedSeed[q]);
+        seqAhead[q] = 0.0;
+    }
+    lastTickPlaying = false;
+    seqRng.seed (kSeqSeed);
+    seqNoteCounter = 0;
+    seqSeedTick = ~0ull;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -132,7 +147,7 @@ void Engine::pullSharedState() noexcept
         displayCountdown = 0;
     }
     shapeBox.fetch (shapes);
-    orderBox.fetch (fxOrder);
+    rackBox.fetch (fxRack);
     tuningBox.fetch (tuning);
 
     // New wavetables or samples: every sounding voice must let go of its pointers into the old
@@ -149,7 +164,9 @@ void Engine::updateParams() noexcept
 {
     for (int i = 0; i < kNumParams; ++i)
     {
-        const float t = target.v[i];
+        float t = target.v[i];
+        if (! std::isfinite (t))                                    // not a number: the last good value stays
+            t = std::isfinite (lastTarget[i]) ? lastTarget[i] : info[i].def;
         if (t == lastTarget[i] && ! paramsFresh)
             continue;
         lastTarget[i] = t;
@@ -181,6 +198,11 @@ void Engine::updateParams() noexcept
     const int mode = toInt (baseValue[pid::VoiceMode]);
     if (mode != lastVoiceMode)
     {
+        // What is sounding was started under the other mode's book-keeping, and a key-up in the new
+        // mode would not find it: it is let go here, as it is when the arpeggiator is switched on.
+        for (auto& v : voices)
+            if (v.isActive() && ! v.isReleased())
+                v.release();
         lastVoiceMode = mode;
         monoCount = 0;
         monoVoice = -1;
@@ -195,7 +217,7 @@ void Engine::beginTick() noexcept
     {
         const int i = movingList[k];
         const float d = targetNorm[i] - baseNorm[i];
-        if (std::abs (d) < 1.0e-4f)
+        if (! (std::abs (d) >= 1.0e-4f))                            // arrived (and a NaN would otherwise be carried along for good)
         {
             baseNorm[i] = targetNorm[i];
             moving[i] = false;
@@ -221,18 +243,45 @@ void Engine::beginTick() noexcept
     ctx.mpe = isOn (baseValue[pid::MpeOn]);
     ctx.mpeBendSemis = baseValue[pid::MpeBend];
 
-    // free-running LFOs; tempo-synced ones follow the song position while the transport runs
+    // free-running LFOs; tempo-synced ones follow the song position while the transport runs.
+    // A free LFO is one for all voices, so routes to its rate and smoothing are taken from the
+    // sources all of them share: the newest voice's, as for the effects (as of the last tick).
+    // With no voice last tick, or after a reset, they are the sources at rest as they are now (not
+    // what a voice of the sound before a reset left behind).
     const float dt = ctx.tickSeconds;
+    if (newest == nullptr)
+        restSources();
+    std::memcpy (freeLfoValues, baseValue, sizeof (freeLfoValues));
+    if (voicePlan.numEntries > 0)
+        voicePlan.apply (globalSrc, baseNorm, info, freeLfoValues);
+
+    // A synced LFO or sequencer has its rate from the tempo; a route to RATE still speeds it up or
+    // slows it down, by the share the route adds, as it does for one that starts with each note.
+    // While the song plays, what that adds or takes away is kept as a distance from where the
+    // song position puts it, which starts again at nothing when the transport starts or jumps:
+    // with no route it stays locked to the song, and with one a passage played from its start
+    // comes out the same every time.
+    const double songMoved = ppq - lastTickPpq;
+    const double tickBeats = (double) kControlBlock * bpm / (60.0 * sr);
+    const bool songJumped = ! playing || ! lastTickPlaying || songMoved < -1.0e-9 || songMoved > 4.0 * tickBeats + 1.0e-9;
+    const auto rateShare = [this] (const float* p, int id, int rateIndex)
+    {
+        return (double) p[rateIndex] / std::max ((double) baseValue[id], 1.0e-4);
+    };
+
     for (int l = 0; l < kNumLfos; ++l)
     {
-        const float* p = baseValue + lfoParam (l, 0);
+        const float* p = freeLfoValues + lfoParam (l, 0);
         const int type = toInt (p[LfoP::Type]);
         if (isOn (p[LfoP::Sync]))
         {
             const double beats = divisionBeats (toInt (p[LfoP::Div]));
+            const double share = rateShare (p, lfoParam (l, LfoP::Rate), LfoP::Rate);
             if (playing)
             {
-                double ph = ppq / beats + (double) p[LfoP::Phase];
+                if (songJumped) lfoAhead[l] = 0.0;
+                else            { lfoAhead[l] += (share - 1.0) * songMoved / beats; lfoAhead[l] -= std::floor (lfoAhead[l]); }
+                double ph = ppq / beats + (double) p[LfoP::Phase] + lfoAhead[l];
                 ph -= std::floor (ph);
                 if ((float) ph < lockedPhase[l] - 0.5f)            // wrapped: next random step
                 {
@@ -244,11 +293,47 @@ void Engine::beginTick() noexcept
                 freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, 0.0f, dt, 0.0f, 0.0f, p[LfoP::Smooth]);
             }
             else
-                freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, (float) (bpm / (60.0 * beats)), dt, 0.0f, 0.0f, p[LfoP::Smooth]);
+                freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, (float) (bpm / (60.0 * beats) * share), dt, 0.0f, 0.0f, p[LfoP::Smooth]);
         }
         else
             freeLfo[l].advance (shapes.shape[l], type, LfoMode::Free, p[LfoP::Rate], dt, 0.0f, 0.0f, p[LfoP::Smooth]);
     }
+
+    // free-running sequencers, the same way: locked to the song position while the transport runs,
+    // with routes to their rate, glide and swing taken from the shared sources as for the free LFOs
+    ++tickCount;
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const float* p = freeLfoValues + seqParam (q, 0);
+        SeqSettings s;
+        s.steps = toInt (p[SeqP::Steps]);
+        s.mode  = SeqMode::Free;
+        s.dir   = toInt (p[SeqP::Dir]);
+        s.start = toInt (p[SeqP::Start]) - 1;
+        s.glide = p[SeqP::Glide];
+        s.swing = p[SeqP::Swing];
+        SeqState& f = freeSeq[q];
+        if (isOn (p[SeqP::Sync]))
+        {
+            const double beats = divisionBeats (toInt (p[SeqP::Div]));
+            const double share = rateShare (p, seqParam (q, SeqP::Rate), SeqP::Rate);
+            if (playing)
+            {
+                if (songJumped) seqAhead[q] = 0.0;
+                else            seqAhead[q] += (share - 1.0) * songMoved / beats;
+                f.pos = ppq / beats + seqAhead[q];
+            }
+            f.evaluate (f.pos, false, shapes.seq[q], s);
+            if (! playing) f.pos += bpm / (60.0 * beats) * share * dt;
+        }
+        else
+        {
+            f.evaluate (f.pos, false, shapes.seq[q], s);
+            f.pos += (double) p[SeqP::Rate] * dt;
+        }
+    }
+    lastTickPpq = ppq;
+    lastTickPlaying = playing;
 
     // voices
     numActive = 0;
@@ -267,21 +352,25 @@ void Engine::beginTick() noexcept
     if (newest != nullptr)
         globalSrc = newest->sources();
     else
-    {
-        for (int e = 0; e < kNumEnvs; ++e) globalSrc.set (ModSrc::Env1 + e, 0.0f);
-        for (int l = 0; l < kNumLfos; ++l) globalSrc.set (ModSrc::Lfo1 + l, freeLfo[l].out);
-        for (int m = 0; m < kNumMacros; ++m) globalSrc.set (ModSrc::Macro1 + m, ctx.macro[m]);
-        globalSrc.set (ModSrc::Velocity, 0.0f);
-        globalSrc.setBipolar (ModSrc::KeyTrack, 0.0f);
-        globalSrc.set (ModSrc::ModWheel, modWheel);
-        globalSrc.set (ModSrc::Aftertouch, global.pressure);
-        globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
-        globalSrc.set (ModSrc::Random, 0.0f);
-        globalSrc.set (ModSrc::Slide, global.slide);
-    }
+        restSources();
 
     std::memcpy (globalVal, baseValue, sizeof (globalVal));
     globalPlan.apply (globalSrc, baseNorm, info, globalVal);
+}
+
+void Engine::restSources() noexcept
+{
+    for (int e = 0; e < kNumEnvs; ++e) globalSrc.set (ModSrc::Env1 + e, 0.0f);
+    for (int l = 0; l < kNumLfos; ++l) globalSrc.set (ModSrc::Lfo1 + l, freeLfo[l].out);
+    for (int m = 0; m < kNumMacros; ++m) globalSrc.set (ModSrc::Macro1 + m, ctx.macro[m]);
+    globalSrc.set (ModSrc::Velocity, 0.0f);
+    globalSrc.setBipolar (ModSrc::KeyTrack, 0.0f);
+    globalSrc.set (ModSrc::ModWheel, modWheel);
+    globalSrc.set (ModSrc::Aftertouch, global.pressure);
+    globalSrc.setBipolar (ModSrc::PitchBend, bendSmoothed);
+    globalSrc.set (ModSrc::Random, 0.0f);
+    globalSrc.set (ModSrc::Slide, global.slide);
+    for (int q = 0; q < kNumSeqs; ++q) globalSrc.setBipolar (ModSrc::Seq1 + q, freeSeq[q].out);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -311,13 +400,45 @@ Voice* Engine::allocateVoice() noexcept
     return best;
 }
 
-void Engine::noteOn (int ch, int note, float velocity) noexcept
+// Notes that start together share the sequencers' seed and Per Note step. Played on keys, a chord's
+// notes are rarely on the same sample (a hand, a strum, a humanised part spread them over some
+// milliseconds), so a note within 30 ms of the first of a chord still belongs to it. The
+// arpeggiator's notes are its own steps, however fast: they share only a control tick.
+void Engine::prepareSeqNote (bool fromArp) noexcept
 {
+    const uint64_t together = fromArp ? 0u : (uint64_t) std::max (1.0, std::round (0.03 * sr / (double) kControlBlock));
+    if (seqSeedTick != ~0ull && tickCount - seqSeedTick <= together)
+        return;
+    seqSeedTick = tickCount;
+    // With the song playing, a note's dice (chance, random order) come from where in the song it
+    // starts, so a passage plays the same every time, and a bounce as it was heard. (From a
+    // generator, they depended on how many notes had been played before.)
+    if (playing)
+    {
+        uint64_t z = (uint64_t) std::llround (ppq * 960.0) + 0x9E3779B97F4A7C15ull;            // (ppq is where the note is, to a 960th of a beat)
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        ctx.seqSeed = (uint32_t) ((z ^ (z >> 31)) >> 16) | 1u;
+    }
+    else
+        ctx.seqSeed = seqRng.nextU32();
+    ctx.seqNoteStep = seqNoteCounter++;
+}
+
+void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
+{
+    if (note >= 0 && note < 128 && tuning.silent[note])
+        return;                                         // a key the tuning's keyboard mapping leaves out
+    prepareSeqNote (fromArp);
     const int mode = toInt (baseValue[pid::VoiceMode]);
     const float glide = baseValue[pid::GlideTime];
     const bool glideLegatoOnly = isOn (baseValue[pid::GlideLegato]);
     const bool overlapping = numHeld > 0;
-    ++numHeld;
+    {
+        // a key pressed twice without letting go is still one key (a second note-on with no note-off between)
+        bool& down = keyIsDown[ch & 15][clampi (note, 0, 127)];
+        if (! down) { down = true; ++numHeld; }
+    }
     note = clampi (note, 0, 127);
 
     if (mode != VoiceMode::Poly)
@@ -385,10 +506,16 @@ void Engine::noteOn (int ch, int note, float velocity) noexcept
         monoVoice = (int) (v - voices);
 }
 
-void Engine::noteOff (int ch, int note) noexcept
+// `pedalHolds` is false for the arpeggiator's own notes: with the arpeggiator on the pedal latches
+// the keys, and the notes it plays keep their length.
+void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
 {
-    numHeld = std::max (0, numHeld - 1);
+    {
+        bool& down = keyIsDown[ch & 15][clampi (note, 0, 127)];
+        if (down) { down = false; numHeld = std::max (0, numHeld - 1); }       // (a note-off for a key not down changes nothing)
+    }
     const int mode = toInt (baseValue[pid::VoiceMode]);
+    const bool sustain = sustainDown && pedalHolds;
 
     if (mode != VoiceMode::Poly)
     {
@@ -410,8 +537,8 @@ void Engine::noteOff (int ch, int note) noexcept
             v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime]);
             lastPitch = tuning.pitch[k.note];
         }
-        else if (sustainDown) v->sustain();
-        else                  v->release();
+        else if (sustain) v->sustain();
+        else              v->release();
         return;
     }
 
@@ -419,8 +546,8 @@ void Engine::noteOff (int ch, int note) noexcept
     for (auto& v : voices)
         if (v.isActive() && v.isHeld() && v.note() == note && (! mpe || v.channel() == ch))
         {
-            if (sustainDown) v.sustain();
-            else             v.release();
+            if (sustain) v.sustain();
+            else         v.release();
         }
 }
 
@@ -434,10 +561,12 @@ void Engine::releaseAll (bool immediately) noexcept
     }
     monoCount = 0;
     numHeld = 0;
+    std::memset (keyIsDown, 0, sizeof (keyIsDown));
 }
 
 void Engine::keyDown (int ch, int note, float velocity) noexcept
 {
+    velocity = clamp (velocity, 0.0f, 1.0f);
     if (arpOn) arp.keyDown (note, velocity, ch);
     else       noteOn (ch, note, velocity);
 }
@@ -551,6 +680,7 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         int len = std::min (chunk - done, tickLeft);
         if (ev < numEvents) len = std::min (len, std::max (1, events[ev].offset - now));
         if (arpOn)          len = std::min (len, arp.samplesToNextEvent());
+        len = std::max (1, len);                           // whatever the above made of it, this loop moves on
 
         float* l = mixL + done * os;
         float* r = mixR + done * os;
@@ -582,6 +712,24 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
     }
 }
 
+// The keys held down (or by the pedal), newest first, for the effects that play along with them.
+void Engine::noteHeldKeys() noexcept
+{
+    fxHeld = 0;
+    uint64_t ages[4] {};
+    for (const auto& v : voices)
+    {
+        if (! v.isActive() || v.isReleased() || v.isKilling() || ! std::isfinite (v.pitch())) continue;
+        int at = fxHeld;
+        while (at > 0 && ages[at - 1] < v.age()) --at;
+        if (at >= 4) continue;
+        for (int k = std::min (fxHeld, 3); k > at; --k) { ages[k] = ages[k - 1]; fxHeldPitch[k] = fxHeldPitch[k - 1]; }
+        ages[at] = v.age();
+        fxHeldPitch[at] = v.pitch();
+        fxHeld = std::min (fxHeld + 1, 4);
+    }
+}
+
 void Engine::process (float* outL, float* outR, int numSamples, const Event* events, int numEvents,
                       const Transport& transport) noexcept
 {
@@ -606,14 +754,25 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
         sustainDown = false;
     }
 
-    bpm = clamp ((float) transport.bpm, 20.0f, 999.0f);
-    playing = transport.playing;
+    // A host can hand over a tempo or a position that is not a number, or one far beyond any
+    // song. Neither is used then: the tempo stays where it was and the transport counts as stopped.
+    const bool clockOk = std::isfinite (transport.bpm) && std::isfinite (transport.ppq) && std::abs (transport.ppq) < 1.0e12;
+    if (clockOk) bpm = clamp ((float) transport.bpm, 1.0f, 999.0f);         // (a very slow song is still that slow)
+    playing = transport.playing && clockOk;
     if (playing) ppq = transport.ppq;
 
+    // The effects and the master gain work tick by tick, on the control ticks the voices use, which
+    // run on from one host block to the next. Their values change only where a tick begins, and
+    // what ramps arrives where the tick ends: a host block that ends inside a tick goes only part
+    // of the way. So a route to an effect or to the master is heard the same at any block size
+    // (chunks counted from the start of each block made the host's block size decide when each
+    // value was read and how long each ramp was).
     int pos = 0, ev = 0;
     while (pos < numSamples)
     {
-        const int chunk = std::min (kFxChunk, numSamples - pos);
+        const int toTickEnd = tickLeft > 0 ? tickLeft : kControlBlock;
+        const int chunk = std::min ({ kFxChunk, toTickEnd, numSamples - pos });
+        if (toTickEnd == kControlBlock) noteHeldKeys();      // (as the tick begins: block sizes change nothing)
         renderVoices (chunk, pos, events, numEvents, ev);
 
         // FM and folded waves can sit off-centre; take the offset out before it eats head-room
@@ -625,32 +784,44 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             chunkL[i] = dcOut[0] = yl; chunkR[i] = dcOut[1] = yr;
         }
 
-        fx.process (chunkL, chunkR, chunk, globalVal, fxOrder, bpm);
+        FxContext fxContext;
+        fxContext.numHeld = fxHeld;
+        std::copy (fxHeldPitch, fxHeldPitch + 4, fxContext.heldPitch);
+        fxContext.bpm = bpm;
+        fxContext.playing = playing;
+        fxContext.ppq = playing ? ppq - (double) chunk * bpm / (60.0 * sr) : 0.0;     // (the voices moved ppq to the chunk's end)
+        fx.process (chunkL, chunkR, chunk, globalVal, fxRack, fxContext, toTickEnd);
 
         // master
         const float volume = globalVal[pid::MasterVolume];
         const float gainTarget = volume <= -59.9f ? 0.0f : dbToGain (volume);
         if (masterFresh) { masterGain = gainTarget; masterFresh = false; }
-        const float gainStep = (gainTarget - masterGain) / (float) chunk;
+        const float gainStep = (gainTarget - masterGain) / (float) std::max (toTickEnd, chunk);
         float g = masterGain;
         for (int i = 0; i < chunk; ++i)
         {
             g += gainStep;
             chunkL[i] *= g; chunkR[i] *= g;
         }
-        masterGain = gainTarget;
+        masterGain = chunk < toTickEnd ? g : gainTarget;
 
         if (isOn (baseValue[pid::LimiterOn]))
             limiter.process (chunkL, chunkR, chunk);
 
-        // never let a broken number out of the plug-in
+        // Never let a broken number out of the plug-in. A sample that is not a number, or one so
+        // large that something has run away, silences this chunk and starts everything that could
+        // be carrying the fault afresh. A sample that is merely far too loud is a real one (the
+        // limiter is off and the gains are extreme): it is held to the ceiling and played.
+        constexpr float ceiling = 64.0f, runaway = 1.0e6f;
         bool bad = false;
         float pkL = 0.0f, pkR = 0.0f;
         for (int i = 0; i < chunk; ++i)
         {
             const float al = std::abs (chunkL[i]), ar = std::abs (chunkR[i]);
-            if (! (al < 64.0f) || ! (ar < 64.0f)) bad = true;
-            pkL = std::max (pkL, al); pkR = std::max (pkR, ar);
+            if (! (al < runaway) || ! (ar < runaway)) { bad = true; break; }
+            if (al > ceiling) chunkL[i] = chunkL[i] < 0.0f ? -ceiling : ceiling;
+            if (ar > ceiling) chunkR[i] = chunkR[i] < 0.0f ? -ceiling : ceiling;
+            pkL = std::max (pkL, std::min (al, ceiling)); pkR = std::max (pkR, std::min (ar, ceiling));
         }
         if (bad)
         {
@@ -662,6 +833,14 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
             dcIn[0] = dcIn[1] = dcOut[0] = dcOut[1] = 0.0f;
             pkL = pkR = 0.0f;
+
+            // whatever was gliding or smoothed may be carrying the fault too: every parameter is
+            // read again from its target, so the sound comes back as soon as the cause has gone
+            paramsFresh = masterFresh = true;
+            tickLeft = 0;
+            if (! std::isfinite (modWheel) || ! std::isfinite (modWheelTarget)) modWheel = modWheelTarget = 0.0f;
+            if (! std::isfinite (bendSmoothed)) bendSmoothed = 0.0f;
+            disp.guardTrips.fetch_add (1, std::memory_order_relaxed);
         }
 
         std::copy (chunkL, chunkL + chunk, outL + pos);
@@ -683,6 +862,11 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
     for (; ev < numEvents; ++ev)
         handleEvent (events[ev]);
 
+    // Events the block did not reach: a block of no samples at all (a host's flush) can still
+    // carry a note-off, which must not be lost or the note would sound on for good.
+    while (ev < numEvents)
+        handleEvent (events[ev++]);
+
     updateDisplay (numSamples);
 }
 
@@ -693,7 +877,7 @@ void Engine::updateDisplay (int numSamples) noexcept
     disp.compressorDb.store (fx.compressorReductionDb(), std::memory_order_relaxed);
     disp.bpm.store ((float) bpm, std::memory_order_relaxed);
 
-    tail.store ((float) (FxChain::tailSeconds (globalVal, bpm) + (double) baseValue[envParam (0, EnvP::Release)]),
+    tail.store ((float) (FxChain::tailSeconds (globalVal, fxRack, bpm) + (double) baseValue[envParam (0, EnvP::Release)]),
                 std::memory_order_relaxed);
 
     displayCountdown -= numSamples;
@@ -748,6 +932,12 @@ void Engine::updateDisplay (int numSamples) noexcept
         const bool free = toInt (baseValue[lfoParam (l, LfoP::Mode)]) == LfoMode::Free;
         disp.lfoPhase[l].store (newest == nullptr ? -1.0f : (free ? (float) freeLfo[l].phase : newest->lfoPhase (l)), std::memory_order_relaxed);
         disp.lfoValue[l].store (globalSrc.uni[ModSrc::Lfo1 + l], std::memory_order_relaxed);
+    }
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const bool free = toInt (baseValue[seqParam (q, SeqP::Mode)]) == SeqMode::Free;
+        disp.seqStep[q].store (newest == nullptr ? -1 : (free ? freeSeq[q].index : newest->seqIndex (q)), std::memory_order_relaxed);
+        disp.seqValue[q].store (globalSrc.bi[ModSrc::Seq1 + q], std::memory_order_relaxed);
     }
 }
 

@@ -33,7 +33,10 @@ public:
     // combL / combR must point at combBufferSize() floats each and outlive the filter.
     void prepare (float sampleRate, float* combL, float* combR, int combSize) noexcept;
     void reset() noexcept;
-    void process (float* left, float* right, int numSamples, const Settings& settings) noexcept;
+    // The coefficients move from where they were to the settings over `rampSamples` samples (0:
+    // over this block). A block shorter than that goes only part of the way, so a step played in
+    // pieces, as the effects play the end of a control tick split by the host, sounds as it does whole.
+    void process (float* left, float* right, int numSamples, const Settings& settings, int rampSamples = 0) noexcept;
 
     // Linear magnitude response at freqHz, for the filter display.
     static float magnitude (const Settings& settings, float freqHz, float sampleRate) noexcept;
@@ -56,6 +59,7 @@ private:
     };
 
     void computeCoefs (const Settings& s, Coefs& c) const noexcept;
+    static Coefs between (const Coefs& a, const Coefs& b, float t) noexcept;
     void processSvf (float* l, float* r, int n, const Coefs& a, const Coefs& b, bool twoStage) noexcept;
     void processLadder (float* l, float* r, int n, const Coefs& a, const Coefs& b, int type) noexcept;
     void processComb (float* l, float* r, int n, const Coefs& a, const Coefs& b, float sign) noexcept;

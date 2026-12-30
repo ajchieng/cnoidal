@@ -1,0 +1,158 @@
+// Cnoidal - reading values the plug-in did not write itself: a preset or project from somewhere
+// else, a settings file edited by hand, a reply from the model.
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+#include "SafeFile.h"
+
+#include <cmath>
+
+namespace cnoidal
+{
+
+// A number from such a value, held to a range. Anything that is not a finite number gives the
+// fallback: JUCE turns the text "nan" or "inf" into exactly that when asked for a number, and no
+// range check stops a NaN, because every comparison with one is false.
+inline double numberFrom (const juce::var& v, double fallback, double lowest, double highest)
+{
+    if (! (v.isInt() || v.isInt64() || v.isDouble() || v.isBool() || v.isString()))
+        return fallback;
+    const double d = (double) v;
+    return std::isfinite (d) ? juce::jlimit (lowest, highest, d) : fallback;
+}
+
+inline bool isFiniteNumber (const juce::var& v)
+{
+    return (v.isInt() || v.isInt64() || v.isDouble() || v.isBool() || v.isString()) && std::isfinite ((double) v);
+}
+
+// The same for a whole number. (Converting a number far outside an int's range straight to an int
+// is undefined, so it goes through the range first.)
+inline int intFrom (const juce::var& v, int fallback, int lowest, int highest)
+{
+    return (int) std::lround (numberFrom (v, (double) fallback, (double) lowest, (double) highest));
+}
+
+// ---------------------------------------------------------------------------------------------
+// JUCE's JSON reader calls itself once for every level of nesting and has no limit, so a text of
+// nothing but "[[[[..." overflows the stack of whichever thread reads it (a host's loading thread
+// may have very little). And it builds a value of 16 bytes or more for every two characters of
+// "[],[],..." in arrays that double as they grow: a project chunk of 62 KB, unpacked to 62 MB of
+// that, took 2 GB. Everything the plug-in did not write itself is therefore read through
+// parseJson, which looks at the length, the depth and the number of values first.
+constexpr int kMaxJsonDepth = 64;                                   // a patch goes five levels deep
+constexpr int kMaxJsonValues = 200000;                              // a patch has about 600
+
+constexpr size_t kMaxStateBytes    = 16u * 1024u * 1024u;           // a project's state, unpacked
+constexpr size_t kMaxPresetBytes   = 8u * 1024u * 1024u;            // a preset file (three full wavetables come to about 5 MB)
+constexpr size_t kMaxSettingsBytes = 4u * 1024u * 1024u;            // the settings file
+constexpr size_t kMaxReplyBytes    = 1024u * 1024u;                 // anything the model server sends
+
+// Whether the text can be read: nothing in it nested more than `maxDepth` deep, and no more than
+// about `maxValues` values (every opening bracket and every comma is counted). Strings are skipped
+// the way JUCE's reader skips them (either kind of quote, a backslash takes the next character
+// with it), so brackets in a name do not count and the two cannot disagree about where a string
+// ends before the reader has given up on the text anyway.
+enum class JsonShape { fine, tooDeep, tooMany };
+
+inline JsonShape jsonShape (const juce::String& text, int maxDepth = kMaxJsonDepth, int maxValues = kMaxJsonValues) noexcept
+{
+    int depth = 0, values = 0;
+    for (auto p = text.getCharPointer();;)
+    {
+        const juce::juce_wchar c = p.getAndAdvance();
+        if (c == 0)
+            return JsonShape::fine;
+
+        if (c == '"' || c == '\'')
+        {
+            for (;;)
+            {
+                const juce::juce_wchar inside = p.getAndAdvance();
+                if (inside == 0) return JsonShape::fine;
+                if (inside == c) break;
+                if (inside == '\\' && p.getAndAdvance() == 0) return JsonShape::fine;
+            }
+        }
+        else if (c == '[' || c == '{')
+        {
+            if (++depth > maxDepth)
+                return JsonShape::tooDeep;
+            if (++values > maxValues)
+                return JsonShape::tooMany;
+        }
+        else if (c == ',')
+        {
+            if (++values > maxValues)
+                return JsonShape::tooMany;
+        }
+        else if ((c == ']' || c == '}') && depth > 0)
+            --depth;
+    }
+}
+
+inline juce::Result parseJson (const juce::String& text, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
+{
+    result = juce::var();
+    if (text.getNumBytesAsUTF8() > maxBytes)
+        return juce::Result::fail ("The text is too long.");
+    switch (jsonShape (text, maxDepth))
+    {
+        case JsonShape::tooDeep: return juce::Result::fail ("The text is nested too deeply.");
+        case JsonShape::tooMany: return juce::Result::fail ("The text holds too many values.");
+        case JsonShape::fine:    break;
+    }
+    return juce::JSON::parse (text, result);
+}
+
+// The text of a file of at most `maxBytes`, read as File::loadFileAsString reads it. Only a plain
+// file is read (see isPlainFile), and its size is not taken on trust: no more than `maxBytes` and
+// one byte more is ever read, whatever the file holds by the time it is read.
+inline juce::Result readTextFile (const juce::File& file, juce::String& text, size_t maxBytes)
+{
+    text = {};
+    if (! isPlainFile (file))
+        return juce::Result::fail (file.exists() ? "The file is not a plain file." : "The file is not there.");
+    if (file.getSize() > (juce::int64) maxBytes)
+        return juce::Result::fail ("The file is too large.");
+    juce::FileInputStream in (file);
+    if (! in.openedOk())
+        return juce::Result::fail ("The file could not be opened.");
+    juce::MemoryBlock data;
+    if (in.readIntoMemoryBlock (data, (juce::pointer_sized_int) maxBytes + 1) > maxBytes)
+        return juce::Result::fail ("The file is too large.");
+    text = juce::String::createStringFromData (data.getData(), (int) data.getSize());
+    return juce::Result::ok();
+}
+
+// A file is measured before it is read at all.
+inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
+{
+    result = juce::var();
+    juce::String text;
+    if (const juce::Result read = readTextFile (file, text, maxBytes); read.failed())
+        return read;
+    return parseJson (text, result, maxBytes, maxDepth);
+}
+
+// Text from a stream that says nothing true about its length (packed data, a reply from a
+// server): read until it ends, or false as soon as there turns out to be more than `maxBytes`.
+inline bool readTextUpTo (juce::InputStream& in, juce::String& text, size_t maxBytes)
+{
+    juce::MemoryOutputStream out;
+    juce::HeapBlock<char> piece (65536);
+    for (;;)
+    {
+        const int got = in.read (piece.getData(), 65536);
+        if (got <= 0)
+            break;
+        if (out.getDataSize() + (size_t) got > maxBytes)
+            return false;
+        out.write (piece.getData(), (size_t) got);
+    }
+    text = out.toUTF8();
+    return true;
+}
+
+} // namespace cnoidal

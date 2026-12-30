@@ -39,6 +39,11 @@ struct VoiceContext
     const ModPlan* plan = nullptr;          // per-voice modulation routes
     const LfoShape* lfoShape = nullptr;     // [kNumLfos]
     const LfoState* freeLfo = nullptr;      // [kNumLfos] free-running LFOs shared by all voices
+    const SeqPattern* seqPattern = nullptr; // [kNumSeqs]
+    const SeqState* freeSeq = nullptr;      // [kNumSeqs] free-running sequencers shared by all voices
+    uint32_t seqFixedSeed[kNumSeqs] {};     // for Per Note mode, the same for every note
+    uint32_t seqSeed = 1u;                  // for the note about to start (shared by notes that start together)
+    int64_t  seqNoteStep = 0;               // step the note about to start holds in Per Note mode
     const Resources* res = nullptr;
     const float* tuning = nullptr;          // [128] pitch of every key, in MIDI note numbers
 
@@ -57,7 +62,7 @@ class Voice
 {
 public:
     // combMemory: 4 * combSize floats that outlive the voice (two filters, two channels).
-    void prepare (float engineRate, float* combMemory, int combSize) noexcept;
+    void prepare (float engineRate, float* combMemory, int combSize, int oversample = 1) noexcept;
     void reset() noexcept;                                   // silent immediately
 
     // glideFromPitch < 0 starts on pitch.
@@ -89,6 +94,7 @@ public:
     const ModSources& sources() const noexcept { return src; }
     const Envelope& envelope (int e) const noexcept { return env[e]; }
     float lfoPhase (int l) const noexcept { return (float) lfo[l].phase; }
+    int   seqIndex (int s) const noexcept { return seq[s].index; }
     float oscDisplayPos (int o) const noexcept;
 
 private:
@@ -113,6 +119,9 @@ private:
 
     Envelope env[kNumEnvs];
     LfoState lfo[kNumLfos];
+    SeqState seq[kNumSeqs];
+    int64_t  noteStep = 0;
+    void triggerSeqs (const VoiceContext& ctx, bool all) noexcept;
     ModSources src;
     float val[kNumParams];
 
@@ -126,14 +135,17 @@ private:
     bool oscOn[kNumOscs] {};
     int  oscType[kNumOscs] {}, oscXmodMode[kNumOscs] {}, oscXmodSrc[kNumOscs] {}, order[kNumOscs] { 0, 1, 2 };
     float oscXmod[kNumOscs] {};
+    float xmodDepthPrev[kNumOscs] {};       // AM / RM depth on a sample or granular oscillator at the end of the last block
     WavetableOsc::Settings wtSet[kNumOscs];
     SampleOsc::Settings    smpSet[kNumOscs];
     GranularOsc::Settings  grnSet[kNumOscs];
     bool subOn = false, subDirect = false, noiseOn = false, noiseDirect = false;
+    bool oscDirect[kNumOscs] {};
     int  subShape = 0, noiseType = 0;
     float subFreq = 100.0f, subLevel = 0.0f, subPan = 0.0f;
     float noiseLevel = 0.0f, noisePan = 0.0f, noiseColor = 0.0f, noiseWidth = 1.0f;
     float bal[kNumRaw] {}, balPrev[kNumRaw] {};
+    float directPrev[kNumRaw] {};           // 1: the source went straight to the output last block
     float raw[kNumRaw][kMaxEngineBlock];
 
     // filters

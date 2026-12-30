@@ -2,23 +2,55 @@
 
 namespace cnoidal
 {
+using namespace chart;
 
 namespace
 {
     float quantise (float v, float steps) noexcept   { return std::round (v * steps) / steps; }
 
-    void fillDisplay (juce::Graphics& g, juce::Rectangle<float> b)
+    // The chart draws its graphs straight on the paper: no box behind them.
+    void fillDisplay (juce::Graphics&, juce::Rectangle<float>) {}
+}
+
+namespace chart
+{
+    // a dotted hairline, across or down
+    void dotted (juce::Graphics& g, float x0, float x1, float y, juce::Colour c)
     {
-        g.setColour (col::display);
-        g.fillRoundedRectangle (b, 4.0f);
+        g.setColour (c);
+        for (float x = x0; x < x1; x += 4.0f)
+            g.fillRect (x, y, 1.0f, 1.0f);
     }
 
-    juce::Path strokePath (const juce::Path& p, float thickness)
+    void dottedDown (juce::Graphics& g, float x, float y0, float y1, juce::Colour c)
     {
-        juce::Path out;
-        juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (out, p);
-        return out;
+        g.setColour (c);
+        for (float y = y0; y < y1; y += 4.0f)
+            g.fillRect (x, y, 1.0f, 1.0f);
     }
+
+    // the area under a curve, hatched at 45 degrees as on a chart
+    void hatch (juce::Graphics& g, const juce::Path& area, juce::Colour c)
+    {
+        const auto r = area.getBounds();
+        g.saveState();
+        g.reduceClipRegion (area);
+        g.setColour (c);
+        for (float x = r.getX() - r.getHeight(); x < r.getRight(); x += 5.0f)
+            g.drawLine (x, r.getBottom(), x + r.getHeight(), r.getY(), 1.0f);
+        g.restoreState();
+    }
+
+    // a handle: a small square, paper inside, outlined in orange
+    void handle (juce::Graphics& g, juce::Point<float> p, float size, bool active)
+    {
+        const auto r = juce::Rectangle<float> (size, size).withCentre (p);
+        g.setColour (active ? col::buoy : col::paper);
+        g.fillRect (r);
+        g.setColour (col::buoy);
+        g.drawRect (r, 1.5f);
+    }
+
 }
 
 // =============================================================================================
@@ -32,6 +64,7 @@ OscDisplay::OscDisplay (UiContext& c, int oscIndex) : ctx (c), osc (oscIndex)
 
 OscDisplay::~OscDisplay()
 {
+    endDrag();                      // the window closed in the middle of a drag
     ctx.removeListener (this);
 }
 
@@ -68,6 +101,14 @@ void OscDisplay::patchChanged()
     table = res != nullptr ? res->table[osc] : nullptr;
     sample = res != nullptr ? res->sample[osc] : nullptr;
     missing = ctx.proc.missingSample (osc);
+    // the overview of a sample the oscillator no longer plays is let go (it kept the sample in
+    // memory for as long as the window was open, when the oscillator went on to a wavetable)
+    if (overviewFor != nullptr && overviewFor != sample)
+    {
+        overviewFor = nullptr;
+        lo.clear();
+        hi.clear();
+    }
     repaint();
 }
 
@@ -81,9 +122,10 @@ void OscDisplay::tick()
     }
 }
 
-void OscDisplay::buildOverview (const cno::SampleData& smp)
+void OscDisplay::buildOverview (const cno::SamplePtr& from)
 {
-    overviewFor = &smp;
+    overviewFor = from;
+    const cno::SampleData& smp = *from;
     const int columns = juce::jmax (8, (int) plot().getWidth());
     lo.assign ((size_t) columns, 0.0f);
     hi.assign ((size_t) columns, 0.0f);
@@ -116,13 +158,12 @@ void OscDisplay::buildOverview (const cno::SampleData& smp)
 
 void OscDisplay::paintWavetable (juce::Graphics& g, const State& s)
 {
-    const auto pl = plot().withTrimmedBottom (8.0f);
+    const bool tall = getHeight() > 60;
+    const auto pl = plot().withTrimmedBottom (tall ? 12.0f : 0.0f);
     const float mid = pl.getCentreY(), amp = pl.getHeight() * 0.5f;
-    const juce::Colour c = s.v[0] > 0.5f ? colour : col::textFaint;
+    const juce::Colour c = s.v[0] > 0.5f ? col::ink : col::slate;
 
-    g.setColour (col::grid);
-    g.fillRect (pl.getX(), mid - 0.5f, pl.getWidth(), 1.0f);
-
+    dotted (g, pl.getX(), pl.getRight(), std::round (mid), col::rule (0.3f));
     if (table == nullptr)
         return;
 
@@ -136,32 +177,19 @@ void OscDisplay::paintWavetable (juce::Graphics& g, const State& s)
         const float y = mid - juce::jlimit (-1.0f, 1.0f, v) * amp * 0.94f;
         if (i == 0) wave.startNewSubPath (x, y); else wave.lineTo (x, y);
     }
-
-    juce::Path fill (wave);
-    fill.lineTo (pl.getRight(), mid);
-    fill.lineTo (pl.getX(), mid);
-    fill.closeSubPath();
-    g.setColour (c.withAlpha (0.14f));
-    g.fillPath (fill);
     g.setColour (c);
-    g.fillPath (strokePath (wave, 1.6f));
+    g.strokePath (wave, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-    // where we are in the table
-    const juce::Rectangle<float> bar (pl.getX(), (float) getHeight() - 9.0f, pl.getWidth(), 3.0f);
-    g.setColour (col::control);
-    g.fillRoundedRectangle (bar, 1.5f);
-    if (table->numFrames() > 1)
+    // where we are in the table: a hairline with the set position and, orange, where it is now
+    if (tall && table->numFrames() > 1)
     {
-        const float thumb = juce::jmax (10.0f, bar.getWidth() / (float) table->numFrames());
-        const float base = bar.getX() + s.v[11] * (bar.getWidth() - thumb);
-        const float now = bar.getX() + s.v[2] * (bar.getWidth() - thumb);
-        g.setColour (c.withAlpha (0.35f));
-        g.fillRoundedRectangle (base, bar.getY(), thumb, 3.0f, 1.5f);
-        g.setColour (c);
-        g.fillRoundedRectangle (now, bar.getY(), thumb, 3.0f, 1.5f);
-        drawText (g, juce::String (1 + juce::roundToInt (s.v[2] * (float) (table->numFrames() - 1))) + " / " + juce::String (table->numFrames()),
-                  getLocalBounds().toFloat().reduced (8.0f, 5.0f).removeFromTop (12.0f), col::textFaint, 9.5f, Weight::Medium,
-                  juce::Justification::centredRight);
+        const float y = (float) getHeight() - 3.0f;
+        g.setColour (col::rule (0.3f));
+        g.fillRect (pl.getX(), y, pl.getWidth(), 1.0f);
+        g.setColour (col::ink);
+        g.fillRect (pl.getX() + s.v[11] * pl.getWidth() - 0.5f, y - 3.0f, 1.0f, 4.0f);
+        g.setColour (col::buoy);
+        g.fillRect (juce::jlimit (pl.getX(), pl.getRight() - 3.0f, pl.getX() + s.v[2] * pl.getWidth() - 1.5f), y - 5.0f, 3.0f, 8.0f);
     }
 }
 
@@ -170,36 +198,33 @@ void OscDisplay::paintSample (juce::Graphics& g, const State& s, bool granular)
     const auto pl = plot();
     const float mid = pl.getCentreY(), amp = pl.getHeight() * 0.5f;
     const bool on = s.v[0] > 0.5f;
-    const juce::Colour c = on ? colour : col::textFaint;
+    const juce::Colour c = on ? col::ink : col::slate;
 
     if (sample == nullptr)
     {
-        drawText (g, missing.isNotEmpty() ? "Sample not found: " + missing : juce::String ("No sample"), pl,
-                  missing.isNotEmpty() ? col::warn : col::textFaint, 11.5f, Weight::Medium);
+        drawLabel (g, missing.isNotEmpty() ? "Sample not found: " + missing : juce::String ("No sample"), pl,
+                   missing.isNotEmpty() ? col::buoyText : col::slate, juce::Justification::centred);
         return;
     }
 
-    if (overviewFor != sample.get())
-        buildOverview (*sample);
+    if (overviewFor != sample)
+        buildOverview (sample);
 
     auto xOf = [&] (float v01) { return pl.getX() + juce::jlimit (0.0f, 1.0f, v01) * pl.getWidth(); };
     const bool looped = ! granular && juce::roundToInt (s.v[5]) != cno::LoopMode::OneShot;
 
-    if (looped)
-    {
-        const float a = xOf (juce::jmin (s.v[6], s.v[7])), b = xOf (juce::jmax (s.v[6], s.v[7]));
-        g.setColour (c.withAlpha (0.1f));
-        g.fillRect (a, pl.getY(), b - a, pl.getHeight());
-    }
-    else if (granular)
+    // the loop, or the spread of the grains, hatched
+    if (looped || granular)
     {
         const float half = s.v[9] * s.v[9] * 0.5f;
-        const float a = xOf (s.v[2] - half), b = xOf (s.v[2] + half);
-        g.setColour (c.withAlpha (0.13f));
-        g.fillRect (a, pl.getY(), juce::jmax (2.0f, b - a), pl.getHeight());
+        const float a = looped ? xOf (juce::jmin (s.v[6], s.v[7])) : xOf (s.v[2] - half);
+        const float b = looped ? xOf (juce::jmax (s.v[6], s.v[7])) : xOf (s.v[2] + half);
+        juce::Path area;
+        area.addRectangle (a, pl.getY(), juce::jmax (2.0f, b - a), pl.getHeight());
+        hatch (g, area, col::rule (0.16f));
     }
 
-    g.setColour (c.withAlpha (on ? 0.8f : 0.45f));
+    g.setColour (c.withAlpha (on ? 0.85f : 0.5f));
     const int columns = (int) lo.size();
     for (int i = 0; i < columns; ++i)
     {
@@ -212,22 +237,20 @@ void OscDisplay::paintSample (juce::Graphics& g, const State& s, bool granular)
         const float x = xOf (v01);
         g.setColour (mc);
         g.fillRect (x - 0.5f, pl.getY(), 1.0f, pl.getHeight());
-        juce::Path flag;
-        flag.addTriangle (x, pl.getY(), x + (flagRight ? 6.0f : -6.0f), pl.getY(), x, pl.getY() + 6.0f);
-        g.fillPath (flag);
+        g.fillRect (flagRight ? x : x - 5.0f, pl.getY(), 5.0f, 1.5f);
     };
 
     if (looped)
     {
-        marker (s.v[6], c, true);
-        marker (s.v[7], c, false);
+        marker (s.v[6], col::ink, true);
+        marker (s.v[7], col::ink, false);
     }
-    marker (granular ? s.v[2] : s.v[11], col::text, true);
+    marker (granular ? s.v[2] : s.v[11], col::buoy, true);
 
     if (s.v[10] >= 0.0f)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.85f));
-        g.fillRect (xOf (s.v[10]) - 0.5f, pl.getY(), 1.0f, pl.getHeight());
+        g.setColour (col::buoy);
+        g.fillRect (xOf (s.v[10]) - 0.75f, pl.getY(), 1.5f, pl.getHeight());
     }
 }
 
@@ -245,17 +268,21 @@ void OscDisplay::paint (juce::Graphics& g)
 
     if (fileOver)
     {
-        g.setColour (col::display.withAlpha (0.8f));
-        g.fillRoundedRectangle (b, 4.0f);
-        g.setColour (colour);
-        g.drawRoundedRectangle (b.reduced (1.0f), 4.0f, 1.5f);
-        drawText (g, type == cno::OscType::Wavetable ? "Drop to import as a wavetable" : "Drop to load this sample", b, col::text, 12.0f, Weight::Medium);
+        g.setColour (col::paper.withAlpha (0.9f));
+        g.fillRect (b);
+        g.setColour (col::buoy);
+        g.drawRect (b, 1.5f);
+        drawLabel (g, type == cno::OscType::Wavetable ? "Drop to import" : "Drop to load", b, col::buoyText, juce::Justification::centred);
     }
 }
 
 void OscDisplay::mouseDown (const juce::MouseEvent& e)
 {
     using namespace cno;
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    pointer.hold (e);
     const int type = juce::roundToInt (p (OscP::Type));
     const auto pl = plot();
     const float x01 = juce::jlimit (0.0f, 1.0f, (e.position.x - pl.getX()) / pl.getWidth());
@@ -278,7 +305,7 @@ void OscDisplay::mouseDown (const juce::MouseEvent& e)
 void OscDisplay::mouseDrag (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (dragHandle < 0)
+    if (dragHandle < 0 || pointer.isOther (e))
         return;
     const int type = juce::roundToInt (p (OscP::Type));
     const auto pl = plot();
@@ -291,14 +318,21 @@ void OscDisplay::mouseDrag (const juce::MouseEvent& e)
     ctx.setParam (oscParam (osc, offset), juce::jlimit (0.0f, 1.0f, v));
 }
 
-void OscDisplay::mouseUp (const juce::MouseEvent&)
+void OscDisplay::mouseUp (const juce::MouseEvent& e)
+{
+    if (! pointer.isOther (e))
+        endDrag();
+}
+
+void OscDisplay::endDrag()
 {
     using namespace cno;
+    pointer.release();
     if (dragHandle < 0)
         return;
     const int offset = dragHandle == 1 ? OscP::SmpLoopStart : (dragHandle == 2 ? OscP::SmpLoopEnd : OscP::Pos);
-    ctx.endGesture (oscParam (osc, offset));
     dragHandle = -1;
+    ctx.endGesture (oscParam (osc, offset));
 }
 
 void OscDisplay::mouseDoubleClick (const juce::MouseEvent&)
@@ -342,6 +376,7 @@ FilterDisplay::FilterDisplay (UiContext& c, FilterIds filterIds) : ctx (c), ids 
 
 FilterDisplay::~FilterDisplay()
 {
+    endDrag();                      // the window closed in the middle of a drag
     ctx.removeListener (this);
 }
 
@@ -378,18 +413,26 @@ void FilterDisplay::tick()
 void FilterDisplay::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    fillDisplay (g, b);
-    const auto pl = b.reduced (1.0f, 4.0f);
+    const auto pl = b.withTrimmedBottom (14.0f);            // the frequencies are written underneath
     const float topDb = 18.0f, bottomDb = -36.0f;
     auto yOf = [&] (float db) { return pl.getY() + (topDb - db) / (topDb - bottomDb) * pl.getHeight(); };
     auto xOf = [&] (float hz) { return pl.getX() + std::log (hz / 20.0f) / std::log (1000.0f) * pl.getWidth(); };
 
-    g.setColour (col::grid);
-    for (float f : { 100.0f, 1000.0f, 10000.0f })
-        g.fillRect (xOf (f), pl.getY(), 1.0f, pl.getHeight());
-    g.fillRect (pl.getX(), yOf (0.0f), pl.getWidth(), 1.0f);
+    const auto labelFont = monoFont (8.0f);
+    for (float f : { 200.0f, 2000.0f })
+        dottedDown (g, std::round (xOf (f)), pl.getY(), b.getBottom(), col::rule (0.2f));
+    g.setColour (col::rule (0.3f));
+    g.fillRect (pl.getX(), pl.getBottom(), pl.getWidth(), 1.0f);
 
-    const juce::Colour c = shownOn ? colour : col::textFaint;
+    g.setColour (col::slate);
+    g.setFont (labelFont);
+    const float ly = pl.getBottom() + 3.0f;
+    g.drawText ("20", juce::Rectangle<float> (pl.getX() + 2.0f, ly, 30.0f, 10.0f), juce::Justification::centredLeft, false);
+    g.drawText ("200", juce::Rectangle<float> (xOf (200.0f) + 3.0f, ly, 30.0f, 10.0f), juce::Justification::centredLeft, false);
+    g.drawText ("2k", juce::Rectangle<float> (xOf (2000.0f) + 3.0f, ly, 30.0f, 10.0f), juce::Justification::centredLeft, false);
+    g.drawText ("20k", juce::Rectangle<float> (pl.getRight() - 32.0f, ly, 30.0f, 10.0f), juce::Justification::centredRight, false);
+
+    const juce::Colour c = shownOn ? col::ink : col::slate;
     juce::Path curve;
     const int n = juce::jmax (8, (int) pl.getWidth());
     for (int i = 0; i <= n; ++i)
@@ -398,28 +441,30 @@ void FilterDisplay::paint (juce::Graphics& g)
         const float mag = cno::MultiFilter::magnitude (shown, hz, 48000.0f);
         const float db = 20.0f * std::log10 (juce::jmax (1.0e-5f, mag));
         const float x = pl.getX() + (float) i / (float) n * pl.getWidth();
-        const float y = juce::jlimit (pl.getY() - 1.0f, b.getBottom() + 2.0f, yOf (db));
+        const float y = juce::jlimit (pl.getY() - 1.0f, pl.getBottom() + 2.0f, yOf (db));
         if (i == 0) curve.startNewSubPath (x, y); else curve.lineTo (x, y);
     }
 
-    juce::Path fill (curve);
-    fill.lineTo (pl.getRight(), b.getBottom() + 2.0f);
-    fill.lineTo (pl.getX(), b.getBottom() + 2.0f);
-    fill.closeSubPath();
-
     g.saveState();
-    juce::Path clip;
-    clip.addRoundedRectangle (b, 4.0f);
-    g.reduceClipRegion (clip);
-    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.22f), 0.0f, pl.getY(), c.withAlpha (0.02f), 0.0f, b.getBottom(), false));
-    g.fillPath (fill);
+    g.reduceClipRegion (pl.getSmallestIntegerContainer());
     g.setColour (c);
-    g.fillPath (strokePath (curve, 1.6f));
+    g.strokePath (curve, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.restoreState();
+
+    // the cutoff, marked above the curve
+    if (shownOn)
+    {
+        g.setColour (col::buoy);
+        g.fillRect (juce::jlimit (pl.getX(), pl.getRight() - 2.0f, xOf (shown.cutoff) - 1.0f), pl.getY(), 2.0f, 8.0f);
+    }
 }
 
-void FilterDisplay::mouseDown (const juce::MouseEvent&)
+void FilterDisplay::mouseDown (const juce::MouseEvent& e)
 {
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    pointer.hold (e);
     dragging = true;
     startCutoffNorm = cno::paramInfo (ids.cutoff).toNorm (ctx.value (ids.cutoff));
     startRes = ctx.value (ids.res);
@@ -429,21 +474,26 @@ void FilterDisplay::mouseDown (const juce::MouseEvent&)
 
 void FilterDisplay::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! dragging)
+    if (! dragging || pointer.isOther (e))
         return;
     const float w = (float) juce::jmax (1, getWidth()), h = (float) juce::jmax (1, getHeight());
     ctx.setParam (ids.cutoff, cno::paramInfo (ids.cutoff).toValue (juce::jlimit (0.0f, 1.0f, startCutoffNorm + (float) e.getDistanceFromDragStartX() / w)));
     ctx.setParam (ids.res, juce::jlimit (0.0f, 1.0f, startRes - (float) e.getDistanceFromDragStartY() / h));
 }
 
-void FilterDisplay::mouseUp (const juce::MouseEvent&)
+void FilterDisplay::mouseUp (const juce::MouseEvent& e)
 {
-    if (dragging)
-    {
-        ctx.endGesture (ids.cutoff);
-        ctx.endGesture (ids.res);
-    }
-    dragging = false;
+    if (! pointer.isOther (e))
+        endDrag();
+}
+
+void FilterDisplay::endDrag()
+{
+    pointer.release();
+    if (! std::exchange (dragging, false))
+        return;
+    ctx.endGesture (ids.cutoff);
+    ctx.endGesture (ids.res);
 }
 
 // =============================================================================================
@@ -454,11 +504,13 @@ EnvDisplay::EnvDisplay (UiContext& c) : ctx (c)
 
 EnvDisplay::~EnvDisplay()
 {
+    endDrag();                      // the window closed in the middle of a drag
     ctx.removeListener (this);
 }
 
 void EnvDisplay::setEnvelope (int index)
 {
+    endDrag();                      // (the gesture belongs to the envelope it began on)
     env = juce::jlimit (0, cno::kNumEnvs - 1, index);
     hover = drag = -1;
     liveX = -1.0f;
@@ -468,7 +520,7 @@ void EnvDisplay::setEnvelope (int index)
 EnvDisplay::Geo EnvDisplay::geo() const
 {
     using namespace cno;
-    const auto a = getLocalBounds().toFloat().reduced (10.0f, 9.0f);
+    const auto a = getLocalBounds().toFloat().reduced (4.0f, 0.0f).withTrimmedTop (4.0f).withTrimmedBottom (2.0f);
     Geo q;
     q.width = a.getWidth();
     q.top = a.getY();
@@ -562,14 +614,12 @@ void EnvDisplay::tick()
 
 void EnvDisplay::paint (juce::Graphics& g)
 {
-    fillDisplay (g, getLocalBounds().toFloat());
     const Geo q = geo();
     const float h = q.bottom - q.top;
-    const juce::Colour c = modColour (cno::ModSrc::Env1 + env);
     auto shape = [] (float t, float curve) { return cno::Envelope::shape (t, curve); };
 
-    g.setColour (col::grid);
-    g.fillRect (q.x0, q.bottom, q.width, 1.0f);
+    g.setColour (col::rule (0.35f));
+    g.fillRect (0.0f, q.bottom, (float) getWidth(), 1.0f);
 
     juce::Path path;
     path.startNewSubPath (q.x0, q.bottom);
@@ -596,15 +646,12 @@ void EnvDisplay::paint (juce::Graphics& g)
     juce::Path fill (path);
     fill.lineTo (q.xRelease, q.bottom);
     fill.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.2f), 0.0f, q.top, c.withAlpha (0.03f), 0.0f, q.bottom, false));
-    g.fillPath (fill);
-    g.setColour (c);
-    g.fillPath (strokePath (path, 1.7f));
+    hatch (g, fill, col::rule (0.14f));
+    g.setColour (col::ink);
+    g.strokePath (path, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     // the note-off point
-    g.setColour (col::textFaint.withAlpha (0.5f));
-    for (float y = q.top; y < q.bottom; y += 5.0f)
-        g.fillRect (q.xSustain - 0.5f, y, 1.0f, 2.5f);
+    dottedDown (g, std::round (q.xSustain), q.top, q.bottom, col::rule (0.3f));
 
     for (int hnd = Attack; hnd <= ReleaseCurve; ++hnd)
     {
@@ -615,28 +662,22 @@ void EnvDisplay::paint (juce::Graphics& g)
         const bool active = hnd == hover || hnd == drag;
         if (hnd >= AttackCurve)
         {
-            const float r = active ? 3.6f : 2.6f;
-            g.setColour (col::display);
+            const float r = active ? 3.2f : 2.4f;
+            g.setColour (col::paper);
             g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
-            g.setColour (c.withAlpha (active ? 1.0f : 0.7f));
-            g.drawEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f, 1.3f);
+            g.setColour (active ? col::buoy : col::slate);
+            g.drawEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f, 1.2f);
         }
         else
         {
-            const float r = active ? 5.0f : 3.8f;
-            g.setColour (col::display);
-            g.fillEllipse (p.x - r - 1.5f, p.y - r - 1.5f, r * 2.0f + 3.0f, r * 2.0f + 3.0f);
-            g.setColour (active ? col::text : c);
-            g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
+            handle (g, p, active ? 7.0f : 6.0f, active);
         }
     }
 
     if (liveX >= 0.0f)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.25f));
-        g.fillEllipse (liveX - 6.0f, liveY - 6.0f, 12.0f, 12.0f);
-        g.setColour (juce::Colours::white);
-        g.fillEllipse (liveX - 2.6f, liveY - 2.6f, 5.2f, 5.2f);
+        g.setColour (col::buoy);
+        g.fillEllipse (liveX - 2.5f, liveY - 2.5f, 5.0f, 5.0f);
     }
 
     const int shownHandle = drag >= 0 ? drag : hover;
@@ -649,8 +690,8 @@ void EnvDisplay::paint (juce::Graphics& g)
                           + "  " + toJuce (info.format (pv (which[shownHandle])));
         if (shownHandle == Decay)
             text += "   Sustain  " + toJuce (paramInfo (envParam (env, EnvP::Sustain)).format (pv (EnvP::Sustain)));
-        drawText (g, text, getLocalBounds().toFloat().reduced (9.0f, 5.0f).removeFromTop (13.0f), col::textDim, 10.5f, Weight::Medium,
-                  juce::Justification::centredRight);
+        drawValue (g, text, getLocalBounds().toFloat().reduced (2.0f, 0.0f).removeFromTop (13.0f), col::slate,
+                   juce::Justification::centredRight, 10.0f);
     }
 }
 
@@ -667,6 +708,10 @@ void EnvDisplay::mouseMove (const juce::MouseEvent& e)
 void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 {
     using namespace cno;
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    pointer.hold (e);
     drag = handleAt (e.position);
     downAt = e.position;
     switch (drag)
@@ -686,7 +731,7 @@ void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 void EnvDisplay::mouseDrag (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (drag < 0)
+    if (drag < 0 || pointer.isOther (e))
         return;
     const Geo q = geo();
     const float dx = e.position.x - downAt.x, dy = e.position.y - downAt.y, h = juce::jmax (1.0f, q.bottom - q.top);
@@ -710,10 +755,20 @@ void EnvDisplay::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void EnvDisplay::mouseUp (const juce::MouseEvent&)
+void EnvDisplay::mouseUp (const juce::MouseEvent& e)
+{
+    if (pointer.isOther (e))
+        return;
+    endDrag();
+    repaint();
+}
+
+void EnvDisplay::endDrag()
 {
     using namespace cno;
-    switch (drag)
+    pointer.release();
+    const int was = std::exchange (drag, -1);
+    switch (was)
     {
         case Attack:       ctx.endGesture (envParam (env, EnvP::Attack)); break;
         case Decay:        ctx.endGesture (envParam (env, EnvP::Decay)); ctx.endGesture (envParam (env, EnvP::Sustain)); break;
@@ -723,13 +778,13 @@ void EnvDisplay::mouseUp (const juce::MouseEvent&)
         case ReleaseCurve: ctx.endGesture (envParam (env, EnvP::RelCurve)); break;
         default: break;
     }
-    drag = -1;
-    repaint();
 }
 
 void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
     using namespace cno;
+    if (pointer.isOther (e))
+        return;
     const int h = handleAt (e.position);
     const int offset = h == AttackCurve ? EnvP::AtkCurve : (h == DecayCurve ? EnvP::DecCurve : (h == ReleaseCurve ? EnvP::RelCurve : -1));
     if (offset >= 0)
@@ -737,8 +792,375 @@ void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 }
 
 // =============================================================================================
+namespace
+{
+    // What a screen reader is told of a drawing (a step pattern, an LFO shape): its title, and the
+    // drawing in words as its value. The value is read only: the drawing is made with the mouse.
+    class DrawingInWords : public juce::AccessibilityTextValueInterface
+    {
+    public:
+        explicit DrawingInWords (std::function<juce::String()> words) : say (std::move (words)) {}
+        bool isReadOnly() const override                          { return true; }
+        juce::String getCurrentValueAsString() const override     { return say(); }
+        void setValueAsString (const juce::String&) override      {}
+    private:
+        std::function<juce::String()> say;
+    };
+
+    std::unique_ptr<juce::AccessibilityHandler> drawingHandler (juce::Component& c, std::function<juce::String()> words)
+    {
+        return std::make_unique<juce::AccessibilityHandler> (c, juce::AccessibilityRole::image, juce::AccessibilityActions(),
+                                                             juce::AccessibilityHandler::Interfaces { std::make_unique<DrawingInWords> (std::move (words)) });
+    }
+
+    void tellScreenReader (juce::Component& c)
+    {
+        if (auto* h = c.getAccessibilityHandler())
+            h->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+    }
+}
+
+StepEditor::StepEditor (UiContext& c) : ctx (c)
+{
+    setTitle ("S1 steps");
+    setDescription ("Drawn with the mouse");
+    setComponentID ("stepEditor");
+    ctx.addListener (this);
+    pat = ctx.patch().lfos.seq[0];
+    setTooltip ("Drag across the bars to draw the steps. Shift snaps to the grid. Double-click a bar to reset it. "
+                "Click the marks under the bars to slide into a step.");
+}
+
+StepEditor::~StepEditor()
+{
+    ctx.removeListener (this);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> StepEditor::createAccessibilityHandler()
+{
+    return drawingHandler (*this, [this] { return spoken(); });
+}
+
+juce::String StepEditor::spoken() const
+{
+    const int n = numSteps();
+    juce::StringArray steps;
+    for (int i = 0; i < n; ++i)
+    {
+        juce::String s = juce::String (i + 1) + ": " + juce::String (juce::roundToInt (pat.value[i] * 100.0f)) + "%";
+        if (pat.chance[i] < 0.995f) s << ", chance " << juce::roundToInt (pat.chance[i] * 100.0f) << "%";
+        if (pat.slide[i])           s << ", slides";
+        steps.add (s);
+    }
+    return juce::String (n) + " steps. " + steps.joinIntoString ("; ");
+}
+
+void StepEditor::setSeq (int index)
+{
+    seq = juce::jlimit (0, cno::kNumSeqs - 1, index);
+    setTitle ("S" + juce::String (seq + 1) + " steps");
+    drag = Drag::None;
+    pointer.release();
+    hoverStep = -1;
+    pat = ctx.patch().lfos.seq[seq];
+    shownSteps = numSteps();
+    repaint();
+}
+
+void StepEditor::setPattern (const cno::SeqPattern& p)
+{
+    pat = p;
+    commit();
+}
+
+namespace
+{
+    bool samePattern (const cno::SeqPattern& a, const cno::SeqPattern& b)
+    {
+        for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+            if (! juce::exactlyEqual (a.value[i], b.value[i]) || ! juce::exactlyEqual (a.chance[i], b.chance[i]) || a.slide[i] != b.slide[i])
+                return false;
+        return true;
+    }
+}
+
+void StepEditor::patchChanged()
+{
+    const auto& now = ctx.patch().lfos.seq[seq];
+    if (drag != Drag::None)
+    {
+        if (samePattern (now, sent))
+            return;                         // the stroke's own steps, coming back
+        // Something else changed the pattern while it was being drawn (a preset loaded, an undo):
+        // the stroke ends there. Its next move used to write the old pattern back over the new.
+        drag = Drag::None;
+        pointer.release();
+    }
+    pat = now;
+    repaint();
+    tellScreenReader (*this);
+}
+
+void StepEditor::commit()
+{
+    sent = pat;
+    ctx.proc.setSeqPattern (seq, pat);
+    repaint();
+    tellScreenReader (*this);
+}
+
+int StepEditor::numSteps() const
+{
+    return juce::jlimit (1, cno::kMaxSeqSteps, juce::roundToInt (ctx.value (cno::seqParam (seq, cno::SeqP::Steps))));
+}
+
+void StepEditor::tick()
+{
+    const int step = ctx.display().seqStep[seq].load (std::memory_order_relaxed);
+    const int n = numSteps();
+    if (step != liveStep || n != shownSteps)
+    {
+        liveStep = step;
+        shownSteps = n;
+        repaint();
+    }
+}
+
+juce::Rectangle<float> StepEditor::barArea() const
+{
+    return getLocalBounds().toFloat().withTrimmedTop (16.0f).withTrimmedBottom (14.0f);
+}
+
+juce::Rectangle<float> StepEditor::slideRow() const
+{
+    const auto b = getLocalBounds().toFloat();
+    return { b.getX(), b.getBottom() - 13.0f, b.getWidth(), 11.0f };
+}
+
+juce::Rectangle<float> StepEditor::switchBox (bool chance) const
+{
+    const float w = 46.0f;
+    const float right = (float) getWidth();
+    return chance ? juce::Rectangle<float> (right - w, 0.0f, w, 13.0f) : juce::Rectangle<float> (right - 2.0f * w - 2.0f, 0.0f, w, 13.0f);
+}
+
+int StepEditor::stepAt (float x) const
+{
+    const auto a = barArea();
+    const float w = stepWidth();
+    if (! (w > 0.0f))
+        return 0;
+    return juce::jlimit (0, cno::kMaxSeqSteps - 1, (int) std::floor (juce::jlimit (-1.0f, (float) cno::kMaxSeqSteps, (x - a.getX()) / w)));
+}
+
+float StepEditor::levelAt (float y, bool snap) const
+{
+    const auto a = barArea();
+    if (chanceMode)
+    {
+        float c = juce::jlimit (0.0f, 1.0f, (a.getBottom() - y) / a.getHeight());
+        if (snap) c = std::round (c * 10.0f) / 10.0f;
+        return c;
+    }
+    float v = juce::jlimit (-1.0f, 1.0f, (a.getCentreY() - y) / (a.getHeight() * 0.5f));
+    if (snap) v = std::round (v * 8.0f) / 8.0f;
+    return v;
+}
+
+void StepEditor::setLevel (int step, float level)
+{
+    if (chanceMode) pat.chance[step] = level;
+    else            pat.value[step] = level;
+}
+
+void StepEditor::paint (juce::Graphics& g)
+{
+    const auto a = barArea();
+    const float sw = stepWidth();
+    const int n = shownSteps;
+
+    // grid: a dotted line every beat of four steps, the zero line, the floor
+    for (int i = 4; i < cno::kMaxSeqSteps; i += 4)
+        dottedDown (g, std::round (a.getX() + sw * (float) i), a.getY(), a.getBottom(), col::rule (i % 16 == 0 ? 0.35f : 0.2f));
+    g.setColour (col::rule (0.35f));
+    if (chanceMode) g.fillRect (a.getX(), a.getBottom() - 0.5f, sw * (float) n, 1.0f);
+    else            g.fillRect (a.getX(), std::round (a.getCentreY()) - 0.5f, sw * (float) n, 1.0f);
+    g.fillRect (0.0f, (float) getHeight() - 1.0f, (float) getWidth(), 1.0f);
+
+    // step numbers on the beats
+    for (int i = 0; i < cno::kMaxSeqSteps; i += 4)
+        drawValue (g, juce::String (i + 1), { a.getX() + sw * (float) i + 1.0f, 1.0f, sw * 3.0f, 12.0f },
+                   i < n ? col::slate : col::rule (0.35f), juce::Justification::centredLeft, 9.5f, Weight::Regular);
+
+    // the bars
+    for (int i = 0; i < cno::kMaxSeqSteps; ++i)
+    {
+        const bool on = i < n;
+        const bool playing = on && i == liveStep;
+        const bool hovered = i == hoverStep;
+        const float x = a.getX() + sw * (float) i + sw * 0.2f;
+        const float w = juce::jmax (2.0f, sw * 0.6f);
+        juce::Colour c = playing ? col::buoy : (on ? col::ink : col::rule (0.35f));
+
+        if (chanceMode)
+        {
+            const float h = juce::jmax (1.0f, pat.chance[i] * a.getHeight());
+            const juce::Rectangle<float> r (x, a.getBottom() - h, w, h);
+            g.setColour (c);
+            g.drawRect (r, hovered ? 1.6f : 1.0f);
+        }
+        else
+        {
+            const float y = a.getCentreY() - pat.value[i] * a.getHeight() * 0.5f;
+            const juce::Rectangle<float> r (x, juce::jmin (y, a.getCentreY()), w, juce::jmax (1.0f, std::abs (y - a.getCentreY())));
+            if (on && ! playing) c = c.withAlpha (0.35f + 0.65f * pat.chance[i]);
+            g.setColour (c);
+            g.fillRect (r);
+            if (hovered)
+            {
+                g.setColour (col::ink);
+                g.drawRect (r.expanded (1.0f), 1.0f);
+            }
+        }
+
+        // slide mark: an orange rising stroke when on, a short grey dash when off
+        const auto row = slideRow();
+        const float cx = a.getX() + sw * ((float) i + 0.5f);
+        if (pat.slide[i])
+        {
+            g.setColour (on ? col::buoy : col::rule (0.35f));
+            g.drawLine (a.getX() + sw * (float) i + 2.0f, row.getBottom() - 2.0f, a.getX() + sw * (float) (i + 1) - 2.0f, row.getY() + 2.0f, 1.3f);
+        }
+        else
+        {
+            g.setColour (on ? col::rule (0.45f) : col::rule (0.2f));
+            g.fillRect (cx - 2.0f, row.getCentreY() - 0.5f, 4.0f, 1.0f);
+        }
+    }
+
+    // the steps past STEPS are faded out
+    g.setColour (col::paper.withAlpha (0.45f));
+    g.fillRect (a.withLeft (a.getX() + sw * (float) n));
+
+    // the hovered step's value, top left after the numbers
+    if (hoverStep >= 0)
+    {
+        const juce::String v = chanceMode ? juce::String (juce::roundToInt (pat.chance[hoverStep] * 100.0f)) + " %"
+                                          : juce::String (pat.value[hoverStep], 2);
+        const auto box = juce::Rectangle<float> (switchBox (false).getX() - 112.0f, 0.0f, 108.0f, 14.0f);
+        g.setColour (col::paper);
+        g.fillRect (box);
+        drawValue (g, "STEP " + juce::String (hoverStep + 1) + "  " + v, box, col::ink, juce::Justification::centredRight, 10.0f);
+    }
+
+    // VALUE / CHANCE
+    for (const bool chance : { false, true })
+    {
+        const auto r = switchBox (chance);
+        const bool on = chance == chanceMode;
+        g.setColour (on ? col::ink : col::paper);
+        g.fillRect (r);
+        g.setColour (on ? col::ink : col::slate);
+        g.drawRect (r, 1.0f);
+        drawLabel (g, chance ? "CHANCE" : "VALUE", r, on ? col::paper : col::slate, juce::Justification::centred, 9.0f);
+    }
+}
+
+void StepEditor::mouseMove (const juce::MouseEvent& e)
+{
+    const bool inSwitch = switchBox (false).contains (e.position) || switchBox (true).contains (e.position);
+    const int step = (inSwitch || e.position.y < barArea().getY()) ? -1 : stepAt (e.position.x);
+    setMouseCursor (inSwitch ? juce::MouseCursor::PointingHandCursor
+                             : (slideRow().contains (e.position) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::CrosshairCursor));
+    if (step != hoverStep)
+    {
+        hoverStep = step;
+        repaint();
+    }
+}
+
+void StepEditor::mouseDown (const juce::MouseEvent& e)
+{
+    if (pointer.isOther (e))                // a second finger while one draws
+        return;
+    if (switchBox (false).contains (e.position)) { setEditingChance (false); return; }
+    if (switchBox (true).contains (e.position))  { setEditingChance (true); return; }
+    if (e.position.y < barArea().getY())
+        return;
+
+    const int step = stepAt (e.position.x);
+    lastStep = step;
+    pointer.hold (e);
+    if (slideRow().contains (e.position))
+    {
+        drag = Drag::Slides;
+        slideState = ! pat.slide[step];
+        pat.slide[step] = slideState;
+        commit();
+        return;
+    }
+
+    drag = Drag::Bars;
+    lastLevel = levelAt (e.position.y, e.mods.isShiftDown());
+    setLevel (step, lastLevel);
+    hoverStep = step;
+    commit();
+}
+
+void StepEditor::mouseDrag (const juce::MouseEvent& e)
+{
+    if (drag == Drag::None || pointer.isOther (e))
+        return;
+    const int step = stepAt (e.position.x);
+
+    if (drag == Drag::Slides)
+    {
+        bool changed = false;
+        for (int i = juce::jmin (step, lastStep); i <= juce::jmax (step, lastStep); ++i)
+            if (pat.slide[i] != slideState) { pat.slide[i] = slideState; changed = true; }
+        lastStep = step;
+        if (changed) commit();
+        return;
+    }
+
+    // fill every step between the last position and this one, so a quick stroke leaves no gaps
+    const float level = levelAt (e.position.y, e.mods.isShiftDown());
+    const int from = lastStep;
+    const int count = std::abs (step - from);
+    for (int k = 0; k <= count; ++k)
+    {
+        const int i = from + (step > from ? k : -k);
+        const float t = count == 0 ? 1.0f : (float) k / (float) count;
+        setLevel (i, lastLevel + (level - lastLevel) * t);
+    }
+    lastStep = step;
+    lastLevel = level;
+    hoverStep = step;
+    commit();
+}
+
+void StepEditor::mouseUp (const juce::MouseEvent& e)
+{
+    if (pointer.isOther (e))
+        return;
+    pointer.release();
+    drag = Drag::None;
+    repaint();
+}
+
+void StepEditor::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (e.position.y < barArea().getY() || slideRow().contains (e.position))
+        return;
+    setLevel (stepAt (e.position.x), chanceMode ? 1.0f : 0.0f);
+    commit();
+}
+
+// =============================================================================================
 LfoEditor::LfoEditor (UiContext& c) : ctx (c)
 {
+    setTitle ("LFO 1 shape");
+    setDescription ("Drawn with the mouse");
     ctx.addListener (this);
     shape = ctx.patch().lfos.shape[0];
     setTooltip ("Drag points to draw the shape. Drag a line to bend it. Double-click to add or remove a point. Shift snaps to the grid.");
@@ -749,9 +1171,24 @@ LfoEditor::~LfoEditor()
     ctx.removeListener (this);
 }
 
+std::unique_ptr<juce::AccessibilityHandler> LfoEditor::createAccessibilityHandler()
+{
+    return drawingHandler (*this, [this] { return spoken(); });
+}
+
+juce::String LfoEditor::spoken() const
+{
+    juce::StringArray points;
+    for (int i = 0; i < shape.numPoints; ++i)
+        points.add (juce::String (juce::roundToInt (shape.x[i] * 100.0f)) + "% along: " + juce::String (juce::roundToInt (shape.y[i] * 100.0f)) + "%"
+                    + (std::abs (shape.curve[i]) >= 0.002f ? ", bent" : ""));
+    return juce::String (shape.numPoints) + (shape.numPoints == 1 ? " point. " : " points. ") + points.joinIntoString ("; ");
+}
+
 void LfoEditor::setLfo (int index)
 {
     lfo = juce::jlimit (0, cno::kNumLfos - 1, index);
+    setTitle ("LFO " + juce::String (lfo + 1) + " shape");
     dragPoint = dragSegment = hoverPoint = hoverSegment = -1;
     shape = ctx.patch().lfos.shape[lfo];
     shownType = juce::roundToInt (ctx.value (cno::lfoParam (lfo, cno::LfoP::Type)));
@@ -770,6 +1207,7 @@ void LfoEditor::patchChanged()
     {
         shape = ctx.patch().lfos.shape[lfo];
         repaint();
+        tellScreenReader (*this);
     }
 }
 
@@ -777,6 +1215,7 @@ void LfoEditor::commit()
 {
     ctx.proc.setLfoShape (lfo, shape);
     repaint();
+    tellScreenReader (*this);
 }
 
 void LfoEditor::tick()
@@ -823,18 +1262,13 @@ int LfoEditor::segmentAt (juce::Point<float> p) const
 
 void LfoEditor::paint (juce::Graphics& g)
 {
-    fillDisplay (g, getLocalBounds().toFloat());
     const auto pl = plot();
-    const juce::Colour c = modColour (cno::ModSrc::Lfo1 + lfo);
+    const juce::Colour c = col::ink;
 
-    for (int i = 0; i <= 8; ++i)
-    {
-        g.setColour (i % 2 == 0 ? col::grid.brighter (0.12f) : col::grid);
-        g.fillRect (pl.getX() + pl.getWidth() * (float) i / 8.0f - 0.5f, pl.getY(), 1.0f, pl.getHeight());
-    }
-    g.setColour (col::grid);
-    for (int i = 0; i <= 4; ++i)
-        g.fillRect (pl.getX(), pl.getY() + pl.getHeight() * (float) i / 4.0f - 0.5f, pl.getWidth(), 1.0f);
+    for (int i = 1; i < 4; ++i)
+        dottedDown (g, std::round (pl.getX() + pl.getWidth() * (float) i / 4.0f), 0.0f, (float) getHeight(), col::rule (0.2f));
+    g.setColour (col::rule (0.35f));
+    g.fillRect (0.0f, (float) getHeight() - 2.0f, (float) getWidth(), 1.0f);
 
     if (shownType != cno::LfoType::Shape)
     {
@@ -864,15 +1298,14 @@ void LfoEditor::paint (juce::Graphics& g)
             previous = next;
         }
         g.setColour (c.withAlpha (0.75f));
-        g.fillPath (strokePath (path, 1.6f));
-        drawText (g, shownType == cno::LfoType::SampleHold ? "RANDOM STEPS" : "RANDOM GLIDE", pl.reduced (4.0f, 2.0f).removeFromTop (12.0f),
-                  col::textFaint, 9.5f, Weight::SemiBold, juce::Justification::centredLeft, 0.08f);
+        g.strokePath (path, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        drawLabel (g, shownType == cno::LfoType::SampleHold ? "Random steps" : "Random glide", pl.reduced (2.0f, 0.0f).removeFromTop (12.0f), col::slate);
         if (livePhase >= 0.0f)
         {
             const float value = ctx.display().lfoValue[lfo].load (std::memory_order_relaxed);
             const auto dot = toScreen (juce::jlimit (0.0f, 1.0f, livePhase), juce::jlimit (0.0f, 1.0f, value));
-            g.setColour (juce::Colours::white);
-            g.fillEllipse (dot.x - 2.6f, dot.y - 2.6f, 5.2f, 5.2f);
+            g.setColour (col::buoy);
+            g.fillRect (dot.x - 0.75f, 0.0f, 1.5f, (float) getHeight());
         }
         return;
     }
@@ -895,34 +1328,27 @@ void LfoEditor::paint (juce::Graphics& g)
     }
     path.lineTo (toScreen (shape.x[shape.numPoints - 1], shape.y[shape.numPoints - 1]));
 
-    juce::Path fill (path);
-    fill.lineTo (toScreen (shape.x[shape.numPoints - 1], 0.0f));
-    fill.lineTo (toScreen (shape.x[0], 0.0f));
-    fill.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.2f), 0.0f, pl.getY(), c.withAlpha (0.03f), 0.0f, pl.getBottom(), false));
-    g.fillPath (fill);
     g.setColour (c);
-    g.fillPath (strokePath (path, 1.7f));
+    g.strokePath (path, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
+    // where the LFO is now: an orange line through the whole height
     if (livePhase >= 0.0f)
     {
         const auto top = toScreen (livePhase, 1.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.18f));
-        g.fillRect (top.x - 0.5f, pl.getY(), 1.0f, pl.getHeight());
-        const auto dot = toScreen (livePhase, shape.eval (livePhase));
-        g.setColour (juce::Colours::white);
-        g.fillEllipse (dot.x - 2.6f, dot.y - 2.6f, 5.2f, 5.2f);
+        g.setColour (col::buoy);
+        g.fillRect (top.x - 0.75f, 0.0f, 1.5f, (float) getHeight());
     }
 
+    // the points: small squares, orange when they are being moved
     for (int i = 0; i < shape.numPoints; ++i)
     {
         const auto p = toScreen (shape.x[i], shape.y[i]);
         const bool active = i == hoverPoint || i == dragPoint;
-        const float r = active ? 4.6f : 3.2f;
-        g.setColour (col::display);
-        g.fillEllipse (p.x - r - 1.5f, p.y - r - 1.5f, r * 2.0f + 3.0f, r * 2.0f + 3.0f);
-        g.setColour (active ? col::text : c);
-        g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
+        const auto r = juce::Rectangle<float> (active ? 6.0f : 4.5f, active ? 6.0f : 4.5f).withCentre (p);
+        g.setColour (active ? col::buoy : col::paper);
+        g.fillRect (r);
+        g.setColour (active ? col::buoy : col::ink);
+        g.drawRect (r, 1.2f);
     }
 }
 
@@ -1049,6 +1475,7 @@ void Scope::tick()
         peak = juce::jmax (peak, std::abs (buffer[i]));
     }
 
+    shownPeak = juce::jmax (peak, shownPeak * 0.9f);
     if (peak < 1.0e-4f)
     {
         if (! silent)
@@ -1085,11 +1512,20 @@ void Scope::tick()
 void Scope::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    fillDisplay (g, b);
-    const auto pl = b.reduced (5.0f, 4.0f);
+
+    // "OUTPUT  -6.2 dB" above the trace
+    const float db = 20.0f * std::log10 (juce::jmax (1.0e-5f, shownPeak));
+    drawLabel (g, "Output", b.withHeight (14.0f), col::slate);
+    drawValue (g, silent ? juce::String::fromUTF8 ("\xe2\x88\x92inf") : (db < 0.0f ? juce::String::fromUTF8 ("\xe2\x88\x92") : juce::String())
+                       + juce::String (std::abs (db), 1) + " dB",
+               b.withHeight (14.0f), col::ink);
+
+    const auto pl = b.withTrimmedTop (20.0f).withTrimmedBottom (2.0f);
+    g.setColour (col::rule (0.3f));
+    g.fillRect (pl.getX(), pl.getBottom(), pl.getWidth(), 1.0f);
+
     const float mid = pl.getCentreY(), amp = pl.getHeight() * 0.5f;
     const int columns = (int) points.size() / 2;
-
     juce::Path path;
     for (int i = 0; i < columns; ++i)
     {
@@ -1099,8 +1535,8 @@ void Scope::paint (juce::Graphics& g)
         if (i == 0) path.startNewSubPath (x, lowY); else path.lineTo (x, i % 2 == 0 ? lowY : highY);
         path.lineTo (x, i % 2 == 0 ? highY : lowY);
     }
-    g.setColour (silent ? col::textFaint.withAlpha (0.6f) : col::accent);
-    g.fillPath (strokePath (path, 1.3f));
+    g.setColour (silent ? col::rule (0.4f) : col::ink);
+    g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 // =============================================================================================
@@ -1142,32 +1578,26 @@ void Meter::paint (juce::Graphics& g)
         return juce::jlimit (0.0f, 1.0f, (db + 54.0f) / 54.0f) * b.getWidth();
     };
 
-    const float barH = 4.0f, gap = 3.0f, top = b.getCentreY() - barH - gap * 0.5f - 2.0f;
+    // two hairline bars, left and right; the limiter's gain reduction in orange from the right
+    const float barH = 3.0f, gap = 4.0f;
     for (int c = 0; c < 2; ++c)
     {
-        const juce::Rectangle<float> bar (b.getX(), top + (float) c * (barH + gap), b.getWidth(), barH);
-        g.setColour (col::control);
-        g.fillRoundedRectangle (bar, 2.0f);
-        const float w = xOf (level[c]);
-        if (w > 1.0f)
-        {
-            g.setColour (level[c] > 0.966f ? col::warn : col::accent);
-            g.fillRoundedRectangle (bar.withWidth (w), 2.0f);
-        }
+        const juce::Rectangle<float> bar (b.getX(), b.getY() + (float) c * (barH + gap), b.getWidth(), barH);
+        g.setColour (col::ink.withAlpha (0.13f));
+        g.fillRect (bar);
+        g.setColour (level[c] > 0.966f ? col::buoy : col::ink);
+        g.fillRect (bar.withWidth (xOf (level[c])));
         if (hold[c] > 1.0e-3f)
         {
-            g.setColour (col::text.withAlpha (0.8f));
-            g.fillRect (juce::jmin (b.getRight() - 1.5f, b.getX() + xOf (hold[c])), bar.getY(), 1.5f, barH);
+            g.setColour (col::ink);
+            g.fillRect (juce::jmin (b.getRight() - 1.5f, b.getX() + xOf (hold[c])), bar.getY() - 1.0f, 1.5f, barH + 2.0f);
         }
-    }
-
-    // limiter gain reduction: grows from the right
-    const juce::Rectangle<float> gr (b.getX(), top + 2.0f * (barH + gap), b.getWidth(), 2.0f);
-    if (reduction > 0.1f)
-    {
-        const float w = juce::jlimit (0.0f, 1.0f, reduction / 12.0f) * b.getWidth();
-        g.setColour (col::warn.withAlpha (0.9f));
-        g.fillRoundedRectangle (gr.withLeft (gr.getRight() - w), 1.0f);
+        if (reduction > 0.1f)
+        {
+            const float w = juce::jlimit (0.0f, 1.0f, reduction / 12.0f) * b.getWidth();
+            g.setColour (col::buoy);
+            g.fillRect (bar.withLeft (bar.getRight() - w));
+        }
     }
 }
 

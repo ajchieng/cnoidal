@@ -21,4 +21,8 @@ const FactoryTableInfo& factoryTableInfo (int index) noexcept;
 int findFactoryTable (const std::string& name) noexcept;            // -1 when unknown
 std::shared_ptr<Wavetable> buildFactoryTable (int index);
 
+// One frame of a factory table, made alone (a whole table takes much longer): Wavetable::kFrameSize
+// samples into `out`, as the built table holds that frame up to its level. For pictures of tables.
+bool renderFactoryFrame (int index, int frame, float* out);
+
 } // namespace cno

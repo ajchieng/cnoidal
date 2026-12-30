@@ -13,9 +13,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SRC="${1:-build}/Cnoidal_artefacts/Release"
+DIR="${1:-build}"
+SRC="$DIR/Cnoidal_artefacts/Release"
 DEST="$HOME/Library/Audio/Plug-Ins"
-[ -d "$SRC" ] || { echo "Nothing built in $SRC. Run scripts/build.sh first."; exit 1; }
+[ -d "$SRC" ] && [ -f "$DIR/cnoidal-identity.sh" ] || { echo "Nothing built in $DIR. Run scripts/build.sh first."; exit 1; }
+. "$DIR/cnoidal-identity.sh"
+NAME="$CNOIDAL_PRODUCT_NAME"
 
 install_one() {      # <built bundle> <destination folder>
     [ -e "$1" ] || { echo "  skipped $(basename "$1") (not built)"; return; }
@@ -28,8 +31,8 @@ install_one() {      # <built bundle> <destination folder>
     echo "  installed $2/$(basename "$1")"
 }
 
-install_one "$SRC/AU/Cnoidal.component" "$DEST/Components"
-install_one "$SRC/VST3/Cnoidal.vst3"    "$DEST/VST3"
-install_one "$SRC/CLAP/Cnoidal.clap"    "$DEST/CLAP"
+install_one "$SRC/AU/$NAME.component" "$DEST/Components"
+install_one "$SRC/VST3/$NAME.vst3"    "$DEST/VST3"
+install_one "$SRC/CLAP/$NAME.clap"    "$DEST/CLAP"
 
-echo "Done. If Logic does not list Cnoidal, restart it; macOS rescans Audio Units when a host starts."
+echo "Done. If Logic does not list $NAME, restart it; macOS rescans Audio Units when a host starts."

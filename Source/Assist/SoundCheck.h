@@ -1,0 +1,30 @@
+// Cnoidal - checks on a finished sound that need no listening.
+//
+// The factory bank holds every one of its presets to a few rules, so that a slip cannot ship.
+// They live here so that a generated sound can be held to the same ones.
+#pragma once
+
+#include "Plugin/Patch.h"
+
+namespace cnoidal::assist
+{
+
+// The factory bank's rules, in the order the bank checks them: a description, macros that are
+// named exactly when they do something and are mentioned in the description, no modulation
+// without depth and none into a module that is switched off. Empty when the sound passes.
+juce::StringArray bankRuleProblems (const Patch& patch, const cno::ParamValues& values);
+
+// Takes out routes that a change has left with nothing to move: ones the sound had before
+// (`before` is its modulation as it was), untouched by the change, into a module the change
+// switched off. Asking a model to remove them costs a whole further answer, and there is only one
+// thing to do with them. A route the change itself wrote stays, to be reported by the rules
+// above: its author may have meant to switch the module on. A macro that only moved what went
+// loses its name, and its clause in the notes when they are written the way the bank writes them
+// ("M1 cutoff, M2 space."). Returns one line per thing removed.
+juce::StringArray dropLeftoverRoutes (Patch& patch, const cno::ParamValues& values, const cno::ModMatrix& before);
+
+// Further slips a generated sound can make that no factory preset does: nothing switched on to
+// make sound, or cross modulation from a source that is off.
+juce::StringArray designProblems (const Patch& patch, const cno::ParamValues& values);
+
+} // namespace cnoidal::assist

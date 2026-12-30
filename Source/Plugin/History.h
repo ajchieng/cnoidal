@@ -7,6 +7,9 @@
 #include "Patch.h"
 
 #include <deque>
+#include <functional>
+#include <memory>
+#include <vector>
 
 namespace cnoidal
 {
@@ -17,6 +20,14 @@ struct ParamChange
     float before = 0.0f, after = 0.0f;         // real values
 };
 
+// A whole sound kept aside: the other side of A/B compare.
+struct KeptSound
+{
+    Patch patch;
+    std::vector<float> values;                 // every parameter, real values
+    bool user = false, modified = false;       // from the user's folder; changed since it was loaded or saved
+};
+
 struct Edit
 {
     juce::String name;                         // shown to the user: "Filter 1 Cutoff", "Modulation", "Load preset"
@@ -25,11 +36,18 @@ struct Edit
 
     bool hasPatch = false;                     // patchBefore / patchAfter are filled in
     bool isLoad = false;                       // a whole new sound: put back as it was, name and all
-    bool sticky = false;                       // from a MIDI controller: joins the same parameter's last move however old it is
+    bool sticky = false;                       // joins the last edit of the same key however old it is, until a click or an undo:
+                                               // a MIDI controller's moves, typing in Author and Notes
     Patch patchBefore, patchAfter;
     bool userBefore = false, userAfter = false;
     bool modifiedBefore = false, modifiedAfter = false;
     juce::uint32 time = 0;
+
+    // A/B compare: which side was playing, and the sound kept on the other side, before and after.
+    // Such a step never joins another.
+    bool compare = false;
+    int slotBefore = 0, slotAfter = 0;
+    std::shared_ptr<const KeptSound> otherBefore, otherAfter;
 };
 
 class EditHistory
@@ -59,8 +77,13 @@ public:
     // and the other states it has been through (back to where it was loaded) are not.
     void markSaved();
 
+    // Milliseconds, for deciding which edits belong together. Tests give a clock of their own, so
+    // they can step time forward instead of waiting for it. Empty: the system's clock.
+    std::function<juce::uint32()> clock;
+
 private:
     void trim();
+    juce::uint32 now() const                    { return clock ? clock() : juce::Time::getMillisecondCounter(); }
 
     std::deque<Edit> undoStack, redoStack;      // newest at the back
     bool boundary = true, held = false;

@@ -30,15 +30,19 @@ constexpr int kNumOscs         = 3;
 constexpr int kNumFilters      = 2;
 constexpr int kNumEnvs         = 4;
 constexpr int kNumLfos         = 4;
-constexpr int kNumMacros       = 4;
+constexpr int kNumSeqs         = 2;
+constexpr int kMaxSeqSteps     = 32;
+constexpr int kNumMacros       = 8;
 constexpr int kMaxOversample   = 4;
 constexpr int kControlBlock    = 16;                              // host samples per control tick
 constexpr int kMaxEngineBlock  = kControlBlock * kMaxOversample;  // engine samples per control tick
 constexpr int kMaxChunk        = 256;                             // host samples per internal chunk
 
 // --------------------------------------------------------------------------------------------
-inline float clamp (float v, float lo, float hi) noexcept { return v < lo ? lo : (v > hi ? hi : v); }
-inline float clamp01 (float v) noexcept                   { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+// Written so that a value which is not a number comes back as the lower bound: every comparison
+// with a NaN is false, and the usual "v < lo ? lo : ..." hands it straight through.
+inline float clamp (float v, float lo, float hi) noexcept { return v > lo ? (v < hi ? v : hi) : lo; }
+inline float clamp01 (float v) noexcept                   { return v > 0.0f ? (v < 1.0f ? v : 1.0f) : 0.0f; }
 inline float lerp (float a, float b, float t) noexcept    { return a + (b - a) * t; }
 inline int   clampi (int v, int lo, int hi) noexcept      { return v < lo ? lo : (v > hi ? hi : v); }
 

@@ -1,5 +1,5 @@
 // Cnoidal - a patch: everything in a sound that is not a host parameter (modulation routes, LFO
-// shapes, effect order, wavetable and sample choices), plus its conversion to and from the JSON
+// shapes, the effects rack, wavetable and sample choices), plus its conversion to and from the JSON
 // used for presets and for the state saved in a session.
 #pragma once
 
@@ -16,7 +16,7 @@ struct OscSource
 {
     // "factory:<name>" or "user:<name>" (stored inside the patch)
     juce::String table  { "factory:Basic Shapes" };
-    // "factory:<name>" or "file:<absolute path>"
+    // "factory:<name>" or "sample:<path inside Library::sampleDir()>" (older sounds: "file:<path>")
     juce::String sample { "factory:Analog Strings" };
 };
 
@@ -24,11 +24,20 @@ struct Patch
 {
     juce::String name { "Init" }, author, category { "Templates" }, notes;
 
+    // The factory bank's grouping: the pack a sound came in ("Low End") and words to find it by
+    // ("warm", "techno"). Both are left out of the file when empty, so a sound without them is
+    // written exactly as before they existed.
+    juce::String pack;
+    juce::StringArray tags;
+
     cno::ModMatrix matrix;
     cno::LfoShapes lfos;
-    cno::FxOrder   fxOrder;
+    cno::FxRack    fxRack;
+    // The order of the eleven effects of 1.0 to 1.2, written beside the rack for those builds:
+    // as a sound from them had it, with the rack's own members moved to run as the rack runs.
+    uint8_t        fxLegacy[cno::kFxLegacy] {};
     OscSource      osc[cno::kNumOscs];
-    juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4" };
+    juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "MACRO 5", "MACRO 6", "MACRO 7", "MACRO 8" };
     std::map<juce::String, cno::WavetablePtr> userTables;     // imported wavetables, by name
 
     // values: kNumParams real parameter values.
@@ -44,7 +53,28 @@ struct Patch
     bool sameAs (const Patch& other) const noexcept;
     static void applyDifference (const Patch& from, const Patch& to, Patch& target);
 
+    // Whether data says this version cannot read it without loss: a newer format, or a "reader"
+    // above this format. A later version writes "reader" (the oldest format that reads its data
+    // in full) whenever it saves something an older version would drop, so that this one keeps
+    // such a sound as it came instead of playing and saving a part of it.
+    static bool needsNewerReader (const juce::var& data);
+
+    // The parts of data this version does not know, each named: parameters, choices, modulation
+    // sources and targets, effects and other keys that only a later version writes, and lists
+    // longer than this version has room for. Empty for anything this version or an earlier one
+    // wrote. fromVar skips them; the caller decides what to keep and what to tell.
+    static juce::StringArray unknownParts (const juce::var& data);
+
+    // The rack for a sound from before there was one, whose effects all ran in `order` (n of them):
+    // those that are on, then those set away from their defaults, then those of a new sound's
+    // rack, eight at most, in `order`'s sequence. It sounds the same, as an effect that is off
+    // does nothing.
+    static cno::FxRack rackFromOrder (const uint8_t* order, int n, const float* values);
+
+    Patch() { std::copy (cno::fxUsualOrder(), cno::fxUsualOrder() + cno::kFxLegacy, fxLegacy); }
+
     static constexpr int kFormatVersion = 1;
+    static constexpr int kMaxTags = 32, kMaxTagLength = 40;         // more, or longer, in a file are dropped
 };
 
 } // namespace cnoidal

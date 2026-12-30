@@ -5,7 +5,7 @@ namespace cno
 
 // =============================================================================================
 std::shared_ptr<SampleData> SampleData::create (std::string name, std::string source, double sampleRate,
-                                                const float* left, const float* right, int numFrames)
+                                                const float* left, const float* right, int numFrames, bool seamless)
 {
     auto s = std::make_shared<SampleData>();
     s->name = std::move (name);
@@ -20,8 +20,23 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
         s->ch[0][c].assign ((size_t) s->numFrames + 2 * kPad, 0.0f);
         if (src != nullptr)
             for (int i = 0; i < s->numFrames; ++i)
-                s->ch[0][c][(size_t) (i + kPad)] = std::isfinite (src[i]) ? src[i] : 0.0f;
+                s->ch[0][c][(size_t) (i + kPad)] = std::isfinite (src[i]) ? clamp (src[i], -kMaxLevel, kMaxLevel) : 0.0f;   // a float file can hold anything
     }
+
+    // The guards around a seamless loop hold the audio from its other end, so a read across the
+    // seam interpolates between real neighbours and not towards silence.
+    s->seamless = seamless && s->numFrames >= 2 * kPad;
+    const auto wrapGuards = [s] (std::vector<float>& v, int frames)
+    {
+        if (! s->seamless || frames < kPad) return;
+        for (int g = 0; g < kPad; ++g)
+        {
+            v[(size_t) g] = v[(size_t) (frames + g)];                   // before the start: the end
+            v[(size_t) (frames + kPad + g)] = v[(size_t) (kPad + g)];   // after the end: the start
+        }
+    };
+    for (int c = 0; c < s->numChannels; ++c)
+        wrapGuards (s->ch[0][c], s->numFrames);
 
     // Octave-reduced copies: a linear-phase low-pass (Kaiser-windowed sinc, pass band to 0.19 fs,
     // stop band from 0.25 fs) followed by dropping every other frame.
@@ -51,6 +66,7 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
     }();
 
     int length = s->numFrames;
+    std::vector<float> round;                                           // a seamless level with M frames of its other end on each side
     while (s->numMips < kMaxMips && length >= 64)
     {
         const int k = s->numMips;
@@ -61,14 +77,36 @@ std::shared_ptr<SampleData> SampleData::create (std::string name, std::string so
             auto& out = s->ch[k][c];
             out.assign ((size_t) half + 2 * kPad, 0.0f);
             const int inSize = (int) in.size();
-            for (int i = 0; i < half; ++i)
+            if (s->seamless)                                            // round the seam: the filter reaches into the other end
             {
-                const int centre = 2 * i + kPad;
-                const int lo = std::max (0, centre - M), hi = std::min (inSize - 1, centre + M);
-                float acc = 0.0f;
-                for (int j = lo; j <= hi; ++j) acc += in[(size_t) j] * fir[(size_t) (j - centre + M)];
-                out[(size_t) (i + kPad)] = acc;
+                // length >= 64 > M, so one turn round the loop is enough on either side.
+                round.resize ((size_t) (length + 2 * M));
+                for (int j = 0; j < length + 2 * M; ++j)
+                {
+                    int at = j - M;
+                    if (at < 0) at += length; else if (at >= length) at -= length;
+                    round[(size_t) j] = in[(size_t) (at + kPad)];
+                }
+                for (int i = 0; i < half; ++i)
+                {
+                    const float* x = round.data() + 2 * i;              // frame 2i - M of the loop
+                    float acc = 0.0f;
+                    for (int t = 0; t < taps; ++t) acc += x[t] * fir[(size_t) t];
+                    out[(size_t) (i + kPad)] = acc;
+                }
             }
+            else
+            {
+                for (int i = 0; i < half; ++i)
+                {
+                    const int centre = 2 * i + kPad;
+                    float acc = 0.0f;
+                    const int lo = std::max (0, centre - M), hi = std::min (inSize - 1, centre + M);
+                    for (int j = lo; j <= hi; ++j) acc += in[(size_t) j] * fir[(size_t) (j - centre + M)];
+                    out[(size_t) (i + kPad)] = acc;
+                }
+            }
+            wrapGuards (out, half);
         }
         length = half;
         ++s->numMips;
@@ -115,6 +153,14 @@ void UnisonLayout::compute (int voices, float detune, float blend) noexcept
 }
 
 // =============================================================================================
+// floor for the hot loops: a truncation and a correction (std::floor is a library call on x86-64
+// built without SSE 4.1). For |x| below 2^31.
+inline float fastFloor (float x) noexcept
+{
+    const float t = (float) (int) x;
+    return t > x ? t - 1.0f : t;
+}
+
 namespace
 {
 inline float warpSlope (int mode, float a) noexcept
@@ -193,7 +239,7 @@ inline float applyWarp (int mode, float p, float a, float steps, float& gain) no
             return p;
 
         case WarpMode::Quantize:
-            return std::floor (p * steps) / steps;
+            return fastFloor (p * steps) * (1.0f / steps);
 
         default: break;
     }
@@ -205,6 +251,18 @@ inline float polyBlep (float t, float dt) noexcept
     if (t < dt)        { t /= dt; return t + t - t * t - 1.0f; }
     if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
     return 0.0f;
+}
+
+// The same for a corner (a sudden change of slope rather than of value): polyBLEP integrated,
+// (1 - |x|)^3 / 6 within a sample of the corner, x being the distance in samples. `d` is the
+// phase from the corner, `dt` the phase step per sample. Multiplied by the change of slope per sample.
+inline float polyBlamp (float d, float dt) noexcept
+{
+    d -= std::floor (d + 0.5f);
+    const float x = std::abs (d) / dt;
+    if (x >= 1.0f) return 0.0f;
+    const float y = 1.0f - x;
+    return y * y * y * (1.0f / 6.0f);
 }
 
 struct HannTable
@@ -254,6 +312,18 @@ inline float harmonicsUnderFm (float lim, float carrier, float modInc, float dep
 // it is usually costs one read of the table and not two.
 constexpr float kOneCopyUntil = 0.75f;
 inline float brighterShare (float past) noexcept { return clamp01 ((1.0f - past) * (1.0f / (1.0f - kOneCopyUntil))); }
+
+// POSITION in frames, from 0 to the last. One within a hair of a whole frame is taken as on it. A
+// piece of a block (WavetableOsc::render) ends on whole frame k, handed over as k / last, and back
+// in frames that has to be k exactly: it decides which pair of frames the piece plays. The product
+// can come out a hair either side of k, the more so as the compiler may fuse it into what is done
+// with it next (-ffp-contract=fast); built with the thread sanitizer, every upward crossing stepped.
+inline float framesAt (float pos, int numFrames) noexcept
+{
+    const float at = clamp01 (pos) * (float) (numFrames - 1);
+    const float whole = std::round (at);
+    return std::abs (at - whole) < 1.0e-4f ? whole : at;
+}
 } // namespace
 
 // =============================================================================================
@@ -364,7 +434,7 @@ struct WaveReader
     template <int Use>
     float at (float p, float frameMix, float brightMix) const noexcept
     {
-        return within<Use> (p - std::floor (p), frameMix, brightMix);
+        return within<Use> (p - fastFloor (p), frameMix, brightMix);
     }
 };
 } // namespace
@@ -420,6 +490,59 @@ void WavetableOsc::noteOn (float startPhase, float randomAmount, uint32_t seed) 
 
 void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Settings& s) noexcept
 {
+    // A block reads one pair of neighbouring frames. A position that crosses from one frame to the
+    // next within the block (an envelope or a fast LFO on POSITION) is therefore played in pieces,
+    // each within one pair, so the morph moves on smoothly instead of jumping at every crossing.
+    if (! fresh && ! inPiece && s.table != nullptr && n > 1 && s.table->numFrames() > 1)
+    {
+        const float last = (float) (s.table->numFrames() - 1);
+        const float from = posPrev, to = framesAt (s.pos, s.table->numFrames());
+        const int crossings = std::abs ((int) std::floor (to) - (int) std::floor (from));
+        if (crossings > 0 && std::abs (to - from) > 1.0e-6f)
+        {
+            constexpr int kMostPieces = 8;
+            float targets[kMostPieces];
+            int pieces = 0;
+            if (crossings < kMostPieces)
+            {
+                const float dir = to > from ? 1.0f : -1.0f;
+                for (float k = dir > 0.0f ? std::floor (from) + 1.0f : std::ceil (from) - 1.0f; (to - k) * dir > 0.0f && pieces < kMostPieces - 1; k += dir)
+                    targets[pieces++] = k;
+            }
+            else
+                for (int j = 1; j < kMostPieces; ++j)
+                    targets[pieces++] = from + (to - from) * (float) j / (float) kMostPieces;
+            targets[pieces++] = to;
+
+            // Each piece also takes its share of every other ramp the block makes (level, pan,
+            // pitch, warp, FM and AM depth): given the block's targets, the first piece did all of
+            // the tick's change and the rest of it stayed flat, a zipper at the rate of the crossings.
+            inPiece = true;
+            int done = 0;
+            for (int j = 0; j < pieces && done < n; ++j)
+            {
+                int end = j == pieces - 1 ? n : (int) std::lround ((targets[j] - from) / (to - from) * (float) n);
+                end = clampi (end, done + 1, n - (pieces - 1 - j > 0 ? 1 : 0));
+                const float t = (float) end / (float) n;
+                const auto along = [t] (float a, float b) { return a + (b - a) * t; };
+                Settings piece = s;
+                piece.pos = targets[j] / last;
+                piece.freq = blockStart.freq > 0.0f && s.freq > 0.0f ? blockStart.freq * std::pow (s.freq / blockStart.freq, t) : s.freq;
+                piece.level = along (blockStart.level, s.level);
+                piece.pan = along (blockStart.pan, s.pan);
+                piece.width = along (blockStart.width, s.width);
+                piece.warp = along (blockStart.warp, s.warp);
+                piece.xmod = along (blockStart.xmod, s.xmod);
+                if (s.xmodSignal != nullptr) piece.xmodSignal = s.xmodSignal + done;
+                render (outL + done, outR + done, raw + done, end - done, piece);
+                done = end;
+            }
+            inPiece = false;
+            blockStart = { s.freq, s.level, s.pan, s.width, s.warp, s.xmod };
+            return;
+        }
+    }
+
     std::fill (outL, outL + n, 0.0f);
     std::fill (outR, outR + n, 0.0f);
     std::fill (raw, raw + n, 0.0f);
@@ -433,15 +556,28 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
         layout.compute (voices, s.detune, s.blend);
         if (! fresh && old >= 1 && voices > old)        // voices added while the note sounds; a new note set its own phases
             for (int u = old; u < voices; ++u) { phase[u] = rng.nextU32(); inc[u] = 0; gL[u] = gR[u] = 0.0f; }
+        // Voices taken away while the note sounds go on for 5 ms more, their level going to nothing
+        // (stopped between two samples, they clicked). The layout keeps their pitch and place in the
+        // stereo field: compute() leaves the entries above `voices` alone.
+        dropping.layoutChanged (fresh, old, voices);
         layoutVoices = voices; layoutDetune = s.detune; layoutBlend = s.blend;
     }
 
     const Wavetable& wt = *s.table;
     const int numFrames = wt.numFrames();
-    const float posAbs = clamp01 (s.pos) * (float) (numFrames - 1);
-    const int fA = std::min ((int) posAbs, numFrames - 1);
+    const float posAbs = framesAt (s.pos, numFrames);
+    int fA = std::min ((int) posAbs, numFrames - 1);
+    float fracEnd = posAbs - (float) fA;
+    // Coming up onto a whole frame k (a piece ends on one at every upward crossing, and the top of
+    // the table is one), the block is still in the pair below it and ends there with the morph
+    // whole. Taken as the start of the pair above, frame k would play from the block's first
+    // sample: a step at every upward crossing. (Coming down onto k is already in its own pair.)
+    if (! fresh && fA > 0 && fracEnd == 0.0f && posPrev < posAbs)
+    {
+        --fA;
+        fracEnd = 1.0f;
+    }
     const int fB = std::min (fA + 1, numFrames - 1);
-    const float fracEnd = posAbs - (float) fA;
     const float fracStart = fresh ? fracEnd : clamp (posPrev - (float) fA, 0.0f, 1.0f);
     const bool single = (fA == fB) || (fracEnd == 0.0f && fracStart == 0.0f);
     const float inv = 1.0f / (float) n;
@@ -472,7 +608,9 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
     const float modIncBase = ownPitch ? baseInc : std::min (s.xmodFreq * invSr, 0.5f);
     const float tail = fmEnd > 0.0f ? fmTail (lim, std::max (baseInc * slope, 1.0e-9f), modIncBase, fmEnd) : 0.0f;
 
-    for (int u = 0; u < voices; ++u)
+    const int playing = std::max (voices, dropping.count);
+    const float leaving = dropping.fade (n, sr);
+    for (int u = 0; u < playing; ++u)
     {
         const float incF = std::min (baseInc * layout.ratio[u], 0.49f);
         const uint32_t incT = (uint32_t) ((double) incF * 4294967296.0);
@@ -485,8 +623,9 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
 
         float pl, pr;
         panGains (s.pan + layout.panPos[u] * s.width, pl, pr);
-        const float tL = s.level * layout.gain[u] * pl, tR = s.level * layout.gain[u] * pr;
-        const float gm = layout.gain[u];
+        const float gu = layout.gain[u] * (u >= voices ? leaving : 1.0f);
+        const float tL = s.level * gu * pl, tR = s.level * gu * pr;
+        const float gm = gu;
         float gl = fresh ? tL : gL[u], gr = fresh ? tR : gR[u];
         const float dgl = (tL - gl) * inv, dgr = (tR - gr) * inv;
 
@@ -504,12 +643,31 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
             const uint32_t mask = (1u << shift) - 1u;
             const float scale = 1.0f / (float) (1u << shift);
 
+            // Below about 70 kHz the top octave a copy holds can be heard. Within a quarter of an
+            // octave of the point where the next, darker copy takes over, the two are mixed, so a
+            // bend, a glide or vibrato across it does not drop that octave at once.
+            float darker = 0.0f;
+            if (sr < 70000.0f && strict < Wavetable::kNumMips - 1)
+            {
+                const float toNext = (float) strict - std::log2 (1024.0f * carrier / lim);
+                if (toNext < 0.25f)
+                    darker = 1.0f - std::max (0.0f, toNext) * 4.0f;
+            }
+            const auto& next = wt.mip (darker > 0.0f ? strict + 1 : strict);
+            const float* na = next.frame (fA);
+            const float* nb = next.frame (fB);
+            const int nShift = 32 - next.bits;
+            const uint32_t nMask = (1u << nShift) - 1u;
+            const float nScale = 1.0f / (float) (1u << nShift);
+
             if (single)
             {
                 for (int i = 0; i < n; ++i)
                 {
                     ph += ic; ic += (uint32_t) dInc;
-                    const float v = hermite (a + (ph >> shift), (float) (ph & mask) * scale);
+                    float v = hermite (a + (ph >> shift), (float) (ph & mask) * scale);
+                    if (darker > 0.0f)
+                        v += (hermite (na + (ph >> nShift), (float) (ph & nMask) * nScale) - v) * darker;
                     gl += dgl; gr += dgr;
                     outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
                 }
@@ -523,7 +681,14 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
                     const float t = (float) (ph & mask) * scale;
                     const float va = hermite (a + idx, t);
                     fr += dFrac;
-                    const float v = va + (hermite (b + idx, t) - va) * fr;
+                    float v = va + (hermite (b + idx, t) - va) * fr;
+                    if (darker > 0.0f)
+                    {
+                        const uint32_t nIdx = ph >> nShift;
+                        const float nt = (float) (ph & nMask) * nScale;
+                        const float nva = hermite (na + nIdx, nt);
+                        v += (nva + (hermite (nb + nIdx, nt) - nva) * fr - v) * darker;
+                    }
                     gl += dgl; gr += dgr;
                     outL[i] += v * gl; outR[i] += v * gr; raw[i] += v * gm;
                 }
@@ -733,7 +898,7 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
                         const float half = 0.5f * sp;
                         const float over = p - (1.0f - w);
                         float turned = over >= 0.0f ? 1.0f : 0.0f;
-                        float d = over - std::floor (over + 0.5f);                 // from where it turns over
+                        float d = over - fastFloor (over + 0.5f);                  // from where it turns over
                         if (std::abs (d) < half) turned += curve.at (d / sp) - (d >= 0.0f ? 1.0f : 0.0f);
                         d = p < 0.5f ? p : p - 1.0f;                               // from where it turns back
                         if (std::abs (d) < half) turned -= curve.at (d / sp) - (d >= 0.0f ? 1.0f : 0.0f);
@@ -799,18 +964,26 @@ void WavetableOsc::render (float* outL, float* outR, float* raw, int n, const Se
         phase[u] = ph; inc[u] = incT; gL[u] = tL; gR[u] = tR;
     }
 
-    if ((s.xmodMode == XmodMode::AM || s.xmodMode == XmodMode::RM) && s.xmodSignal != nullptr && ! s.selfMod && xm > 0.0f)
+    // AM / RM: the depth moves across the block, as level, pan, warp and FM depth do
+    const bool ring = (s.xmodMode == XmodMode::AM || s.xmodMode == XmodMode::RM) && s.xmodSignal != nullptr && ! s.selfMod;
+    const float ringEnd = ring ? xm : 0.0f, ringStart = fresh ? ringEnd : ringPrev;
+    if (ring && (ringEnd > 0.0f || ringStart > 0.0f))
     {
         const bool am = s.xmodMode == XmodMode::AM;
+        const float step = (ringEnd - ringStart) * inv;
+        float depth = ringStart;
         for (int i = 0; i < n; ++i)
         {
+            depth += step;
             const float x = s.xmodSignal[i];
-            const float m = am ? 1.0f - xm * (0.5f - 0.5f * x) : 1.0f - xm * (1.0f - x);
+            const float m = am ? 1.0f - depth * (0.5f - 0.5f * x) : 1.0f - depth * (1.0f - x);
             outL[i] *= m; outR[i] *= m; raw[i] *= m;
         }
     }
 
-    posPrev = posAbs; warpPrev = warpEnd; xmodPrev = fmEnd;
+    posPrev = posAbs; warpPrev = warpEnd; xmodPrev = fmEnd; ringPrev = ringEnd;
+    if (! inPiece)
+        blockStart = { s.freq, s.level, s.pan, s.width, s.warp, s.xmod };
     fresh = false;
 }
 
@@ -841,42 +1014,80 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
         const int old = layoutVoices;
         layout.compute (voices, s.detune, s.blend);
         if (! fresh && old >= 1 && voices > old)
-            for (int u = old; u < voices; ++u) { pos[u] = pos[0]; dir[u] = dir[0]; done[u] = done[0]; gL[u] = gR[u] = 0.0f; }
+            for (int u = old; u < voices; ++u)
+            {
+                // A few milliseconds from voice 1, as at note-on: in step with it, the added voices
+                // added up in phase and played about 12 dB louder until the detune pulled them apart.
+                const double apart = (double) rng.uni() * 0.005 * smp.sampleRate;
+                pos[u] = std::clamp (pos[0] + (dir[0] < 0.0f ? -apart : apart), 0.0, last);
+                dir[u] = dir[0]; done[u] = done[0]; looped[u] = looped[0]; gL[u] = gR[u] = 0.0f;
+            }
+        dropping.layoutChanged (fresh, old, voices);                         // (as the wavetable oscillator does)
         layoutVoices = voices; layoutDetune = s.detune; layoutBlend = s.blend;
     }
 
     if (fresh)
     {
+        // The unison voices start a few milliseconds apart: started on the same frame they would
+        // add up in phase until the detune pulls them apart, and the attack would come out up to
+        // 12 dB louder than one voice's (their levels are set for voices that do not line up).
         const double startFrame = (double) clamp01 (s.start) * last;
         for (int u = 0; u < kMaxUnison; ++u)
         {
-            pos[u] = s.reverse ? last - startFrame : startFrame;
+            const double apart = u == 0 ? 0.0 : (double) rng.uni() * 0.005 * smp.sampleRate;
+            pos[u] = s.reverse ? std::max (0.0, last - startFrame - apart) : std::min (last, startFrame + apart);
             dir[u] = s.reverse ? -1.0f : 1.0f;
             done[u] = false;
+            looped[u] = false;
         }
     }
 
-    // Loop region, in frames
+    // Loop region, in frames. A loop over the whole of a seamless sample is all of it: the frame
+    // after the last is the first again (as one frame shorter, it would skip one on every pass,
+    // forward or in REVERSE).
+    const bool loops = s.loopMode == LoopMode::Forward;
+    const bool whole = smp.seamless && loops && clamp01 (s.loopStart) <= 0.0f && clamp01 (s.loopEnd) >= 1.0f;
     double ls = (double) clamp01 (s.loopStart) * last;
-    double le = (double) clamp01 (s.loopEnd) * last;
+    double le = whole ? (double) N : (double) clamp01 (s.loopEnd) * last;
     if (le < ls + 16.0) { le = std::min (last, ls + 16.0); ls = std::max (0.0, le - 16.0); }
+    const double top = whole ? le : last;           // the furthest the position goes
+    const double wanted = (double) clamp01 (s.xfade) * 0.5 * (le - ls);
+    // With nothing before the loop start and nothing after its end to fade with (a loop over the
+    // whole of a sample that is not seamless: LOOP START and LOOP END where they start out), the
+    // loop starts later by the fade's length, so the fade has the audio before that to borrow.
+    if (! whole && loops && wanted >= 2.0 && ls < 2.0 && last - 2.0 - le < 2.0)
+        ls += wanted;
     const double loopLen = le - ls;
-    double xf = (double) clamp01 (s.xfade) * 0.5 * loopLen;
-    xf = std::min (xf, ls);                         // the fade borrows audio from before the loop start
-    const bool useXfade = s.loopMode == LoopMode::Forward && ! s.reverse && xf >= 2.0;
+    // The fade borrows audio from beyond one end of the loop, whichever has more room (with a
+    // little before the start and plenty after the end, the fade used to shrink to the little).
+    // Audio from before the start (xf) fades in as the position nears the end, so that where it
+    // jumps back to is where the fade has arrived; audio from after the end (xfAfter) carries on
+    // for a moment once round, and fades into the start. Played in REVERSE, the two change places:
+    // what follows the start, going down, is the audio after the end.
+    const double roomBefore = whole || ! loops ? 0.0 : std::min (wanted, ls);
+    const double roomAfter  = whole || ! loops ? 0.0 : std::min (wanted, last - 2.0 - le);
+    const bool beforeSide = roomBefore >= roomAfter;
+    const double xf = beforeSide ? roomBefore : 0.0;
+    const bool useXfade = xf >= 2.0;
     const double xfStart = le - xf;
     const float xfInv = useXfade ? (float) (1.0 / xf) : 0.0f;
+    const double xfAfter = beforeSide ? 0.0 : roomAfter;
+    const bool useAfter = xfAfter >= 2.0;
+    const float afterInv = useAfter ? (float) (1.0 / xfAfter) : 0.0f;
 
     const double baseRate = (double) s.ratio * smp.sampleRate / (double) sr;
     const bool stereo = smp.numChannels > 1;
     const float inv = 1.0f / (float) n;
 
-    for (int u = 0; u < voices; ++u)
+    const int playing = std::max (voices, dropping.count);
+    const float leaving = dropping.fade (n, sr);
+    for (int u = 0; u < playing; ++u)
     {
         float pl, pr;
         panGains (s.pan + layout.panPos[u] * s.width, pl, pr);
-        const float tL = s.level * layout.gain[u] * pl, tR = s.level * layout.gain[u] * pr;
-        const float gm = layout.gain[u];
+        const float gu = layout.gain[u] * (u >= voices ? leaving : 1.0f);       // (a voice taken away fades out)
+        const float tL = s.level * gu * pl, tR = s.level * gu * pr;
+        const float gm = gu;
         float gl = fresh ? tL : gL[u], gr = fresh ? tR : gR[u];
         const float dgl = (tL - gl) * inv, dgr = (tR - gr) * inv;
         gL[u] = tL; gR[u] = tR;
@@ -885,13 +1096,16 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             continue;
 
         const double rate = std::min (baseRate * (double) layout.ratio[u], 64.0);
-        const int mip = smp.mipForRate (rate);
+        float darker = 0.0f;                                    // share of the next copy, near where it takes over
+        const int mip = smp.mipForRate (rate, 0.1, darker);
         const double scale = 1.0 / (double) (1 << mip);
         const float* dL = smp.data (0, mip);
         const float* dR = smp.data (1, mip);
+        const float* nL = smp.data (0, darker > 0.0f ? mip + 1 : mip);
+        const float* nR = smp.data (1, darker > 0.0f ? mip + 1 : mip);
         double p = pos[u];
         float d = dir[u];
-        if (p > last) p = last; else if (p < 0.0) p = 0.0;       // the sample may have been swapped for a shorter one
+        if (p > top) p = top; else if (p < 0.0) p = 0.0;         // the sample may have been swapped for a shorter one
 
         for (int i = 0; i < n; ++i)
         {
@@ -900,16 +1114,40 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             const float t = (float) (pm - (double) ip);
             float vl = hermite (dL + ip, t);
             float vr = stereo ? hermite (dR + ip, t) : vl;
-
-            if (useXfade && p >= xfStart)
+            if (darker > 0.0f)
             {
-                const float w = (float) (p - xfStart) * xfInv;
+                const double pn = pm * 0.5;
+                const int in = (int) pn;
+                const float tn = (float) (pn - (double) in);
+                const float nl = hermite (nL + in, tn);
+                vl += (nl - vl) * darker;
+                vr += ((stereo ? hermite (nR + in, tn) : nl) - vr) * darker;
+            }
+
+            // (forward, the fade with what is before the start comes before the jump and the one
+            // with what is after the end after it; in REVERSE the other way round)
+            const bool down = d < 0.0f;
+            if (useXfade && p >= xfStart && (! down || looped[u]))
+            {
+                // LOOP END can be moved back past the play position (a stepped LFO, automation, a
+                // shorter sample): beyond the loop end the far side plays alone, it is not extrapolated.
+                const float w = clamp01 ((float) (p - xfStart) * xfInv);
                 const double q = (p - loopLen) * scale;
                 const int iq = (int) q;
                 const float tq = (float) (q - (double) iq);
                 const float wl = hermite (dL + iq, tq);
                 vl += (wl - vl) * w;
                 vr += ((stereo ? hermite (dR + iq, tq) : wl) - vr) * w;
+            }
+            else if (useAfter && p < ls + xfAfter && (down || looped[u]))
+            {
+                const float w = clamp01 ((float) (p - ls) * afterInv);  // 0 at the loop start: all of what follows the end
+                const double q = (p + loopLen) * scale;
+                const int iq = (int) q;
+                const float tq = (float) (q - (double) iq);
+                const float al = hermite (dL + iq, tq);
+                vl = al + (vl - al) * w;
+                vr = (stereo ? hermite (dR + iq, tq) : al) + (vr - (stereo ? hermite (dR + iq, tq) : al)) * w;
             }
 
             gl += dgl; gr += dgr;
@@ -923,16 +1161,26 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
             }
             else if (s.loopMode == LoopMode::Forward)
             {
-                if (d > 0.0f) { if (p >= le) p -= loopLen; }
-                else          { if (p < ls)  p += loopLen; }
+                // One loop length back is the ordinary case. More than one out (the loop was moved
+                // or is shorter than a step) folds the whole way in, or the position runs off to the end.
+                if (d > 0.0f) { if (p >= le) { looped[u] = true; if ((p -= loopLen) >= le) p = ls + std::fmod (p - ls, loopLen); } }
+                else          { if (p < ls)  { looped[u] = true; if ((p += loopLen) < ls) p = le - std::fmod (le - p, loopLen); } }
             }
-            else
+            else if ((d > 0.0f && p >= le) || (d < 0.0f && p < ls))
             {
-                if (d > 0.0f && p >= le)      { p = 2.0 * le - p; d = -1.0f; }
-                else if (d < 0.0f && p < ls)  { p = 2.0 * ls - p; d = 1.0f; }
+                // Ping-pong: a position that leaves the loop is folded back into it, as if it had
+                // bounced off its ends all the way. (Reflected once, an overshoot of more than a
+                // loop length, as when LOOP END is moved back behind the position, landed outside
+                // the loop, and bounced off the other end and back again in the samples after.)
+                // One still on its way into the loop (from START, before it) plays on into it.
+                const double period = 2.0 * loopLen;
+                double x = std::fmod (p - ls, period);
+                if (x < 0.0) x += period;
+                if (x > loopLen) { p = le - (x - loopLen); d = -d; }
+                else               p = ls + x;
             }
 
-            if (p < 0.0) p = 0.0; else if (p > last) p = last;
+            if (p < 0.0) p = 0.0; else if (p > top) p = top;
         }
 
         pos[u] = p; dir[u] = d;
@@ -943,6 +1191,12 @@ void SampleOsc::render (float* outL, float* outR, float* raw, int n, const Setti
 }
 
 // =============================================================================================
+void GranularOsc::prepare (float engineRate) noexcept
+{
+    sr = engineRate;
+    (void) hannTable();
+}
+
 void GranularOsc::noteOn (uint32_t seed) noexcept
 {
     rng.seed (seed);
@@ -1002,8 +1256,20 @@ void GranularOsc::render (float* outL, float* outR, float* raw, int n, const Set
                 g.mip = smp.mipForRate (rate);
                 g.scale = 1.0 / (double) (1 << g.mip);
                 g.rate = rev ? -rate : rate;
-                g.pos = (double) p01 * last;
-                if (rev) g.pos = std::min (last, g.pos + rate * (double) g.length);
+
+                // The whole grain fits in the sample, so its window is never cut short at the end
+                // (half of all grains start near the end at the default position, since spray wraps
+                // round): a grain that would run past it starts earlier, and one longer than the
+                // whole sample is shortened. Backwards, it starts inside the sample and ends at or after its start.
+                double travel = rate * (double) g.length;
+                if (travel > last - 2.0)
+                {
+                    g.length = std::max (8, (int) ((last - 2.0) / rate));
+                    travel = rate * (double) g.length;
+                }
+                const double from = (double) p01 * last;
+                g.pos = rev ? std::min (last - 1.0, std::max (from + travel, travel + 1.0))
+                            : std::max (0.0, std::min (from, last - 1.0 - travel));
                 g.age = 0;
                 g.peak = 0.05f + 0.9f * clamp01 (s.shape);
 
@@ -1093,7 +1359,11 @@ void SubOsc::render (float* outL, float* outR, float* raw, int n, int shape, flo
         float v;
         switch (shape)
         {
-            case SubShape::Triangle: v = p < 0.25f ? 4.0f * p : (p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f); break;
+            case SubShape::Triangle:
+                // its two corners rounded off, as the other shapes' edges are, so high notes do not alias
+                v = p < 0.25f ? 4.0f * p : (p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f);
+                v += 8.0f * inc * (polyBlamp (p - 0.75f, inc) - polyBlamp (p - 0.25f, inc));
+                break;
             case SubShape::Saw:
             {
                 float q = p + 0.5f; if (q >= 1.0f) q -= 1.0f;          // zero crossing at phase 0
@@ -1126,8 +1396,9 @@ void SubOsc::render (float* outL, float* outR, float* raw, int n, int shape, flo
 // =============================================================================================
 void NoiseOsc::noteOn (uint32_t seed) noexcept
 {
-    chan[0] = Channel();                                 // the colouring filters start from rest
+    chan[0] = Channel();                                 // the colouring filters start from rest,
     chan[1] = Channel();
+    for (auto& channel : up) for (auto& u : channel) u.reset();   // and so do those up to the engine's rate (no tail of the last note)
     chan[0].rng.seed (seed * 2654435761u + 1u);
     chan[1].rng.seed (seed * 40503u + 977u);
     fresh = true;
@@ -1188,32 +1459,58 @@ void NoiseOsc::render (float* outL, float* outR, float* raw, int n, int type, fl
     width = clamp01 (width);
     color = clamp (color, -1.0f, 1.0f);
 
+    // Made at the host's rate (a piece that is not a whole number of host samples, which the
+    // engine does not ask for, is made at its own rate)
+    const int m = (os > 1 && n % os == 0) ? n / os : n;
+    const float rate = m != n ? hostRate : sr;
+
+    // levels that keep each type where it was at 2x, the default QUALITY, when it was made at the engine's rate
+    static constexpr float kTrim[NoiseType::Count] = { 0.70711f, 1.0116f, 1.028f, 0.5565f, 0.6894f, 0.99655f };
+    const float trim = kTrim[clampi (type, 0, NoiseType::Count - 1)];
+
     // Colour: a one-pole low-pass (dark) or high-pass (bright) tilt
     const bool tilt = type != NoiseType::Digital && std::abs (color) > 0.01f;
     float coef = 1.0f, makeup = 1.0f;
     if (tilt)
     {
         const float fc = color < 0.0f ? 20000.0f * std::pow (150.0f / 20000.0f, -color) : 20.0f * std::pow (400.0f, color);
-        coef = 1.0f - std::exp (-kTwoPiF * std::min (fc, sr * 0.45f) / sr);
+        coef = 1.0f - std::exp (-kTwoPiF * std::min (fc, rate * 0.45f) / rate);
         makeup = color < 0.0f ? 1.0f + 2.5f * -color : 1.0f + color;
     }
 
-    for (int i = 0; i < n; ++i)
-    {
-        float v[2];
+    float made[2][kMaxEngineBlock], twice[2][kMaxEngineBlock], wide[2][kMaxEngineBlock];
+    const int count = std::min (m, kMaxEngineBlock);
+    for (int i = 0; i < count; ++i)
         for (int c = 0; c < 2; ++c)
         {
-            float x = chan[c].next (type, sr, color);
+            float x = chan[c].next (type, rate, color) * trim;
             if (tilt)
             {
                 chan[c].lp += (x - chan[c].lp) * coef;
                 x = (color < 0.0f ? chan[c].lp : x - chan[c].lp) * makeup;
             }
-            v[c] = x;
+            made[c][i] = x;
         }
-        const float right = v[0] + (v[1] - v[0]) * width;
+
+    float* v[2] = { made[0], made[1] };
+    if (m != n && os >= 2)
+        for (int c = 0; c < 2; ++c)
+        {
+            up[c][0].process (made[c], twice[c], count);
+            v[c] = twice[c];
+            if (os == 4)
+            {
+                up[c][1].process (twice[c], wide[c], 2 * count);
+                v[c] = wide[c];
+            }
+        }
+
+    for (int i = 0; i < std::min (n, kMaxEngineBlock); ++i)
+    {
+        const float a = v[0][i], b = v[1][i];
+        const float right = a + (b - a) * width;
         gl += dgl; gr += dgr;
-        outL[i] = v[0] * gl; outR[i] = right * gr; raw[i] = v[0];
+        outL[i] = a * gl; outR[i] = right * gr; raw[i] = a;
     }
 
     gLPrev = tL; gRPrev = tR;

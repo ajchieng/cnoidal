@@ -13,8 +13,9 @@ namespace cnoidal
 class WavetableEditor : public Overlay, private UiContext::Listener
 {
 public:
-    // startBlank: begin with a single sine instead of the oscillator's own table.
-    WavetableEditor (UiContext&, int osc, bool startBlank);
+    // startBlank: begin with a single sine instead of the oscillator's own table. `restored`: go on
+    // with the work an editor left when its window closed (see TableEditorState).
+    WavetableEditor (UiContext&, int osc, bool startBlank, std::unique_ptr<TableEditorState> restored = {});
     ~WavetableEditor() override;
 
     void paint (juce::Graphics&) override;
@@ -22,13 +23,15 @@ public:
     void mouseDown (const juce::MouseEvent&) override;      // a click beside the card does not close this one
     bool keyPressed (const juce::KeyPress&) override;
     void visibilityChanged() override;
+    void parentHierarchyChanged() override;                 // (opened again with a new window, before it was on screen)
+    void lookAndFeelChanged() override      { colourTextBox (nameBox, juce::Colours::transparentBlack, juce::Colours::transparentBlack); }
 
 private:
     class WaveView;
     class BarView;
     class FrameStrip;
     class Builder;
-    struct Step { TableDraft draft; int frame = 0; };
+    using Step = TableEditorState::Step;
 
     void patchChanged() override;
     void tick() override;
@@ -48,8 +51,11 @@ private:
     void saveFile();
     void cancel();
     void showMorphMenu();
+    void finish()                                           { finished = true; close(); }
+    void soundChangedUnderneath();
     bool isDirty() const                                    { return draft != original; }
     juce::String tableName() const;
+    juce::String othersPlaying (const juce::String& name) const;
 
     UiContext& ctx;
     const int osc;
@@ -59,7 +65,8 @@ private:
     std::vector<Step> undoSteps, redoSteps;
     std::unique_ptr<Step> strokeStart;                      // the draft as it was when the pen went down, until the pen changes it
 
-    bool previewDirty = true, confirmingDiscard = false, confirmingReplace = false;
+    bool previewDirty = true, confirmingDiscard = false, confirmingReplace = false, confirmingApply = false;
+    bool finished = false;                                  // applied, thrown away, or had nothing to keep: closed for good
     juce::uint32 lastPreview = 0;
     std::unique_ptr<Builder> builder;
 

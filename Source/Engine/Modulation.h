@@ -121,7 +121,8 @@ struct LfoShape
     void clear() noexcept { numPoints = 0; }
     void add (float px, float py, float pc = 0.0f) noexcept
     {
-        if (numPoints < kMaxLfoPoints) { x[numPoints] = px; y[numPoints] = py; curve[numPoints] = pc; ++numPoints; }
+        if (numPoints < kMaxLfoPoints && std::isfinite (px) && std::isfinite (py) && std::isfinite (pc))
+        { x[numPoints] = px; y[numPoints] = py; curve[numPoints] = pc; ++numPoints; }
     }
 
     static float curveMap (float t, float c) noexcept
@@ -228,18 +229,199 @@ struct LfoState
 };
 
 // =============================================================================================
+// Step sequencer: up to 32 steps, each with a value (-1..1), a chance of firing and a slide flag.
+// Plain data, copied between threads through a Mailbox along with the LFO shapes.
+// =============================================================================================
+struct SeqPattern
+{
+    float value[kMaxSeqSteps] {};
+    float chance[kMaxSeqSteps] {};
+    bool  slide[kMaxSeqSteps] {};
+
+    SeqPattern() noexcept { *this = ramp(); }
+
+    static SeqPattern blank() noexcept
+    {
+        SeqPattern p (Uninit {});
+        for (int i = 0; i < kMaxSeqSteps; ++i) { p.value[i] = 0.0f; p.chance[i] = 1.0f; p.slide[i] = false; }
+        return p;
+    }
+    // The default: 16 steps rising from -1 to +1.
+    static SeqPattern ramp() noexcept
+    {
+        SeqPattern p = blank();
+        for (int i = 0; i < 16; ++i) p.value[i] = -1.0f + 2.0f * (float) i / 15.0f;
+        return p;
+    }
+
+private:
+    struct Uninit {};
+    explicit SeqPattern (Uninit) noexcept {}
+};
+
+// Settings of one sequencer for one evaluation (taken from its parameters).
+struct SeqSettings
+{
+    int   steps = 16, mode = 0, dir = 0, start = 0;
+    float glide = 0.0f, swing = 0.0f;
+};
+
+namespace SeqMode { enum : int { Free, Trigger, OneShot, PerNote, Count }; }
+namespace SeqDir  { enum : int { Forward, Backward, PingPong, Random, Count }; }
+
+// Deterministic hash of a step number, so that chance and random order come out the same however
+// the sequencer reached that step (playing on, or jumping there with the host's song position).
+inline uint32_t seqHash (int64_t k, uint32_t seed, uint32_t salt) noexcept
+{
+    uint32_t x = (uint32_t) k ^ ((uint32_t) ((uint64_t) k >> 32) * 0x9E3779B9u);
+    x ^= seed + salt * 0x85EBCA6Bu;
+    x ^= x >> 16; x *= 0x7FEB352Du;
+    x ^= x >> 15; x *= 0x846CA68Bu;
+    x ^= x >> 16;
+    return x;
+}
+
+inline int64_t seqFloorMod (int64_t a, int64_t n) noexcept { const int64_t m = a % n; return m < 0 ? m + n : m; }
+
+// Pattern index played on step number k.
+inline int seqIndex (int64_t k, const SeqSettings& s, uint32_t seed) noexcept
+{
+    const int n = clampi (s.steps, 1, kMaxSeqSteps);
+    const int start = clampi (s.start, 0, n - 1);
+    switch (s.dir)
+    {
+        case SeqDir::Backward: return (int) seqFloorMod ((int64_t) start - k, n);
+        case SeqDir::PingPong:
+        {
+            if (n == 1) return 0;
+            const int64_t period = 2 * (int64_t) n - 2;
+            const int64_t m = seqFloorMod (k, period);
+            return (int) seqFloorMod ((m < n ? m : period - m) + start, n);
+        }
+        case SeqDir::Random:   return (int) (seqHash (k, seed, 1u) % (uint32_t) n);
+        default:               return (int) seqFloorMod ((int64_t) start + k, n);
+    }
+}
+
+inline bool seqFires (int64_t k, int index, const SeqPattern& p, uint32_t seed) noexcept
+{
+    const float c = p.chance[index];
+    if (c >= 0.999f) return true;
+    if (c <= 0.001f) return false;
+    return (float) (seqHash (k, seed, 2u) >> 8) * (1.0f / 16777216.0f) < c;
+}
+
+// Running state of one sequencer (one per voice, plus one global instance for Free mode).
+// The output is bipolar, -1..1.
+struct SeqState
+{
+    static constexpr int64_t kNone = INT64_MIN;
+
+    double  pos = 0.0;              // steps since the trigger, before swing
+    int64_t lastK = kNone;          // step number evaluated last
+    int64_t firedCur = kNone;       // the step whose value is held now (the last one that fired)
+    int64_t firedPrev = kNone;      // ... and the one held during the step before
+    int     index = 0;              // pattern index of the current step
+    float   out = 0.0f;
+    uint32_t seed = 1u;
+
+    void trigger (uint32_t newSeed) noexcept { pos = 0.0; lastK = firedCur = firedPrev = kNone; seed = newSeed; }
+
+    // The last step at or before k that fired, looking back no further than minK.
+    int64_t lastFired (int64_t k, int64_t minK, const SeqPattern& p, const SeqSettings& s) const noexcept
+    {
+        const int64_t n = clampi (s.steps, 1, kMaxSeqSteps);
+        const int64_t stop = std::max (minK, k - 2 * n + 1);
+        for (int64_t j = k; j >= stop; --j)
+            if (seqFires (j, seqIndex (j, s, seed), p, seed)) return j;
+        return kNone;
+    }
+
+    float valueOf (int64_t fired, const SeqPattern& p, const SeqSettings& s) const noexcept
+    {
+        return fired == kNone ? 0.0f : p.value[seqIndex (fired, s, seed)];
+    }
+
+    // Moves to step k. fromStart: the sequence began at step 0, so nothing before it counts.
+    void enterStep (int64_t k, bool fromStart, const SeqPattern& p, const SeqSettings& s) noexcept
+    {
+        if (k == lastK) return;
+        const int64_t minK = fromStart ? 0 : INT64_MIN / 2;
+        if (lastK != kNone && k == lastK + 1)
+        {
+            firedPrev = firedCur;
+            if (seqFires (k, seqIndex (k, s, seed), p, seed)) firedCur = k;
+            // A held value lasts as long as a jump to here looks back (two cycles), and then rests at
+            // 0: held for ever, the step played to differed from the same step jumped to.
+            const int64_t window = 2 * (int64_t) clampi (s.steps, 1, kMaxSeqSteps) - 1;
+            if (firedCur != kNone && firedCur < k - window) firedCur = kNone;
+            if (firedPrev != kNone && firedPrev < k - 1 - window) firedPrev = kNone;
+        }
+        else
+        {
+            firedCur = lastFired (k, minK, p, s);
+            firedPrev = k - 1 >= minK ? lastFired (k - 1, minK, p, s) : kNone;
+        }
+        lastK = k;
+    }
+
+    // Splits a position in steps into a step number and the fraction through that step, with swing:
+    // even steps last (1 + swing) and odd steps (1 - swing) of a step.
+    static int64_t split (double position, float swing, float& frac) noexcept
+    {
+        const double sw = clamp (swing, 0.0f, 0.9f);
+        const double pairs = std::floor (position * 0.5);
+        const double q = position - pairs * 2.0;
+        const double b = 1.0 + sw;
+        if (q < b) { frac = (float) (q / b); return (int64_t) pairs * 2; }
+        frac = (float) ((q - b) / (1.0 - sw));
+        return (int64_t) pairs * 2 + 1;
+    }
+
+    // Evaluates at a position (in steps); fromStart as for enterStep. Returns the output.
+    float evaluate (double position, bool fromStart, const SeqPattern& p, const SeqSettings& s) noexcept
+    {
+        float frac = 0.0f;
+        int64_t k = split (position, s.swing, frac);
+        const int n = clampi (s.steps, 1, kMaxSeqSteps);
+        if (s.mode == SeqMode::OneShot && k >= n - 1) { k = n - 1; frac = 1.0f; }
+        enterStep (k, fromStart, p, s);
+        index = seqIndex (k, s, seed);
+
+        const float cur = valueOf (firedCur, p, s);
+        out = cur;
+        if (firedCur == k && s.glide > 0.001f && frac < s.glide && p.slide[index])
+        {
+            const float prev = valueOf (firedPrev, p, s);
+            const float t = frac / s.glide;
+            out = prev + (cur - prev) * (t * t * (3.0f - 2.0f * t));
+        }
+        return out;
+    }
+
+    // Per Note mode: hold step k for the whole note.
+    float hold (int64_t k, const SeqPattern& p, const SeqSettings& s) noexcept
+    {
+        enterStep (k, false, p, s);
+        index = seqIndex (k, s, seed);
+        out = valueOf (firedCur, p, s);
+        return out;
+    }
+};
+
+// =============================================================================================
 // Modulation matrix
 // =============================================================================================
 namespace ModSrc { enum : int {
-    None, Env1, Env2, Env3, Env4, Lfo1, Lfo2, Lfo3, Lfo4, Macro1, Macro2, Macro3, Macro4,
-    Velocity, KeyTrack, ModWheel, Aftertouch, PitchBend, Random, Slide, Count }; }
+    None, Env1, Env2, Env3, Env4, Lfo1, Lfo2, Lfo3, Lfo4, Macro1, Macro2, Macro3, Macro4, Macro5, Macro6, Macro7, Macro8,
+    Velocity, KeyTrack, ModWheel, Aftertouch, PitchBend, Random, Slide, Seq1, Seq2, Count }; }
 
 inline const char* modSourceName (int s) noexcept
 {
     static const char* const n[ModSrc::Count] = {
         "None", "Env 1", "Env 2", "Env 3", "Env 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4",
-        "Macro 1", "Macro 2", "Macro 3", "Macro 4",
-        "Velocity", "Key Track", "Mod Wheel", "Aftertouch", "Pitch Bend", "Random", "MPE Slide" };
+        "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Macro 5", "Macro 6", "Macro 7", "Macro 8",
+        "Velocity", "Key Track", "Mod Wheel", "Aftertouch", "Pitch Bend", "Random", "MPE Slide", "Seq 1", "Seq 2" };
     return n[clampi (s, 0, ModSrc::Count - 1)];
 }
 
@@ -247,8 +429,8 @@ inline const char* modSourceId (int s) noexcept
 {
     static const char* const n[ModSrc::Count] = {
         "none", "env1", "env2", "env3", "env4", "lfo1", "lfo2", "lfo3", "lfo4",
-        "macro1", "macro2", "macro3", "macro4",
-        "velocity", "keytrack", "modwheel", "aftertouch", "pitchbend", "random", "slide" };
+        "macro1", "macro2", "macro3", "macro4", "macro5", "macro6", "macro7", "macro8",
+        "velocity", "keytrack", "modwheel", "aftertouch", "pitchbend", "random", "slide", "seq1", "seq2" };
     return n[clampi (s, 0, ModSrc::Count - 1)];
 }
 
@@ -259,10 +441,26 @@ inline int modSourceFromId (const std::string& id) noexcept
     return ModSrc::None;
 }
 
+// The order sources are offered in menus, grouped the way the window shows them; a separator
+// belongs after each source for which modSourceEndsGroup is true.
+inline const int* modSourceMenuOrder (int& count) noexcept
+{
+    static const int order[] = {
+        ModSrc::Env1, ModSrc::Env2, ModSrc::Env3, ModSrc::Env4,
+        ModSrc::Lfo1, ModSrc::Lfo2, ModSrc::Lfo3, ModSrc::Lfo4, ModSrc::Seq1, ModSrc::Seq2,
+        ModSrc::Macro1, ModSrc::Macro2, ModSrc::Macro3, ModSrc::Macro4, ModSrc::Macro5, ModSrc::Macro6, ModSrc::Macro7, ModSrc::Macro8,
+        ModSrc::Velocity, ModSrc::KeyTrack, ModSrc::ModWheel, ModSrc::Aftertouch, ModSrc::PitchBend, ModSrc::Random, ModSrc::Slide };
+    static_assert (sizeof (order) / sizeof (order[0]) == ModSrc::Count - 1, "every source once");
+    count = (int) (sizeof (order) / sizeof (order[0]));
+    return order;
+}
+inline bool modSourceEndsGroup (int s) noexcept { return s == ModSrc::Env4 || s == ModSrc::Seq2 || s == ModSrc::Macro8; }
+
 // Sources that naturally swing both ways around their rest position.
 inline bool modSourceIsBipolar (int s) noexcept
 {
-    return (s >= ModSrc::Lfo1 && s <= ModSrc::Lfo4) || s == ModSrc::KeyTrack || s == ModSrc::PitchBend;
+    return (s >= ModSrc::Lfo1 && s <= ModSrc::Lfo4) || s == ModSrc::KeyTrack || s == ModSrc::PitchBend
+        || s == ModSrc::Seq1 || s == ModSrc::Seq2;
 }
 
 constexpr int kMaxModConnections = 64;
@@ -296,7 +494,7 @@ struct ModMatrix
             if (count >= kMaxModConnections) return -1;
             i = count++;
         }
-        c[i].source = (int16_t) source; c[i].dest = (int16_t) dest; c[i].amount = amount;
+        c[i].source = (int16_t) source; c[i].dest = (int16_t) dest; c[i].amount = std::isfinite (amount) ? amount : 0.0f;
         c[i].bipolar = bipolar; c[i].via = (int16_t) via;
         return i;
     }
@@ -341,7 +539,7 @@ struct ModPlan
         {
             const auto& c = m.c[i];
             if (c.source <= ModSrc::None || c.source >= ModSrc::Count) continue;
-            if (c.dest < 0 || c.dest >= kNumParams || c.amount == 0.0f) continue;
+            if (c.dest < 0 || c.dest >= kNumParams || c.amount == 0.0f || ! std::isfinite (c.amount)) continue;
             if ((paramInfo (c.dest).flags & destFlags) == 0) continue;
 
             int slot = -1;

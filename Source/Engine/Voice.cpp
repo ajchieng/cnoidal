@@ -10,7 +10,7 @@ namespace
 }
 
 // ---------------------------------------------------------------------------------------------
-void Voice::prepare (float rate, float* combMemory, int combSize) noexcept
+void Voice::prepare (float rate, float* combMemory, int combSize, int oversample) noexcept
 {
     engineRate = rate;
     for (int o = 0; o < kNumOscs; ++o)
@@ -20,7 +20,7 @@ void Voice::prepare (float rate, float* combMemory, int combSize) noexcept
         grn[o].prepare (rate);
     }
     sub.prepare (rate);
-    noise.prepare (rate);
+    noise.prepare (rate, oversample);
     for (int f = 0; f < kNumFilters; ++f)
         flt[f].prepare (rate, combMemory != nullptr ? combMemory + (size_t) (2 * f) * (size_t) combSize : nullptr,
                         combMemory != nullptr ? combMemory + (size_t) (2 * f + 1) * (size_t) combSize : nullptr, combSize);
@@ -75,6 +75,7 @@ void Voice::start (const VoiceContext& ctx, int note, float vel, int channel, fl
     for (auto& e : env) { e.reset(); e.noteOn(); }
     for (int l = 0; l < kNumLfos; ++l)
         lfo[l].trigger (val[lfoParam (l, LfoP::Phase)], rng.nextU32());
+    triggerSeqs (ctx, true);
 
     for (int o = 0; o < kNumOscs; ++o)
     {
@@ -111,15 +112,32 @@ void Voice::changeNote (const VoiceContext& ctx, int note, float vel, int channe
 
     if (retrigger)
     {
+        finished = false;                                     // its release had just run out: it is not retired after all
         velocity = clamp01 (vel);
         random = rng.uni();
         for (auto& e : env) e.noteOn();
         for (int l = 0; l < kNumLfos; ++l)
             if (toInt (val[lfoParam (l, LfoP::Mode)]) != LfoMode::Free)
                 lfo[l].trigger (val[lfoParam (l, LfoP::Phase)], rng.nextU32());
+        triggerSeqs (ctx, false);
         for (int o = 0; o < kNumOscs; ++o)                    // one-shot samples start again
             if (oscType[o] == OscType::Sample && smpSet[o].loopMode == LoopMode::OneShot)
                 smp[o].noteOn (rng.nextU32());
+    }
+}
+
+// Starts the sequencers again for a new note. Per Note mode keeps one seed for every note, so a
+// step's chance comes out the same each time that step comes round; the others take the seed
+// shared by the notes that start together, so a chord moves as one.
+void Voice::triggerSeqs (const VoiceContext& ctx, bool all) noexcept
+{
+    noteStep = ctx.seqNoteStep;
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const int mode = toInt (val[seqParam (q, SeqP::Mode)]);
+        if (! all && mode == SeqMode::Free)
+            continue;
+        seq[q].trigger (mode == SeqMode::PerNote ? ctx.seqFixedSeed[q] : ctx.seqSeed + (uint32_t) q * 0x9E3779B9u);
     }
 }
 
@@ -176,6 +194,37 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         const float out = lfo[l].advance (ctx.lfoShape[l], toInt (p[LfoP::Type]), mode, rate, dt,
                                           p[LfoP::Delay], p[LfoP::Fade], p[LfoP::Smooth]);
         src.setFaded (ModSrc::Lfo1 + l, out, lfo[l].fade);
+    }
+
+    for (int q = 0; q < kNumSeqs; ++q)
+    {
+        const float* p = val + seqParam (q, 0);
+        SeqSettings s;
+        s.steps = toInt (p[SeqP::Steps]);
+        s.mode  = toInt (p[SeqP::Mode]);
+        s.dir   = toInt (p[SeqP::Dir]);
+        s.start = toInt (p[SeqP::Start]) - 1;
+        s.glide = p[SeqP::Glide];
+        s.swing = p[SeqP::Swing];
+
+        if (s.mode == SeqMode::Free)
+        {
+            src.setBipolar (ModSrc::Seq1 + q, ctx.freeSeq[q].out);
+            continue;
+        }
+        if (s.mode == SeqMode::PerNote)
+        {
+            src.setBipolar (ModSrc::Seq1 + q, seq[q].hold (noteStep, ctx.seqPattern[q], s));
+            continue;
+        }
+        float rate = p[SeqP::Rate];
+        if (isOn (p[SeqP::Sync]))
+        {
+            const float baseRate = bv[seqParam (q, SeqP::Rate)];
+            rate = ctx.bpm / (60.0f * (float) divisionBeats (toInt (p[SeqP::Div]))) * (rate / std::max (baseRate, 1.0e-4f));
+        }
+        src.setBipolar (ModSrc::Seq1 + q, seq[q].evaluate (seq[q].pos, true, ctx.seqPattern[q], s));
+        seq[q].pos += (double) rate * dt;
     }
 
     // ---- performance controllers ----
@@ -237,6 +286,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         oscXmod[o] = clamp01 (p[OscP::Xmod]);
         xmodOn[o] = oscOn[o] && oscXmodMode[o] != XmodMode::Off && oscXmod[o] > 0.0f;
         bal[o] = clamp01 (p[OscP::FilterBal]);
+        oscDirect[o] = isOn (p[OscP::Direct]);
         if (! oscOn[o])
             continue;
 
@@ -437,8 +487,28 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
         const float target = bal[index];
         float b = mixFresh ? target : balPrev[index];
         balPrev[index] = target;
+        const float to = direct ? 1.0f : 0.0f;
+        float w = mixFresh ? to : directPrev[index];
+        if (w == to)
+            directPrev[index] = to;
 
-        if (direct)
+        if (w != to)
+        {
+            // DIRECT switched: the source moves from the filters to the output (or back) over
+            // 5 ms, not in one sample, which clicked whenever the filters changed the sound.
+            const float step = (to > w ? 1.0f : -1.0f) / (0.005f * engineRate), db = (target - b) * inv;
+            for (int i = 0; i < n; ++i)
+            {
+                w = step > 0.0f ? std::min (to, w + step) : std::max (to, w + step);
+                b += db;
+                const float f1 = (1.0f - w) * (1.0f - b), f2 = (1.0f - w) * b;
+                dL[i] += tL[i] * w;   dR[i] += tR[i] * w;
+                b1L[i] += tL[i] * f1; b1R[i] += tR[i] * f1;
+                b2L[i] += tL[i] * f2; b2R[i] += tR[i] * f2;
+            }
+            directPrev[index] = w;
+        }
+        else if (direct)
         {
             for (int i = 0; i < n; ++i) { dL[i] += tL[i]; dR[i] += tR[i]; }
         }
@@ -508,21 +578,28 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
             if (oscType[o] == OscType::Sample) smp[o].render (tL, tR, raw[o], n, smpSet[o]);
             else                               grn[o].render (tL, tR, raw[o], n, grnSet[o]);
 
-            // amplitude and ring modulation work on any source; phase modulation needs a wavetable
-            if (xmod && xs != o && oscXmodMode[o] != XmodMode::FM)
+            // Amplitude and ring modulation work on any source; phase modulation needs a wavetable.
+            // The depth moves across the block, as the wavetable oscillator's does: stepped once a
+            // tick, a moving depth buzzed at the tick rate.
+            const bool amRm = oscXmodMode[o] == XmodMode::AM || oscXmodMode[o] == XmodMode::RM;
+            const float xmTo = (xmod && xs != o && amRm) ? oscXmod[o] : 0.0f;
+            float xm = mixFresh ? xmTo : xmodDepthPrev[o];
+            xmodDepthPrev[o] = xmTo;
+            if ((xm > 0.0f || xmTo > 0.0f) && xs != o && amRm)
             {
                 const float* m = raw[xs];
-                const float xm = oscXmod[o];
+                const float dx = (xmTo - xm) * inv;
                 const bool am = oscXmodMode[o] == XmodMode::AM;
                 float* r = raw[o];
                 for (int i = 0; i < n; ++i)
                 {
+                    xm += dx;
                     const float gmod = am ? 1.0f - xm * (0.5f - 0.5f * m[i]) : 1.0f - xm * (1.0f - m[i]);
                     tL[i] *= gmod; tR[i] *= gmod; r[i] *= gmod;
                 }
             }
         }
-        route (o, false);
+        route (o, oscDirect[o]);
     }
 
     // ---- filters ----

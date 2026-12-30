@@ -3,6 +3,10 @@
 
 #include <juce_core/juce_core.h>
 
+#include <atomic>
+#include <utility>
+#include <vector>
+
 namespace cnoidal
 {
 
@@ -10,8 +14,14 @@ struct PresetInfo
 {
     juce::String name, category, author;
     bool factory = true;
-    juce::String resource;      // factory: name of the embedded file
+    int bankIndex = -1;         // factory: its place in the bank (FactoryBank)
     juce::File file;            // user: the .cnopreset file
+    juce::Time modified;        // user: the file's, when the folder was read
+
+    // Factory sounds only (a user preset is listed by its file name, unread):
+    juce::String pack, notes;
+    juce::StringArray tags;
+    std::vector<float> shape;   // oscillator A's wave for the browser; empty for a sample or grains
 
     bool operator== (const PresetInfo& o) const noexcept { return factory == o.factory && name == o.name && category == o.category; }
 };
@@ -21,9 +31,14 @@ class PresetManager
 public:
     PresetManager();
 
+    // The list is made the first time it is asked for, not when the plug-in is made: a host
+    // scanning its plug-ins, or a project with many instances, does not wait for the user folder.
     void rescan();                                               // re-reads the user folder
-    const juce::Array<PresetInfo>& presets() const noexcept     { return list; }
+    void rescanIfChanged();                                      // ... if a file has come or gone there since it was last read
+    const juce::Array<PresetInfo>& presets() const              { scanOnce(); return list; }
+    int revision() const noexcept                               { return listRevision.load(); }    // goes up each time the list is made again
     juce::StringArray categories() const;
+    juce::StringArray packs() const;                            // of the factory sounds, in bank order
 
     // A user preset may carry the same name and category as a factory one; preferUser says which
     // of the two is meant. An empty category matches any.
@@ -42,9 +57,22 @@ public:
         return path.endsWithIgnoreCase (fileExtension()) || path.endsWithIgnoreCase (oldFileExtension());
     }
     static juce::String legalName (const juce::String& name);
+    // A category and name as the folder and the file already in the user folder spell them, where
+    // they differ only in capitals: macOS and Windows take "Pads" to be the folder "pads", and the
+    // list names a preset after the folder it is in.
+    static void matchSpelling (juce::String& name, juce::String& category);
+
+    static constexpr int kMaxUserPresets = 5000;                // a folder with more is read this far
+    static constexpr int kMaxEntriesRead = 20000;               // ... and with more files of any kind
 
 private:
-    juce::Array<PresetInfo> list;
+    void scanOnce() const;
+
+    mutable juce::Array<PresetInfo> list;
+    std::vector<std::pair<juce::File, juce::int64>> foldersRead; // and when each was last changed (folderTime), as the scan found them
+    mutable juce::CriticalSection scanLock;
+    mutable std::atomic<bool> scanned { false };
+    std::atomic<int> listRevision { 0 };
 };
 
 } // namespace cnoidal

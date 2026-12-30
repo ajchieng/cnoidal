@@ -15,21 +15,8 @@ namespace
 
     ParamRange fxParams (int fx)
     {
-        using namespace cno;
-        switch (fx)
-        {
-            case Fx::Distortion: return { pid::DistOn, pid::DistLevel };
-            case Fx::Filter:     return { pid::FxfOn, pid::FxfMix };
-            case Fx::Hyper:      return { pid::HyperOn, pid::HyperMix };
-            case Fx::Chorus:     return { pid::ChorusOn, pid::ChorusMix };
-            case Fx::Flanger:    return { pid::FlangerOn, pid::FlangerMix };
-            case Fx::Phaser:     return { pid::PhaserOn, pid::PhaserMix };
-            case Fx::Delay:      return { pid::DelayOn, pid::DelayMix };
-            case Fx::Reverb:     return { pid::ReverbOn, pid::ReverbMix };
-            case Fx::Eq:         return { pid::EqOn, pid::EqHighGain };
-            case Fx::Compressor: return { pid::CompOn, pid::CompMix };
-            default:             return { pid::MbOn, pid::MbOut };
-        }
+        const int on = cno::fxOnParam (fx);
+        return { on, on + cno::fxParamCount (fx) - 1 };
     }
 
     float biquadDb (const cno::Biquad& b, float freq, float sampleRate)
@@ -48,12 +35,6 @@ namespace
         return out;
     }
 
-    constexpr int kStripTop = 34, kStripPitch = 59, kStripHeight = 55;
-    constexpr int kSlotLeft = 176, kSlotWidth = 68, kVizWidth = 232;
-    constexpr int kRowHeight = 30;
-
-    // column positions of the matrix table, inside a row
-    constexpr int kColSource = 6, kColVia = 188, kColDest = 354, kColAmount = 610, kColBipolar = 808, kColRemove = 884;
 
     juce::String shortParamName (const cno::ParamInfo& info)
     {
@@ -104,7 +85,8 @@ void FxViz::tick()
 
     float m = meter;
     if (fx == cno::Fx::Compressor)  m = std::round (ctx.display().compressorDb.load (std::memory_order_relaxed) * 4.0f) / 4.0f;
-    else if (fx == cno::Fx::Delay)  m = std::round (ctx.display().bpm.load (std::memory_order_relaxed) * 10.0f) / 10.0f;
+    else if (fx == cno::Fx::Delay || fx == cno::Fx::Tremolo || fx == cno::Fx::Grains || fx == cno::Fx::Stutter)
+        m = std::round (ctx.display().bpm.load (std::memory_order_relaxed) * 10.0f) / 10.0f;
     if (! juce::exactlyEqual (m, meter))
     {
         meter = m;
@@ -148,12 +130,11 @@ void FxViz::computeWave()
 void FxViz::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (col::display);
-    g.fillRoundedRectangle (b, 4.0f);
-
     const bool on = ctx.value (cno::fxOnParam (fx)) > 0.5f;
-    const juce::Colour c = on ? col::accent : col::textDim;
-    const auto a = b.reduced (8.0f, 6.0f);
+    const juce::Colour c = on ? col::ink : col::slate;
+    const auto a = b.reduced (0.0f, 2.0f);
+    g.setColour (col::rule (0.25f));
+    g.fillRect (b.getX(), b.getBottom() - 1.0f, b.getWidth(), 1.0f);
 
     juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (b.reduced (1.0f).toNearestInt());
@@ -170,6 +151,19 @@ void FxViz::paint (juce::Graphics& g)
         case cno::Fx::Eq:         paintEq (g, a, c); break;
         case cno::Fx::Compressor: paintCompressor (g, a, c); break;
         case cno::Fx::Multiband:  paintMultiband (g, a, c); break;
+        case cno::Fx::Stereo:     paintStereo (g, a, c); break;
+        case cno::Fx::Tremolo:    paintTremolo (g, a, c); break;
+        case cno::Fx::Rotary:     paintRotary (g, a, c); break;
+        case cno::Fx::Tape:       paintTape (g, a, c); break;
+        case cno::Fx::Lofi:       paintLofi (g, a, c); break;
+        case cno::Fx::Transient:  paintTransient (g, a, c); break;
+        case cno::Fx::Shifter:    paintShifter (g, a, c); break;
+        case cno::Fx::Pitch:      paintPitch (g, a, c); break;
+        case cno::Fx::Vowel:      paintVowel (g, a, c); break;
+        case cno::Fx::Grains:     paintGrains (g, a, c); break;
+        case cno::Fx::Stutter:    paintStutter (g, a, c); break;
+        case cno::Fx::Resonator:  paintResonator (g, a, c); break;
+        case cno::Fx::Spectral:   paintSpectral (g, a, c); break;
         default: break;
     }
 }
@@ -419,6 +413,372 @@ void FxViz::paintMultiband (juce::Graphics& g, juce::Rectangle<float> a, juce::C
     }
 }
 
+
+// ---- the effects that came with the rack ------------------------------------------------------
+namespace
+{
+    void midline (juce::Graphics& g, juce::Rectangle<float> a)
+    {
+        g.setColour (col::grid);
+        g.fillRect (a.getX(), a.getCentreY() - 0.5f, a.getWidth(), 1.0f);
+    }
+
+    // A path through `steps` + 1 points of y = f (t), t from 0 to 1, across `a` (f: -1 bottom to 1 top).
+    template <typename F>
+    juce::Path curveOf (juce::Rectangle<float> a, int steps, F&& f)
+    {
+        juce::Path p;
+        const float mid = a.getCentreY(), half = a.getHeight() * 0.5f - 1.0f;
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float t = (float) i / (float) steps;
+            const float x = a.getX() + a.getWidth() * t, y = mid - juce::jlimit (-1.0f, 1.0f, f (t)) * half;
+            if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        return p;
+    }
+
+    // A fixed scatter, the same at every repaint.
+    float scatter (int i, int salt) noexcept
+    {
+        uint32_t h = (uint32_t) i * 2654435761u ^ (uint32_t) salt * 40503u;
+        h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+        return (float) (h & 0xffff) / 65535.0f;
+    }
+}
+
+void FxViz::paintStereo (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float width = live (pid::StereoWidth), mono = live (pid::StereoMono), pan = live (pid::StereoPan);
+    const float out = juce::Decibels::decibelsToGain (live (pid::StereoOut));
+    const float cx = a.getCentreX() + pan * a.getWidth() * 0.3f, half = a.getWidth() * 0.5f - 2.0f;
+
+    g.setColour (col::textDim);
+    g.fillRoundedRectangle (a.getCentreX() - 1.0f, a.getY(), 2.0f, a.getHeight(), 1.0f);
+    // the image, from the bass (bottom) to the top: narrow below `mono`, `width` wide above it
+    const int rows = 8;
+    for (int k = 0; k < rows; ++k)
+    {
+        const float hz = 30.0f * std::pow (600.0f, (float) k / (float) (rows - 1));
+        const float w = hz < mono ? 0.04f : juce::jlimit (0.04f, 1.0f, 0.5f * width);
+        const float h = a.getHeight() / (float) rows;
+        const float y = a.getBottom() - h * (float) (k + 1);
+        g.setColour (c.withAlpha (juce::jlimit (0.2f, 1.0f, 0.35f + 0.5f * out)));
+        g.fillRoundedRectangle (cx - w * half, y + 1.0f, juce::jmax (2.0f, 2.0f * w * half), h - 2.0f, 1.5f);
+    }
+}
+
+void FxViz::paintTremolo (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float depth = live (pid::TremDepth), k = live (pid::TremShape) * 24.0f, offset = 0.5f * live (pid::TremStereo);
+    const float cycles = live (pid::TremSync) > 0.5f ? 4.0f : 1.0f + 5.0f * paramInfo (pid::TremRate).toNorm (live (pid::TremRate));
+    midline (g, a);
+    for (int side = 1; side >= 0; --side)
+    {
+        const auto p = curveOf (a, 160, [&] (float t)
+        {
+            const float s = std::sin (kTwoPi * (cycles * t - (side == 1 ? offset : 0.0f)));
+            const float y = s * (1.0f + k) / (1.0f + k * std::abs (s));
+            return 1.0f - 2.0f * depth * (0.5f - 0.5f * y) * 0.95f;
+        });
+        g.setColour (c.withAlpha (side == 1 ? 0.4f : 1.0f));
+        g.fillPath (stroked (p, 1.5f));
+    }
+}
+
+void FxViz::paintRotary (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const bool fast = live (pid::RotSpeed) > 0.5f;
+    const float balance = live (pid::RotBalance), depth = live (pid::RotDepth);
+    // the drum (left, larger) and the horn (right): a ring each, with a trail as long as it is fast
+    const float r = juce::jmin (a.getHeight() * 0.42f, a.getWidth() * 0.2f);
+    const juce::Point<float> centres[2] = { { a.getX() + a.getWidth() * 0.3f, a.getCentreY() }, { a.getX() + a.getWidth() * 0.72f, a.getCentreY() } };
+    const float radius[2] = { r, r * 0.7f };
+    const float level[2] = { juce::jmin (1.0f, 2.0f * (1.0f - balance)), juce::jmin (1.0f, 2.0f * balance) };
+    for (int b = 0; b < 2; ++b)
+    {
+        const auto o = centres[b];
+        g.setColour (col::grid);
+        g.drawEllipse (o.x - radius[b], o.y - radius[b], 2.0f * radius[b], 2.0f * radius[b], 1.0f);
+        const float trail = (fast ? 4.2f : 1.1f) * (0.4f + 0.6f * depth);
+        juce::Path arc;
+        arc.addCentredArc (o.x, o.y, radius[b], radius[b], 0.0f, (float) b * 1.3f, (float) b * 1.3f + trail, true);
+        g.setColour (c.withAlpha (0.25f + 0.75f * level[b]));
+        g.fillPath (stroked (arc, 2.0f));
+    }
+}
+
+void FxViz::paintTape (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float wow = live (pid::TapeWow), flutter = live (pid::TapeFlutter), sat = live (pid::TapeSat);
+    const float hiss = live (pid::TapeHiss), age = live (pid::TapeAge);
+    midline (g, a);
+    // the speed of the tape: wow slow and wide, flutter fast and small
+    const auto speed = curveOf (a, 200, [&] (float t)
+    {
+        return 0.75f * wow * std::sin (kTwoPi * 1.2f * t) + 0.25f * wow * std::sin (kTwoPi * 3.1f * t + 1.0f)
+             + 0.18f * flutter * std::sin (kTwoPi * 17.0f * t);
+    });
+    g.setColour (c.withAlpha (0.45f + 0.55f * (1.0f - 0.6f * age)));
+    g.fillPath (stroked (speed, 1.3f + 1.4f * sat));
+    // hiss: a fine grain along the bottom
+    if (hiss > 0.01f)
+    {
+        g.setColour (c.withAlpha (0.15f + 0.5f * hiss));
+        for (int i = 0; i < 60; ++i)
+            g.fillRect (a.getX() + a.getWidth() * scatter (i, 3), a.getBottom() - 2.0f - 6.0f * hiss * scatter (i, 4), 1.0f, 1.0f);
+    }
+}
+
+void FxViz::paintLofi (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float rate = live (pid::LofiRate), bits = live (pid::LofiBits), jitter = live (pid::LofiJitter);
+    // one cycle of a sine, held at the sample rate and rounded to the bits (drawn coarser than heard)
+    const int steps = juce::jlimit (4, 96, juce::roundToInt (96.0f * rate / 48000.0f));
+    const float levels = std::exp2 (juce::jlimit (1.0f, 6.0f, bits * 0.4f));
+    midline (g, a);
+    g.setColour (col::textDim);
+    g.fillPath (stroked (curveOf (a, 96, [] (float t) { return 0.85f * std::sin (kTwoPi * t); }), 1.0f));
+    juce::Path p;
+    const float mid = a.getCentreY(), half = a.getHeight() * 0.5f - 1.0f;
+    float x0 = a.getX();
+    for (int i = 0; i < steps; ++i)
+    {
+        const float t0 = (float) i / (float) steps, t1 = juce::jlimit (t0, 1.0f, ((float) i + 1.0f + jitter * (scatter (i, 7) - 0.5f)) / (float) steps);
+        const float v = std::round (0.85f * std::sin (kTwoPi * t0) * levels) / levels;
+        const float y = mid - v * half, x1 = a.getX() + a.getWidth() * (i == steps - 1 ? 1.0f : t1);
+        if (i == 0) p.startNewSubPath (x0, y); else p.lineTo (x0, y);
+        p.lineTo (x1, y);
+        x0 = x1;
+    }
+    g.setColour (c);
+    g.fillPath (stroked (p, 1.3f));
+}
+
+void FxViz::paintTransient (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float attack = live (pid::TransAttack), sustain = live (pid::TransSustain), speed = live (pid::TransSpeed);
+    // a hit as it comes in (faint) and as it goes out: its front scaled by Attack, its tail by Sustain
+    const auto hit = [] (float t) { return std::min (t * 40.0f, 1.0f) * std::exp (-t * 5.0f); };
+    const auto shaped = [&] (float t)
+    {
+        const float front = std::exp (-t * (40.0f + 60.0f * speed));
+        const float tail = 1.0f - std::exp (-t * (8.0f + 12.0f * speed));
+        const float db = attack * 12.0f * front + sustain * 12.0f * tail;
+        return hit (t) * juce::Decibels::decibelsToGain (db);
+    };
+    const auto area = a.reduced (0.0f, 1.0f);
+    const auto plot = [&] (auto f, float alpha, float thickness)
+    {
+        juce::Path p;
+        for (int i = 0; i <= 120; ++i)
+        {
+            const float t = (float) i / 120.0f;
+            const float y = area.getBottom() - juce::jlimit (0.0f, 1.0f, f (t) / 2.0f) * area.getHeight();
+            if (i == 0) p.startNewSubPath (area.getX(), y); else p.lineTo (area.getX() + area.getWidth() * t, y);
+        }
+        g.setColour (c.withAlpha (alpha));
+        g.fillPath (stroked (p, thickness));
+    };
+    plot (hit, 0.3f, 1.0f);
+    plot (shaped, 1.0f, 1.5f);
+}
+
+void FxViz::paintShifter (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const bool ring = live (pid::ShiftMode) > 0.5f;
+    const float freq = live (pid::ShiftFreq), mix = live (pid::ShiftMix);
+    // a few harmonics of a 200 Hz tone (faint) and where they go, on a line from 0 to 2.4 kHz
+    const auto xAt = [a] (float hz) { return a.getX() + a.getWidth() * juce::jlimit (0.0f, 1.0f, hz / 2400.0f); };
+    g.setColour (col::grid);
+    g.fillRect (a.getX(), a.getBottom() - 1.0f, a.getWidth(), 1.0f);
+    for (int h = 1; h <= 5; ++h)
+    {
+        const float hz = 200.0f * (float) h, height = a.getHeight() * (1.0f - 0.13f * (float) h);
+        g.setColour (col::textDim);
+        g.fillRect (xAt (hz) - 0.5f, a.getBottom() - height, 1.0f, height);
+        g.setColour (c.withAlpha (0.4f + 0.6f * mix));
+        for (float to : { hz + freq, ring ? hz - freq : -1.0e9f })
+        {
+            const float f = std::abs (to);
+            if (to < -1.0e8f || f > 2400.0f) continue;
+            g.fillRoundedRectangle (xAt (f) - 1.0f, a.getBottom() - height * (ring ? 0.7f : 0.95f), 2.0f, height * (ring ? 0.7f : 0.95f), 1.0f);
+        }
+    }
+}
+
+void FxViz::paintPitch (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float semis = live (pid::PitchSemis) + live (pid::PitchFine) * 0.01f, fb = live (pid::PitchFb), mix = live (pid::PitchMix);
+    const float mid = a.getCentreY(), half = a.getHeight() * 0.5f - 2.0f;
+    const auto yAt = [&] (float st) { return mid - juce::jlimit (-1.0f, 1.0f, st / 24.0f) * half; };
+    g.setColour (col::textDim);
+    g.fillRect (a.getX(), mid - 0.75f, a.getWidth() * 0.3f, 1.5f);           // the note as played
+    // the shifted copy, and with feedback each repeat a step further
+    float level = 1.0f, st = semis;
+    for (int step = 0; step < 6 && level > 0.05f; ++step)
+    {
+        const float x0 = a.getX() + a.getWidth() * (0.3f + 0.12f * (float) step);
+        g.setColour (c.withAlpha ((0.35f + 0.65f * mix) * level));
+        g.fillRoundedRectangle (x0, yAt (st) - 1.0f, a.getWidth() * 0.11f, 2.0f, 1.0f);
+        level *= fb;
+        st += semis;
+    }
+}
+
+void FxViz::paintVowel (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float place = live (pid::VowelVowel), shift = std::exp2 (live (pid::VowelShift) / 12.0f);
+    const float q = 2.0f + live (pid::VowelRes) * 14.0f, depth = live (pid::VowelDepth);
+    const float sr = 48000.0f;
+    const auto responseAt = [&] (float p, float hz)
+    {
+        float sum = 0.0f;
+        for (int k = 0; k < 3; ++k)
+        {
+            float f, db;
+            VowelFx::formant (p, k, f, db);
+            const float x = std::log2 (hz / (f * shift)) * q * 0.7f;
+            sum += juce::Decibels::decibelsToGain (db) / (1.0f + x * x);
+        }
+        return sum;
+    };
+    juce::ignoreUnused (sr);
+    const auto plot = [&] (float p, float alpha)
+    {
+        juce::Path line;
+        for (int i = 0; i <= 120; ++i)
+        {
+            const float t = (float) i / 120.0f, hz = 100.0f * std::pow (60.0f, t);
+            const float y = a.getBottom() - juce::jlimit (0.0f, 1.0f, responseAt (p, hz)) * (a.getHeight() - 2.0f);
+            if (i == 0) line.startNewSubPath (a.getX(), y); else line.lineTo (a.getX() + a.getWidth() * t, y);
+        }
+        g.setColour (c.withAlpha (alpha));
+        g.fillPath (stroked (line, 1.4f));
+    };
+    if (depth > 0.01f)
+    {
+        plot (juce::jlimit (0.0f, 4.0f, place - 2.0f * depth), 0.25f);
+        plot (juce::jlimit (0.0f, 4.0f, place + 2.0f * depth), 0.25f);
+    }
+    plot (place, 1.0f);
+}
+
+void FxViz::paintGrains (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    float values[kNumParams] {};
+    for (int id = firstParam; id <= lastParam; ++id) values[id] = live (id);
+    const float back = (float) GrainsFx::timeSeconds (values, (double) ctx.display().bpm.load (std::memory_order_relaxed));
+    const float size = values[pid::GrainSize] * 0.001f, density = values[pid::GrainDensity], spray = values[pid::GrainSpray];
+    const float pitch = values[pid::GrainPitch], mix = values[pid::GrainMix];
+    const bool freeze = values[pid::GrainFreeze] > 0.5f;
+    // grains by where they start (right: now, left: two seconds back) and their pitch (up, down)
+    const float window = juce::jmax (0.05f, back * 1.3f);                   // the picture spans a little more than `time`
+    const auto xAt = [a, window] (float seconds) { return a.getRight() - a.getWidth() * juce::jlimit (0.0f, 1.0f, seconds / window); };
+    g.setColour (freeze ? c.withAlpha (0.12f) : col::grid);
+    g.fillRect (freeze ? a : juce::Rectangle<float> (a.getX(), a.getCentreY() - 0.5f, a.getWidth(), 1.0f));
+    const int count = juce::jlimit (3, 24, juce::roundToInt (density * 0.8f));
+    for (int i = 0; i < count; ++i)
+    {
+        const float start = back * (1.0f - 0.9f * spray * scatter (i, 1));
+        const float w = juce::jlimit (2.0f, a.getWidth() * 0.4f, a.getWidth() * size / window);
+        const float y = a.getCentreY() - (pitch / 24.0f) * a.getHeight() * 0.4f + (scatter (i, 2) - 0.5f) * spray * a.getHeight() * 0.6f;
+        g.setColour (c.withAlpha (0.25f + 0.5f * mix));
+        g.fillRoundedRectangle (xAt (start) - w * 0.5f, y - 1.5f, w, 3.0f, 1.5f);
+    }
+}
+
+void FxViz::paintStutter (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const int repeats = juce::jlimit (2, 16, juce::roundToInt (live (pid::StutRepeats)));
+    const float chance = live (pid::StutChance), decay = 1.0f - 0.75f * live (pid::StutDecay), drop = live (pid::StutPitch);
+    // the first slice as played, then its repeats: each quieter (shorter) and lower (further down)
+    const float w = a.getWidth() / (float) repeats;
+    float level = 1.0f;
+    for (int j = 0; j < repeats; ++j)
+    {
+        const float lower = j == 0 ? 0.0f : drop * (float) j / (float) (repeats - 1);
+        const float h = (a.getHeight() - 4.0f) * level * (1.0f - 0.45f * lower);
+        const float y = a.getY() + 2.0f + (a.getHeight() - 4.0f - h) * (0.5f + 0.5f * lower);
+        g.setColour (j == 0 ? col::textDim : c.withAlpha (0.25f + 0.75f * chance));
+        g.fillRoundedRectangle (a.getX() + w * (float) j + 1.0f, y, juce::jmax (1.0f, w - 2.0f), juce::jmax (1.5f, h), 1.5f);
+        if (j > 0) level *= decay;
+    }
+}
+
+void FxViz::paintResonator (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    static const float chords[ResoChord::Count][4] = { { -0.09f, -0.03f, 0.03f, 0.09f }, { 0, 12, 24, -12 }, { 0, 7, 12, 19 },
+                                                       { 0, 4, 7, 12 }, { 0, 3, 7, 12 }, { 0, 5, 7, 12 } };
+    const int chord = juce::jlimit (0, ResoChord::Count - 1, juce::roundToInt (live (pid::ResoChord)));
+    const float decay = live (pid::ResoDecay), bright = live (pid::ResoBright), mix = live (pid::ResoMix);
+    // the strings on a line of two octaves either side of the note (unison: spread out to be seen)
+    g.setColour (col::grid);
+    g.fillRect (a.getX(), a.getBottom() - 1.0f, a.getWidth(), 1.0f);
+    const float ring = juce::jlimit (0.15f, 1.0f, 0.3f + 0.25f * std::log2 (1.0f + decay));
+    for (int k = 0; k < 4; ++k)
+    {
+        const float st = chord == ResoChord::Unison ? chords[0][k] * 30.0f : chords[chord][k];
+        const float x = a.getX() + a.getWidth() * (0.5f + st / 52.0f);
+        const float h = (a.getHeight() - 2.0f) * ring;
+        g.setColour (c.withAlpha (0.35f + 0.65f * mix));
+        g.fillRoundedRectangle (x - 1.0f, a.getBottom() - h, 2.0f, h, 1.0f);
+        // overtones, fainter as the strings are darker
+        for (int o = 2; o <= 3; ++o)
+        {
+            const float xo = x + a.getWidth() * 12.0f * std::log2 ((float) o) / 52.0f;
+            if (xo > a.getRight()) break;
+            g.setColour (c.withAlpha ((0.1f + 0.4f * bright) * (0.35f + 0.65f * mix)));
+            g.fillRect (xo - 0.5f, a.getBottom() - h * 0.5f, 1.0f, h * 0.5f);
+        }
+    }
+}
+
+void FxViz::paintSpectral (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c)
+{
+    using namespace cno;
+    const float blur = live (pid::SpecBlur), tilt = live (pid::SpecTilt), shift = live (pid::SpecShift), mix = live (pid::SpecMix);
+    const bool freeze = live (pid::SpecFreeze) > 0.5f;
+    if (freeze)
+    {
+        g.setColour (c.withAlpha (0.12f));
+        g.fillRect (a);
+    }
+    // a made-up spectrum: rough peaks, smoothed by Blur, leaning by Tilt, moved by Shift
+    const auto plot = [&] (float smooth, float lean, float move, float alpha, float thickness)
+    {
+        const auto p = curveOf (a, 140, [&] (float t)
+        {
+            const float u = t - move / 48.0f;
+            float y = 0.0f;
+            for (int h = 1; h <= 9; ++h)
+            {
+                const float centre = std::log2 ((float) h) / std::log2 (10.0f) * 0.85f + 0.05f;
+                const float x = (u - centre) * (60.0f - 50.0f * smooth);
+                y += std::exp (-x * x) / (float) h * (1.0f + smooth * 0.8f);
+            }
+            y = juce::jlimit (0.0f, 1.0f, y * (1.0f + lean * (t - 0.4f) * 1.6f));
+            return 2.0f * y - 0.95f;
+        });
+        g.setColour (c.withAlpha (alpha));
+        g.fillPath (stroked (p, thickness));
+    };
+    plot (0.0f, 0.0f, 0.0f, 0.25f, 1.0f);
+    plot (blur, tilt, shift, 0.4f + 0.6f * mix, 1.5f);
+}
+
 // =============================================================================================
 FxStrip::FxStrip (UiContext& c, int effect)
     : fx (effect), ctx (c), power (c, cno::fxOnParam (effect), {}, Toggle::Style::Power)
@@ -427,60 +787,166 @@ FxStrip::FxStrip (UiContext& c, int effect)
     addAndMakeVisible (power);
     power.onValueChange = [this] { repaint(); };
 
-    const auto knobs = [this] (int firstColumn, std::initializer_list<int> ids)
+    // shorter names where the full one would crowd the value, as on the chart
+    const auto shortLabel = [] (int id) -> juce::String
+    {
+        switch (id)
+        {
+            case pid::CompThresh:     return "THRESH";
+            case pid::EqLowFreq:      return "LO F";
+            case pid::EqLowGain:      return "LO G";
+            case pid::EqMidFreq:      return "MID F";
+            case pid::EqMidGain:      return "MID G";
+            case pid::EqHighFreq:     return "HI F";
+            case pid::EqHighGain:     return "HI G";
+            case pid::ReverbPredelay: return "PRE-DLY";
+            case pid::ReverbDamp:     return "DAMP";
+            case pid::ReverbLowCut:
+            case pid::DelayLowCut:    return "LO CUT";
+            case pid::ReverbHighCut:
+            case pid::DelayHighCut:   return "HI CUT";
+            case pid::ChorusFb:
+            case pid::FlangerFb:
+            case pid::PhaserFb:
+            case pid::DelayFb:        return "FEEDBK";
+            case pid::HyperDimension: return "DIMENS.";
+            case pid::MbDown:         return "DOWN";
+            case pid::StereoMono:     return "MONO <";
+            case pid::TapeSat:        return "SAT";
+            case pid::ShiftFb:
+            case pid::PitchFb:
+            case pid::GrainFb:        return "FEEDBK";
+            case pid::VowelVowel:     return "VOWEL";
+            case pid::ResoBright:     return "BRIGHT";
+            default:                  return {};
+        }
+    };
+
+    const auto faders = [this, shortLabel] (int firstColumn, std::initializer_list<int> ids)
     {
         int column = firstColumn;
         for (int id : ids)
-            add<Knob> (column++, 1, id);
+            add<Fader> (column++, id, shortLabel (id));
+    };
+    // a sync switch in one column, and the time or the division (whichever it calls for) in the next
+    const auto syncedTime = [this] (int column, int syncId, int timeId, int divId)
+    {
+        sync = &add<Toggle> (column, syncId, juce::String(), Toggle::Style::Line);
+        syncTime = &add<Fader> (column + 1, timeId);
+        syncDivision = &add<ChoiceBox> (column + 1, divId);
+        sync->onValueChange = [this] { updateSyncControls(); };
+        updateSyncControls();
     };
 
     switch (fx)
     {
         case Fx::Distortion:
-            add<ChoiceBox> (0, 2, pid::DistType);
-            knobs (2, { pid::DistDrive, pid::DistTone, pid::DistMix, pid::DistLevel });
+            type = std::make_unique<ChoiceBox> (c, pid::DistType);
+            faders (0, { pid::DistDrive, pid::DistTone, pid::DistMix, pid::DistLevel });
             break;
         case Fx::Filter:
-            add<ChoiceBox> (0, 2, pid::FxfType);
-            knobs (2, { pid::FxfCutoff, pid::FxfRes, pid::FxfDrive, pid::FxfMorph, pid::FxfMix });
+            type = std::make_unique<ChoiceBox> (c, pid::FxfType);
+            faders (0, { pid::FxfCutoff, pid::FxfRes, pid::FxfDrive, pid::FxfMorph, pid::FxfMix });
             break;
         case Fx::Hyper:
-            knobs (0, { pid::HyperRate, pid::HyperDetune });
-            add<NumBox> (2, 1, pid::HyperVoices);
-            knobs (3, { pid::HyperDimension, pid::HyperMix });
+            faders (0, { pid::HyperRate, pid::HyperDetune });
+            add<NumBox> (2, pid::HyperVoices);
+            faders (3, { pid::HyperDimension, pid::HyperMix });
             break;
         case Fx::Chorus:
-            knobs (0, { pid::ChorusRate, pid::ChorusDepth, pid::ChorusDelay, pid::ChorusFb, pid::ChorusMix });
+            faders (0, { pid::ChorusRate, pid::ChorusDepth, pid::ChorusDelay, pid::ChorusFb, pid::ChorusMix });
             break;
         case Fx::Flanger:
-            knobs (0, { pid::FlangerRate, pid::FlangerDepth, pid::FlangerFb, pid::FlangerStereo, pid::FlangerMix });
+            faders (0, { pid::FlangerRate, pid::FlangerDepth, pid::FlangerFb, pid::FlangerStereo, pid::FlangerMix });
             break;
         case Fx::Phaser:
-            knobs (0, { pid::PhaserRate, pid::PhaserDepth, pid::PhaserFreq, pid::PhaserFb, pid::PhaserStereo, pid::PhaserMix });
+            faders (0, { pid::PhaserRate, pid::PhaserDepth, pid::PhaserFreq, pid::PhaserFb, pid::PhaserStereo, pid::PhaserMix });
             break;
         case Fx::Delay:
-            delaySync = &add<Toggle> (0, 1, pid::DelaySync);
-            delayTime = &add<Knob> (1, 1, pid::DelayTime);
-            delayDivision = &add<ChoiceBox> (1, 1, pid::DelayDiv);
-            add<Knob> (2, 1, pid::DelayFb);
-            add<ChoiceBox> (3, 2, pid::DelayMode);
-            knobs (5, { pid::DelayLowCut, pid::DelayHighCut, pid::DelayMix });
-            delaySync->onValueChange = [this] { updateDelayControls(); };
-            updateDelayControls();
+            type = std::make_unique<ChoiceBox> (c, pid::DelayMode);
+            syncedTime (0, pid::DelaySync, pid::DelayTime, pid::DelayDiv);
+            faders (2, { pid::DelayFb, pid::DelayLowCut, pid::DelayHighCut, pid::DelayMix });
             break;
         case Fx::Reverb:
-            knobs (0, { pid::ReverbSize, pid::ReverbDecay, pid::ReverbPredelay, pid::ReverbDamp, pid::ReverbLowCut,
-                        pid::ReverbHighCut, pid::ReverbMod, pid::ReverbMix });
+            faders (0, { pid::ReverbSize, pid::ReverbDecay, pid::ReverbPredelay, pid::ReverbDamp, pid::ReverbLowCut,
+                         pid::ReverbHighCut, pid::ReverbMod, pid::ReverbMix });
             break;
         case Fx::Eq:
-            knobs (0, { pid::EqLowFreq, pid::EqLowGain, pid::EqMidFreq, pid::EqMidGain, pid::EqMidQ, pid::EqHighFreq, pid::EqHighGain });
+            subtitle = "3 band";
+            faders (0, { pid::EqLowFreq, pid::EqLowGain, pid::EqMidFreq, pid::EqMidGain, pid::EqMidQ, pid::EqHighFreq, pid::EqHighGain });
             break;
         case Fx::Compressor:
-            knobs (0, { pid::CompThresh, pid::CompRatio, pid::CompAttack, pid::CompRelease, pid::CompMakeup, pid::CompMix });
+            faders (0, { pid::CompThresh, pid::CompRatio, pid::CompAttack, pid::CompRelease, pid::CompMakeup, pid::CompMix });
+            break;
+        case Fx::Multiband:
+            subtitle = "3 band";
+            faders (0, { pid::MbDepth, pid::MbTime, pid::MbUp, pid::MbDown, pid::MbLow, pid::MbMid, pid::MbHigh, pid::MbOut });
+            break;
+        case Fx::Stereo:
+            subtitle = "mid / side";
+            faders (0, { pid::StereoWidth, pid::StereoMono, pid::StereoPan, pid::StereoOut });
+            break;
+        case Fx::Tremolo:
+            syncedTime (0, pid::TremSync, pid::TremRate, pid::TremDiv);
+            faders (2, { pid::TremDepth, pid::TremShape, pid::TremStereo });
+            break;
+        case Fx::Rotary:
+            type = std::make_unique<ChoiceBox> (c, pid::RotSpeed);
+            faders (0, { pid::RotAccel, pid::RotBalance, pid::RotDepth, pid::RotDrive, pid::RotMix });
+            break;
+        case Fx::Tape:
+            faders (0, { pid::TapeWow, pid::TapeFlutter, pid::TapeSat, pid::TapeHiss, pid::TapeAge, pid::TapeMix });
+            break;
+        case Fx::Lofi:
+            faders (0, { pid::LofiRate, pid::LofiBits, pid::LofiJitter, pid::LofiCrackle, pid::LofiTone, pid::LofiMix });
+            break;
+        case Fx::Transient:
+            faders (0, { pid::TransAttack, pid::TransSustain, pid::TransSpeed, pid::TransOut, pid::TransMix });
+            break;
+        case Fx::Shifter:
+            type = std::make_unique<ChoiceBox> (c, pid::ShiftMode);
+            faders (0, { pid::ShiftFreq, pid::ShiftFb, pid::ShiftStereo, pid::ShiftMix });
+            break;
+        case Fx::Pitch:
+            add<NumBox> (0, pid::PitchSemis);
+            faders (1, { pid::PitchFine, pid::PitchGrain, pid::PitchFb, pid::PitchTone, pid::PitchMix });
+            break;
+        case Fx::Vowel:
+            faders (0, { pid::VowelVowel, pid::VowelShift, pid::VowelRes, pid::VowelRate, pid::VowelDepth, pid::VowelFollow, pid::VowelMix });
+            break;
+        case Fx::Grains:
+            under = std::make_unique<Toggle> (c, pid::GrainFreeze, "FREEZE", Toggle::Style::Pill);
+            syncedTime (0, pid::GrainSync, pid::GrainTime, pid::GrainDiv);
+            faders (2, { pid::GrainSize, pid::GrainDensity, pid::GrainPitch, pid::GrainSpray, pid::GrainFb, pid::GrainMix });
+            break;
+        case Fx::Stutter:
+            add<ChoiceBox> (0, pid::StutDiv);
+            faders (1, { pid::StutChance });
+            add<NumBox> (2, pid::StutRepeats);
+            faders (3, { pid::StutDecay, pid::StutPitch, pid::StutMix });
+            break;
+        case Fx::Resonator:
+            type = std::make_unique<ChoiceBox> (c, pid::ResoFollow);
+            add<NumBox> (0, pid::ResoNote);
+            add<ChoiceBox> (1, pid::ResoChord);
+            faders (2, { pid::ResoDecay, pid::ResoBright, pid::ResoMix });
+            break;
+        case Fx::Spectral:
+            faders (0, { pid::SpecBlur });
+            add<Toggle> (1, pid::SpecFreeze, juce::String(), Toggle::Style::Line);
+            faders (2, { pid::SpecTilt, pid::SpecShift, pid::SpecMix });
             break;
         default:
-            knobs (0, { pid::MbDepth, pid::MbTime, pid::MbUp, pid::MbDown, pid::MbLow, pid::MbMid, pid::MbHigh, pid::MbOut });
             break;
+    }
+    if (under != nullptr)
+        addAndMakeVisible (*under);
+
+    if (type != nullptr)
+    {
+        type->compact = true;
+        addAndMakeVisible (*type);
+        type->onValueChange = [this] { resized(); };
     }
 
     if (fx == Fx::Filter)
@@ -490,54 +956,91 @@ FxStrip::FxStrip (UiContext& c, int effect)
     addAndMakeVisible (*viz);
 }
 
-void FxStrip::updateDelayControls()
+void FxStrip::updateSyncControls()
 {
-    if (delaySync == nullptr || delayTime == nullptr || delayDivision == nullptr)
+    if (sync == nullptr || syncTime == nullptr || syncDivision == nullptr)
         return;
-    const bool synced = delaySync->isOn();
-    delayTime->setVisible (! synced);
-    delayDivision->setVisible (synced);
+    const bool synced = sync->isOn();
+    syncTime->setVisible (! synced);
+    syncDivision->setVisible (synced);
 }
 
 void FxStrip::resized()
 {
-    const int h = getHeight(), top = (h - 50) / 2;
-    power.setBounds (26, (h - 18) / 2, 20, 18);
+    const int h = getHeight();
+    power.setBounds (kDotX - 8, h / 2 - 8, 16, 16);
+    if (type != nullptr)
+    {
+        const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (monoFont (11.0f), type->valueText())) + 16;
+        type->setBounds (88, 27, juce::jmin (140, w), 18);
+    }
+    if (under != nullptr)
+        under->setBounds (88, 27, 64, 18);
     for (auto& slot : slots)
-        slot.comp->setBounds (kSlotLeft + slot.column * kSlotWidth, top, slot.span * kSlotWidth, 50);
-    viz->setBounds (getWidth() - kVizWidth - 6, 5, kVizWidth, h - 10);
+        slot.comp->setBounds (kFaderLeft + slot.column * kFaderStep, (h - Fader::kLineHeight) / 2, kFaderWidth, Fader::kLineHeight);
+    viz->setBounds (getWidth() - 24 - 140, 9, 140, h - 18);
+}
+
+bool FxStrip::inGrip (juce::Point<int> p) const
+{
+    return p.x >= 42 && p.x < kFaderLeft - 10 && ! (type != nullptr && type->getBounds().contains (p))
+        && ! (under != nullptr && under->getBounds().contains (p));
 }
 
 void FxStrip::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (col::panel);
-    g.fillRoundedRectangle (b, 6.0f);
-    g.setColour (dragging ? col::accent.withAlpha (0.6f) : col::panelEdge);
-    g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
+    if (dragging)
+    {
+        g.setColour (col::ink.withAlpha (0.05f));
+        g.fillRect (b.withTrimmedLeft (24.0f).withTrimmedRight (24.0f));
+    }
+    g.setColour (col::rule (0.2f));
+    g.fillRect (24.0f, b.getBottom() - 1.0f, b.getWidth() - 48.0f, 1.0f);
 
-    icon::grip (g, juce::Rectangle<float> (4.0f, 0.0f, 18.0f, b.getHeight()), dragging ? col::text : col::textFaint);
-    drawText (g, juce::String (cno::fxName (fx)).toUpperCase(), juce::Rectangle<float> (52.0f, 0.0f, 120.0f, b.getHeight()),
-              power.isOn() ? col::text : col::textDim, 11.0f, Weight::SemiBold, juce::Justification::centredLeft, 0.1f);
+    const float mid = b.getCentreY();
+    drawValue (g, juce::String (position + 1).paddedLeft ('0', 2), juce::Rectangle<float> (46.0f, mid - 7.0f, 30.0f, 14.0f),
+               col::slate, juce::Justification::centredLeft, 10.0f);
+
+    const bool twoLines = type != nullptr || under != nullptr || subtitle.isNotEmpty();
+    const juce::Rectangle<float> nameArea (88.0f, twoLines ? 8.0f : mid - 10.0f, (float) kFaderLeft - 98.0f, 20.0f);
+    drawHeading (g, {}, cno::fxName (fx), nameArea, 12.0f);
+    if (subtitle.isNotEmpty())
+        drawValue (g, subtitle, juce::Rectangle<float> (88.0f, 27.0f, 140.0f, 18.0f), col::ink, juce::Justification::centredLeft);
 }
 
 void FxStrip::paintOverChildren (juce::Graphics& g)
 {
+    // switched off: the controls and the picture fade, the name stays
     if (! power.isOn())
     {
-        g.setColour (col::panel.withAlpha (0.6f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat().withTrimmedLeft ((float) kSlotLeft - 6.0f).reduced (1.0f), 5.0f);
+        g.setColour (col::paper.withAlpha (0.55f));
+        g.fillRect (getLocalBounds().withTrimmedLeft (kFaderLeft - 4).withTrimmedBottom (1));
+    }
+    // the selected slot: a tint over the row and a mark at its left
+    if (selected)
+    {
+        g.setColour (col::ink.withAlpha (0.045f));
+        g.fillRect (getLocalBounds().withTrimmedLeft (24).withTrimmedRight (24).withTrimmedBottom (1));
+        g.setColour (col::buoy);
+        g.fillRect (20.0f, 6.0f, 2.0f, (float) getHeight() - 13.0f);
     }
 }
 
 void FxStrip::mouseMove (const juce::MouseEvent& e)
 {
-    setMouseCursor (e.x < 26 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (inGrip (e.getPosition()) ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
 }
 
 void FxStrip::mouseDown (const juce::MouseEvent& e)
 {
-    dragging = e.x < 26 && ! e.mods.isPopupMenu();
+    moved = false;
+    if (e.mods.isPopupMenu())
+    {
+        showModuleMenu (ctx, *this, CnoidalProcessor::Module::Fx, fx);
+        return;
+    }
+    dragging = inGrip (e.getPosition());
     if (dragging)
     {
         toFront (false);
@@ -547,30 +1050,146 @@ void FxStrip::mouseDown (const juce::MouseEvent& e)
 
 void FxStrip::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragging && onDrag && getParentComponent() != nullptr)
+    moved = moved || e.getDistanceFromDragStart() > 3;
+    if (dragging && moved && onDrag && getParentComponent() != nullptr)
         onDrag (fx, e.getEventRelativeTo (getParentComponent()).y);
 }
 
-void FxStrip::mouseUp (const juce::MouseEvent&)
+void FxStrip::mouseUp (const juce::MouseEvent& e)
 {
     if (dragging)
     {
         dragging = false;
         repaint();
     }
+    if (! moved && ! e.mods.isPopupMenu() && onSelect)
+        onSelect (fx);
 }
 
 // =============================================================================================
-FxPage::FxPage (UiContext& c) : ctx (c), modBar (c)
+FxPool::FxPool()
+{
+    setRepaintsOnMouseActivity (false);
+}
+
+void FxPool::show (const cno::FxRack& r, int selectedSlot)
+{
+    if (r == rack && selectedSlot == slot)
+        return;
+    rack = r;
+    slot = selectedSlot;
+    repaint();
+}
+
+void FxPool::resized()
+{
+    // a column for each kind that has effects in it, the effects under its name
+    int kinds = 0;
+    bool used[cno::FxKind::Count] {};
+    for (int fx = 0; fx < cno::Fx::Count; ++fx) used[cno::fxKind (fx)] = true;
+    for (bool u : used) kinds += u ? 1 : 0;
+
+    const int gap = 10, chipH = 15, top = 20;          // (six to a column must fit under the rack)
+    const int w = (getWidth() - gap * (kinds - 1)) / juce::jmax (1, kinds);
+    int column = 0;
+    for (int k = 0; k < cno::FxKind::Count; ++k)
+    {
+        kindArea[k] = {};
+        if (! used[k]) continue;
+        const int x = column++ * (w + gap);
+        kindArea[k] = { x, 0, w, top - 4 };
+        int row = 0;
+        for (int fx = 0; fx < cno::Fx::Count; ++fx)
+            if (cno::fxKind (fx) == k)
+                chip[fx] = { x, top + row++ * (chipH + 2), w, chipH };
+    }
+}
+
+int FxPool::effectAt (juce::Point<int> p) const
+{
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+        if (chip[fx].contains (p)) return fx;
+    return -1;
+}
+
+void FxPool::paint (juce::Graphics& g)
+{
+    for (int k = 0; k < cno::FxKind::Count; ++k)
+        if (! kindArea[k].isEmpty())
+            drawLabel (g, cno::fxKindName (k), kindArea[k].toFloat(), col::slate);
+
+    const int inSlot = slot < rack.count ? rack.slot[slot] : -1;
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+    {
+        const auto r = chip[fx].toFloat();
+        const bool here = fx == inSlot, racked = rack.contains (fx), full = rack.count >= cno::kRackSlots && slot >= rack.count;
+        if (here)
+        {
+            g.setColour (col::ink);
+            g.fillRoundedRectangle (r, 2.0f);
+        }
+        else
+        {
+            g.setColour (fx == hover && ! full ? col::ink.withAlpha (0.06f) : col::paper);
+            g.fillRoundedRectangle (r, 2.0f);
+            g.setColour (racked ? col::ink : col::rule (0.35f));
+            g.drawRoundedRectangle (r.reduced (0.5f), 2.0f, racked ? 1.2f : 1.0f);
+        }
+        const juce::Colour text = here ? col::paper : (racked ? col::ink : (full ? col::textFaint : col::slate));
+        g.setColour (text);
+        g.setFont (monoFont (10.0f, racked || here ? Weight::SemiBold : Weight::Medium));
+        g.drawFittedText (juce::String (cno::fxName (fx)).toUpperCase(), r.reduced (8.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, 1);
+        if (racked)
+        {
+            // where it sits in the rack
+            g.setFont (monoFont (9.0f));
+            g.drawText (juce::String (rack.indexOf (fx) + 1).paddedLeft ('0', 2), r.reduced (6.0f, 0.0f), juce::Justification::centredRight);
+        }
+    }
+}
+
+void FxPool::mouseMove (const juce::MouseEvent& e)
+{
+    const int fx = effectAt (e.getPosition());
+    if (fx != hover)
+    {
+        hover = fx;
+        setTooltip (fx >= 0 ? juce::String (cno::fxBlurb (fx)) : juce::String());
+        setMouseCursor (fx >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        repaint();
+    }
+}
+
+void FxPool::mouseExit (const juce::MouseEvent&)
+{
+    if (hover >= 0) { hover = -1; repaint(); }
+}
+
+void FxPool::mouseUp (const juce::MouseEvent& e)
+{
+    const int fx = effectAt (e.getPosition());
+    if (fx >= 0 && chip[fx].contains (e.getMouseDownPosition()) && onPick)
+        onPick (fx);
+}
+
+// =============================================================================================
+FxPage::FxPage (UiContext& c)
+    : ctx (c), modBar (c, "01", "Rack", juce::String::fromUTF8 ("Signal runs top to bottom \xc2\xb7 drag to reorder \xc2\xb7 click a row to swap it"))
 {
     addAndMakeVisible (modBar);
     for (int fx = 0; fx < cno::Fx::Count; ++fx)
     {
         auto* strip = strips.add (new FxStrip (c, fx));
         strip->onDrag = [this] (int effect, int y) { dragStrip (effect, y); };
-        addAndMakeVisible (strip);
+        strip->onSelect = [this] (int effect) { select (rack.indexOf (effect)); };
+        addChildComponent (strip);
     }
-    order = c.patch().fxOrder;
+    addAndMakeVisible (pool);
+    pool.onPick = [this] (int fx) { pick (fx); };
+    addAndMakeVisible (remove);
+    remove.onClick = [this] { removeSelected(); };
+    rack = c.patch().fxRack;
+    showSelected();
     ctx.addListener (this);
 }
 
@@ -582,20 +1201,102 @@ FxPage::~FxPage()
         animator.cancelAnimation (strip, false);
 }
 
+void FxPage::paint (juce::Graphics& g)
+{
+    g.setColour (col::rule (0.2f));
+    g.fillRect (24.0f, (float) kRowsTop - 1.0f, (float) getWidth() - 48.0f, 1.0f);
+
+    const float h = (float) FxStrip::kHeight, half = h * 0.5f;
+
+    // an open slot that is selected (a filled one marks itself)
+    if (selected >= rack.count)
+    {
+        const float selTop = (float) (kRowsTop + selected * FxStrip::kHeight);
+        g.setColour (col::ink.withAlpha (0.045f));
+        g.fillRect (24.0f, selTop, (float) getWidth() - 48.0f, h - 1.0f);
+        g.setColour (col::buoy);
+        g.fillRect (20.0f, selTop + 6.0f, 2.0f, h - 13.0f);
+    }
+
+    // the route line through the dots, top to bottom, on to the open slots in a fainter line
+    if (rack.count > 1)
+    {
+        g.setColour (col::ink);
+        g.fillRect ((float) FxStrip::kDotX - 0.75f, (float) kRowsTop + half, 1.5f, h * (float) (rack.count - 1));
+    }
+    for (int i = rack.count; i < cno::kRackSlots; ++i)
+    {
+        const float top = (float) kRowsTop + h * (float) i, mid = top + half;
+        g.setColour (col::rule (0.35f));
+        if (i > 0)
+            g.fillRect ((float) FxStrip::kDotX - 0.5f, mid - h, 1.0f, h);
+        g.drawEllipse ((float) FxStrip::kDotX - 4.0f, mid - 4.0f, 8.0f, 8.0f, 1.0f);
+        drawValue (g, juce::String (i + 1).paddedLeft ('0', 2), juce::Rectangle<float> (46.0f, mid - 7.0f, 30.0f, 14.0f),
+                   col::textFaint, juce::Justification::centredLeft, 10.0f);
+        if (i == rack.count)
+            drawLabel (g, "+ ADD EFFECT", juce::Rectangle<float> (88.0f, mid - 7.0f, 200.0f, 14.0f), i == selected ? col::buoyText : col::slate);
+        g.setColour (col::rule (0.2f));
+        g.fillRect (24.0f, top + h - 1.0f, (float) getWidth() - 48.0f, 1.0f);
+    }
+
+    // the panel under the rack: what is selected, and the pool
+    const float panelTop = (float) rowsBottom() + 12.0f;
+    const int inSlot = selected < rack.count ? rack.slot[selected] : -1;
+    const juce::String slotText = "SLOT " + juce::String (selected + 1).paddedLeft ('0', 2);
+    drawLabel (g, slotText, juce::Rectangle<float> (24.0f, panelTop, 200.0f, 14.0f), col::slate);
+    if (inSlot >= 0)
+    {
+        drawHeading (g, {}, cno::fxName (inSlot), juce::Rectangle<float> (24.0f, panelTop + 18.0f, 260.0f, 22.0f), 15.0f);
+        g.setColour (col::ink);
+        g.setFont (uiFont (13.0f));
+        g.drawFittedText (cno::fxBlurb (inSlot), juce::Rectangle<int> (24, (int) panelTop + 44, 250, 54), juce::Justification::topLeft, 3);
+    }
+    else
+    {
+        drawHeading (g, {}, "Empty", juce::Rectangle<float> (24.0f, panelTop + 18.0f, 260.0f, 22.0f), 15.0f);
+        g.setColour (col::slate);
+        g.setFont (uiFont (13.0f));
+        g.drawFittedText (rack.count >= cno::kRackSlots ? juce::String ("The rack is full: remove an effect to make room.")
+                                                        : juce::String ("Pick an effect on the right to add it here."),
+                          juce::Rectangle<int> (24, (int) panelTop + 44, 250, 54), juce::Justification::topLeft, 3);
+    }
+    drawLabel (g, inSlot >= 0 ? "SWAP " + slotText + " FOR" : "ADD TO " + slotText,
+               juce::Rectangle<float> ((float) pool.getX(), panelTop, 300.0f, 14.0f), col::slate);
+
+    g.setColour (col::rule (0.2f));
+    g.fillRect (24.0f, (float) getHeight() - 1.0f, (float) getWidth() - 48.0f, 1.0f);
+}
+
 void FxPage::resized()
 {
-    modBar.setBounds (8, 0, getWidth() - 16, 26);
+    modBar.setBounds (24, 4, getWidth() - 48, 20);
+    const int panelTop = rowsBottom() + 12;
+    remove.setBounds (24, getHeight() - 30, 80, 20);
+    if (bigViz != nullptr)
+        bigViz->setBounds (296, panelTop + 18, 260, juce::jmax (40, getHeight() - panelTop - 30));
+    pool.setBounds (580, panelTop + 18, getWidth() - 24 - 580, juce::jmax (40, getHeight() - panelTop - 22));
     layout (false);
 }
 
 void FxPage::layout (bool animate)
 {
     auto& animator = juce::Desktop::getInstance().getAnimator();
-    for (int i = 0; i < cno::Fx::Count; ++i)
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
     {
-        auto* strip = strips[order.slot[i]];
-        const juce::Rectangle<int> target (8, kStripTop + i * kStripPitch, getWidth() - 16, kStripHeight);
-        if (animate && isShowing() && ! strip->getBounds().isEmpty() && strip->getBounds() != target)
+        auto* strip = strips[fx];
+        const int i = rack.indexOf (fx);
+        if (i < 0)
+        {
+            animator.cancelAnimation (strip, false);
+            strip->setVisible (false);
+            continue;
+        }
+        strip->setPosition (i);
+        strip->setSelected (i == selected);
+        const juce::Rectangle<int> target (0, kRowsTop + i * FxStrip::kHeight, getWidth(), FxStrip::kHeight);
+        const bool wasShown = strip->isVisible();
+        strip->setVisible (true);
+        if (animate && wasShown && isShowing() && ! strip->getBounds().isEmpty() && strip->getBounds() != target)
             animator.animateComponent (strip, target, 1.0f, 110, false, 1.0, 1.0);
         else
         {
@@ -603,74 +1304,210 @@ void FxPage::layout (bool animate)
             strip->setBounds (target);
         }
     }
+    repaint();
+}
+
+void FxPage::mouseDown (const juce::MouseEvent& e)
+{
+    // a click on an open slot picks the first one: the rack has no gaps
+    const int row = (e.y - kRowsTop) / FxStrip::kHeight;
+    if (e.y >= kRowsTop && row >= rack.count && row < cno::kRackSlots)
+        select (rack.count);
+}
+
+void FxPage::select (int slot)
+{
+    slot = juce::jlimit (0, juce::jmin ((int) rack.count, cno::kRackSlots - 1), slot);
+    if (slot == selected)
+        return;
+    selected = slot;
+    showSelected();
+    repaint();
+}
+
+void FxPage::showSelected()
+{
+    selected = juce::jlimit (0, juce::jmin ((int) rack.count, cno::kRackSlots - 1), selected);
+    const int fx = selected < rack.count ? rack.slot[selected] : -1;
+    if (fx != bigVizFx)
+    {
+        bigViz.reset();
+        bigVizFx = fx;
+        if (fx == cno::Fx::Filter)
+        {
+            using namespace cno;
+            bigViz = std::make_unique<FilterDisplay> (ctx, FilterIds { pid::FxfOn, pid::FxfType, pid::FxfCutoff, pid::FxfRes, pid::FxfDrive, pid::FxfMorph });
+        }
+        else if (fx >= 0)
+            bigViz = std::make_unique<FxViz> (ctx, fx);
+        if (bigViz != nullptr)
+            addAndMakeVisible (*bigViz);
+    }
+    remove.setVisible (fx >= 0);
+    remove.setTooltip (fx >= 0 ? "Take " + juce::String (cno::fxName (fx)) + " out of the rack" : juce::String());
+    pool.show (rack, selected);
+    for (auto* strip : strips)
+        strip->setSelected (rack.indexOf (strip->fx) == selected);
+    if (getWidth() > 0) resized();
+}
+
+void FxPage::pick (int fx)
+{
+    if (rack.contains (fx))                      // already there: go to it
+    {
+        select (rack.indexOf (fx));
+        return;
+    }
+    cno::FxRack next = rack;
+    juce::String edit;
+    if (selected < rack.count)
+    {
+        edit = "Swap " + juce::String (cno::fxName (rack.slot[selected])) + " for " + cno::fxName (fx);
+        next.slot[selected] = (uint8_t) fx;
+    }
+    else if (rack.count < cno::kRackSlots)
+    {
+        edit = "Add " + juce::String (cno::fxName (fx));
+        next.slot[next.count++] = (uint8_t) fx;
+    }
+    else
+        return;
+    ctx.proc.setFxRack (next, edit);
+    patchChanged();
+}
+
+void FxPage::removeSelected()
+{
+    if (selected >= rack.count)
+        return;
+    cno::FxRack next = rack;
+    const juce::String edit = "Remove " + juce::String (cno::fxName (rack.slot[selected]));
+    std::copy (next.slot + selected + 1, next.slot + next.count, next.slot + selected);
+    next.slot[--next.count] = 0;
+    ctx.proc.setFxRack (next, edit);
+    patchChanged();
 }
 
 void FxPage::dragStrip (int fx, int y)
 {
-    const int target = juce::jlimit (0, cno::Fx::Count - 1, (y - kStripTop) / kStripPitch);
-    int from = -1;
-    for (int i = 0; i < cno::Fx::Count; ++i)
-        if (order.slot[i] == fx) from = i;
-    if (from < 0 || from == target || y < kStripTop - kStripPitch)
+    const int from = rack.indexOf (fx);
+    const int target = juce::jlimit (0, juce::jmax (0, rack.count - 1), (y - kRowsTop) / FxStrip::kHeight);
+    if (from < 0 || from == target || y < kRowsTop - FxStrip::kHeight)
         return;
 
-    const uint8_t moved = order.slot[from];
-    if (from < target) for (int i = from; i < target; ++i) order.slot[i] = order.slot[i + 1];
-    else               for (int i = from; i > target; --i) order.slot[i] = order.slot[i - 1];
-    order.slot[target] = moved;
+    cno::FxRack next = rack;
+    const uint8_t moved = next.slot[from];
+    if (from < target) for (int i = from; i < target; ++i) next.slot[i] = next.slot[i + 1];
+    else               for (int i = from; i > target; --i) next.slot[i] = next.slot[i - 1];
+    next.slot[target] = moved;
 
-    ctx.proc.setFxOrder (order);
+    rack = next;
+    selected = target;
+    ctx.proc.setFxRack (next, "Move " + juce::String (cno::fxName (fx)));
+    showSelected();
     layout (true);
 }
 
 void FxPage::patchChanged()
 {
-    const auto& o = ctx.patch().fxOrder;
-    if (std::memcmp (o.slot, order.slot, sizeof (order.slot)) != 0)
+    const auto& r = ctx.patch().fxRack;
+    if (r != rack)
     {
-        order = o;
+        // the selection follows its effect when it moves, and stays in place when it leaves
+        const int was = selected < rack.count ? rack.slot[selected] : -1;
+        rack = r;
+        if (was >= 0 && rack.contains (was)) selected = rack.indexOf (was);
+        showSelected();
         layout (false);
     }
 }
 
 // =============================================================================================
-// Bar that shows and sets how far a route moves its destination.
+namespace
+{
+    juce::String sourceName (UiContext& ctx, int s)
+    {
+        if (s >= cno::ModSrc::Macro1 && s < cno::ModSrc::Macro1 + cno::kNumMacros)
+            return ctx.patch().macroName[s - cno::ModSrc::Macro1];
+        return cno::modSourceName (s);
+    }
+
+    // "Osc A · Position", "Filter 1 · Cutoff", "Amp Level"
+    juce::String destName (int id)
+    {
+        const auto& info = cno::paramInfo (id);
+        const juce::String name = toJuce (info.name), group = toJuce (info.group);
+        return name.startsWith (group + " ") ? group + juce::String::fromUTF8 (" \xc2\xb7 ") + name.substring (group.length() + 1) : name;
+    }
+
+    // a route to an effect that is not in the rack: kept, but it moves nothing until the effect is put back
+    bool outOfRack (UiContext& ctx, int dest)
+    {
+        const int fx = cno::fxOfParam (dest);
+        return fx >= 0 && ! ctx.patch().fxRack.contains (fx);
+    }
+
+    // a code in a box, as in the code bar: "L1"; returns its width
+    float drawCode (juce::Graphics& g, const juce::String& code, float x, float centreY, bool lit)
+    {
+        const auto f = monoFont (10.0f, Weight::SemiBold);
+        const float w = juce::GlyphArrangement::getStringWidth (f, code) + 12.0f;
+        const juce::Rectangle<float> box (x, centreY - 10.0f, w, 20.0f);
+        g.setColour (lit ? col::buoy : col::rule (0.36f));
+        g.drawRect (box.reduced (0.5f), 1.0f);
+        g.setColour (lit ? col::buoyText : col::ink);
+        g.setFont (f);
+        g.drawText (code, box, juce::Justification::centred, false);
+        return w;
+    }
+
+    constexpr int kRowHeight = 35;
+    constexpr int kColVia = 144, kColDest = 278, kColAmount = 528;     // inside a row
+}
+
+// ---------------------------------------------------------------------------------------------
+// How far a route moves its destination: a centre-zero hairline, then the amount in figures.
 class MatrixPage::AmountBar : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     AmountBar() { setTooltip ("Drag to set the depth. Shift for fine steps, double-click for zero."); }
 
-    void set (float newValue, juce::Colour newColour, bool isBipolar)
+    void set (float newValue, bool isBipolar)
     {
-        if (! juce::exactlyEqual (newValue, value) || newColour != colour || isBipolar != bipolar)
+        if (! juce::exactlyEqual (newValue, value) || isBipolar != bipolar)
         {
             value = newValue;
-            colour = newColour;
             bipolar = isBipolar;
             repaint();
         }
     }
 
+    juce::Rectangle<float> bar() const      { return getLocalBounds().toFloat().withTrimmedRight (60.0f); }
+
     void paint (juce::Graphics& g) override
     {
-        const auto b = getLocalBounds().toFloat().reduced (0.0f, 5.0f);
-        g.setColour (hover || dragging ? col::controlHi : col::control);
-        g.fillRoundedRectangle (b, 4.0f);
+        const auto b = bar();
+        const float y = std::round (b.getCentreY()) + 4.0f, cx = b.getCentreX(), half = b.getWidth() * 0.5f;
 
-        const float cx = b.getCentreX(), half = b.getWidth() * 0.5f - 2.0f;
-        const float extent = std::abs (value) * half;
-        if (extent > 0.5f)
-        {
-            g.setColour (colour.withAlpha (0.75f));
-            const auto inner = b.reduced (2.0f, 3.0f);
-            if (bipolar) g.fillRoundedRectangle (cx - extent, inner.getY(), extent * 2.0f, inner.getHeight(), 2.0f);
-            else         g.fillRoundedRectangle (value < 0.0f ? cx - extent : cx, inner.getY(), extent, inner.getHeight(), 2.0f);
-        }
-        g.setColour (col::textFaint);
-        g.fillRect (cx - 0.5f, b.getY() + 2.0f, 1.0f, b.getHeight() - 4.0f);
+        g.setColour (col::rule (0.25f));
+        for (int k = 1; k < 8; ++k)
+            g.fillRect (b.getX() + std::round (b.getWidth() * (float) k / 8.0f), y - 5.0f, 1.0f, 5.0f);
+        g.setColour (hover || dragging ? col::rule (0.6f) : col::rule (0.4f));
+        g.fillRect (b.getX(), y, b.getWidth(), 1.0f);
+        g.setColour (col::ink);
+        g.fillRect (cx - 0.5f, y - 8.0f, 1.0f, 9.0f);
+
+        const float extent = juce::jlimit (-1.0f, 1.0f, value) * half;
+        const float from = bipolar ? cx - std::abs (extent) : cx, to = cx + (bipolar ? std::abs (extent) : extent);
+        g.fillRect (juce::jmin (from, to), y - 1.0f, std::abs (to - from), 2.0f);
+        g.setColour (col::buoy);
+        g.fillRect (juce::jlimit (b.getX(), b.getRight() - 3.0f, cx + extent - 1.5f), y - 7.0f, 3.0f, 12.0f);
+        if (bipolar && std::abs (extent) > 2.0f)
+            g.fillRect (juce::jlimit (b.getX(), b.getRight() - 3.0f, cx - extent - 1.5f), y - 7.0f, 3.0f, 12.0f);
 
         const int percent = juce::roundToInt (value * 100.0f);
-        drawText (g, (percent > 0 ? "+" : "") + juce::String (percent) + "%", b, col::text, 11.0f, Weight::Medium);
+        drawValue (g, (bipolar ? juce::String::fromUTF8 ("\xc2\xb1") : (percent > 0 ? "+" : "")) + juce::String (bipolar ? std::abs (percent) : percent) + " %",
+                   getLocalBounds().toFloat().withLeft (b.getRight() + 4.0f), dragging ? col::buoyText : col::ink);
     }
 
     void mouseEnter (const juce::MouseEvent&) override   { hover = true; repaint(); }
@@ -681,13 +1518,14 @@ public:
         lastX = e.position.x;
         working = value;
         dragging = true;
+        repaint();
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
         const float dx = e.position.x - lastX;
         lastX = e.position.x;
-        working = juce::jlimit (-1.0f, 1.0f, working + dx / juce::jmax (40.0f, (float) getWidth() * 0.5f) * (e.mods.isShiftDown() ? 0.1f : 1.0f));
+        working = juce::jlimit (-1.0f, 1.0f, working + dx / juce::jmax (40.0f, bar().getWidth() * 0.5f) * (e.mods.isShiftDown() ? 0.1f : 1.0f));
         if (onChange) onChange (std::round (working * 200.0f) / 200.0f);
     }
 
@@ -696,17 +1534,13 @@ public:
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
-        if (std::abs (wheel.deltaY) < 1.0e-4f)
+        const float turn = wheelTurn (e, wheel);
+        if (std::abs (turn) < 1.0e-4f || ! e.mods.isShiftDown())
         {
-            juce::Component::mouseWheelMove (e, wheel);          // let the list scroll sideways gestures through
+            juce::Component::mouseWheelMove (e, wheel);          // a plain wheel scrolls the list
             return;
         }
-        if (! e.mods.isShiftDown())
-        {
-            juce::Component::mouseWheelMove (e, wheel);          // plain wheel scrolls the list
-            return;
-        }
-        const float step = wheel.deltaY * (wheel.isReversed ? -1.0f : 1.0f) * 0.25f;
+        const float step = turn * 0.25f;
         if (onChange) onChange (juce::jlimit (-1.0f, 1.0f, std::round ((value + step) * 100.0f) / 100.0f));
     }
 
@@ -714,7 +1548,6 @@ public:
 
 private:
     float value = 0.0f, working = 0.0f, lastX = 0.0f;
-    juce::Colour colour = col::accent;
     bool bipolar = false, hover = false, dragging = false;
 };
 
@@ -725,27 +1558,42 @@ public:
     Row (MatrixPage& p, int rowIndex) : index (rowIndex), page (p)
     {
         for (auto* b : { &source, &via, &dest, &bipolar, &remove })
+        {
+            b->filled = false;
             addAndMakeVisible (*b);
+        }
         addAndMakeVisible (amount);
 
-        source.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSourceButton (g, a, route().source, "Choose a source"); };
-        via.drawIcon    = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSourceButton (g, a, route().via, "-"); };
+        source.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSource (g, a, route().source, "Choose a source", true); };
+        via.drawIcon    = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour) { paintSource (g, a, route().via, juce::String::fromUTF8 ("\xe2\x80\x94"), false); };
         dest.drawIcon   = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
         {
             const int d = route().dest;
             const bool valid = d >= 0 && d < cno::kNumParams;
-            drawText (g, valid ? toJuce (cno::paramInfo (d).name) : juce::String ("Choose a destination"),
-                      a.withTrimmedLeft (9.0f).withTrimmedRight (18.0f), valid ? col::text : col::textDim, 11.5f, Weight::Medium,
-                      juce::Justification::centredLeft);
-            icon::chevron (g, juce::Rectangle<float> (a.getRight() - 15.0f, a.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
+            const bool idle = valid && outOfRack (page.ctx, d);
+            g.setColour (valid && ! idle ? (dest.isOver() ? col::buoyText : col::ink) : col::slate);
+            g.setFont (uiFont (12.0f, Weight::Medium));
+            g.drawText (valid ? destName (d) + (idle ? juce::String::fromUTF8 ("  \xc2\xb7  not in the rack") : juce::String())
+                              : juce::String ("Choose a destination"), a, juce::Justification::centredLeft, true);
         };
-        remove.filled = false;
-        remove.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) { icon::cross (g, a, c); };
+        remove.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) { icon::cross (g, a.withSizeKeepingCentre (10.0f, 10.0f), c, 1.4f); };
         remove.setTooltip ("Remove this route");
-        bipolar.setButtonText ("BIPOLAR");
-        bipolar.textHeight = 9.5f;
-        bipolar.weight = Weight::SemiBold;
-        bipolar.setTooltip ("Swing both ways around the knob's setting, instead of one way from it");
+        source.setTitle ("Source");
+        via.setTitle ("Scaled by");
+        dest.setTitle ("Destination");
+        bipolar.setTitle ("Bipolar");
+        remove.setTitle ("Remove this route");
+        bipolar.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
+        {
+            const bool on = route().bipolar;
+            const auto box = a.withSizeKeepingCentre (20.0f, 18.0f);
+            g.setColour (on ? col::buoy : (bipolar.isOver() ? col::ink : col::rule (0.36f)));
+            g.drawRect (box, 1.0f);
+            g.setColour (on ? col::buoyText : col::slate);
+            g.setFont (monoFont (11.0f, Weight::SemiBold));
+            g.drawText (juce::String::fromUTF8 ("\xc2\xb1"), box, juce::Justification::centred, false);
+        };
+        bipolar.setTooltip ("Bipolar: swing both ways around the value's setting, instead of one way from it");
 
         source.onClick = [this] { showSourceMenu (false); };
         via.onClick = [this] { showSourceMenu (true); };
@@ -763,6 +1611,7 @@ public:
                 if (safePage == nullptr) return;
                 cno::ModMatrix m = safePage->ctx.patch().matrix;
                 m.remove (i);
+                safePage->select (-1);
                 safePage->ctx.setMatrix (m);
             });
         };
@@ -770,23 +1619,37 @@ public:
         refresh();
     }
 
+    void paint (juce::Graphics& g) override
+    {
+        if (page.selected == index)
+        {
+            g.setColour (col::ink.withAlpha (0.06f));
+            g.fillRect (getLocalBounds());
+        }
+        g.setColour (col::rule (0.2f));
+        g.fillRect (0, getHeight() - 1, getWidth(), 1);
+    }
+
+    void mouseDown (const juce::MouseEvent&) override   { page.select (index); }
+
     void resized() override
     {
-        const int h = getHeight();
-        source.setBounds (kColSource, 4, 176, h - 8);
-        via.setBounds (kColVia, 4, 160, h - 8);
-        dest.setBounds (kColDest, 4, 250, h - 8);
-        amount.setBounds (kColAmount, 0, 190, h);
-        bipolar.setBounds (kColBipolar, 5, 68, h - 10);
-        remove.setBounds (kColRemove, 4, 24, h - 8);
+        const int h = getHeight() - 1;
+        source.setBounds (0, 0, kColVia - 10, h);
+        via.setBounds (kColVia, 0, kColDest - kColVia - 10, h);
+        dest.setBounds (kColDest, 0, kColAmount - kColDest - 10, h);
+        amount.setBounds (kColAmount, 0, 196, h);
+        bipolar.setBounds (getWidth() - 52, 0, 26, h);
+        remove.setBounds (getWidth() - 24, 0, 24, h);
     }
 
     void refresh()
     {
         const auto& c = route();
-        amount.set (c.amount, modColour (c.source), c.bipolar);
-        bipolar.lit = c.bipolar;
+        amount.set (c.amount, c.bipolar);
         repaint();
+        for (auto* b : { &source, &via, &dest, &bipolar })
+            b->repaint();
     }
 
     const int index;
@@ -794,18 +1657,15 @@ public:
 private:
     const cno::ModConnection& route() const   { return page.ctx.patch().matrix.c[juce::jlimit (0, cno::kMaxModConnections - 1, index)]; }
 
-    void paintSourceButton (juce::Graphics& g, juce::Rectangle<float> a, int s, const char* placeholder)
+    void paintSource (juce::Graphics& g, juce::Rectangle<float> a, int s, const juce::String& placeholder, bool canLight)
     {
         const bool valid = s > cno::ModSrc::None && s < cno::ModSrc::Count;
+        float x = a.getX();
         if (valid)
-        {
-            g.setColour (modColour (s));
-            g.fillEllipse (a.getX() + 9.0f, a.getCentreY() - 3.0f, 6.0f, 6.0f);
-        }
-        drawText (g, valid ? juce::String (cno::modSourceName (s)) : juce::String (placeholder),
-                  a.withTrimmedLeft (valid ? 22.0f : 9.0f).withTrimmedRight (18.0f), valid ? col::text : col::textDim, 11.5f, Weight::Medium,
-                  juce::Justification::centredLeft);
-        icon::chevron (g, juce::Rectangle<float> (a.getRight() - 15.0f, a.getCentreY() - 4.0f, 8.0f, 8.0f), 3, col::textDim, 1.3f);
+            x += drawCode (g, modCode (s), x, a.getCentreY(), canLight && page.selected == index) + 9.0f;
+        g.setColour (valid ? col::ink : col::slate);
+        g.setFont (uiFont (12.0f, Weight::Medium));
+        g.drawText (valid ? sourceName (page.ctx, s) : placeholder, a.withLeft (x), juce::Justification::centredLeft, true);
     }
 
     void change (const std::function<void (cno::ModConnection&)>& edit)
@@ -827,6 +1687,7 @@ private:
                 }
 
         m.c[index] = edited;
+        page.select (index);
         page.ctx.setMatrix (m);
     }
 
@@ -842,9 +1703,12 @@ private:
                        [self] { if (self != nullptr) self->change ([] (cno::ModConnection& c) { c.via = cno::ModSrc::None; }); });
             m.addSeparator();
         }
-        for (int s = 1; s < cno::ModSrc::Count; ++s)
+        int numSources = 0;
+        const int* sources = cno::modSourceMenuOrder (numSources);
+        for (int k = 0; k < numSources; ++k)
         {
-            m.addItem (cno::modSourceName (s), true, s == current, [self, s, forVia]
+            const int s = sources[k];
+            m.addItem (modCode (s) + "   " + sourceName (page.ctx, s), true, s == current, [self, s, forVia]
             {
                 if (self == nullptr) return;
                 self->change ([s, forVia] (cno::ModConnection& c)
@@ -859,7 +1723,7 @@ private:
                     c.source = (int16_t) s;
                 });
             });
-            if (s == cno::ModSrc::Env4 || s == cno::ModSrc::Lfo4 || s == cno::ModSrc::Macro4)
+            if (cno::modSourceEndsGroup (s))
                 m.addSeparator();
         }
         m.showMenuAsync (menuOptions (forVia ? &via : &source).withMinimumWidth (160));
@@ -868,44 +1732,68 @@ private:
     void showDestMenu()
     {
         // grouped the way the instrument is laid out
+        // grouped the way the instrument is laid out; the effects as the rack holds them, the rest
+        // of the pool in a menu of their own
         static const char* const groupOrder[] = {
             "Osc A", "Osc B", "Osc C", "Sub", "Noise", "Filter 1", "Filter 2", "Filters", "Voice",
-            "Env 1", "Env 2", "Env 3", "Env 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4", nullptr,
-            "Distortion", "FX Filter", "Hyper", "Chorus", "Flanger", "Phaser", "Delay", "Reverb", "EQ", "Compressor", "Multiband", nullptr,
-            "Master" };
+            "Env 1", "Env 2", "Env 3", "Env 4", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "Seq 1", "Seq 2", nullptr };
 
         juce::PopupMenu m;
         juce::Component::SafePointer<Row> self (this);
         const int current = route().dest;
         const auto& params = cno::paramTable();
 
-        for (const char* group : groupOrder)
+        // the settings of one group (or of one effect) as a menu, and whether it holds the current one
+        const auto addGroup = [&] (juce::PopupMenu& into, const juce::String& title, std::function<bool (int)> belongs)
         {
-            if (group == nullptr)
-            {
-                m.addSeparator();
-                continue;
-            }
-
             juce::PopupMenu sub;
             bool holdsCurrent = false;
             for (int id = 0; id < cno::kNumParams; ++id)
             {
                 const auto& param = params[(size_t) id];
-                if (! param.isModulatable() || param.group != group)
+                if (! param.isModulatable() || ! belongs (id))
                     continue;
                 holdsCurrent = holdsCurrent || id == current;
                 sub.addItem (shortParamName (param), true, id == current,
                              [self, id] { if (self != nullptr) self->change ([id] (cno::ModConnection& c) { c.dest = (int16_t) id; }); });
             }
             if (sub.getNumItems() == 0)
-                continue;
-
-            juce::PopupMenu::Item item (group);
+                return false;
+            juce::PopupMenu::Item item (title);
             item.subMenu = std::make_unique<juce::PopupMenu> (sub);
             item.isTicked = holdsCurrent;
+            into.addItem (std::move (item));
+            return holdsCurrent;
+        };
+
+        for (const char* group : groupOrder)
+        {
+            if (group == nullptr) { m.addSeparator(); continue; }
+            const juce::String name (group);
+            addGroup (m, name, [&params, name] (int id) { return params[(size_t) id].group == name.toStdString() && cno::fxOfParam (id) < 0; });
+        }
+
+        const auto& rack = page.ctx.patch().fxRack;
+        for (int i = 0; i < rack.count; ++i)
+        {
+            const int fx = rack.slot[i];
+            addGroup (m, cno::fxName (fx), [fx] (int id) { return cno::fxOfParam (id) == fx; });
+        }
+        juce::PopupMenu others;
+        bool othersHold = false;
+        for (int u = 0; u < cno::Fx::Count; ++u)
+            if (const int fx = cno::fxUsualOrder()[u]; ! rack.contains (fx))
+                othersHold = addGroup (others, cno::fxName (fx), [fx] (int id) { return cno::fxOfParam (id) == fx; }) || othersHold;
+        if (others.getNumItems() > 0)
+        {
+            juce::PopupMenu::Item item ("Not in the rack");
+            item.subMenu = std::make_unique<juce::PopupMenu> (others);
+            item.isTicked = othersHold;
             m.addItem (std::move (item));
         }
+        m.addSeparator();
+        addGroup (m, "Master", [&params] (int id) { return params[(size_t) id].group == "Master" && cno::fxOfParam (id) < 0; });
+
         m.showMenuAsync (menuOptions (&dest).withMinimumWidth (dest.getWidth()));
     }
 
@@ -915,139 +1803,359 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
+// Every route as a line from its source to its destination. A "scaled by" source is a dashed
+// line to a diamond on the route it scales. Click a line to pick its row.
+class MatrixPage::RouteMap : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit RouteMap (MatrixPage& p) : page (p) {}
+
+    void paint (juce::Graphics& g) override
+    {
+        build();
+        const auto b = getLocalBounds().toFloat();
+
+        drawLabel (g, "Sources", juce::Rectangle<float> (0.0f, 8.0f, 200.0f, 14.0f), col::slate);
+        drawLabel (g, "Destinations", juce::Rectangle<float> (kDestX + 14.0f, 8.0f, 200.0f, 14.0f), col::slate);
+        for (float x : { 200.0f, 360.0f, 520.0f })
+            for (float y = 22.0f; y < b.getBottom() - 4.0f; y += 4.0f)
+            {
+                g.setColour (col::rule (0.2f));
+                g.fillRect (x, y, 1.0f, 1.0f);
+            }
+
+        if (sources.empty())
+        {
+            drawLabel (g, "Nothing is modulated yet: drag a code onto any value, or add a route below", b, col::slate, juce::Justification::centred);
+            return;
+        }
+
+        const auto& m = page.ctx.patch().matrix;
+        // unselected routes first, the selected one on top
+        for (int pass = 0; pass < 2; ++pass)
+            for (int i = 0; i < m.count; ++i)
+            {
+                const auto& c = m.c[i];
+                const bool sel = i == page.selected;
+                if (sel != (pass == 1) || ! valid (c))
+                    continue;
+                const auto path = curve (c);
+                const bool idle = outOfRack (page.ctx, c.dest);
+                g.setColour ((sel ? col::buoy : col::ink).withAlpha (idle ? 0.3f : 1.0f));
+                g.strokePath (path, juce::PathStrokeType (sel ? 2.0f : 1.2f));
+
+                if (c.via > cno::ModSrc::None)
+                {
+                    const auto mid = path.getPointAlongPath (path.getLength() * 0.5f);
+                    const juce::Point<float> from (kSourceX, rowY (sourceRow (c.via)));
+                    juce::Path dash;
+                    dash.startNewSubPath (from);
+                    dash.cubicTo (from.translated ((mid.x - from.x) * 0.5f, 0.0f), mid.translated (-(mid.x - from.x) * 0.3f, 0.0f), mid);
+                    juce::Path dashed;
+                    const float pattern[] = { 3.0f, 3.0f };
+                    juce::PathStrokeType (1.2f).createDashedStroke (dashed, dash, pattern, 2);
+                    g.fillPath (dashed);
+
+                    juce::Path diamond;
+                    diamond.addQuadrilateral (mid.x, mid.y - 5.5f, mid.x + 5.5f, mid.y, mid.x, mid.y + 5.5f, mid.x - 5.5f, mid.y);
+                    g.setColour (col::paper);
+                    g.fillPath (diamond);
+                    g.setColour (sel ? col::buoy : col::ink);
+                    g.strokePath (diamond, juce::PathStrokeType (1.2f));
+                }
+            }
+
+        // the ends
+        const auto selectedRoute = juce::isPositiveAndBelow (page.selected, m.count) ? m.c[page.selected] : cno::ModConnection();
+        for (size_t r = 0; r < sources.size(); ++r)
+        {
+            const float y = rowY ((int) r);
+            const int s = sources[r];
+            const bool lit = valid (selectedRoute) && selectedRoute.source == s;
+            g.setColour (col::ink);
+            g.setFont (monoFont (10.0f, Weight::SemiBold));
+            g.drawText (modCode (s), juce::Rectangle<float> (0.0f, y - 8.0f, 30.0f, 16.0f), juce::Justification::centredLeft, false);
+            g.setColour (col::slate);
+            g.setFont (uiFont (11.0f));
+            g.drawText (sourceName (page.ctx, s), juce::Rectangle<float> (28.0f, y - 8.0f, kSourceX - 34.0f, 16.0f), juce::Justification::centredLeft, true);
+            dot (g, { kSourceX, y }, lit);
+        }
+        for (size_t r = 0; r < dests.size(); ++r)
+        {
+            const float y = rowY ((int) r, (int) dests.size());
+            const bool lit = valid (selectedRoute) && selectedRoute.dest == dests[r];
+            const bool idle = outOfRack (page.ctx, dests[r]);
+            g.setColour (idle ? col::slate : col::ink);
+            g.setFont (uiFont (11.0f));
+            g.drawText (destName (dests[r]) + (idle ? juce::String (" (not in the rack)") : juce::String()), juce::Rectangle<float> (kDestX + 14.0f, y - 8.0f, b.getRight() - kDestX - 14.0f, 16.0f),
+                        juce::Justification::centredLeft, true);
+            dot (g, { kDestX, y }, lit);
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        build();
+        const auto& m = page.ctx.patch().matrix;
+        int best = -1;
+        float bestDistance = 6.0f;
+        for (int i = 0; i < m.count; ++i)
+        {
+            if (! valid (m.c[i]))
+                continue;
+            juce::Point<float> nearest;
+            const auto path = curve (m.c[i]);
+            path.getNearestPoint (e.position, nearest);
+            const float d = nearest.getDistanceFrom (e.position);
+            if (d < bestDistance) { bestDistance = d; best = i; }
+        }
+        page.select (best);
+    }
+
+private:
+    static constexpr float kSourceX = 96.0f, kDestX = 626.0f;
+
+    static bool valid (const cno::ModConnection& c)
+    {
+        return c.source > cno::ModSrc::None && c.source < cno::ModSrc::Count && juce::isPositiveAndBelow ((int) c.dest, cno::kNumParams);
+    }
+
+    // which sources and destinations are in use, in the order of the code bar and the parameter list
+    void build()
+    {
+        sources.clear();
+        dests.clear();
+        const auto& m = page.ctx.patch().matrix;
+        for (int i = 0; i < m.count; ++i)
+        {
+            if (! valid (m.c[i]))
+                continue;
+            for (int s : { (int) m.c[i].source, (int) m.c[i].via })
+                if (s > cno::ModSrc::None && std::find (sources.begin(), sources.end(), s) == sources.end())
+                    sources.push_back (s);
+            if (std::find (dests.begin(), dests.end(), (int) m.c[i].dest) == dests.end())
+                dests.push_back (m.c[i].dest);
+        }
+        std::sort (sources.begin(), sources.end());
+        std::sort (dests.begin(), dests.end());
+    }
+
+    float rowY (int row, int count = -1) const
+    {
+        const int n = juce::jmax (1, count < 0 ? (int) sources.size() : count);
+        const float top = 38.0f, bottom = (float) getHeight() - 16.0f;
+        const float pitch = n > 1 ? juce::jmin (36.0f, (bottom - top) / (float) (n - 1)) : 0.0f;
+        return top + pitch * (float) row;
+    }
+
+    int sourceRow (int s) const     { return (int) (std::find (sources.begin(), sources.end(), s) - sources.begin()); }
+    int destRow (int d) const       { return (int) (std::find (dests.begin(), dests.end(), d) - dests.begin()); }
+
+    juce::Path curve (const cno::ModConnection& c) const
+    {
+        const juce::Point<float> a (kSourceX, rowY (sourceRow (c.source))), z (kDestX, rowY (destRow (c.dest), (int) dests.size()));
+        const float pull = (z.x - a.x) * 0.45f;
+        juce::Path p;
+        p.startNewSubPath (a);
+        p.cubicTo (a.translated (pull, 0.0f), z.translated (-pull, 0.0f), z);
+        return p;
+    }
+
+    static void dot (juce::Graphics& g, juce::Point<float> p, bool lit)
+    {
+        const float r = lit ? 4.5f : 3.0f;
+        g.setColour (lit ? col::buoy : col::ink);
+        g.fillEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f);
+    }
+
+    MatrixPage& page;
+    std::vector<int> sources, dests;
+};
+
+// ---------------------------------------------------------------------------------------------
 MatrixPage::MatrixPage (UiContext& c)
-    : ctx (c), table (c, "MODULATION MATRIX"), info (c, "PATCH"), tips (c, "TIPS"), global (c, "GLOBAL")
+    : ctx (c), map (std::make_unique<RouteMap> (*this)), global (c, juce::String())
 {
     using namespace cno;
-    for (auto* p : { &table, &info, &tips })
-    {
-        p->setInterceptsMouseClicks (false, false);
-        addAndMakeVisible (*p);
-    }
+    addAndMakeVisible (*map);
     addAndMakeVisible (global);
 
-    global.setGrid (8, 30, 60, 50, 58);
-    global.choice (0, 0, 2, pid::Oversample);
-    global.toggle (0, 2, pid::LimiterOn);
-    global.knob (0, 3, pid::MasterTune);
-    global.num (0, 4, pid::Transpose);
-    global.toggle (1, 0, pid::MpeOn);
-    global.num (1, 1, pid::MpeBend);
+    global.setGrid (0, 0, (kRightW - 22) / 2, Fader::kLineHeight, 39, 22);
+    global.choice (0, 0, 1, pid::Oversample);
+    global.toggle (0, 1, pid::LimiterOn);
+    global.fader (1, 0, pid::MasterTune);
+    global.num (1, 1, pid::Transpose);
+    global.toggle (2, 0, pid::MpeOn);
+    global.num (2, 1, pid::MpeBend);
 
-    addButton.textHeight = 9.5f;
-    addButton.weight = Weight::SemiBold;
+    addButton.filled = false;
+    addButton.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
+    {
+        g.setColour (addButton.isOver() ? col::buoyText : col::ink);
+        g.setFont (uiFont (11.0f, Weight::SemiBold, 0.14f));
+        g.drawText ("+ ADD ROUTE", a, juce::Justification::centredRight, false);
+    };
     addButton.setTooltip ("Add a modulation route");
+    addButton.setTitle ("Add a modulation route");
     addButton.onClick = [this] { addRoute(); };
     addAndMakeVisible (addButton);
 
     viewport.setViewedComponent (&rowHolder, false);
     viewport.setScrollBarsShown (true, false);
-    viewport.setScrollBarThickness (10);
+    viewport.setScrollBarThickness (8);
     addAndMakeVisible (viewport);
 
     for (auto* editor : { &author, &notes })
     {
-        editor->setFont (uiFont (12.5f));
-        editor->setIndents (7, 5);
-        editor->onFocusLost = [this] { commitInfo(); };
+        editor->setFont (uiFont (13.0f));
+        editor->setIndents (0, 4);
+        editor->onFocusLost = [this] { commitInfo (true); };
+        // The sound takes the text as it is typed (all of one go at it is one undo step): saved
+        // after a pause, the project could be saved by the host in that pause without it.
+        editor->onTextChange = [this, editor]
+        {
+            typed = true;
+            authorTyped = authorTyped || editor == &author;
+            commitInfo (false);
+        };
         addAndMakeVisible (*editor);
     }
+    author.setComponentID ("author");
+    notes.setComponentID ("notes");
     author.setInputRestrictions (64);
-    author.setTextToShowWhenEmpty ("Who made this sound", col::textFaint);
-    author.onReturnKey = [this] { commitInfo(); };
+    author.onReturnKey = [this] { commitInfo (true); };
     notes.setMultiLine (true, true);
     notes.setReturnKeyStartsNewLine (true);
     notes.setInputRestrictions (2000);
-    notes.setTextToShowWhenEmpty ("Notes: what it is for, how to play it", col::textFaint);
+    notes.setLineSpacing (24.0f / juce::jmax (1.0f, uiFont (13.0f).getHeight()));
 
+    lookAndFeelChanged();
     ctx.addListener (this);
     rebuild();
     patchChanged();
+}
+
+// Text already in an editor keeps the colour it was typed in: repaint it in the current palette.
+void MatrixPage::lookAndFeelChanged()
+{
+    author.setTextToShowWhenEmpty ("Who made this sound", col::slate);
+    notes.setTextToShowWhenEmpty ("What it is for, how to play it", col::slate);
+    for (auto* editor : { &author, &notes })
+    {
+        colourTextBox (*editor, juce::Colours::transparentBlack, juce::Colours::transparentBlack);
+        editor->setColour (juce::TextEditor::highlightColourId, col::buoy.withAlpha (0.25f));
+        editor->setColour (juce::CaretComponent::caretColourId, col::ink);
+    }
 }
 
 MatrixPage::~MatrixPage()
 {
     cancelPendingUpdate();
     ctx.removeListener (this);
+    commitInfo (true);          // typing not yet saved (the window closed, or the palette changed) is kept
+}
+
+void MatrixPage::visibilityChanged()
+{
+    if (! isVisible())
+        commitInfo (true);
 }
 
 void MatrixPage::resized()
 {
-    const int h = getHeight() - 6;
-    table.setBounds (8, 0, 940, h);
-    addButton.setBounds (table.getRight() - 96, 4, 88, 18);
-    viewport.setBounds (table.getX() + 6, 52, table.getWidth() - 12, h - 58);
+    map->setBounds (kLeftX, 28, kLeftW, kRoutesTop - 28);
+    addButton.setBounds (kLeftX + kLeftW - 120, kRoutesTop, 120, 24);
+    viewport.setBounds (kLeftX, kRowsTop, kLeftW + 10, getHeight() - kRowsTop - 6);
 
-    const int x = 956, w = 316;
-    global.setBounds (x, 0, w, 148);
-    info.setBounds (x, 156, w, 292);
-    tips.setBounds (x, 456, w, h - 456);
-
-    author.setBounds (x + 12, info.getY() + 96, w - 24, 26);
-    notes.setBounds (x + 12, info.getY() + 148, w - 24, info.getHeight() - 160);
+    global.setBounds (kRightX, 40, kRightW, 120);
+    author.setBounds (kRightX, 298, kRightW, 24);
+    notes.setBounds (kRightX, 365, kRightW, 120);
     rebuild();
 }
 
-void MatrixPage::paintOverChildren (juce::Graphics& g)
+void MatrixPage::paint (juce::Graphics& g)
 {
-    // column headings
-    const float hx = (float) viewport.getX(), hy = 28.0f;
-    const auto heading = [&] (const char* text, int column)
+    const auto heading = [&g] (const juce::String& number, const juce::String& title, int x, int y, int w)
     {
-        drawText (g, text, juce::Rectangle<float> (hx + (float) column + 9.0f, hy, 200.0f, 22.0f), col::textFaint, 9.5f, Weight::SemiBold,
-                  juce::Justification::centredLeft, 0.08f);
+        drawHeading (g, number, title, juce::Rectangle<float> ((float) x, (float) y + 4.0f, (float) w, 24.0f));
+        g.setColour (col::rule (0.2f));
+        g.fillRect ((float) x, (float) y + 27.0f, (float) w, 1.0f);
     };
-    heading ("SOURCE", kColSource);
-    heading ("SCALED BY", kColVia);
-    heading ("DESTINATION", kColDest);
-    heading ("AMOUNT", kColAmount);
-
-    if (rows.isEmpty())
+    const auto headingEnd = [] (const juce::String& number, const juce::String& title, int x)
     {
-        const auto area = viewport.getBounds().toFloat();
-        drawText (g, "Nothing is being modulated yet", area.withHeight (40.0f).withCentre ({ area.getCentreX(), area.getY() + 120.0f }),
-                  col::textDim, 15.0f, Weight::Medium);
-        drawText (g, "Drag a modulator onto any knob, or add a route here.", area.withHeight (24.0f).withCentre ({ area.getCentreX(), area.getY() + 148.0f }),
-                  col::textFaint, 12.5f);
-    }
-
-    // the patch card
-    const auto card = info.getBounds().toFloat();
-    const auto label = [&] (const char* text, float y)
-    {
-        drawText (g, text, juce::Rectangle<float> (card.getX() + 13.0f, card.getY() + y, 200.0f, 14.0f), col::textFaint, 9.5f, Weight::SemiBold,
-                  juce::Justification::centredLeft, 0.08f);
+        return (float) x + juce::GlyphArrangement::getStringWidth (monoFont (10.0f), number) + 10.0f
+             + juce::GlyphArrangement::getStringWidth (uiFont (11.0f, Weight::SemiBold, 0.14f), title.toUpperCase());
     };
-    label ("NAME", 30.0f);
-    drawText (g, patchName, juce::Rectangle<float> (card.getX() + 13.0f, card.getY() + 44.0f, card.getWidth() - 26.0f, 20.0f), col::text, 14.0f,
-              Weight::SemiBold, juce::Justification::centredLeft);
-    drawText (g, patchCategory, juce::Rectangle<float> (card.getX() + 13.0f, card.getY() + 62.0f, card.getWidth() - 26.0f, 16.0f), col::textDim, 11.5f,
-              Weight::Regular, juce::Justification::centredLeft);
-    label ("AUTHOR", 82.0f);
-    label ("NOTES", 134.0f);
 
-    // tips
+    // the rule between the columns
+    g.setColour (col::ink);
+    g.fillRect ((float) (kRightX - 24), 0.0f, 1.0f, (float) getHeight());
+
+    // 01 Map, 02 Routes
+    heading ("01", "Map", kLeftX, 0, kLeftW);
+    drawLabel (g, juce::String::fromUTF8 ("Each line is one route \xc2\xb7 dashed line scales a route"),
+               juce::Rectangle<float> (headingEnd ("01", "Map", kLeftX) + 18.0f, 4.0f, 500.0f, 24.0f), col::slate);
+
+    heading ("02", "Routes", kLeftX, kRoutesTop - 2, kLeftW);
+    drawValue (g, juce::String (rows.size()), juce::Rectangle<float> (headingEnd ("02", "Routes", kLeftX) + 14.0f, (float) kRoutesTop + 2.0f, 40.0f, 24.0f),
+               col::slate, juce::Justification::centredLeft, 10.0f);
+
+    const float hy = (float) kRowsTop - 21.0f;
+    drawLabel (g, "Source", juce::Rectangle<float> ((float) kLeftX, hy, 120.0f, 16.0f), col::slate);
+    drawLabel (g, "Scaled by", juce::Rectangle<float> ((float) (kLeftX + kColVia), hy, 120.0f, 16.0f), col::slate);
+    drawLabel (g, "Destination", juce::Rectangle<float> ((float) (kLeftX + kColDest), hy, 120.0f, 16.0f), col::slate);
+    drawLabel (g, "Amount", juce::Rectangle<float> ((float) (kLeftX + kColAmount), hy, 120.0f, 16.0f), col::slate);
+    g.setColour (col::rule (0.2f));
+    g.fillRect ((float) kLeftX, (float) kRowsTop - 1.0f, (float) kLeftW, 1.0f);
+
+    // 03 Global, 04 Log, 05 Handling
+    heading ("03", "Global", kRightX, 0, kRightW);
+    heading ("04", "Log", kRightX, 168, kRightW);
+    if (presetNumber.isNotEmpty())
+        drawValue (g, presetNumber, juce::Rectangle<float> ((float) kRightX, 172.0f, (float) kRightW, 24.0f), col::slate,
+                   juce::Justification::centredRight, 10.0f);
+
+    const float half = (float) (kRightW - 22) / 2.0f, x2 = (float) kRightX + half + 22.0f;
+    drawLabel (g, "Name", juce::Rectangle<float> ((float) kRightX, 214.0f, half, 14.0f), col::slate);
+    drawLabel (g, "Category", juce::Rectangle<float> (x2, 214.0f, half, 14.0f), col::slate);
+    g.setColour (col::ink);
+    g.setFont (uiFont (13.0f, Weight::SemiBold));
+    g.drawText (patchName, juce::Rectangle<float> ((float) kRightX, 236.0f, half, 20.0f), juce::Justification::centredLeft, true);
+    g.drawText (patchCategory, juce::Rectangle<float> (x2, 236.0f, half, 20.0f), juce::Justification::centredLeft, true);
+    g.setColour (col::rule (0.4f));
+    g.fillRect ((float) kRightX, 258.0f, half, 1.0f);
+    g.fillRect (x2, 258.0f, half, 1.0f);
+
+    drawLabel (g, "Author", juce::Rectangle<float> ((float) kRightX, 279.0f, (float) kRightW, 14.0f), col::slate);
+    g.setColour (col::rule (0.4f));
+    g.fillRect ((float) kRightX, 322.0f, (float) kRightW, 1.0f);
+    drawLabel (g, "Notes", juce::Rectangle<float> ((float) kRightX, 343.0f, (float) kRightW, 14.0f), col::slate);
+    g.setColour (col::rule (0.2f));
+    for (float y = 386.0f; y <= 482.0f; y += 24.0f)
+        g.fillRect ((float) kRightX, y, (float) kRightW, 1.0f);
+
+    heading ("05", "Handling", kRightX, 502, kRightW);
     static const char* const lines[] = {
-        "Drag a modulator onto a knob to connect it.",
-        "Drag the dot under a knob to set the depth.",
-        "Double-click that dot to remove the connection.",
-        "Right-click any control for more options.",
-        "Double-click a control to reset it.",
-        "Alt-click a control to type a value.",
-        "Hold Shift while dragging for fine steps.",
-        "Drop audio onto an oscillator to load it." };
-    const auto tipCard = tips.getBounds().toFloat();
-    float y = tipCard.getY() + 32.0f;
+        "Double-click a value to reset it",
+        "Alt-click a value to type it in",
+        "Hold Shift while dragging for fine steps",
+        "Drop audio onto an oscillator to load it" };
+    float y = 538.0f;
+    g.setColour (col::ink);
+    g.setFont (uiFont (12.0f, Weight::Medium));
     for (const char* line : lines)
     {
-        if (y + 18.0f > tipCard.getBottom() - 6.0f)
-            break;
-        g.setColour (col::textFaint);
-        g.fillEllipse (tipCard.getX() + 14.0f, y + 6.5f, 3.0f, 3.0f);
-        drawText (g, line, juce::Rectangle<float> (tipCard.getX() + 24.0f, y, tipCard.getWidth() - 34.0f, 16.0f), col::textDim, 11.5f, Weight::Regular,
-                  juce::Justification::centredLeft);
-        y += 21.0f;
+        g.drawText (line, juce::Rectangle<float> ((float) kRightX, y, (float) kRightW, 18.0f), juce::Justification::centredLeft, true);
+        y += 20.0f;
     }
+}
+
+void MatrixPage::select (int route)
+{
+    selected = juce::isPositiveAndBelow (route, ctx.patch().matrix.count) ? route : -1;
+    for (auto* row : rows)
+        row->refresh();
+    map->repaint();
 }
 
 void MatrixPage::rebuild()
@@ -1058,12 +2166,15 @@ void MatrixPage::rebuild()
         rows.clear();
         for (int i = 0; i < count; ++i)
             rowHolder.addAndMakeVisible (rows.add (new Row (*this, i)));
+        if (selected >= count || (selected < 0 && count > 0))
+            selected = count > 0 ? 0 : -1;  // keep one route picked out on the map
     }
 
-    const int w = juce::jmax (100, viewport.getWidth() - viewport.getScrollBarThickness());
+    const int w = kLeftW;
     rowHolder.setSize (w, juce::jmax (1, count * kRowHeight));
     for (int i = 0; i < rows.size(); ++i)
         rows[i]->setBounds (0, i * kRowHeight, w, kRowHeight);
+    map->repaint();
     repaint();
 }
 
@@ -1080,17 +2191,38 @@ void MatrixPage::patchChanged()
     else
         for (auto* row : rows)
             row->refresh();
+    map->repaint();
 
-    if (patch.name != patchName || patch.category != patchCategory)
+    // Nº, as in the header
+    juce::String number;
+    const int index = ctx.proc.currentPresetIndex();
+    const auto& list = ctx.proc.presets.presets();
+    if (juce::isPositiveAndBelow (index, list.size()))
+    {
+        int n = 0;
+        for (int i = 0; i <= index; ++i)
+            if (list.getReference (i).factory == list.getReference (index).factory)
+                ++n;
+        number = (list.getReference (index).factory ? juce::String::fromUTF8 ("N\xc2\xba ") : juce::String ("U ")) + juce::String (n).paddedLeft ('0', 3);
+    }
+
+    if (patch.name != patchName || patch.category != patchCategory || number != presetNumber)
     {
         patchName = patch.name;
         patchCategory = patch.category;
+        presetNumber = number;
         repaint();
     }
-    if (! author.hasKeyboardFocus (true) && author.getText() != patch.author)
-        author.setText (patch.author, false);
-    if (! notes.hasKeyboardFocus (true) && notes.getText() != patch.notes)
-        notes.setText (patch.notes, false);
+    // Author and notes changed by something else (a preset loaded, an undo) replace what the
+    // boxes show, typing or not; any other change leaves the boxes alone.
+    if (patch.author != shownAuthor || patch.notes != shownNotes)
+    {
+        typed = authorTyped = false;
+        shownAuthor = patch.author;
+        shownNotes = patch.notes;
+        if (author.getText() != patch.author) author.setText (patch.author, false);
+        if (notes.getText() != patch.notes)   notes.setText (patch.notes, false);
+    }
 }
 
 void MatrixPage::addRoute()
@@ -1100,7 +2232,7 @@ void MatrixPage::addRoute()
         return;                             // there is already an empty row waiting to be filled in
     if (m.add (cno::ModSrc::None, -1, 0.0f, false) < 0)
     {
-        if (ctx.showMessage) ctx.showMessage ("The modulation matrix is full");
+        if (ctx.showMessage) ctx.showMessage ("All " + juce::String (cno::kMaxModConnections) + " routes are in use: remove one first");
         return;
     }
     ctx.setMatrix (m);
@@ -1109,14 +2241,22 @@ void MatrixPage::addRoute()
     juce::MessageManager::callAsync ([self] { if (self != nullptr) self->viewport.setViewPosition (0, self->rowHolder.getHeight()); });
 }
 
-void MatrixPage::commitInfo()
+void MatrixPage::commitInfo (bool finished)
 {
-    const auto& patch = ctx.patch();
-    const juce::String a = author.getText().trim(), n = notes.getText();
-    if (a != patch.author && a.isNotEmpty())
-        settings::setAuthor (a);                        // typed by hand: remember it for the next new sound
-    if (a != patch.author || n != patch.notes)
-        ctx.proc.setPatchInfo (a, n);
+    if (std::exchange (typed, false))
+    {
+        const auto& patch = ctx.patch();
+        const juce::String a = author.getText().trim(), n = notes.getText();
+        shownAuthor = a;
+        shownNotes = n;
+        if (a != patch.author || n != patch.notes)
+            ctx.proc.setPatchInfo (a, n);
+    }
+    // A name typed by hand is remembered for the next new sound, once the box is left: a pause
+    // while it was being typed or rubbed out used to keep whatever part of it was there.
+    if (finished && std::exchange (authorTyped, false))
+        if (const juce::String a = author.getText().trim(); a.isNotEmpty())
+            settings::setAuthor (a);
 }
 
 } // namespace cnoidal

@@ -54,6 +54,7 @@ constexpr int lfoRate (int lfo) noexcept    { return lfoParam (lfo, LfoP::Rate);
 struct Sound
 {
     FactoryPreset p;
+    std::vector<int> firstFx;               // the effects fxFirst put first
 
     Sound (const char* category, const char* name, const char* notes = "")
     {
@@ -79,6 +80,7 @@ struct Sound
     Sound& f (int filter, int param, float v)   { return set (filterParam (filter, param), v); }
     Sound& e (int env, int param, float v)      { return set (envParam (env, param), v); }
     Sound& l (int lfo, int param, float v)      { return set (lfoParam (lfo, param), v); }
+    Sound& q (int seq, int param, float v)      { return set (seqParam (seq, param), v); }
 
     // ---- sources -------------------------------------------------------------------------
     Sound& wave (int osc, const char* table, float position = 0.0f, float lvl = 0.8f)
@@ -113,6 +115,7 @@ struct Sound
     Sound& tune (int osc, int octave, int semi = 0, float cents = 0.0f)  { return o (osc, OscP::Octave, (float) octave).o (osc, OscP::Semi, (float) semi).o (osc, OscP::Fine, cents); }
     Sound& pan (int osc, float where)                                   { return o (osc, OscP::Pan, where); }
     Sound& toFilter2 (int osc, float balance = 1.0f)                    { return o (osc, OscP::FilterBal, balance); }
+    Sound& direct (int osc)                                             { return o (osc, OscP::Direct, 1.0f); }
     Sound& fixedPitch (int osc)                                         { return o (osc, OscP::KeyTrack, 0.0f); }
     Sound& warp (int osc, int mode, float amount)                       { return o (osc, OscP::WarpMode, (float) mode).o (osc, OscP::Warp, amount); }
     Sound& loop (int osc, int mode, float start = 0.0f, float end = 1.0f, float xfade = 0.1f)
@@ -181,6 +184,37 @@ struct Sound
         return l (index, LfoP::Type, LfoType::Shape).l (index, LfoP::Sync, 0.0f).l (index, LfoP::Rate, hz).l (index, LfoP::Mode, (float) mode);
     }
 
+    // ---- step sequencers -------------------------------------------------------------------
+    // The values (-1..1) set the number of steps and repeat to fill all 32. Locked to the tempo.
+    Sound& seq (int index, std::initializer_list<float> values, int division, int mode = SeqMode::Free)
+    {
+        auto& pat = p.patch.lfos.seq[index];
+        pat = SeqPattern::blank();
+        const int n = (int) values.size();
+        for (int i = 0; i < kMaxSeqSteps; ++i) pat.value[i] = values.begin()[i % n];
+        return q (index, SeqP::Steps, (float) n).q (index, SeqP::Sync, 1.0f).q (index, SeqP::Div, (float) division).q (index, SeqP::Mode, (float) mode);
+    }
+
+    // chances (0..1), repeating like the values
+    Sound& seqChance (int index, std::initializer_list<float> chances)
+    {
+        const int n = (int) chances.size();
+        for (int i = 0; i < kMaxSeqSteps; ++i) p.patch.lfos.seq[index].chance[i] = chances.begin()[i % n];
+        return *this;
+    }
+
+    // steps (counted from 1) that slide; glide is the share of a step the slide takes
+    Sound& seqSlides (int index, std::initializer_list<int> steps, float glide)
+    {
+        const int n = juce::roundToInt (p.values[seqParam (index, SeqP::Steps)]);
+        for (int step : steps)
+            for (int i = step - 1; i < kMaxSeqSteps; i += n) p.patch.lfos.seq[index].slide[i] = true;
+        return q (index, SeqP::Glide, glide);
+    }
+
+    Sound& seqOrder (int index, int dir)        { return q (index, SeqP::Dir, (float) dir); }
+    Sound& seqSwing (int index, float amount)   { return q (index, SeqP::Swing, amount); }
+
     Sound& lfoRandom (int index, bool smooth)   { return l (index, LfoP::Type, smooth ? (float) LfoType::SmoothRandom : (float) LfoType::SampleHold); }
     Sound& lfoFade (int index, float delay, float fadeIn) { return l (index, LfoP::Delay, delay).l (index, LfoP::Fade, fadeIn); }
     Sound& lfoSmooth (int index, float amount)  { return l (index, LfoP::Smooth, amount); }
@@ -195,6 +229,15 @@ struct Sound
 
     Sound& modUni (int source, int dest, float amount, int via = ModSrc::None)  { return route (source, dest, amount, false, via); }
     Sound& modBi (int source, int dest, float amount, int via = ModSrc::None)   { return route (source, dest, amount, true, via); }
+
+    // Words to find the sound by, from the vocabulary in Tools/PresetTags.h (docs/preset-tags.md).
+    Sound& tags (std::initializer_list<const char*> words)
+    {
+        for (const char* w : words)
+            if (! p.patch.tags.addIfNotAlreadyThere (w))
+                fail (p.patch.name, juce::String ("the tag ") + w + " is given twice");
+        return *this;
+    }
 
     Sound& macro (int index, const char* name, float value = 0.0f)
     {
@@ -324,21 +367,31 @@ struct Sound
     // The effects named here run first, in this order; the rest keep their usual order after them.
     Sound& fxFirst (std::initializer_list<int> first)
     {
-        FxOrder order;
-        int n = 0;
-        bool used[Fx::Count] {};
+        firstFx.clear();
         for (int fx : first)
         {
-            if (fx < 0 || fx >= Fx::Count || used[fx])
+            if (fx < 0 || fx >= Fx::Count || std::find (firstFx.begin(), firstFx.end(), fx) != firstFx.end())
                 fail (p.patch.name, "bad effect order");
-            order.slot[n++] = (uint8_t) fx;
-            used[fx] = true;
+            firstFx.push_back (fx);
         }
-        for (int fx = 0; fx < Fx::Count; ++fx)
-            if (! used[fx])
-                order.slot[n++] = (uint8_t) fx;
-        p.patch.fxOrder = order;
         return *this;
+    }
+
+    // The rack, once the sound is set: as a sound from before the rack would have it.
+    void finishRack()
+    {
+        uint8_t order[Fx::Count];
+        int n = 0;
+        for (int fx : firstFx) order[n++] = (uint8_t) fx;
+        for (int u = 0; u < Fx::Count; ++u)
+            if (const int fx = fxUsualOrder()[u]; std::find (firstFx.begin(), firstFx.end(), fx) == firstFx.end()) order[n++] = (uint8_t) fx;
+        p.patch.fxRack = Patch::rackFromOrder (order, n, p.values.v);
+        int legacy = 0;
+        for (int i = 0; i < n; ++i)
+            if (order[i] < kFxLegacy) p.patch.fxLegacy[legacy++] = order[i];
+        for (int fx = 0; fx < Fx::Count; ++fx)
+            if (p.values[fxOnParam (fx)] > 0.5f && ! p.patch.fxRack.contains (fx))
+                fail (p.patch.name, "more effects are on than the rack holds");
     }
 
 private:
@@ -373,16 +426,39 @@ struct Bank
 {
     std::vector<Sound> sounds;
 
+    // The pack the sounds added after this belong to. The first 158 sounds have none, and are
+    // listed as "Core"; every sound in a pack is held to the factory rules in FactoryPresets.cpp.
+    void pack (const char* name)                { currentPack = name; }
+
     Sound& add (const char* category, const char* name, const char* notes = "")
     {
         sounds.emplace_back (category, name, notes);
+        sounds.back().p.patch.pack = currentPack;
         return sounds.back();
     }
+
+private:
+    juce::String currentPack;
 };
 
 // One function per group of categories (PresetsSynth.cpp, PresetsSpace.cpp, PresetsMotion.cpp).
 void addSynthSounds (Bank&);        // Templates, Bass, Lead, Pluck, Keys, Brass
 void addSpaceSounds (Bank&);        // Pad, Strings, Bells, Texture, Vocal
 void addMotionSounds (Bank&);       // Arp, Sequence, FX, Drums
+
+// One function per pack, each in its own file in Tools/Bank, called in this order at the end of
+// buildFactoryPresets() in FactoryPresets.cpp.
+void addCoreII (Bank&);             // Tools/Bank/CoreII.cpp: the pilot pack, every category
+void addLowEnd (Bank&);             // Tools/Bank/LowEnd.cpp: subs, booms, analog mono and FM basses
+void addClubHeavy (Bank&);          // Tools/Bank/ClubHeavy.cpp: club chords, heavy leads, growls, techno plucks
+void addEuphoriaNeon (Bank&);       // Tools/Bank/EuphoriaNeon.cpp: trance and synthwave chords, pads, plucks, leads
+void addDust (Bank&);               // Tools/Bank/Dust.cpp: lo-fi and hip-hop chords, pads, plucks, tape and vinyl beds
+void addStruckBells (Bank&);       // Tools/Bank/StruckBells.cpp: bells, chimes and struck plucks
+void addAmbient (Bank&);           // Tools/Bank/Ambient.cpp: slow pads, drones, granular clouds, tuned atmospheres, choirs
+void addCinema (Bank&);            // Tools/Bank/Cinema.cpp: hits, booms, braams, risers, tension beds, sound effects
+void addMotionArps (Bank&);        // Tools/Bank/MotionArps.cpp: arpeggios, step-sequenced patterns, pads that move in time
+void addHipHopRnB (Bank&);         // Tools/Bank/HipHopRnB.cpp: hip-hop and R&B: pure vinyl pads, drill, pluggnb
+void addLeadsExpressive (Bank&);   // Tools/Bank/LeadsExpressive.cpp: mono and gliding leads and plucks, most of them MPE
+void addDrumsLab (Bank&);          // Tools/Bank/DrumsLab.cpp: hip-hop drums on the sampled kit, and drum patterns
 
 } // namespace cnoidal::bank

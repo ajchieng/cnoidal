@@ -6,6 +6,15 @@
 namespace cnoidal
 {
 
+// The chart's drawing marks, for anything that draws a graph.
+namespace chart
+{
+    void dotted (juce::Graphics&, float x0, float x1, float y, juce::Colour);         // a dotted hairline across ...
+    void dottedDown (juce::Graphics&, float x, float y0, float y1, juce::Colour);     // ... or down
+    void hatch (juce::Graphics&, const juce::Path& area, juce::Colour);               // 45 degree hatching inside an area
+    void handle (juce::Graphics&, juce::Point<float>, float size, bool active);       // a small square outlined in orange
+}
+
 // The oscillator's source: the wavetable at its current position (warp included), or the
 // sample with its start point, loop and play position. Audio files can be dropped onto it.
 class OscDisplay : public juce::Component, public juce::FileDragAndDropTarget, public juce::SettableTooltipClient,
@@ -27,8 +36,6 @@ public:
     void fileDragExit (const juce::StringArray&) override              { fileOver = false; repaint(); }
     void filesDropped (const juce::StringArray& files, int, int) override;
 
-    juce::Colour colour = col::accent;
-
 private:
     struct State
     {
@@ -41,8 +48,9 @@ private:
     State readState() const;
     float p (int offset) const               { return ctx.value (cno::oscParam (osc, offset)); }
     float live (int offset) const;           // modulated value where there is modulation
-    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (9.0f, 7.0f); }
-    void buildOverview (const cno::SampleData&);
+    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (0.0f, 3.0f); }
+    void endDrag();                          // ends the gesture of a drag, if one is going on
+    void buildOverview (const cno::SamplePtr&);
     void paintWavetable (juce::Graphics&, const State&);
     void paintSample (juce::Graphics&, const State&, bool granular);
 
@@ -52,10 +60,12 @@ private:
     cno::WavetablePtr table;
     cno::SamplePtr sample;
     juce::String missing;
-    const cno::SampleData* overviewFor = nullptr;
+    cno::SamplePtr overviewFor;              // the sample lo and hi were worked out from: kept, so that no later
+                                             // sample made in the same place in memory is taken for it
     std::vector<float> lo, hi;
     int dragHandle = -1;                     // 0 start / position, 1 loop start, 2 loop end
     float dragStart = 0.0f;
+    Pointer pointer;
     bool fileOver = false;
 };
 
@@ -74,18 +84,18 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
-    juce::Colour colour = col::accent;
-
 private:
     void tick() override;
     cno::MultiFilter::Settings settings() const;
     float live (int id) const;
+    void endDrag();
 
     UiContext& ctx;
     const FilterIds ids;
     cno::MultiFilter::Settings shown;
     bool shownOn = true, dragging = false;
     float startCutoffNorm = 0.0f, startRes = 0.0f;
+    Pointer pointer;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -116,12 +126,14 @@ private:
     float pn (int offset) const              { return cno::paramInfo (cno::envParam (env, offset)).toNorm (pv (offset)); }
     juce::Point<float> handlePos (const Geo&, int handle) const;
     int handleAt (juce::Point<float>) const;
+    void endDrag();
 
     UiContext& ctx;
     int env = 0, hover = -1, drag = -1;
     float shownValues[cno::EnvP::Count] {}, liveX = -1.0f, liveY = 0.0f;
     float startA = 0.0f, startB = 0.0f;
     juce::Point<float> downAt;
+    Pointer pointer;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -142,11 +154,13 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    juce::String spoken() const;                         // the shape in words, for a screen reader
 
 private:
     void patchChanged() override;
     void tick() override;
-    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (8.0f, 7.0f); }
+    juce::Rectangle<float> plot() const      { return getLocalBounds().toFloat().reduced (3.0f, 4.0f).withTrimmedBottom (-2.0f); }
     juce::Point<float> toScreen (float x, float y) const;
     int pointAt (juce::Point<float>) const;
     int segmentAt (juce::Point<float>) const;
@@ -162,6 +176,60 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
+// The steps of a step sequencer as bars from a centre line. Drag across the bars to draw; shift
+// for fine steps; double-click a bar to set it to zero. VALUE / CHANCE (top right) switches what
+// the bars set. The marks under the bars switch a step's slide on and off.
+class StepEditor : public juce::Component, public juce::SettableTooltipClient, private UiContext::Listener
+{
+public:
+    explicit StepEditor (UiContext&);
+    ~StepEditor() override;
+
+    void setSeq (int index);
+    void setPattern (const cno::SeqPattern&);            // replace the whole pattern (the PATTERNS menu)
+    const cno::SeqPattern& pattern() const noexcept      { return pat; }
+    int seqIndex() const noexcept                        { return seq; }
+    bool isEditingChance() const noexcept                { return chanceMode; }
+    void setEditingChance (bool chance)                  { chanceMode = chance; repaint(); }
+
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override    { hoverStep = -1; repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    juce::String spoken() const;                         // the steps in words, for a screen reader
+
+private:
+    enum class Drag { None, Bars, Slides };
+
+    void patchChanged() override;
+    void tick() override;
+    juce::Rectangle<float> barArea() const;
+    juce::Rectangle<float> slideRow() const;
+    juce::Rectangle<float> switchBox (bool chance) const;
+    float stepWidth() const                  { return barArea().getWidth() / (float) cno::kMaxSeqSteps; }
+    int stepAt (float x) const;
+    int numSteps() const;
+    float levelAt (float y, bool fine) const;
+    void setLevel (int step, float level);
+    void commit();
+
+    UiContext& ctx;
+    int seq = 0;
+    cno::SeqPattern pat;
+    cno::SeqPattern sent;                    // the pattern last given to the sound
+    bool chanceMode = false;
+    Drag drag = Drag::None;
+    Pointer pointer;
+    bool slideState = false;
+    int hoverStep = -1, lastStep = -1, liveStep = -1, shownSteps = 16;
+    float lastLevel = 0.0f;
+};
+
+// ---------------------------------------------------------------------------------------------
 // Output waveform, triggered on a rising zero crossing so it stands still.
 class Scope : public juce::Component, private UiContext::Listener
 {
@@ -174,6 +242,7 @@ private:
     void tick() override;
     UiContext& ctx;
     std::vector<float> points;
+    float shownPeak = 0.0f;
     bool silent = true;
 };
 

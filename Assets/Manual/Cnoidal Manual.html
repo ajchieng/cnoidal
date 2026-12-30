@@ -5,38 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cnoidal user manual</title>
 <style>
-:root { color-scheme: dark; }
+:root { color-scheme: light dark; --paper: #f1ece1; --ink: #18283a; --slate: #5a6573; --buoy: #d9481c; --buoy-text: #a8370f; --rule: #c5c6c4; --code: #e7e1d4; }
+@media (prefers-color-scheme: dark) { :root { --paper: #0f1820; --ink: #e8e2d4; --slate: #8e99a6; --buoy: #ff6b3d; --buoy-text: #ff8a63; --rule: #3a4550; --code: #1a2631; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: #0f1218; color: #d5dae3; font: 16px/1.6 -apple-system, "Inter", "Segoe UI", Helvetica, Arial, sans-serif; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 "IBM Plex Sans", "IBM Plex Sans Condensed", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
 main { max-width: 860px; margin: 0 auto; padding: 56px 28px 96px; }
-h1 { font-size: 34px; letter-spacing: 0.02em; margin: 0 0 20px; color: #ffffff; }
-h2 { font-size: 23px; margin: 56px 0 12px; padding-top: 20px; border-top: 1px solid #252b36; color: #ffffff; }
-h3 { font-size: 17px; margin: 32px 0 8px; color: #ffffff; }
+h1 { font: 600 30px/1.2 "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1.5px solid var(--ink); }
+h2 { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; margin: 56px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+h3 { font-size: 16px; margin: 32px 0 8px; }
 p { margin: 12px 0; }
-a { color: #4fc3ff; text-decoration: none; }
+a { color: var(--buoy-text); text-decoration: none; }
 a:hover { text-decoration: underline; }
-strong { color: #ffffff; font-weight: 600; }
-code { font: 13.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: #1b202a; border-radius: 4px; padding: 2px 6px; color: #e6e9ef; }
+strong { font-weight: 600; }
+code { font: 13.5px/1.4 "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; }
 ul, ol { padding-left: 24px; margin: 12px 0; }
 li { margin: 5px 0; }
+li::marker { color: var(--slate); }
 table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 15px; }
-th { text-align: left; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #8b93a3; font-weight: 600; }
-th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid #252b36; vertical-align: top; }
-td:first-child { white-space: nowrap; color: #ffffff; }
+th { text-align: left; font-size: 11.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--slate); font-weight: 500; }
+th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+td:first-child { white-space: nowrap; font-weight: 600; }
 nav ul { columns: 2; list-style: none; padding: 0; }
 @media (max-width: 640px) { nav ul { columns: 1; } td:first-child { white-space: normal; } }
-@media print { body { background: #ffffff; color: #111111; } h1, h2, h3, strong, td:first-child { color: #000000; } code { background: #eeeeee; color: #000000; } th, td, h2 { border-color: #cccccc; } a { color: #0057b8; } }
+@media print { :root { --paper: #ffffff; --ink: #111111; --slate: #555555; --buoy-text: #a8370f; --rule: #cccccc; --code: #eeeeee; } }
 </style>
 </head>
 <body>
 <main>
 <h1 id="cnoidal-user-manual">Cnoidal user manual</h1>
-<p>Cnoidal is a synthesizer with three oscillators that can each be a wavetable, a sample or a granular source, two filters, a drag-and-drop modulation system and eleven effects. It runs as an Audio Unit, VST3 and CLAP plug-in and as an application of its own.</p>
-<nav><ul><li><a href="#installing">Installing</a></li><li><a href="#a-first-sound">A first sound</a></li><li><a href="#the-window">The window</a></li><li><a href="#working-the-controls">Working the controls</a></li><li><a href="#oscillators">Oscillators</a></li><li><a href="#sub-and-noise">Sub and noise</a></li><li><a href="#filters">Filters</a></li><li><a href="#amp">Amp</a></li><li><a href="#envelopes">Envelopes</a></li><li><a href="#lfos">LFOs</a></li><li><a href="#modulation">Modulation</a></li><li><a href="#macros">Macros</a></li><li><a href="#arpeggiator">Arpeggiator</a></li><li><a href="#effects">Effects</a></li><li><a href="#voices-and-global-settings">Voices and global settings</a></li><li><a href="#presets">Presets</a></li><li><a href="#automation-and-midi">Automation and MIDI</a></li><li><a href="#the-standalone-application">The standalone application</a></li><li><a href="#keeping-the-processor-load-down">Keeping the processor load down</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li><li><a href="#files-and-folders">Files and folders</a></li><li><a href="#acknowledgements">Acknowledgements</a></li></ul></nav>
+<p>Cnoidal is a synthesizer with three oscillators that can each be a wavetable, a sample or a granular source, two filters, a drag-and-drop modulation system and a rack of 24 effects. It runs as an Audio Unit, VST3 and CLAP plug-in and as an application of its own.</p>
+<nav><ul><li><a href="#installing">Installing</a></li><li><a href="#a-first-sound">A first sound</a></li><li><a href="#the-window">The window</a></li><li><a href="#working-the-controls">Working the controls</a></li><li><a href="#oscillators">Oscillators</a></li><li><a href="#sub-and-noise">Sub and noise</a></li><li><a href="#filters">Filters</a></li><li><a href="#amp">Amp</a></li><li><a href="#envelopes">Envelopes</a></li><li><a href="#lfos">LFOs</a></li><li><a href="#modulation">Modulation</a></li><li><a href="#macros">Macros</a></li><li><a href="#arpeggiator">Arpeggiator</a></li><li><a href="#effects">Effects</a></li><li><a href="#voices-and-global-settings">Voices and global settings</a></li><li><a href="#tuning">Tuning</a></li><li><a href="#presets">Presets</a></li><li><a href="#asking-for-a-sound">Asking for a sound</a></li><li><a href="#automation-and-midi">Automation and MIDI</a></li><li><a href="#the-standalone-application">The standalone application</a></li><li><a href="#keeping-the-processor-load-down">Keeping the processor load down</a></li><li><a href="#if-something-goes-wrong">If something goes wrong</a></li><li><a href="#files-and-folders">Files and folders</a></li><li><a href="#acknowledgements">Acknowledgements</a></li></ul></nav>
 <h2 id="installing">Installing</h2>
-<p>Cnoidal needs macOS 10.15 or later, on Apple silicon or Intel.</p>
+<p>Cnoidal is built for macOS 10.15 or later, on Apple silicon or Intel, and has been tested on macOS 15 and 26. ASK also needs a Mac that Homebrew supports (macOS 14 or later) and 32 GB of memory or more: see <a href="#asking-for-a-sound">Asking for a sound</a>.</p>
 <p>Open <code>Cnoidal-&lt;version&gt;-macOS.pkg</code> and follow the installer. The Customize page lets you leave out formats you do not use:</p>
-<table><thead><tr><th>Choice</th><th>Installed to</th><th>For</th></tr></thead><tbody>
+<table><thead><tr><th>Choice</th><th>Installed to</th><th>For hosts such as</th></tr></thead><tbody>
 <tr><td>Audio Unit</td><td><code>/Library/Audio/Plug-Ins/Components/Cnoidal.component</code></td><td>Logic Pro, GarageBand, MainStage</td></tr>
 <tr><td>VST3</td><td><code>/Library/Audio/Plug-Ins/VST3/Cnoidal.vst3</code></td><td>Ableton Live, Cubase, FL Studio, Studio One, Reaper, Bitwig Studio</td></tr>
 <tr><td>CLAP</td><td><code>/Library/Audio/Plug-Ins/CLAP/Cnoidal.clap</code></td><td>Bitwig Studio, Reaper, Studio One, FL Studio</td></tr>
@@ -44,52 +46,65 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 </tbody></table>
 <p>Then start your host. Most hosts scan for new plug-ins when they start; Cnoidal appears among the instruments under the maker name <strong>Chieng</strong>.</p>
 <ul><li><strong>Logic Pro, GarageBand, MainStage</strong>: create a software instrument track, click the instrument slot and choose AU Instruments &gt; Chieng &gt; Cnoidal &gt; Stereo.</li><li><strong>Ableton Live</strong>: Plug-Ins &gt; VST3 &gt; Chieng in the browser. If it is missing, check that VST3 is switched on under Settings &gt; Plug-Ins and press Rescan.</li><li><strong>Other hosts</strong>: look under instruments, or run the host's plug-in scan.</li></ul>
-<p>To remove Cnoidal, delete the four items in the table. Your own presets, wavetables and samples are kept in a different place (<a href="#files-and-folders">Files and folders</a>) and stay.</p>
+<p>To remove Cnoidal, open Terminal and run the uninstaller the installer added: <code>sudo "/Library/Application Support/Cnoidal/Uninstall Cnoidal.command"</code> (it asks for your password). It removes the four items in the table and says if it could not remove one. Your own presets, wavetables and samples (<code>~/Music/Cnoidal</code>) and Cnoidal's settings folder (<code>~/Library/Application Support/Cnoidal</code>: settings, controller assignments, and the text-to-sound model if you added it, which takes about 17 GB, and about 1.2 GB it saved of what it read) stay; the uninstaller lists them, with their sizes, and if the model's server is still running it says so. Delete them yourself if you no longer want them (<a href="#files-and-folders">Files and folders</a>).</p>
 <h2 id="a-first-sound">A first sound</h2>
-<ol><li>Click the preset name at the top to open the browser, pick a category on the left and click through a few presets. Double-click one, or press Esc, to close the browser.</li><li>Play. The four <strong>MACROS</strong> at the bottom right are the controls each preset's author thought you would reach for first.</li><li>Turn <strong>CUTOFF</strong> in FILTER 1. Drag up and down on any knob; hold Shift for fine steps.</li><li>Make it move: drag the <strong>LFO 1</strong> chip from the MODULATORS bar and drop it on CUTOFF. A coloured arc appears around the knob, and a small dot below it. Drag that dot up or down to set how far the LFO moves the cutoff.</li><li>Click <strong>SAVE</strong> to keep it.</li></ol>
+<ol><li>Click the preset name at the top to open the browser, pick a category on the left and click through a few presets. Double-click one, or press Esc, to close the browser.</li><li>Play. <strong>MACROS</strong> 1 to 4 in section 04 Motion are the controls each preset's author thought you would reach for first (5 to 8 are left for you).</li><li>Move <strong>CUTOFF</strong> in FILTER 1. Drag along any fader (or up and down on it); hold Shift for fine steps.</li><li>Make it move: drag the <strong>L1</strong> code from the code bar (the row of boxed codes at the top of 04 Motion) and drop it on CUTOFF. A shaded band appears along the fader and an L1 tag after its label. Drag the tag left or right to set how far the LFO moves the cutoff.</li><li>Click <strong>SAVE</strong> to keep it.</li></ol>
 <p>To start from nothing, choose <strong>New sound</strong> from the <code>•••</code> menu, or load one of the presets in the Templates category.</p>
 <h2 id="the-window">The window</h2>
-<p><strong>The bar along the top</strong> holds, from left to right: the three page tabs (SYNTH, EFFECTS, MATRIX), the preset arrows and name, SAVE, the <code>•••</code> menu, the undo and redo arrows, an oscilloscope, the output meter, the number of voices sounding, the processor load, and the MASTER volume.</p>
-<p>The <code>•••</code> menu has: New sound, Save preset, Undo, Redo, Import preset, Export preset, Open preset folder, Window size, MIDI controllers, Stop all notes, User manual (this text, opened in your browser), Licences (of the third-party software Cnoidal is built with), and About.</p>
-<p><strong>SYNTH</strong> is where a sound is built. Top row: oscillators A, B and C. Middle row: sub oscillator and noise, the two filters, the amp. Then the MODULATORS bar. Bottom row: envelopes, LFOs, macros and the arpeggiator.</p>
-<p><strong>EFFECTS</strong> shows the eleven effects as a stack of strips, in the order the sound passes through them.</p>
-<p><strong>MATRIX</strong> lists every modulation route in one table, and holds the settings that apply to the whole sound: quality, limiter, tuning, MPE, and the author and notes of the preset.</p>
-<p><strong>The strip along the bottom</strong> has the voice settings and a keyboard you can click.</p>
+<p>Cnoidal is drawn like a tide chart: ink on paper, one orange for whatever moves or is on. Each page is divided into numbered sections (01 SOURCES, 02 SHAPE ...), and every modulation source has a short code (E1, L1, M1, Vel ...) that marks the controls it moves.</p>
+<p><strong>The bar along the top</strong> holds, from left to right: the four page tabs (VOICE, EFFECTS, ROUTING, ASK), the preset box (arrows on either side of the preset's number, name and category), SAVE, <strong>A</strong> and <strong>B</strong> (<a href="#ab-compare">A/B compare</a>), the undo and redo arrows, the <code>•••</code> menu, the number of voices sounding, the processor load, and the MASTER volume.</p>
+<p>The <code>•••</code> menu has: New sound, Save preset, Copy A to B (or B to A), Undo, Redo, Import preset, Export preset, Open preset folder, Window size, Night chart, MIDI controllers, Stop all notes, User manual (this text, opened in your browser), Licences (Cnoidal's own, the GNU AGPL, then those of the third-party software it is built with), and About.</p>
+<p><strong>VOICE</strong> is where a sound is built. 01 SOURCES: oscillators A, B and C, then the sub oscillator and noise. 02 SHAPE: the two filters. 03 OUT: the amp, an oscilloscope and the output meter. 04 MOTION: the code bar, then envelopes, LFOs, macros and the arpeggiator.</p>
+<p><strong>EFFECTS</strong> shows the rack: up to eight effects as rows on one line, in the order the sound passes through them, and under it the selected slot and the pool of all 24 effects.</p>
+<p><strong>ROUTING</strong> draws every modulation route as a map and lists them in a table, and holds the settings that apply to the whole sound: quality, limiter, tuning, MPE, and the preset's log (its author and notes).</p>
+<p><strong>ASK</strong> turns a description you type into a sound, with a language model that runs on this computer: see <a href="#asking-for-a-sound">Asking for a sound</a>.</p>
+<p><strong>The Play row along the bottom</strong> has the voice settings and a keyboard you can click. It stays in view when the preset browser or the wavetable editor is open, so you can play while you choose or draw. The keyboard shows four octaves, C1 to C5; the arrows by <strong>OCTAVE</strong> move them an octave down or up, as far as C-2 to C2 or C5 to C9. <strong>TUNING</strong> chooses the scale the keys play (<a href="#tuning">Tuning</a>), and in the standalone application <strong>TEMPO</strong> sets the tempo.</p>
+<p><strong>Night chart</strong> in the <code>•••</code> menu switches the whole window to light ink on a dark chart, which is easier on the eyes in a dark studio. The choice is remembered for every Cnoidal window.</p>
 <p>The window can be resized by dragging its bottom right corner, or to a fixed size with <code>•••</code> &gt; Window size (75 % to 200 %). A size picked from the menu is also the size new Cnoidal windows open at from then on.</p>
 <h2 id="working-the-controls">Working the controls</h2>
 <table><thead><tr><th>To</th><th>Do this</th></tr></thead><tbody>
-<tr><td>Change a value</td><td>Drag up or down, or use the scroll wheel</td></tr>
+<tr><td>Change a value</td><td>Drag along the fader (or up and down on it), or use the scroll wheel</td></tr>
 <tr><td>Change it in fine steps</td><td>Hold Shift while dragging or scrolling</td></tr>
 <tr><td>Reset to the default</td><td>Double-click, or Cmd-click</td></tr>
 <tr><td>Type a value</td><td>Alt-click (Option-click), or right-click &gt; Enter value</td></tr>
 <tr><td>See everything a control offers</td><td>Right-click</td></tr>
-<tr><td>Modulate a knob</td><td>Drag a chip from the MODULATORS bar onto it</td></tr>
-<tr><td>Set the modulation depth</td><td>Drag the small coloured dot under the knob</td></tr>
-<tr><td>Remove a modulation</td><td>Double-click that dot</td></tr>
+<tr><td>Modulate a fader</td><td>Drag a code from the code bar onto it</td></tr>
+<tr><td>Set the modulation depth</td><td>Drag the code's tag after the fader's label, left or right</td></tr>
+<tr><td>Remove a modulation</td><td>Double-click that tag</td></tr>
 <tr><td>Take back a change</td><td>The undo arrow in the top bar: see <a href="#undo-and-redo">Undo and redo</a></td></tr>
-<tr><td>Move it from a MIDI controller</td><td>Right-click &gt; Learn MIDI controller, then move the knob or fader: see <a href="#midi-learn">MIDI learn</a></td></tr>
+<tr><td>Move it from a MIDI controller</td><td>Right-click &gt; Learn MIDI controller, then move the knob or fader on the controller: see <a href="#midi-learn">MIDI learn</a></td></tr>
+<tr><td>Copy a whole oscillator, filter, envelope, LFO, sequencer or effect, or paste one</td><td>Right-click its title or an empty part of it: see <a href="#copy-and-paste">Copy and paste</a></td></tr>
 </tbody></table>
 <p>Typed values understand units: <code>440</code>, <code>1.2k</code>, <code>250 ms</code>, <code>-6</code>, <code>C3</code>, <code>30 L</code>.</p>
-<p>Number boxes (OCT, SEMI, VOICES and so on) work like knobs: drag, scroll, or double-click to reset. Boxes with a small arrow open a list; the scroll wheel steps through it.</p>
+<p>Stepped values with a dashed line under them (OCT, SEMI, VOICES and so on) work like faders: drag, scroll, or double-click to reset. Values with a small arrow open a list; the scroll wheel steps through it.</p>
 <p>Where the host supports it, the right-click menu of a control has a <strong>Host</strong> entry with the host's own commands for that parameter, such as automation or controller assignment.</p>
-<p>While a knob is being modulated, a white dot on its ring shows where the value is right now.</p>
+<p>While a fader is being modulated, its shaded band shows the range the modulation covers and a small mark moves along it to show where the value is right now. The band of the route under the pointer is orange.</p>
 <h3 id="undo-and-redo">Undo and redo</h3>
 <p>The two curved arrows in the top bar take back the last change and bring it back again. Hold the pointer over one to see what it would act on ("Undo: Filter 1 Cutoff"); a note at the bottom of the window says what was undone, since the change may be on another page. The same two commands are in the <code>•••</code> menu. Cnoidal remembers the last 100 steps.</p>
-<p>A step is one action: one drag of a knob, one drag of a modulation depth or of a point in an LFO shape, one choice from a list, one sample or wavetable loaded. Undo covers every part of a sound: controls, modulation routes, LFO shapes, the order of the effects, macro names, wavetables and samples. It also covers loading a preset. If you step to another preset by accident, undo brings back the sound you were working on, unsaved changes included; and because looking through several presets in a row counts as one step, a single undo takes you back to where you started.</p>
-<p>Not part of it: automation played by the host, and the things that do not belong to a sound, such as the window size, MIDI controller assignments and the preset files on disk (undo does not un-save or un-delete a preset). The history belongs to the plug-in while it is open in a project; it starts empty when the project is loaded again.</p>
+<p>A step is one action: one drag of a fader, one drag of a modulation depth or of a point in an LFO shape, one choice from a list, one sample or wavetable loaded, one answer on the ASK page. Undo covers every part of a sound: controls, modulation routes, LFO shapes, the order of the effects, macro names, wavetables and samples. It also covers loading a preset. If you step to another preset by accident, undo brings back the sound you were working on, unsaved changes included; and because looking through several presets in a row counts as one step, a single undo takes you back to where you started.</p>
+<p>Not part of it: automation played by the host, and the things that do not belong to a sound, such as the window size, the tuning, MIDI controller assignments and the preset files on disk (undo does not un-save or un-delete a preset). The history belongs to the plug-in while it is open in a project; it starts empty when the project is loaded again.</p>
 <p>In a host, the keyboard shortcuts for undo are the host's and act on the host's own history. In the standalone application Cmd-Z and Shift-Cmd-Z are Cnoidal's undo and redo.</p>
+<h3 id="ab-compare">A/B compare</h3>
+<p><strong>A</strong> and <strong>B</strong> beside SAVE hold two sounds at once, to set one against the other. The side that is playing is filled in. The first click on <strong>B</strong> makes it a copy of A, to change and compare; from then on a click switches between the two, each kept whole with its own unsaved changes. Hold the pointer over the other side to see the name of its sound.</p>
+<p>Right-click A or B (or open the <code>•••</code> menu) and choose <strong>Copy A to B</strong> to make the other side a copy of the sound playing: to start a new variation from the one you like better. A preset you load goes into the side that is playing; the other keeps its sound.</p>
+<p>Every switch and copy is a step of undo, so undo takes you back through them. Both sides, and which one was playing, are saved with the project.</p>
+<h3 id="copy-and-paste">Copy and paste</h3>
+<p>Right-click the title or an empty part of an oscillator, a filter, the envelopes, the LFOs (or step sequencers), or an effect's row on the EFFECTS page, and choose <strong>Copy</strong>. Then right-click another module of the same kind and choose <strong>Paste</strong>: it takes every setting of the one copied.</p>
+<ul><li>An oscillator brings its wavetable or sample with it, an LFO its shape and a step sequencer its pattern. The envelope, LFO or sequencer copied or pasted into is the one shown.</li><li>An effect can only be pasted into the same effect, in this sound or another.</li><li>The copy is on the system clipboard, so it can go into another Cnoidal in the project, or into another project. A wavetable you drew or imported comes with the copy; if the sound it goes into has a different wavetable of the same name, the pasted one gets a name of its own.</li><li>Modulation routes are not copied: what modulates a module, and what it modulates, belongs to the sound around it.</li><li>A paste is one step of undo. The Paste item says what is on the clipboard, and is greyed when that cannot go there.</li></ul>
 <h2 id="oscillators">Oscillators</h2>
-<p>There are three identical oscillators, A, B and C. Each has a power button in its title, and the tabs next to it choose what kind of sound source it is:</p>
+<p>There are three identical oscillators, A, B and C, one row each. The dot before the letter switches the oscillator on and off, and the tabs under it choose what kind of sound source it is:</p>
 <ul><li><strong>WAVE</strong>: a wavetable, a set of single-cycle waveforms you can move through.</li><li><strong>SAMPLE</strong>: a recording, played back at the pitch of the key.</li><li><strong>GRAIN</strong>: the same recording broken into small overlapping grains, which lets you stretch, freeze and smear it.</li></ul>
-<p>The box to the right of the tabs shows the wavetable or sample in use. Click it for the full list, or step through with the arrows. The picture below shows the current waveform (and, for samples, the play position and loop). Drag across the picture to move through the wavetable or sample. For a wavetable, EDIT in the corner of the picture opens <a href="#the-wavetable-editor">the wavetable editor</a>.</p>
+<p>The name after the letter is the wavetable or sample in use (with the frame you are on, such as 14 / 64); click it for the full list. The picture under the tabs shows the current waveform (and, for samples, the play position and loop). Drag across the picture to move through the wavetable or sample.</p>
+<p><strong>One row open at a time.</strong> A row shows its six main controls: pitch, level, pan, position, unison and width. Click the oscillator's letter, or the small arrow beside the tabs, to open the row: it then shows every control the oscillator has, a larger picture with arrows to step through the list, and for a wavetable an EDIT button that opens <a href="#the-wavetable-editor">the wavetable editor</a>. The other two rows fold to a single line with the name and level, so the page stays the same size. Click the letter or the arrow again to close the row. Cnoidal remembers which row was open.</p>
 <h3 id="controls-every-oscillator-has">Controls every oscillator has</h3>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
-<tr><td>OCT, SEMI</td><td>Pitch in octaves and semitones</td></tr>
+<tr><td>OCT, SEMI</td><td>Pitch in octaves and semitones (an open row has them; a closed row shows PITCH)</td></tr>
 <tr><td>FINE</td><td>Fine tuning, ±100 cents</td></tr>
 <tr><td>PITCH</td><td>A continuous pitch offset of ±48 semitones. This is the one to modulate for pitch sweeps and vibrato</td></tr>
 <tr><td>LEVEL, PAN</td><td>Volume and stereo position</td></tr>
 <tr><td>F1 / F2</td><td>Which filter the oscillator feeds: fully left is filter 1, fully right is filter 2, between is both</td></tr>
-<tr><td>KEY</td><td>Key tracking. Switch it off and the oscillator plays the same pitch (C3) on every key, for drums, drones and effects</td></tr>
+<tr><td>DIRECT</td><td>Sends the oscillator past both filters straight to the amp (an open row has it, after DETUNE)</td></tr>
+<tr><td>KEY TRACK</td><td>Key tracking. Switch it off and the oscillator plays the same pitch (C3) on every key, for drums, drones and effects</td></tr>
 <tr><td>UNISON</td><td>Number of stacked copies, 1 to 16</td></tr>
 <tr><td>DETUNE</td><td>How far the unison copies are spread in pitch</td></tr>
 <tr><td>X-MOD, MODE, FROM</td><td>Modulation by another source: see below</td></tr>
@@ -97,34 +112,34 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <h3 id="wavetable">Wavetable</h3>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>POSITION</td><td>Where in the wavetable you are. Modulating this is the classic wavetable sound</td></tr>
-<tr><td>WARP MODE, WARP</td><td>Reshapes the waveform: see the list below</td></tr>
+<tr><td>WARP, AMOUNT</td><td>Reshapes the waveform (WARP picks how, AMOUNT how much): see the list below</td></tr>
 <tr><td>PHASE</td><td>Where in its cycle the wave starts on each note</td></tr>
-<tr><td>RANDOM</td><td>How much that start point varies from note to note. 0 % gives every note the same attack; 100 % gives a free-running feel</td></tr>
+<tr><td>RND PHASE</td><td>How much that start point varies from note to note. 0 % gives every note the same attack; 100 % gives a free-running feel</td></tr>
 <tr><td>BLEND</td><td>Level of the detuned unison copies against the centre one</td></tr>
 <tr><td>WIDTH</td><td>Stereo spread of the unison copies</td></tr>
 </tbody></table>
 <p>Warp modes:</p>
 <ul><li><strong>Sync, Sync Smooth</strong>: the wave restarts inside each cycle, like oscillator hard sync; Smooth softens the edge where it restarts.</li><li><strong>Bend +, Bend -, Bend +/-</strong>: pushes the wave towards the start or the end of the cycle.</li><li><strong>PWM</strong>: squeezes the wave into part of the cycle, like pulse width modulation.</li><li><strong>Asym</strong>: stretches one half of the cycle and shrinks the other.</li><li><strong>Mirror</strong>: plays the wave forwards, then backwards.</li><li><strong>Flip</strong>: turns part of the cycle upside down.</li><li><strong>Quantize</strong>: reduces the wave to steps, for a digital edge.</li></ul>
 <p>Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see <a href="#voices-and-global-settings">Voices and global settings</a>). At 1x, Sync on notes from about C4 up picks up tones that do not belong to the note.</p>
-<p>There are 66 wavetables built in. To use your own, choose <strong>Import wavetable</strong> from the list, or drop a file onto the oscillator's picture. Cnoidal reads:</p>
+<p>There are 112 wavetables built in. To use your own, choose <strong>Import wavetable</strong> from the list, or drop a file onto the oscillator's picture. Cnoidal reads:</p>
 <ul><li>files made for Serum and other synthesizers that mark their frame length in the file,</li><li>audio files made of 2048-sample cycles one after another (up to 256 of them),</li><li>any short audio file, which is taken as one single cycle.</li></ul>
 <p>An imported wavetable is stored inside the preset, so a preset that uses it works on any computer. When you import through the list, a copy of the file is also kept in your Wavetables folder, so it is in the list next time.</p>
 <h3 id="the-wavetable-editor">The wavetable editor</h3>
-<p>To draw a wavetable of your own, or to reshape one that is there, click <strong>EDIT</strong> in the corner of the oscillator's picture (double-clicking the picture, or <strong>Edit this wavetable</strong> in the list, does the same). <strong>Draw a new wavetable</strong> in the list starts from a single sine wave instead of the oscillator's table.</p>
-<p>The editor opens over the window and leaves the keyboard at the bottom free, so you can play while you work. Nothing in your sound changes until you press APPLY.</p>
+<p>To draw a wavetable of your own, or to reshape one that is there, open the oscillator's row and click <strong>EDIT</strong> (double-clicking the picture, or <strong>Edit this wavetable</strong> in the list, does the same). <strong>Draw a new wavetable</strong> in the list starts from a single sine wave instead of the oscillator's table.</p>
+<p>The editor opens over the page and leaves the Play row at the bottom free, so you can play while you work. Nothing in your sound changes until you press APPLY.</p>
 <table><thead><tr><th>Part</th><th>What it is for</th></tr></thead><tbody>
 <tr><td>The large picture</td><td>The frame you are editing. Draw in it with the mouse; hold Shift to draw in steps</td></tr>
 <tr><td>SHAPE</td><td>Replaces the frame with a sine, triangle, saw, square or pulse wave. CLEAR empties it</td></tr>
 <tr><td>FRAME</td><td>NORMALIZE brings the frame to full level and centres it. SMOOTH takes some of the edge off. INVERT turns it upside down. REVERSE plays it backwards</td></tr>
-<tr><td>HARMONICS</td><td>The first 64 harmonics of the frame as bars; the first is the fundamental. Drag a bar to set how much of that harmonic there is (the bottom is none at all), or sweep across several</td></tr>
-<tr><td>FRAMES</td><td>The whole table. Click a frame to edit it; the left and right arrow keys step through them. DUPLICATE adds a copy after the selected frame, DELETE takes it out, and the two arrows move it earlier or later. A table has up to 256 frames</td></tr>
+<tr><td>HARMONICS</td><td>The first 64 harmonics of the frame as soundings, a stem and a ring for each; the first is the fundamental. Drag one to set how much of that harmonic there is (the bottom is none at all), or sweep across several</td></tr>
+<tr><td>FRAMES</td><td>The whole table, numbered. Click a frame to edit it; the left and right arrow keys step through them, and the scroll wheel brings the rest into view. DUPLICATE adds a copy after the selected frame, DELETE takes it out, and the two arrows move it earlier or later. A table has up to 256 frames</td></tr>
 <tr><td>MORPH</td><td>Spreads the frames there are over 8 to 256 frames and fills in the ones between. *Crossfade* fades each frame into the next. *Blend the harmonics* moves the level and phase of every harmonic separately, which keeps the level up where two frames are very different</td></tr>
 <tr><td>HEAR</td><td>What the oscillator plays while the editor is open. THIS FRAME is the frame you are editing on its own. WHOLE TABLE is the table as the sound will use it, POSITION and its modulation included</td></tr>
 <tr><td>The arrows at the top right</td><td>Undo and redo for what you do in the editor. Cmd-Z and Shift-Cmd-Z do the same, except while you are typing in the NAME box, where they work on the name</td></tr>
 </tbody></table>
 <p>A quick way to a moving wavetable: draw or pick two or three frames that differ, then MORPH to 64 frames and modulate POSITION.</p>
 <p>When you are done:</p>
-<ul><li><strong>APPLY</strong> gives the wavetable to the oscillator, under the name in the NAME box, and closes the editor. The table is kept inside the preset like an imported one. It is brought to full level as a whole, so how tall you drew does not matter, only the shapes and the level of one frame next to another. If another oscillator of the sound plays a table of the same name, it gets the new one too. One undo in the top bar takes the whole edit back.</li><li><strong>SAVE AS FILE</strong> writes the table as a WAV file into your Wavetables folder, where it appears in every oscillator's list under User, ready for other sounds. The file has 2048 samples per frame, a form other wavetable synthesizers read as well. Saving does not close the editor.</li><li><strong>CANCEL</strong>, the cross or Esc closes the editor and leaves the sound as it was. If you have changed something it asks once more (DISCARD?).</li></ul>
+<ul><li><strong>APPLY</strong> gives the wavetable to the oscillator, under the name in the NAME box, and closes the editor. The table is kept inside the preset like an imported one. It is brought to full level as a whole, so how tall you drew does not matter, only the shapes and the level of one frame next to another. If another oscillator of the sound plays a table of the same name, it gets the new one too. One undo in the top bar takes the whole edit back.</li><li><strong>SAVE AS FILE</strong> writes the table as a WAV file into your Wavetables folder, where it appears in every oscillator's list under User, ready for other sounds. The file has 2048 samples per frame, a form other wavetable synthesizers read as well. Saving does not close the editor.</li><li><strong>CANCEL</strong>, CLOSE or Esc closes the editor and leaves the sound as it was. If you have changed something it asks once more (DISCARD?).</li></ul>
 <p>If the sound is replaced while the editor is open (the host loads another state, for example), the editor closes.</p>
 <h3 id="sample">Sample</h3>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
@@ -136,8 +151,8 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>ROOT</td><td>The key at which the sample plays at its original pitch</td></tr>
 <tr><td>BLEND, WIDTH</td><td>As for wavetables, when UNISON is above 1</td></tr>
 </tbody></table>
-<p>There are 24 samples built in. To use your own, choose <strong>Load sample</strong> from the list or drop an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted, and on a Mac also CAF, AAC (<code>.m4a</code>) and MP3. Only the first 90 seconds of a longer file are used. ROOT is set from the file's own root-note information if it has any, or from a note name in the file name (<code>Pad C3.wav</code>, <code>bass_F#1.aif</code>), where C3 is middle C.</p>
-<p>A sample is not copied into the preset: the preset remembers where the file is. If you move or delete the file, the oscillator is silent and its name turns red. Keeping samples in your Samples folder (<a href="#files-and-folders">Files and folders</a>) makes them appear in the list and keeps them in one place.</p>
+<p>There are 55 samples built in. To use your own, choose <strong>Load sample</strong> from the list or drop an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted, and on a Mac also CAF, AAC (<code>.m4a</code>) and MP3. Only the first 90 seconds of a longer file are used. ROOT is set from the file's own root-note information if it has any, or from a note name in the file name (<code>Pad C3.wav</code>, <code>bass_F#1.aif</code>), where C3 is middle C.</p>
+<p>Cnoidal keeps your samples in your Samples folder (<a href="#files-and-folders">Files and folders</a>). A file loaded from anywhere else is copied there first (a different file with the same name is given a number), and the preset remembers the sample by its name in that folder, so it works on another computer once the file is in that computer's Samples folder too. The sample itself is not copied into the preset. If the file is not there (moved, deleted, or the preset came from elsewhere), the oscillator is silent and its name turns red; <strong>Find</strong> followed by the file's name, at the top of the oscillator's list, lets you pick the file wherever it is and copies it in. A preset never makes Cnoidal open a file outside that folder.</p>
 <h3 id="granular">Granular</h3>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>POSITION</td><td>Where in the sample the grains are taken from</td></tr>
@@ -159,9 +174,9 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <p>The source has to be switched on, but it does not need to be audible: set its LEVEL to 0 and it still modulates. Choosing the oscillator itself as the source of FM gives feedback, which runs from a mild sharpening to noise.</p>
 <h2 id="sub-and-noise">Sub and noise</h2>
 <p><strong>SUB</strong> is a simple oscillator from four octaves below the key to two above it: sine, triangle, saw, square or pulse. <strong>NOISE</strong> has six kinds (white, pink, brown, blue, crackle, digital), a COLOR control that tilts it darker or brighter, and a stereo WIDTH.</p>
-<p>Both have F1 / F2 like the oscillators, and <strong>DIRECT</strong>, which sends them past both filters straight to the amp. A sub bass that stays solid while the filter sweeps the rest is the usual reason.</p>
+<p>Both have F1 / F2 and <strong>DIRECT</strong> like the oscillators. DIRECT sends them past both filters straight to the amp. A sub bass that stays solid while the filter sweeps the rest is the usual reason.</p>
 <h2 id="filters">Filters</h2>
-<p>Two filters, each with a power button. The picture shows the response; drag in it to change cutoff (left and right) and resonance (up and down).</p>
+<p>Two filters, each switched on and off by the dot before its name, with its type next to it. The picture shows the response; drag in it to change cutoff (left and right) and resonance (up and down).</p>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>Type</td><td>See the table below</td></tr>
 <tr><td>CUTOFF</td><td>The frequency the filter works at</td></tr>
@@ -185,7 +200,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>Formant</td><td>Vowel sounds. MORPH moves through the vowels</td></tr>
 <tr><td>Phaser</td><td>A set of moving notches. MORPH sets their spread</td></tr>
 </tbody></table>
-<p><strong>Routing.</strong> Each source chooses its filter with F1 / F2. The <strong>PAR / SER</strong> knob in the AMP panel decides what happens after filter 1: at 100 % (series) filter 1's output goes into filter 2; at 0 % (parallel) it goes straight to the amp and the two filters work side by side. A filter that is switched off passes sound through unchanged.</p>
+<p><strong>Routing.</strong> Each source chooses its filter with F1 / F2. The <strong>PAR / SER</strong> fader in 03 OUT decides what happens after filter 1: at 100 % (series) filter 1's output goes into filter 2; at 0 % (parallel) it goes straight to the amp and the two filters work side by side. A filter that is switched off passes sound through unchanged. <strong>DIRECT</strong>, on any oscillator, the sub or the noise, sends that source past both filters, whatever F1 / F2 says.</p>
 <h2 id="amp">Amp</h2>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>LEVEL</td><td>Volume of each voice. Envelope 1 always controls it</td></tr>
@@ -194,7 +209,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>PAR / SER</td><td>Filter routing, described above</td></tr>
 </tbody></table>
 <h2 id="envelopes">Envelopes</h2>
-<p>Four envelopes. Click a tab to edit one; <strong>ENV 1 is the amp envelope</strong> and always shapes the volume of a note. The others do nothing until you connect them to a knob.</p>
+<p>Four envelopes. Click a tab to edit one; <strong>ENV 1 is the amp envelope</strong> and always shapes the volume of a note. The others do nothing until you connect them to a fader.</p>
 <table><thead><tr><th>Stage</th><th>What it does</th></tr></thead><tbody>
 <tr><td>DELAY</td><td>Wait before the envelope starts</td></tr>
 <tr><td>ATTACK</td><td>Time to rise to full</td></tr>
@@ -218,31 +233,52 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 </tbody></table>
 <p><strong>Drawing a shape.</strong> Drag the points. Drag the line between two points to bend it. Double-click empty space to add a point, double-click a point to remove it. Hold Shift to snap to the grid. <strong>SHAPES</strong> replaces the drawing with a ready-made one: sine, triangle, ramps, square, decay, swell, pump, stairs, random steps and gates.</p>
 <p>A shape that goes from top to bottom in One Shot mode is a second envelope with any curve you like. The "Pump" shape synced to 1/4 on LEVEL gives a sidechain-style duck.</p>
+<h2 id="step-sequencers">Step sequencers</h2>
+<p>Two step sequencers, <strong>S1</strong> and <strong>S2</strong>, sit in the same panel as the LFOs: click S1 or S2 after the four LFO tabs. Each plays a row of up to 32 steps, one value per step, and like an LFO it does nothing until you drag its code onto a fader. Use one for a rhythmic gate, a stepped filter line, a melody of wavetable positions or a pattern that changes with every note.</p>
+<p><strong>Drawing the steps.</strong> Drag across the bars to draw them; each bar rises or falls from the centre line (+1 at the top, -1 at the bottom). Hold Shift to snap to eighths. Double-click a bar to set it back to zero. The step being played is orange. Steps after STEPS are greyed out: they keep their values, so you can lengthen the pattern again later.</p>
+<p><strong>Chance.</strong> Click <strong>CHANCE</strong> at the top right and the same bars set how often each step fires, from 0 to 100 %. A step that does not fire holds the value of the step before it (for up to two times round the pattern: after that many steps in a row that do not fire, it rests at 0). In the VALUE view, steps with less chance are drawn fainter. Click <strong>VALUE</strong> to go back.</p>
+<p><strong>Slides.</strong> The marks under the bars are the slides. Click one (or drag along them) to make the sequencer glide into that step instead of jumping; an orange stroke shows a slide is on. How long the glide takes is GLIDE.</p>
+<p><strong>PATTERNS</strong> replaces the steps with a ready-made pattern: ramps, a triangle, alternating steps, stairs, gates (eighths, a trance gate, off-beats), random values, random values with every slide on, random chances, and Clear. Every pattern fills all 32 steps.</p>
+<table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
+<tr><td>STEPS</td><td>How many steps the pattern has, 1 to 32</td></tr>
+<tr><td>SYNC</td><td>On: RATE is a note length, the length of one step, and follows the host's tempo. Off: RATE is in steps per second</td></tr>
+<tr><td>RATE</td><td>8 bars down to 1/64 per step, with dotted (D) and triplet (T) lengths, or 0.01 to 50 steps per second</td></tr>
+<tr><td>MODE</td><td><strong>Free</strong> runs on regardless of the notes, the same for all of them; while the host plays, a synced sequencer follows the song position, so it lands on the same step every time. <strong>Trigger</strong> starts again from the first step with every note (notes that start together stay together). <strong>One Shot</strong> plays the steps once per note and holds the last. <strong>Per Note</strong> moves on one step each time a note starts and holds that step for the whole note, so each new note or chord gets the next value (notes within 30 ms of each other count as one chord; the arpeggiator's notes are each a step of their own)</td></tr>
+<tr><td>ORDER</td><td><strong>Forward</strong>, <strong>Backward</strong>, <strong>Ping Pong</strong> (forward and back) or <strong>Random</strong>. Random order and chance come out the same every time a passage is played</td></tr>
+<tr><td>GLIDE</td><td>How much of a step a slide takes. 0 % jumps even where the slide is on</td></tr>
+<tr><td>SWING</td><td>Lengthens every first step of a pair and shortens the second, as the arpeggiator's swing does</td></tr>
+<tr><td>START</td><td>The step the pattern starts from</td></tr>
+</tbody></table>
+<p>RATE, GLIDE and SWING can be modulated like any other fader.</p>
 <h2 id="modulation">Modulation</h2>
-<p>Modulation means something other than your hand turns a knob. Every knob with a ring can be modulated, by any number of sources.</p>
+<p>Modulation means something other than your hand moves a control. Every fader can be modulated, by any number of sources.</p>
 <h3 id="sources">Sources</h3>
-<table><thead><tr><th>Chip</th><th>What it is</th></tr></thead><tbody>
-<tr><td>ENV 1 to 4</td><td>The envelopes</td></tr>
-<tr><td>LFO 1 to 4</td><td>The LFOs</td></tr>
-<tr><td>MACRO 1 to 4</td><td>The macro knobs</td></tr>
-<tr><td>VELOCITY</td><td>How hard the key was hit</td></tr>
-<tr><td>KEY</td><td>Which key: low keys pull one way, high keys the other, around C3</td></tr>
-<tr><td>WHEEL</td><td>The modulation wheel</td></tr>
-<tr><td>AFTERTOUCH</td><td>Pressure on the key, channel or polyphonic</td></tr>
-<tr><td>BEND</td><td>The pitch bend wheel, as a modulation source (it still bends the pitch as well)</td></tr>
-<tr><td>RANDOM</td><td>A new random value for each note</td></tr>
-<tr><td>SLIDE</td><td>MPE slide (the Y axis of an MPE controller; MIDI controller 74)</td></tr>
+<p>Each source has a code in the code bar. A code is orange while its source modulates something.</p>
+<table><thead><tr><th>Code</th><th>Source</th><th>What it is</th></tr></thead><tbody>
+<tr><td>E1 to E4</td><td>ENV 1 to 4</td><td>The envelopes</td></tr>
+<tr><td>L1 to L4</td><td>LFO 1 to 4</td><td>The LFOs</td></tr>
+<tr><td>S1, S2</td><td>SEQ 1, 2</td><td>The <a href="#step-sequencers">step sequencers</a></td></tr>
+<tr><td>M1 to M8</td><td>MACRO 1 to 8</td><td>The macros</td></tr>
+<tr><td>Vel</td><td>VELOCITY</td><td>How hard the key was hit</td></tr>
+<tr><td>Key</td><td>KEY</td><td>Which key: low keys pull one way, high keys the other, around C3</td></tr>
+<tr><td>Whl</td><td>WHEEL</td><td>The modulation wheel</td></tr>
+<tr><td>AT</td><td>AFTERTOUCH</td><td>Pressure on the key, channel or polyphonic</td></tr>
+<tr><td>Bnd</td><td>BEND</td><td>The pitch bend wheel, as a modulation source (it still bends the pitch as well)</td></tr>
+<tr><td>Rnd</td><td>RANDOM</td><td>A new random value for each note</td></tr>
+<tr><td>Sld</td><td>SLIDE</td><td>MPE slide (the Y axis of an MPE controller; MIDI controller 74)</td></tr>
 </tbody></table>
 <h3 id="making-and-changing-a-route">Making and changing a route</h3>
-<ul><li><strong>Connect</strong>: drag a chip onto a knob. Or right-click the knob &gt; Add modulation. A new route starts at a moderate depth, so you hear it at once.</li><li><strong>Depth</strong>: drag the coloured dot under the knob, up for positive, down for negative. The arc around the knob shows the range the modulation covers.</li><li><strong>Remove</strong>: double-click the dot, or right-click the knob, pick the route, Remove.</li><li><strong>Bipolar</strong>: right-click the knob, pick the route, Bipolar. A bipolar route swings both ways around where the knob is set; otherwise it moves one way from there. LFOs, KEY and BEND start out bipolar.</li><li><strong>Scaled by</strong>: right-click the knob, pick the route, Scaled by. A second source controls the depth of the first. "LFO 1 scaled by WHEEL" is vibrato you bring in with the modulation wheel; "ENV 2 scaled by VELOCITY" is a filter sweep that opens further the harder you play.</li></ul>
-<p>Clicking an ENV or LFO chip also brings that envelope or LFO to the front for editing.</p>
-<h3 id="the-matrix-page">The MATRIX page</h3>
-<p>Every route in the sound is listed here with its source, scaling source, destination and amount, and can be changed in place. <strong>ADD ROUTE</strong> makes a new one from menus instead of by dragging, which is the quickest way to reach a control on another page. A sound can have up to 64 routes.</p>
+<ul><li><strong>Connect</strong>: drag a code onto a fader. Or right-click the fader &gt; Add modulation. A new route starts at a moderate depth, so you hear it at once.</li><li><strong>Depth</strong>: drag the route's tag after the fader's label, right (or up) for positive, left (or down) for negative. The shaded band along the fader shows the range the modulation covers. When a fader has more tags than fit, right-click it to reach the rest.</li><li><strong>Remove</strong>: double-click the tag, or right-click the fader, pick the route, Remove.</li><li><strong>Bipolar</strong>: right-click the fader, pick the route, Bipolar. A bipolar route swings both ways around where the fader is set; otherwise it moves one way from there. LFOs, the step sequencers, KEY and BEND start out bipolar.</li><li><strong>Scaled by</strong>: right-click the fader, pick the route, Scaled by. A second source controls the depth of the first. "LFO 1 scaled by WHEEL" is vibrato you bring in with the modulation wheel; "ENV 2 scaled by VELOCITY" is a filter sweep that opens further the harder you play.</li></ul>
+<p>Clicking an E, L or S code also brings that envelope, LFO or step sequencer to the front for editing. Above each LFO and sequencer, a line says which values it drives.</p>
+<h3 id="the-routing-page">The ROUTING page</h3>
+<p><strong>01 MAP</strong> draws every route in the sound as a line from its source on the left to its destination on the right. A dashed line ending in a diamond is a scaling source: it shows which route it scales. The selected route is orange; click a line to select it.</p>
+<p><strong>02 ROUTES</strong> lists the same routes with their source, scaling source, destination and amount, and every part can be changed in place: click a name for a menu, drag the amount left or right (Shift for fine steps, double-click for zero), click <strong>±</strong> to make the route bipolar, and × to remove it. <strong>+ ADD ROUTE</strong> makes a new one from menus instead of by dragging, which is the quickest way to reach a control on another page. A sound can have up to 64 routes.</p>
 <h2 id="macros">Macros</h2>
-<p>The four macro knobs do nothing by themselves. Drag a macro's chip onto any number of knobs and it controls all of them, each by its own amount, so one gesture changes the whole character of a sound. Double-click a macro's name to rename it.</p>
-<p>Macros are the best thing to automate in a host or to assign to a hardware controller, because they are the same four parameters in every preset.</p>
+<p>The eight macro faders do nothing by themselves. Drag a macro's code (M1 to M8) onto any number of faders and it controls all of them, each by its own amount, so one gesture changes the whole character of a sound. Double-click a macro's name to rename it.</p>
+<p>MACROS shows four at a time: the tabs <strong>1–4</strong> and <strong>5–8</strong> beside its title turn between them, and clicking M5 to M8 in the code bar turns to the second four. The factory sounds use macros 1 to 4 and leave 5 to 8 free for you; so does ASK.</p>
+<p>Macros are the best thing to automate in a host or to assign to a hardware controller, because they are the same eight parameters in every preset.</p>
 <h2 id="arpeggiator">Arpeggiator</h2>
-<p>Switch it on with the power button in the ARP panel, hold a chord, and it plays the notes one at a time in step with the host's tempo.</p>
+<p>Switch it on with the dot before ARP, hold a chord, and it plays the notes one at a time in step with the host's tempo.</p>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>MODE</td><td>Up, Down, Up / Down, Down / Up, Random, As Played (the order you pressed the keys), Chord (all notes together, repeated)</td></tr>
 <tr><td>RATE</td><td>Step length, 8 bars to 1/64, with dotted and triplet lengths</td></tr>
@@ -253,7 +289,9 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 </tbody></table>
 <p>While the host is playing, the steps lock to its beat grid, so the pattern stays in time wherever you come in. While it is stopped, the pattern starts the moment you play, at the host's tempo.</p>
 <h2 id="effects">Effects</h2>
-<p>The EFFECTS page shows eleven effects. Sound runs through them from top to bottom. Each strip has a power button; <strong>drag a strip by its left edge to change the order.</strong> Effect knobs can be modulated like any other, using the MODULATORS bar at the top of the page. The effects are shared by all notes, so sources that belong to a single note (envelopes, velocity) are taken from the most recent note.</p>
+<p>The EFFECTS page shows the rack: eight slots, each empty or holding one effect, as rows on one line. Sound runs through them from top to bottom. The dot on the line switches an effect on (filled orange) and off (hollow); <strong>drag a row by its number or name to change the order.</strong> Effect faders can be modulated like any other, using the code bar at the top of the page. The effects are shared by all notes, so sources that belong to a single note (envelopes, velocity) are taken from the most recent note.</p>
+<p><strong>Click a row to select its slot.</strong> Under the rack, the slot's effect is drawn larger with a line about what it does, and beside it is the pool: all 24 effects by kind. Effects already in the rack are outlined, with their slot number. Click another effect to <strong>swap</strong> it into the selected slot (it comes in switched on, and the one it replaces fades out), click an empty slot ("+ ADD EFFECT") and then an effect to <strong>add</strong> it, or press <strong>REMOVE</strong> to empty the slot. Each effect can be in the rack once. Swaps, additions, removals and moves are each one undo step.</p>
+<p>Each effect keeps its own settings whether it is in the rack or not, so taking one out and putting it back finds it as it was, and automation in a host always reaches the same effect. An effect that host automation or a learned controller switches on joins the rack within a moment, where it usually goes; in a full rack it takes the place of an effect that is off. This is not a step for undo, and the rack is saved with the project. Only when all eight slots hold effects that are on does it stay out, and make no sound. On the ROUTING page a route to an effect that is not in the rack is drawn faint and marked "not in the rack". A preset or project made before the rack opens with the effects it had switched on, in their old order.</p>
 <table><thead><tr><th>Effect</th><th>What it does and its controls</th></tr></thead><tbody>
 <tr><td><strong>Distortion</strong></td><td>Nine kinds: Soft Clip, Hard Clip, Tube, Tape, Wavefold, Sine Fold, Rectify, Bitcrush, Downsample. DRIVE sets the amount, TONE darkens the result, MIX blends, LEVEL makes up the volume</td></tr>
 <tr><td><strong>Filter</strong></td><td>A third filter, after the voices have been mixed, with the same eighteen types. Sweeping this one moves the whole chord at once</td></tr>
@@ -266,18 +304,32 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td><strong>EQ</strong></td><td>Low shelf, a mid band with Q, and high shelf, each ±18 dB</td></tr>
 <tr><td><strong>Compressor</strong></td><td>THRESHOLD, RATIO, ATTACK, RELEASE, MAKEUP, MIX</td></tr>
 <tr><td><strong>Multiband</strong></td><td>A three-band compressor that both lifts quiet detail (UPWARD) and holds down peaks (DOWNWARD). DEPTH is the overall amount, TIME the speed, LOW / MID / HIGH set the level of each band, OUTPUT the level after it. This is the dense, bright, "everything forward" sound; start with DEPTH around 30 %</td></tr>
+<tr><td><strong>Stereo</strong></td><td>WIDTH from mono (0 %) through as it is (100 %) to twice as wide (200 %). MONO BELOW makes everything under that frequency mono, so the bass stays centred. PAN moves the whole sound, OUTPUT sets its level</td></tr>
+<tr><td><strong>Tremolo</strong></td><td>The level rises and falls. SYNC switches RATE between note lengths (locked to the host's song position while it plays) and hertz. DEPTH, SHAPE (sine to nearly square), STEREO (the right side up to half a cycle behind: at 100 % the sound pans from side to side)</td></tr>
+<tr><td><strong>Rotary</strong></td><td>A spinning speaker: a horn above 800 Hz and a drum below, each heard by two microphones. SPEED Slow or Fast; ACCEL is how long the horn takes to change speed (the heavier drum takes longer). BALANCE between drum and horn, DEPTH of the movement, DRIVE, MIX</td></tr>
+<tr><td><strong>Tape</strong></td><td>WOW (slow, uneven speed changes), FLUTTER (fast ones), SATURATION, HISS (it comes and goes with the music, so silence stays silent), AGE (the highs roll off and the bass gains a bump), MIX. The tape adds 6 ms of delay</td></tr>
+<tr><td><strong>Lo-fi</strong></td><td>RATE (the sample rate it holds the sound at), BITS, JITTER (an uneven clock), CRACKLE (clicks while the music plays), TONE, MIX</td></tr>
+<tr><td><strong>Transient</strong></td><td>ATTACK makes the start of each note hit harder (+) or softer (−), SUSTAIN makes what follows ring longer (+) or shorter (−). SPEED, OUTPUT, MIX</td></tr>
+<tr><td><strong>Shifter</strong></td><td>MODE Shift moves every frequency by the same number of hertz (FREQ, up or down), which makes harmonic sounds clang; Ring multiplies the sound by a sine (both directions at once). FEEDBACK, STEREO (the right side moves the other way), MIX</td></tr>
+<tr><td><strong>Pitch</strong></td><td>A copy SEMI semitones and FINE cents away. GRAIN is the length of the pieces it is cut into (short: grainy and quick; long: smoother but smeared). FEEDBACK sends the copy back in, so it climbs or falls in steps; TONE darkens it. MIX</td></tr>
+<tr><td><strong>Vowel</strong></td><td>Three formant filters that make the sound say A, E, I, O or U (VOWEL, and the shades between). SHIFT moves them up or down, RES sharpens them. RATE and DEPTH move the vowel by an LFO of its own, FOLLOW by how loud the sound is. MIX</td></tr>
+<tr><td><strong>Grains</strong></td><td>Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. <strong>FREEZE</strong> stops the recording, so the grains keep playing what they hold</td></tr>
+<tr><td><strong>Stutter</strong></td><td>Time is cut into slices of LENGTH, REPEATS of them to a group. At the start of each group a weighted coin (CHANCE) decides whether it stutters: if it does, the first slice plays and then repeats for the rest of the group, each repeat quieter (DECAY) and lower (DROP). The same place in a song always decides the same way. MIX</td></tr>
+<tr><td><strong>Resonator</strong></td><td>Four tuned strings the sound rings through. FOLLOW Keys tunes them to the key played most recently, Fixed to NOTE. CHORD: Unison, Octave, Fifth, Major, Minor, Sus. DECAY (how long they ring), BRIGHT, MIX</td></tr>
+<tr><td><strong>Spectral</strong></td><td>Works on the spectrum. BLUR smears it over time, FREEZE holds it, TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo</td></tr>
 </tbody></table>
-<p>After the effects comes the <strong>MASTER</strong> volume and then a <strong>limiter</strong> that stops the output from clipping. A thin red line under the meter grows from the right while the limiter is holding the level down. The limiter can be switched off on the MATRIX page.</p>
+<p>After the effects comes the <strong>MASTER</strong> volume and then a <strong>limiter</strong> that stops the output from clipping. On the VOICE page, an orange line in the output meter (in 03 OUT) grows from the right while the limiter is holding the level down. The limiter can be switched off on the ROUTING page.</p>
 <h2 id="voices-and-global-settings">Voices and global settings</h2>
-<p>In the strip at the bottom left:</p>
+<p>In the Play row at the bottom left:</p>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>MODE</td><td><strong>Poly</strong> plays chords. <strong>Mono</strong> plays one note at a time and restarts the envelopes on every note. <strong>Legato</strong> plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes</td></tr>
 <tr><td>VOICES</td><td>The most notes that can sound at once in Poly mode, 1 to 32. When more are played, a note that is already dying away makes room, or else the oldest one</td></tr>
 <tr><td>GLIDE</td><td>Time to slide from one note's pitch to the next</td></tr>
 <tr><td>LEGATO</td><td>Glide only between overlapping notes</td></tr>
 <tr><td>BEND -, BEND +</td><td>Pitch bend range down and up, in semitones</td></tr>
+<tr><td>OCTAVE</td><td>Moves the on-screen keyboard down or up by an octave, from -3 to +3. It changes only the keys you click, not the sound or notes from MIDI, and is saved with the project</td></tr>
 </tbody></table>
-<p>In the GLOBAL panel on the MATRIX page:</p>
+<p>In 03 GLOBAL on the ROUTING page:</p>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>QUALITY</td><td>Oversampling of the voices: 1x, 2x or 4x. Higher is cleaner in the top octaves, especially with FM, sync and filter drive, and costs proportionally more processing</td></tr>
 <tr><td>LIMITER</td><td>The output limiter</td></tr>
@@ -286,16 +338,73 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <tr><td>MPE</td><td>Switch on for MPE controllers: every note then has its own pitch bend, pressure (the AFTERTOUCH source) and slide (the SLIDE source)</td></tr>
 <tr><td>MPE BEND</td><td>Per-note bend range. 48 is what most MPE controllers send by default</td></tr>
 </tbody></table>
-<p>These are saved with each preset, except the two MPE settings: they describe the controller you are playing, so they stay as you set them while you change presets, and are saved with your project. <strong>PATCH</strong> on the same page holds the preset's author and notes; the notes are shown in the browser.</p>
+<p>These are saved with each preset, except the two MPE settings: they describe the controller you are playing, so they stay as you set them while you change presets, and are saved with your project. <strong>04 LOG</strong> on the same page holds the preset's author and notes; the notes are shown in the browser.</p>
+<h2 id="tuning">Tuning</h2>
+<p><strong>TUNING</strong> on the Play row chooses the pitch of every key. It is lit while the tuning is not the usual twelve equal steps.</p>
+<ul><li><strong>Scale</strong>: twelve equal steps (as usual); one of seven that come with Cnoidal (5-limit just intonation, Pythagorean and quarter-comma meantone, all on C; 19, 24 and 31 equal steps to the octave; Bohlen-Pierce, 13 equal steps to the tritave 3/1); or <strong>Load a Scala scale (.scl)...</strong> for any scale in the Scala format, such as the thousands in the Scala archive.</li><li><strong>Keyboard mapping</strong>: without one, middle C (C3 here, MIDI note 60) plays the scale's first note at its usual pitch, and each key up or down plays the next note of the scale. <strong>Load a keyboard mapping (.kbm)...</strong> loads a Scala mapping, which says which key plays which note of the scale, which key is tuned to which frequency, and which keys play nothing (in a mapping of a seven-note scale to the white keys, say).</li></ul>
+<p>Like the MPE settings, the tuning belongs to what you are playing rather than to a sound: it stays as it is while you change presets, both sides of <a href="#ab-compare">A/B</a> play in it, and it is saved with the project, not with presets. Choosing a tuning is not a step of undo. TUNE and TRANSPOSE still move every key, and pitch bend and glide work as before. A file that cannot be read is refused with a note saying why, and the tuning stays as it was. MTS-ESP is not supported.</p>
 <h2 id="presets">Presets</h2>
-<p>Click the preset name to open the browser. Categories are on the left, presets in the middle, and details of the selected one on the right: what it is made of, which effects are on, and its notes. Type in the search box to filter by name, category or author. Clicking a preset loads it at once so you can play it; double-click or Esc closes the browser. The arrows on either side of the name step through all presets without opening the browser.</p>
-<p>An asterisk after the name in the top bar means the sound has been changed since it was loaded or saved.</p>
-<p><strong>Saving.</strong> Click SAVE, give the sound a name and a category (pick one from the list or type a new one), and press Return. Your presets are marked USER in the browser. Saving a changed factory preset under its own name does not replace the original: both are listed.</p>
+<p>Click the preset name to open the browser. It covers the page and leaves the Play row free. <strong>01 INDEX</strong> lists the categories and, under PACKS, the packs the factory sounds come in (the first ones are Core). <strong>02</strong> lists the presets of the category or pack, numbered as in the top bar (Nº 021; your own are U 001, U 002 ...), each with a drawing of its first oscillator's wave. <strong>03 ENTRY</strong> describes the sound that is loaded: its wave, what it is made of, which effects are on, its routes, macros and notes. Type in the search box to filter: every word you type has to appear somewhere in a sound's name, category, pack, tags, notes or author, in any order, so "warm pad" also finds "Pad Warm" and "dark techno" finds a bass whose notes say dark and whose tags say techno. Clicking a preset loads it at once so you can play it; double-click, CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets without opening the browser.</p>
+<p><strong>The factory sounds.</strong> 511 sounds in 13 packs. Every sound outside Core also carries tags: its genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch" lists those sounds.</p>
+<table><thead><tr><th>Pack</th><th>Sounds</th><th>What is in it</th></tr></thead><tbody>
+<tr><td>Core</td><td>158</td><td>The first sounds, in every category</td></tr>
+<tr><td>Core II</td><td>46</td><td>More of every category</td></tr>
+<tr><td>Low End</td><td>47</td><td>Subs, booms, analog mono and FM basses, a bass sequence</td></tr>
+<tr><td>Club &amp; Heavy</td><td>19</td><td>House, techno and garage chords, drum and bass and dubstep leads, growling basses</td></tr>
+<tr><td>Euphoria &amp; Neon</td><td>25</td><td>Trance and synthwave chords, pads, plucks and leads</td></tr>
+<tr><td>Dust</td><td>23</td><td>Lo-fi chords and plucks, warbling pads, vinyl beds</td></tr>
+<tr><td>Struck &amp; Bells</td><td>26</td><td>Mallets, glass, FM bells, struck and plucked tones</td></tr>
+<tr><td>Ambient</td><td>27</td><td>Evolving pads, drones, granular textures, voices</td></tr>
+<tr><td>Cinema</td><td>27</td><td>Hits, braams, risers, impacts, tension beds</td></tr>
+<tr><td>Motion &amp; Arps</td><td>27</td><td>Step sequences, rhythmic pads, arpeggiator patches</td></tr>
+<tr><td>Hip-Hop &amp; R&amp;B</td><td>43</td><td>Pure, nearly dry pads with vinyl wear, drill and pluggnb sounds, comping chords, effects for the turns of a beat</td></tr>
+<tr><td>Leads &amp; Expressive</td><td>27</td><td>Gliding, talking and pure leads, most played with aftertouch or MPE</td></tr>
+<tr><td>Drums &amp; Lab</td><td>16</td><td>One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns</td></tr>
+</tbody></table>
+<p>An orange dot after the name means the sound has been changed since it was loaded or saved.</p>
+<p><strong>Saving.</strong> Click SAVE, give the sound a name and a category (pick one from the list or type a new one), and press Return. Your presets are marked USER in the browser and numbered U 001, U 002 and so on. Saving a changed factory preset under its own name does not replace the original: both are listed.</p>
 <p><strong>Deleting.</strong> Select one of your own presets in the browser and click DELETE, then confirm. It goes to the Trash. Factory presets cannot be deleted.</p>
-<p><strong>Sharing.</strong> A preset is one small file ending in <code>.cnopreset</code>. <code>•••</code> &gt; Export preset writes one anywhere you like; <code>•••</code> &gt; Import preset or dropping the file onto the window loads one. SHOW FILE in the browser reveals a preset of yours in the Finder. A preset contains every setting, its modulation routes and LFO shapes, and any wavetables you imported for it. It does not contain samples of your own: send those along with it.</p>
+<p><strong>Sharing.</strong> A preset is one small file ending in <code>.cnopreset</code>. <code>•••</code> &gt; Export preset writes one anywhere you like; <code>•••</code> &gt; Import preset or dropping the file onto the window loads one. SHOW FILE in the browser reveals a preset of yours in the Finder. A preset contains every setting, its modulation routes and LFO shapes, and any wavetables you imported for it. It does not contain samples of your own: send those along with it, from your Samples folder.</p>
 <p><strong>In a host.</strong> The host saves the complete state of every Cnoidal in the project, including sounds you never saved as presets. Nothing is lost if a preset is later renamed or deleted.</p>
+<h2 id="asking-for-a-sound">Asking for a sound</h2>
+<p>On the ASK page you type what you want to hear ("warm pad that opens slowly") and an AI language model writes the sound into the synth, so you can play it on the keys below at once and then ask for changes ("brighter", "less reverb, longer tail"). The model runs on this computer. Nothing you type is sent anywhere, and it needs no account and no network connection.</p>
+<p>The model never makes audio. It chooses and changes Cnoidal's own settings, so what you get is an ordinary sound: every control shows what it did, and you can carry on by hand. The sounds it writes are yours, like anything else you make with Cnoidal.</p>
+<p>Cnoidal can be built without this page. If your copy has no ASK tab, it was.</p>
+<p><strong>What it needs.</strong> Two things that Cnoidal does not install or download:</p>
+<ul><li>The program that runs the model, llama.cpp. In Terminal: <code>brew install llama.cpp</code> (that needs <a href="https://brew.sh">Homebrew</a>). Cnoidal was tried with llama.cpp 1.2.0, and START refuses an older one: <code>brew upgrade llama.cpp</code> brings it up to date.</li><li>A model file: Qwen3.6-27B at 4 bits, the file <code>Qwen3.6-27B-Q4_K_M.gguf</code> from <a href="https://huggingface.co/unsloth/Qwen3.6-27B-GGUF">unsloth/Qwen3.6-27B-GGUF</a> on Hugging Face (about 17 GB). Put it in <code>~/Library/Application Support/Cnoidal/Models/</code>. To check that the download is whole, <code>shasum -a 256</code> followed by the file's path, in Terminal, should print <code>5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0</code>.</li></ul>
+<p>While the model is loaded it takes about as much memory as the file is large, so a Mac with 32 GB of memory or more is a sensible minimum. START and STOP work on macOS.</p>
+<p><strong>04 AI MODEL</strong>, at the bottom right of the page, shows where the model is:</p>
+<table><thead><tr><th>It says</th><th>Which means</th></tr></thead><tbody>
+<tr><td>Stopped</td><td>The model is not running and takes no memory. START loads it, which takes under a minute</td></tr>
+<tr><td>Loading</td><td>The file is being read into memory. A few seconds if the Mac has read it lately, longer the first time</td></tr>
+<tr><td>Reading</td><td>The model is reading Cnoidal's reference: every setting, wavetable and factory sound, and how sounds are built from them. About 25 seconds the first time. Cnoidal keeps what the model read on disk, so after that START puts it back in under a second (START takes about 2 seconds in all), until the model file, llama.cpp or Cnoidal changes</td></tr>
+<tr><td>Ready</td><td>You can ask</td></tr>
+<tr><td>Asleep</td><td>After 15 minutes without a request the model lets go of its memory by itself. The next request loads it again first and puts back what it had read, which adds a few seconds, more if the Mac has to read the model file from disk again</td></tr>
+<tr><td>Not installed</td><td>llama.cpp was not found</td></tr>
+<tr><td>No model file</td><td>Nothing was found at the place shown. For the usual file it also says what the file is, its size and the memory it needs</td></tr>
+<tr><td>Could not start</td><td>The model's program ended at once; the line under it is what the program said</td></tr>
+<tr><td>Not started here</td><td>Something answers on the model's usual port that neither Cnoidal nor its script started. Your requests are not sent to it. USE IT sends them to it anyway, for as long as it keeps answering; START runs the model beside it, on a port of its own</td></tr>
+</tbody></table>
+<p>STOP ends the model and frees its memory at once. The model belongs to the computer and not to one window: every Cnoidal in a project, and the standalone application, share it. If another of them is using it when you press STOP, the page says so first, and STOP FOR ALL stops it for all of them. It keeps running when you close the window. When the last Cnoidal that used it closes (the project, the host), a model that START loaded stops with it. Left alone it lets go of its memory after 15 minutes and takes under 1 GB from then on; if whatever used it crashed, the next ASK page to look stops it then. Activity Monitor lists it as <code>llama-server</code>, with far less memory than it really takes, because the model counts as a file kept in memory and not as the program's own.</p>
+<p><strong>Asking.</strong> Type in the box and press Return or SEND. The switch under the box decides what the request is about:</p>
+<ul><li><strong>NEW</strong> makes a new sound. The model picks the factory sound closest to what you described and changes it. The result replaces the sound that is loaded.</li><li><strong>CHANGE</strong> changes the sound that is loaded, whichever it is: a factory preset, one of your own, or the last answer with everything you have moved by hand since. After the first answer the switch moves to CHANGE by itself.</li></ul>
+<p>On a Mac with an M5 Pro processor a new sound takes about 20 to 30 seconds and a change to one about 10, and longer when the sound has to be sent back (the longest of thirteen test requests took 48 seconds). The answer is worked out at a low priority so that the music comes first: on a Mac busy with other work, a large session playing say, it can take several times as long. The line under your request says what is happening (choosing a starting point, writing the sound, playing and measuring it, repairing it) and for how long. For a new sound, the factory sound the model begins from goes into the synth as soon as it is chosen, about 7 seconds in, so there is something to play while the rest is written; the line says "playing" and its name. The finished sound then takes its place, and undo treats the two as one step. You can go on playing and use the other pages meanwhile; the request carries on with the window closed. CANCEL gives up. It leaves the sound as it is, or, once a starting sound has gone in, leaves that one in the synth: undo goes back to the sound from before. One request runs at a time. A request works on the sound as it was when you sent it. If you change the sound in the synth while you wait (move a control, choose another preset, undo), the answer is not loaded when it arrives. It waits, and the page offers two buttons: LOAD IT puts the answer in the synth in place of what is there now, as one step for undo; KEEP MINE drops it and leaves the synth as it is. Sending another request drops it too.</p>
+<p><strong>What comes back.</strong> <strong>01 CONVERSATION</strong> shows the model's own account of what it did, the name it gave the sound, how many things it changed and how long it took. <strong>02 CHANGES</strong> lists each of those: the setting, its old value and its new one. Modulation routes are in orange, with the source's code. <strong>03 SOUND</strong> shows the sound that is loaded: its name, the wave of oscillator A, its notes, and what the answer measured as:</p>
+<table><thead><tr><th>Line</th><th>What it is</th></tr></thead><tbody>
+<tr><td>SPEAKS</td><td>How long a held note takes to reach half its loudest level</td></tr>
+<tr><td>HOLDS</td><td>Its level as the key is let go, against its loudest moment: 0 dB holds, -30 dB has died away under the finger. The key is held for one second, or four for pads and other sustained kinds</td></tr>
+<tr><td>RINGS</td><td>How long the sound lasts after the key is let go, echoes and reverb included</td></tr>
+<tr><td>BRIGHT</td><td>The centre of the sound's spectrum. Higher is brighter</td></tr>
+<tr><td>PITCH</td><td>Whether the note sounds at the pitch of the key</td></tr>
+<tr><td>LEVEL</td><td>Loudness and peaks, after the level was set</td></tr>
+</tbody></table>
+<p>Before an answer reaches the synth, Cnoidal holds it to the rules the factory sounds follow, plays it silently and measures it, and sets its level to match the factory sounds. A sound that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired once"). Anything that is still wrong after that is listed in the conversation under "Still wrong". A sound that is still silent after that, or cannot be played at all, is not loaded: the conversation says so and the synth stays as it was.</p>
+<p>The model cannot hear, so each answer begins with what the sound should measure as: how fast it starts, whether it holds or dies away under the key, how long it rings, and whether it should be brighter or darker than the sound it began from. Cnoidal measures the result against that. A clear miss (a "short" sound that still rings for three seconds because the reverb stayed on, a "brighter" that did not get brighter) goes back to the model once, with the figures. If the second answer still misses, it is kept and the miss is listed under "Off its aim", so you can see what to ask for next. This catches what can be measured. It does not judge character: whether a sound is warm, hollow or aggressive enough is still yours to hear.</p>
+<p>A new sound keeps whatever the request says nothing about from the factory sound it began as, so a request that names one quality changes a few settings and one that names several changes more. Modulation that an answer leaves pointing at something it switched off is removed, and a macro that only moved that goes back to being unnamed.</p>
+<p><strong>Keeping and taking back.</strong> Every answer is one undo step, named after the request ("Ask: warm pad that opens slowly"). UNDO on the page is the undo of the top bar, so it also takes back changes made by hand. An answer is not saved by itself: the orange dot after its name says so. SAVE AS... opens the save dialog with the category AI filled in. In a host, the project keeps the sound like any other unsaved sound. The conversation itself is kept for as long as the plug-in stays open in the project and is not saved with it.</p>
+<p><strong>What to expect.</strong> The model can set anything a preset holds: every control, the built-in wavetables and samples, modulation routes, LFO shapes and macro names. It cannot draw a wavetable, use a sample of yours, or listen to a recording. It reads numbers, not sound, so it can be wrong about how something sounds: say what is off ("too harsh", "the attack is still too fast") and it will try again from where the sound is now.</p>
 <h2 id="automation-and-midi">Automation and MIDI</h2>
-<p>Almost every control can be automated by the host; the parameters carry the names you see in the window ("Filter 1 Cutoff", "Osc A Position"). A few settings that cannot change smoothly while a note sounds are left out: oscillator kind, polyphony, bend range, quality and MPE.</p>
+<p>Almost every control can be automated by the host; the parameters carry the names you see in the window ("Filter 1 Cutoff", "Osc A Position"). A few settings that cannot change smoothly while a note sounds are left out: oscillator kind, polyphony, bend range, quality, MPE and the sample root notes.</p>
 <p>Cnoidal responds to:</p>
 <table><thead><tr><th>MIDI</th><th>Effect</th></tr></thead><tbody>
 <tr><td>Notes and velocity</td><td>Play; velocity is also a modulation source</td></tr>
@@ -309,16 +418,16 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <p>The wheel, aftertouch and slide do nothing until a preset uses them as a modulation source.</p>
 <h3 id="midi-learn">MIDI learn</h3>
 <p>Any control can follow a knob, fader or button on a MIDI controller:</p>
-<ol><li>Right-click the control and choose <strong>Learn MIDI controller</strong>. A yellow frame appears around it.</li><li>Move the knob or fader on your controller. The frame goes, and a note at the bottom of the window says which controller number now moves the control.</li></ol>
+<ol><li>Right-click the control and choose <strong>Learn MIDI controller</strong>. An orange frame appears around it.</li><li>Move the knob or fader on your controller. The frame goes, and a note at the bottom of the window says which controller number now moves the control.</li></ol>
 <p>Knobs and faders sweep the whole range of the control. A switch goes on in the upper half of the controller's travel, and a list is spread evenly across it.</p>
 <ul><li>Right-click &gt; <strong>Learn a different MIDI controller</strong> replaces the assignment, and <strong>Forget MIDI controller</strong> removes it. The control's tooltip shows the controller it follows.</li><li><code>•••</code> &gt; <strong>MIDI controllers</strong> lists every assignment, and can forget one or all of them.</li><li>Learning gives up by itself after 30 seconds if nothing moves. Right-click &gt; Stop learning ends it sooner (as does Esc in the standalone application).</li></ul>
 <p>Good to know:</p>
-<ul><li>Assignments describe your controller, not a sound. They stay when you change presets, they apply to every Cnoidal in every project, and they are kept in the settings file (<a href="#files-and-folders">Files and folders</a>), not in presets or projects.</li><li>One controller moves one control, and one control follows one controller. Teaching a controller something new takes it away from the control it moved before.</li><li>A controller that has been learned does only that: teach the modulation wheel (CC 1) to a knob and it is no longer the WHEEL source until you forget it.</li><li>The sustain pedal (CC 64), bank select, data entry and the channel mode messages cannot be learned. While MPE is on, CC 74 stays the SLIDE source.</li><li>The host is told about every move, so a host that is recording automation records it, and one move of the controller is one step for <a href="#undo-and-redo">undo</a>.</li><li>The plug-in has to receive the controller. In most hosts that means the track is selected or armed for recording.</li></ul>
+<ul><li>Assignments describe your controller, not a sound. They stay when you change presets, they apply to every Cnoidal in every project, and they are kept in the settings file (<a href="#files-and-folders">Files and folders</a>), not in presets or projects.</li><li>One controller moves one control, and one control follows one controller. Teaching a controller something new takes it away from the control it moved before.</li><li>A controller that has been learned does only that: teach the modulation wheel (CC 1) to a fader and it is no longer the WHEEL source until you forget it.</li><li>The sustain pedal (CC 64), bank select, data entry and the channel mode messages cannot be learned. While MPE is on, CC 74 stays the SLIDE source.</li><li>The host is told about every move, so a host that is recording automation records it, and one move of the controller is one step for <a href="#undo-and-redo">undo</a>.</li><li>The plug-in has to receive the controller. In most hosts that means the track is selected or armed for recording.</li></ul>
 <p>Your host's own controller assignment does the same job per project instead; where the host offers it, it is under <strong>Host</strong> in a control's right-click menu.</p>
 <p><code>•••</code> &gt; Stop all notes silences everything, should a note ever hang.</p>
 <h2 id="the-standalone-application">The standalone application</h2>
 <p>Cnoidal.app plays without a host. Click <strong>Options</strong> in its title bar and choose Audio/MIDI Settings to pick the audio output, the sample rate and buffer size, and to switch on your MIDI keyboard. The same menu can save and reload the complete state of the application.</p>
-<p>The standalone application has no transport, so tempo-synced LFOs, delays and the arpeggiator run at 120 beats per minute.</p>
+<p>The standalone application has no song to follow, so it has a tempo of its own: <strong>TEMPO</strong> on the Play row, 20 to 300 beats per minute. Click the arrows, drag the number up or down (Shift for tenths), turn the scroll wheel over it, or double-click it to type one. Tempo-synced LFOs, step sequencers, the delay and the arpeggiator follow it, and it is saved with the application's state. In a host, Cnoidal follows the host's tempo and shows no TEMPO.</p>
 <p>Cmd-Z and Shift-Cmd-Z undo and redo, as the arrows in the top bar do.</p>
 <h2 id="keeping-the-processor-load-down">Keeping the processor load down</h2>
 <p>The top bar shows the load. What costs most, in order:</p>
@@ -326,27 +435,35 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <p>Effects cost little and only once per instance, however many notes are played.</p>
 <h2 id="if-something-goes-wrong">If something goes wrong</h2>
 <p><strong>Logic, GarageBand or MainStage does not list Cnoidal.</strong> Quit and reopen the host; Audio Units are scanned at start. If it is still missing, open Logic's Settings &gt; Plug-in Manager, find Cnoidal under Chieng and press Reset &amp; Rescan Selection. Restarting the Mac clears the system's Audio Unit cache, which fixes most remaining cases.</p>
-<p><strong>The installer or the application will not open ("unidentified developer").</strong> That copy was not signed and notarized with an Apple Developer ID. Right-click it and choose Open, or allow it under System Settings &gt; Privacy &amp; Security.</p>
+<p><strong>The installer or the application will not open ("cannot be opened", "Apple could not verify it is free of malware").</strong> That copy was not signed and notarized with an Apple Developer ID. Double-click it once and close the message. Then open System Settings &gt; Privacy &amp; Security, scroll down to Security, click <strong>Open Anyway</strong> next to its name and confirm with your password. It opens normally from then on. (Before macOS 15, right-clicking it and choosing Open also worked; from macOS 15 on it does not.) If it came in a zip file, do this with the file inside the zip after unpacking it, before installing anything from it.</p>
 <p><strong>A host other than Logic does not find it.</strong> Check the host scans the standard folders in the table under <a href="#installing">Installing</a>, and run its plug-in rescan.</p>
 <p><strong>An oscillator is silent and its name is red.</strong> The sample it uses is no longer where it was. Click the name and load it again from its new place.</p>
 <p><strong>No sound in the standalone application.</strong> Options &gt; Audio/MIDI Settings: check the output device, and that your keyboard is ticked under MIDI inputs.</p>
-<p><strong>Clicks at the start of notes.</strong> ATTACK at zero starts a wave at full level. Raise it to a millisecond or two, or set the oscillator's RANDOM phase to 0 % and PHASE to 0° so every note starts at a zero crossing.</p>
-<p><strong>It distorts.</strong> Lower MASTER, or the LEVEL of the oscillators. The red line under the meter shows the limiter working. Limiting a little is harmless; limiting a lot sounds squashed.</p>
-<p><strong>A knob moves by itself, or a MIDI controller moves the wrong control.</strong> The controller has been taught to it. <code>•••</code> &gt; MIDI controllers shows what is assigned; choose Forget there, or right-click the control.</p>
-<p><strong>A preset sounds different on another computer.</strong> It uses a sample of yours that is missing there. Presets that use only built-in sounds and imported wavetables are self-contained.</p>
+<p><strong>Clicks at the start of notes.</strong> ATTACK at zero starts a wave at full level. Raise it to a millisecond or two, or set the oscillator's RND PHASE to 0 % and PHASE to 0° so every note starts at a zero crossing.</p>
+<p><strong>It distorts.</strong> Lower MASTER, or the LEVEL of the oscillators. The orange line in the output meter shows the limiter working. Limiting a little is harmless; limiting a lot sounds squashed.</p>
+<p><strong>A fader moves by itself, or a MIDI controller moves the wrong control.</strong> The controller has been taught to it. <code>•••</code> &gt; MIDI controllers shows what is assigned; choose Forget there, or right-click the control.</p>
+<p><strong>A preset sounds different on another computer.</strong> It uses a sample of yours that is missing there: put the file in that computer's Samples folder, or use <strong>Find</strong> in the oscillator's list. Presets that use only built-in sounds and imported wavetables are self-contained.</p>
 <p><strong>My presets saved in GarageBand do not show up elsewhere.</strong> GarageBand runs plug-ins in a restricted environment and may keep their files in its own container instead of your Music folder. Export the preset from the <code>•••</code> menu and import it in the other host.</p>
+<p><strong>ASK says the model is not installed, though it is.</strong> Cnoidal looks for the program <code>llama-server</code> in <code>/opt/homebrew/bin</code> and <code>/usr/local/bin</code>, which is where Homebrew puts it.</p>
+<p><strong>ASK answers "The model did not answer".</strong> The model's program ran into trouble or was stopped from somewhere else while it worked. Press STOP, then START, and ask again. What the program wrote while it ran is in the file <code>cnoidal-ai-server.log</code>, in the folder <code>~/Library/Application Support/Cnoidal/Run</code>.</p>
+<p><strong>START does nothing useful in GarageBand.</strong> GarageBand runs plug-ins in a restricted environment, and the ASK page has not been tried there. A plug-in there may not start other programs, nor read the key that a model started by Cnoidal asks for, so ASK in GarageBand cannot use the model. Use Logic, MainStage, another host or the standalone application.</p>
 <h2 id="files-and-folders">Files and folders</h2>
 <table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody>
 <tr><td>Your presets</td><td><code>~/Music/Cnoidal/Presets</code>, one folder per category</td></tr>
 <tr><td>Your wavetables</td><td><code>~/Music/Cnoidal/Wavetables</code></td></tr>
 <tr><td>Your samples</td><td><code>~/Music/Cnoidal/Samples</code></td></tr>
-<tr><td>Window size, author name and MIDI controller assignments</td><td><code>~/Library/Application Support/Cnoidal/Settings.json</code></td></tr>
+<tr><td>Window size, Night chart, author name and MIDI controller assignments</td><td><code>~/Library/Application Support/Cnoidal/Settings.json</code></td></tr>
+<tr><td>The language model the ASK page uses (you put it there)</td><td><code>~/Library/Application Support/Cnoidal/Models</code></td></tr>
+<tr><td>What the model last read of Cnoidal's reference, about 1.2 GB. Only the latest is kept; if you delete it, the next START reads again for about 25 seconds</td><td><code>~/Library/Application Support/Cnoidal/Run/Reads</code></td></tr>
 </tbody></table>
 <p>The folders are made the first time they are needed. Anything you put into them by hand shows up in the lists: preset files in the browser (a file placed directly in <code>Presets</code> appears under User), audio files in the oscillators' User menus (wavetables saved from the wavetable editor are put in <code>Wavetables</code> for you). <code>•••</code> &gt; Open preset folder, and Open wavetable folder / Open sample folder in an oscillator's list, take you there.</p>
 <p>Back these folders up with the rest of your music. Removing or reinstalling Cnoidal does not touch them.</p>
 <h2 id="acknowledgements">Acknowledgements</h2>
-<p>Cnoidal is built with JUCE and uses the Inter typeface and the VST 3, Audio Unit and CLAP plug-in SDKs. <code>•••</code> &gt; Licences shows the licences of these and of the other third-party software inside Cnoidal.</p>
-<p>VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc. All other product names belong to their owners and are mentioned only to say what Cnoidal works with.</p>
+<p>Cnoidal is free software, released under the GNU Affero General Public License, version 3, and comes with no warranty. Its source code is at <a href="https://github.com/ajchieng/cnoidal">https://github.com/ajchieng/cnoidal</a>.</p>
+<p>Cnoidal is built with JUCE and uses the IBM Plex typefaces and the VST 3, Audio Unit and CLAP plug-in SDKs. <code>•••</code> &gt; Licences shows the licences of these and of the other third-party software inside Cnoidal.</p>
+<p>VST is a registered trademark of Steinberg Media Technologies GmbH. CLAP is a trademark of Bitwig GmbH. Audio Units, Logic Pro, GarageBand and MainStage are trademarks of Apple Inc. All other product names belong to their owners and are mentioned only to say what Cnoidal works with.</p>
+<p>The name Cnoidal and its logo are the project's own trademarks. The licence covers the code, not the name: a changed version that is given to other people needs a different one (<code>TRADEMARKS.md</code>, with the source).</p>
+<p>The factory presets, wavetables and samples are dedicated to the public domain (CC0 1.0). The music, recordings and presets you make with Cnoidal are yours.</p>
 </main>
 </body>
 </html>

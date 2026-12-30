@@ -1,16 +1,43 @@
 #include "PresetManager.h"
+#include "FactoryBank.h"
 #include "Library.h"
+#include "SafeFile.h"
+#include "SafeJson.h"
 
 #include "CnoidalAssets.h"
+
+#include <map>
+
+#if JUCE_MAC || JUCE_LINUX
+ #include <sys/stat.h>
+#endif
 
 namespace cnoidal
 {
 
 namespace
 {
+    // When a folder last changed, as finely as the system records it. juce::File gives whole
+    // seconds on Linux, so a preset put there in the same second as the last scan went unseen.
+    juce::int64 folderTime (const juce::File& folder)
+    {
+       #if JUCE_MAC || JUCE_LINUX
+        struct stat info;
+        if (::stat (folder.getFullPathName().toRawUTF8(), &info) != 0)
+            return 0;
+        #if JUCE_MAC
+        return (juce::int64) info.st_mtimespec.tv_sec * 1000000000 + (juce::int64) info.st_mtimespec.tv_nsec;
+        #else
+        return (juce::int64) info.st_mtim.tv_sec * 1000000000 + (juce::int64) info.st_mtim.tv_nsec;
+        #endif
+       #else
+        return folder.getLastModificationTime().toMilliseconds();
+       #endif
+    }
+
     // Display order of the factory categories; anything else follows alphabetically.
-    const char* const kCategoryOrder[] = { "Templates", "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass",
-                                           "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };
+    const char* const kCategoryOrder[] = { "Templates", "Bass", "Lead", "Pad", "Pluck", "Keys", "Chords", "Strings", "Brass",
+                                           "Bells", "Arp", "Sequence", "Texture", "Cinematic", "FX", "Vocal", "Drums", "User" };
 
     int categoryRank (const juce::String& c)
     {
@@ -34,83 +61,185 @@ namespace
     };
 }
 
-// The factory bank is the same for every instance, so it is read once per process.
-static const juce::Array<PresetInfo>& factoryPresets()
+// The factory bank is the same for every instance, so it is read once per process: its index only.
+// A development build reads the file CNOIDAL_FACTORY_BANK names instead, if it is set (for trying
+// the browser and ASK on a bank larger than the real one).
+static const FactoryBank& factoryBank()
 {
-    static const juce::Array<PresetInfo> bank = []
+    static const FactoryBank bank = []
     {
-        juce::Array<PresetInfo> found;
+        FactoryBank b;
+       #if CNOIDAL_DEVELOPMENT
+        static juce::MemoryBlock fromFile;
+        if (const auto path = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_FACTORY_BANK", {}); path.isNotEmpty())
+            if (juce::File (path).loadFileAsData (fromFile) && b.open (fromFile.getData(), fromFile.getSize()))
+                return b;
+       #endif
         for (int i = 0; i < CnoidalAssets::namedResourceListSize; ++i)
         {
-            const juce::String original = juce::String::fromUTF8 (CnoidalAssets::originalFilenames[i]);
-            if (! original.endsWithIgnoreCase (PresetManager::fileExtension()))
+            if (juce::String::fromUTF8 (CnoidalAssets::originalFilenames[i]) != "factory.cnobank")
                 continue;
-
             int size = 0;
             const char* data = CnoidalAssets::getNamedResource (CnoidalAssets::namedResourceList[i], size);
-            if (data == nullptr || size <= 0)
-                continue;
-
-            const juce::var parsed = juce::JSON::parse (juce::String::fromUTF8 (data, size));
-            if (! parsed.isObject())
-                continue;
-
-            PresetInfo info;
-            info.factory = true;
-            info.resource = CnoidalAssets::namedResourceList[i];
-            info.name = parsed.getProperty ("name", original.upToLastOccurrenceOf (".", false, false)).toString();
-            info.category = parsed.getProperty ("category", "Factory").toString();
-            info.author = parsed.getProperty ("author", "").toString();
-            found.add (info);
+            if (data != nullptr && size > 0)
+                b.open (data, (size_t) size);
+            break;
         }
-        return found;
+        return b;
     }();
     return bank;
 }
 
+static const juce::Array<PresetInfo>& factoryPresets()
+{
+    static const juce::Array<PresetInfo> list = []
+    {
+        const auto& bank = factoryBank();
+        juce::Array<PresetInfo> found;
+        found.ensureStorageAllocated (bank.size());
+        for (int i = 0; i < bank.size(); ++i)
+        {
+            const auto& e = bank.entry (i);
+            PresetInfo info;
+            info.factory = true;
+            info.bankIndex = i;
+            info.name = e.name;
+            info.category = e.category.isNotEmpty() ? e.category : juce::String ("Factory");
+            info.author = e.author;
+            info.pack = e.pack;
+            info.notes = e.notes;
+            info.tags = e.tags;
+            info.shape = e.shape;
+            found.add (std::move (info));
+        }
+        return found;
+    }();
+    return list;
+}
+
 PresetManager::PresetManager()
 {
+}
+
+void PresetManager::scanOnce() const
+{
+    if (scanned.load (std::memory_order_acquire))
+        return;
+    const juce::ScopedLock sl (scanLock);
+    if (! scanned.load())
+        const_cast<PresetManager*> (this)->rescan();
+}
+
+void PresetManager::rescanIfChanged()
+{
+    const juce::ScopedLock sl (scanLock);
+    if (scanned.load())
+    {
+        // A folder's time changes when a file in it is added, removed or renamed (saving a preset
+        // writes a new file and renames it into place), so the folders the scan read say whether
+        // the list could be any different. Reading the whole folder each time the browser opened
+        // cost a moment with thousands of presets.
+        bool same = ! foldersRead.empty();
+        for (const auto& [folder, when] : foldersRead)
+            same = same && folderTime (folder) == when;
+        if (same)
+            return;
+    }
     rescan();
 }
 
 void PresetManager::rescan()
 {
+    const juce::ScopedLock sl (scanLock);
     list = factoryPresets();
+    foldersRead.clear();
 
+    // The categories are folders one level down. Only the folder and those are read, one at a
+    // time (so a link that loops back leads nowhere), and every entry counts towards the limit,
+    // preset or not, so a folder with a great many files is read only so far.
     const juce::File dir = Library::presetDir();
+    foldersRead.emplace_back (dir, folderTime (dir));      // (a folder made later counts as a change)
     if (dir.isDirectory())
     {
-        for (const auto& entry : juce::RangedDirectoryIterator (dir, true, "*" + fileExtension(), juce::File::findFiles))
+        int looked = 0, found = 0;
+        std::map<juce::String, int> userIndex;      // "category/name" of the user presets listed so far, and where
+        const auto read = [&] (const juce::File& folder, bool top, juce::Array<juce::File>* categories)
         {
-            const juce::File f = entry.getFile();
-            PresetInfo info;
-            info.factory = false;
-            info.file = f;
-            info.name = f.getFileNameWithoutExtension();
-            info.category = f.getParentDirectory() == dir ? juce::String ("User") : f.getParentDirectory().getFileName();
-            if (! list.contains (info))                 // "X" loose in the folder and "User/X" would otherwise be two of the same
-                list.add (info);
-        }
+            if (! top)
+                foldersRead.emplace_back (folder, folderTime (folder));
+            for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*", juce::File::findFilesAndDirectories))
+            {
+                if (++looked > kMaxEntriesRead || found >= kMaxUserPresets)
+                    return;
+                const juce::File f = entry.getFile();
+                if (entry.isDirectory())
+                {
+                    if (categories != nullptr)
+                        categories->add (f);
+                    continue;
+                }
+                if (! f.hasFileExtension (fileExtension()) || ! isPlainFile (f))      // (a device or a pipe so named is no preset)
+                    continue;
+                PresetInfo info;
+                info.factory = false;
+                info.file = f;
+                info.modified = entry.getModificationTime();
+                info.name = f.getFileNameWithoutExtension();
+                info.category = top ? juce::String ("User") : folder.getFileName();
+                // "X" loose in the folder and "User/X" would otherwise be two of the same. The one in
+                // the User folder is the one saving as User / X writes, so it is the one listed: the
+                // loose one used to hide a preset that had just been saved. (Looked up by name: going
+                // through the list for each file took millions of comparisons with thousands of them.)
+                const auto [at, isNew] = userIndex.try_emplace (info.category + "/" + info.name, list.size());
+                if (isNew)
+                {
+                    list.add (info);
+                    ++found;
+                }
+                else if (! top)
+                {
+                    list.getReference (at->second).file = f;
+                    list.getReference (at->second).modified = info.modified;
+                }
+            }
+        };
+        juce::Array<juce::File> categories;
+        read (dir, true, &categories);
+        for (const auto& folder : categories)
+            read (folder, false, nullptr);
     }
 
     Sorter sorter;
     list.sort (sorter, true);
+    ++listRevision;
+    scanned.store (true, std::memory_order_release);
 }
 
 juce::StringArray PresetManager::categories() const
 {
+    scanOnce();
     juce::StringArray c;
     for (const auto& p : list) c.addIfNotAlreadyThere (p.category);
     return c;
 }
 
+juce::StringArray PresetManager::packs() const
+{
+    juce::StringArray found;
+    for (const auto& p : factoryPresets())
+        if (p.pack.isNotEmpty())
+            found.addIfNotAlreadyThere (p.pack);
+    return found;
+}
+
 int PresetManager::indexOf (const juce::String& name, const juce::String& category, bool preferUser) const
 {
+    scanOnce();
     int other = -1;
     for (int i = 0; i < list.size(); ++i)
     {
         const auto& p = list.getReference (i);
-        if (p.name != name || (category.isNotEmpty() && p.category != category))
+        if (p.name != name || (category.isNotEmpty() && ! p.category.equalsIgnoreCase (category)))     // (see matchSpelling)
             continue;
         if (p.factory != preferUser)
             return i;
@@ -124,13 +253,16 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
 {
     juce::String text;
     if (info.factory)
+        text = factoryBank().text (info.bankIndex);
+    else if (info.file.exists())
     {
-        int size = 0;
-        const char* data = CnoidalAssets::getNamedResource (info.resource.toRawUTF8(), size);
-        if (data != nullptr && size > 0) text = juce::String::fromUTF8 (data, size);
+        if (info.file.getSize() > (juce::int64) kMaxPresetBytes)
+        {
+            error = "The preset \"" + info.name + "\" is too large to load.";
+            return {};
+        }
+        readTextFile (info.file, text, kMaxPresetBytes);       // (nothing, from a device or a pipe, or a file grown past the limit)
     }
-    else if (info.file.existsAsFile())
-        text = info.file.loadFileAsString();
 
     if (text.isEmpty())
     {
@@ -139,7 +271,7 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
     }
 
     juce::var parsed;
-    const juce::Result r = juce::JSON::parse (text, parsed);
+    const juce::Result r = parseJson (text, parsed, kMaxPresetBytes);
     if (r.failed() || ! parsed.isObject())
     {
         error = "The preset \"" + info.name + "\" is damaged.";
@@ -150,24 +282,83 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
 
 juce::String PresetManager::legalName (const juce::String& name)
 {
+    // No control characters at all.
+    juce::String plain;
+    for (auto p = name.getCharPointer(); ! p.isEmpty();)
+    {
+        const juce::juce_wchar c = p.getAndAdvance();
+        if (c >= 0x20 && c != 0x7f)
+            plain += c;
+    }
+
     // "Night / Drive" loses its slash; do not leave the two spaces that were around it
     juce::StringArray words;
-    words.addTokens (juce::File::createLegalFileName (name), " \t", {});
+    words.addTokens (juce::File::createLegalFileName (plain), " \t", {});
     words.removeEmptyStrings();
-    return words.joinIntoString (" ").substring (0, 64).trim();
+    juce::String clean = words.joinIntoString (" ").substring (0, 64).trim();
+
+    // A name must not lead anywhere but where it is put: "~" is the home folder, "." and ".."
+    // are the folder itself and the one above, and a leading dot hides the file. Windows also
+    // refuses trailing dots and a few names of its own.
+    while (clean.startsWithChar ('~') || clean.startsWithChar ('.') || clean.startsWithChar (' '))
+        clean = clean.substring (1);
+    while (clean.endsWithChar ('.') || clean.endsWithChar (' '))
+        clean = clean.dropLastCharacters (1);
+    const juce::String stem = clean.upToFirstOccurrenceOf (".", false, false).toUpperCase();
+    static const juce::StringArray reserved { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+                                              "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+    if (reserved.contains (stem))
+        clean = clean + " Preset";
+    return clean;
+}
+
+void PresetManager::matchSpelling (juce::String& name, juce::String& category)
+{
+    // the one spelled exactly the same wins (a file system that minds capitals may hold both)
+    const auto closest = [] (const juce::File& folder, const juce::String& wanted, int what, const juce::String& pattern) -> juce::String
+    {
+        juce::String other;
+        int looked = 0;
+        for (const auto& entry : juce::RangedDirectoryIterator (folder, false, pattern, what))
+        {
+            if (++looked > kMaxEntriesRead)
+                break;
+            const juce::File f = entry.getFile();
+            const juce::String n = what == juce::File::findDirectories ? f.getFileName() : f.getFileNameWithoutExtension();
+            if (n == wanted)
+                return n;
+            if (other.isEmpty() && n.equalsIgnoreCase (wanted))
+                other = n;
+        }
+        return other.isNotEmpty() ? other : wanted;
+    };
+    const juce::File root = Library::presetDir();
+    if (! root.isDirectory() || category.isEmpty())
+        return;
+    category = closest (root, category, juce::File::findDirectories, "*");
+    const juce::File dir = root.getChildFile (category);
+    if (dir.isDirectory() && name.isNotEmpty())
+        name = closest (dir, name, juce::File::findFiles, "*" + fileExtension());
 }
 
 juce::File PresetManager::save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error)
 {
-    const juce::String cleanName = legalName (name);
-    const juce::String cleanCategory = legalName (category.isEmpty() ? juce::String ("User") : category);
+    juce::String cleanName = legalName (name);
+    juce::String cleanCategory = legalName (category.isEmpty() ? juce::String ("User") : category);
+    matchSpelling (cleanName, cleanCategory);
     if (cleanName.isEmpty())
     {
         error = "Please give the preset a name.";
         return {};
     }
 
-    const juce::File dir = Library::presetDir().getChildFile (cleanCategory);
+    const juce::File root = Library::presetDir();
+    const juce::File dir = root.getChildFile (cleanCategory);
+    if (! dir.isAChildOf (root) || dir.getParentDirectory() != root)            // (one folder down, and nowhere else)
+    {
+        error = "\"" + category + "\" cannot be used as a category.";
+        return {};
+    }
     if (! dir.isDirectory() && dir.createDirectory().failed())
     {
         error = "Could not create the folder " + dir.getFullPathName();
@@ -175,7 +366,7 @@ juce::File PresetManager::save (const juce::String& name, const juce::String& ca
     }
 
     const juce::File file = dir.getChildFile (cleanName + fileExtension());
-    if (! file.replaceWithText (juce::JSON::toString (data, false)))
+    if (! replaceFileSafely (file, juce::JSON::toString (data, false)))
     {
         error = "Could not write " + file.getFullPathName();
         return {};

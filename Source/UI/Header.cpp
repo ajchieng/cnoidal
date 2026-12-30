@@ -2,7 +2,10 @@
 
 #include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
+#include "Plugin/SafeFile.h"
 #include "Plugin/Settings.h"
+
+#include <set>
 
 namespace cnoidal
 {
@@ -30,8 +33,8 @@ namespace
         const auto& src = ctx.patch().osc[osc];
         const juce::String reference = type == OscType::Wavetable ? src.table : src.sample;
         juce::String name = reference.fromFirstOccurrenceOf (":", false, false);
-        if (reference.startsWith ("file:") && juce::File::isAbsolutePath (name))
-            name = juce::File (name).getFileNameWithoutExtension();
+        if (reference.startsWith ("file:") || reference.startsWith ("sample:"))
+            name = name.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false).upToLastOccurrenceOf (".", false, true);
         static const char* const kinds[] = { "Wavetable", "Sample", "Granular" };
         return juce::String (kinds[juce::jlimit (0, 2, type)]) + juce::String::fromUTF8 ("  \xc2\xb7  ") + name;
     }
@@ -39,52 +42,155 @@ namespace
 
 // =============================================================================================
 Header::Header (UiContext& c)
-    : ctx (c), scope (c), meter (c), master (c, cno::pid::MasterVolume, "MASTER", 30.0f)
+    : ctx (c), master (c, cno::pid::MasterVolume, "MASTER")
 {
     tabs.underline = true;
+    tabs.packed = true;
+    tabs.gap = 20.0f;
     tabs.onSelect = [this] (int i) { if (onTab) onTab (i); };
+    tabs.setComponentID ("pageTabs");
+    tabs.setTitle ("Page");
     addAndMakeVisible (tabs);
 
-    for (auto* b : { &previous, &next, &menu, &undo, &redo })
+    for (auto* b : { &previous, &next, &name, &menu, &undo, &redo })
         b->filled = false;
-    undo.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::undo (g, a.withSizeKeepingCentre (17.0f, 17.0f), colour, false); };
-    redo.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::undo (g, a.withSizeKeepingCentre (17.0f, 17.0f), colour, true); };
+    undo.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::undo (g, a.withSizeKeepingCentre (16.0f, 14.0f), colour, false); };
+    redo.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::undo (g, a.withSizeKeepingCentre (16.0f, 14.0f), colour, true); };
     undo.onClick = [this] { ctx.undo(); };
     redo.onClick = [this] { ctx.redo(); };
     undo.setComponentID ("undo");               // (the ids are for the tools: these two have no text to find them by)
     redo.setComponentID ("redo");
-    previous.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (11.0f, 11.0f), 0, colour, 1.7f); };
-    next.drawIcon     = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (11.0f, 11.0f), 1, colour, 1.7f); };
-    menu.drawIcon     = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::dots (g, a, colour); };
+    previous.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (10.0f, 12.0f), 0, colour, 1.5f); };
+    next.drawIcon     = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (10.0f, 12.0f), 1, colour, 1.5f); };
+    menu.drawIcon     = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::dots (g, a.withSizeKeepingCentre (16.0f, 16.0f), colour); };
     previous.setTooltip ("Previous preset");
     next.setTooltip ("Next preset");
     menu.setTooltip ("More");
+    // names for screen readers, for the buttons that show an icon rather than a word
+    previous.setTitle ("Previous preset");
+    next.setTitle ("Next preset");
+    menu.setTitle ("More");
+    name.setTitle ("Browse presets");
+    undo.setTitle ("Undo");
+    redo.setTitle ("Redo");
     save.setTooltip ("Save this sound as a preset");
     name.setTooltip ("Browse presets");
-    save.textHeight = 10.0f;
-    save.weight = Weight::SemiBold;
 
+    // the preset box: "Nº 021  Wobble Bass ............ BASS"
     name.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
     {
-        drawText (g, presetName + (modified ? " *" : ""), a.withTrimmedLeft (26.0f).withTrimmedRight (26.0f), col::text, 13.5f, Weight::SemiBold);
-        icon::chevron (g, juce::Rectangle<float> (a.getRight() - 20.0f, a.getCentreY() - 4.5f, 9.0f, 9.0f), 3, col::textDim, 1.4f);
+        auto r = a.reduced (10.0f, 0.0f);
+        if (presetNumber.isNotEmpty())
+        {
+            const float w = juce::GlyphArrangement::getStringWidth (monoFont (10.0f), presetNumber) + 2.0f;
+            drawValue (g, presetNumber, r.removeFromLeft (w), col::slate, juce::Justification::centredLeft, 10.0f);
+            r.removeFromLeft (10.0f);
+        }
+        if (presetCategory.isNotEmpty())
+        {
+            const float w = juce::jmin (r.getWidth() * 0.4f, juce::GlyphArrangement::getStringWidth (uiFont (10.0f, Weight::Medium, 0.09f), presetCategory.toUpperCase()) + 2.0f);
+            drawLabel (g, presetCategory, r.removeFromRight (w), col::slate, juce::Justification::centredRight);
+            r.removeFromRight (10.0f);
+        }
+        const auto f = uiFont (16.0f, Weight::SemiBold);
+        const float nameWidth = juce::jmin (r.getWidth() - (modified ? 10.0f : 0.0f), juce::GlyphArrangement::getStringWidth (f, presetName) + 1.0f);
+        g.setColour (col::ink);
+        g.setFont (f);
+        g.drawText (presetName, r.withWidth (nameWidth), juce::Justification::centredLeft, true);
+        if (modified)
+        {
+            g.setColour (col::buoy);
+            g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre ({ r.getX() + nameWidth + 7.0f, r.getCentreY() - 3.0f }));
+        }
     };
 
-    previous.onClick = [this] { ctx.proc.stepPreset (-1); };
-    next.onClick = [this] { ctx.proc.stepPreset (1); };
+    const auto step = [this] (int direction)
+    {
+        juce::Component::SafePointer<Header> self (this);
+        ctx.proc.stepPresetSoon (direction, [self] (const juce::String& error)
+        {
+            if (self != nullptr && error.isNotEmpty() && self->ctx.showMessage)
+                self->ctx.showMessage (error);              // (the next press goes on past it)
+        });
+    };
+    previous.onClick = [step] { step (-1); };
+    next.onClick = [step] { step (1); };
     name.onClick = [this] { if (onBrowse) onBrowse(); };
     save.onClick = [this] { if (onSave) onSave(); };
     menu.onClick = [this] { showMenu(); };
 
+    // A / B: two sounds to compare
+    for (auto* side : { &sideA, &sideB })
+    {
+        side->textHeight = 11.0f;
+        side->onRightClick = [this] { showCompareMenu(); };
+    }
+    sideA.setComponentID ("compareA");
+    sideB.setComponentID ("compareB");
+    sideA.onClick = [this] { if (ctx.proc.compareSlot() != 0 && ! ctx.proc.switchCompare() && ctx.showMessage) ctx.showMessage ("Sound A could not be put back"); };
+    sideB.onClick = [this] { if (ctx.proc.compareSlot() != 1 && ! ctx.proc.switchCompare() && ctx.showMessage) ctx.showMessage ("Sound B could not be put back"); };
+
     for (auto* b : { &previous, &next, &name, &save, &menu, &undo, &redo })
         addAndMakeVisible (*b);
-    addAndMakeVisible (scope);
-    addAndMakeVisible (meter);
+    addAndMakeVisible (sideA);
+    addAndMakeVisible (sideB);
     addAndMakeVisible (master);
 
     ctx.addListener (this);
     patchChanged();
     updateHistoryButtons();
+}
+
+void Header::SideButton::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu())
+    {
+        if (onRightClick)
+            onRightClick();
+        return;
+    }
+    FlatButton::mouseDown (e);
+}
+
+void Header::SideButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu())
+        FlatButton::mouseUp (e);
+}
+
+void Header::updateCompareButtons()
+{
+    const int slot = ctx.proc.compareSlot();
+    const bool other = ctx.proc.hasOtherSound();
+    compareSeen = slot;
+    sideA.primary = slot == 0;
+    sideB.primary = slot == 1;
+    const juce::String otherName = ctx.proc.otherSoundName();
+    for (int s = 0; s < 2; ++s)
+    {
+        auto& b = s == 0 ? sideA : sideB;
+        const juce::String letter = CnoidalProcessor::compareName (s);
+        if (s == slot)
+            b.setTooltip ("Sound " + letter + ", playing. Right-click to copy it to the other side.");
+        else if (other)
+            b.setTooltip ("Switch to sound " + letter + ": " + otherName);
+        else
+            b.setTooltip ("Switch to sound " + letter + ", a copy of this one to change and compare");
+        b.setTitle ("Sound " + letter + (s == slot ? ", playing" : ""));
+        b.setToggleState (s == slot, juce::dontSendNotification);
+        b.repaint();
+    }
+}
+
+void Header::showCompareMenu()
+{
+    const int slot = ctx.proc.compareSlot();
+    juce::PopupMenu m;
+    juce::Component::SafePointer<Header> self (this);
+    m.addItem ("Copy " + CnoidalProcessor::compareName (slot) + " to " + CnoidalProcessor::compareName (1 - slot),
+               [self] { if (self != nullptr) self->ctx.proc.copyToOtherSide(); });
+    m.addItem ("Switch to " + CnoidalProcessor::compareName (1 - slot), [self] { if (self != nullptr) self->ctx.proc.switchCompare(); });
+    m.showMenuAsync (menuOptions (slot == 0 ? &sideA : &sideB));
 }
 
 Header::~Header()
@@ -94,51 +200,75 @@ Header::~Header()
 
 void Header::resized()
 {
-    const int h = getHeight();
-    tabs.setBounds (176, 0, 264, h);
+    tabs.setBounds (208, 18, 250, 25);
 
-    const int y = (h - 30) / 2;
-    previous.setBounds (468, y, 26, 30);
-    name.setBounds (496, y, 244, 30);
-    next.setBounds (742, y, 26, 30);
-    save.setBounds (776, y + 3, 54, 24);
-    menu.setBounds (834, y, 30, 30);
-    undo.setBounds (870, y, 28, 30);
-    redo.setBounds (898, y, 28, 30);
+    presetBox = { 476, 14, 340, 36 };
+    previous.setBounds (presetBox.getX() + 1, presetBox.getY() + 1, 32, 34);
+    next.setBounds (presetBox.getRight() - 33, presetBox.getY() + 1, 32, 34);
+    name.setBounds (presetBox.getX() + 33, presetBox.getY() + 1, presetBox.getWidth() - 66, 34);
 
-    scope.setBounds (936, 9, 106, h - 18);
-    meter.setBounds (1052, 9, 62, h - 18);
-    master.setBounds (getWidth() - 62, 1, 54, 50);
+    save.setBounds (832, 19, 50, 26);
+    sideA.setBounds (890, 19, 24, 26);
+    sideB.setBounds (913, 19, 24, 26);
+    undo.setBounds (946, 18, 28, 28);
+    redo.setBounds (974, 18, 28, 28);
+    menu.setBounds (1004, 18, 28, 28);
+    master.setBounds (getWidth() - 24 - 110, 18, 110, Fader::kLineHeight);
 }
 
 void Header::paint (juce::Graphics& g)
 {
-    auto b = getLocalBounds().toFloat();
-    g.setColour (col::panel);
-    g.fillRect (b);
-    g.setColour (col::panelEdge);
-    g.fillRect (b.removeFromBottom (1.0f));
+    const auto b = getLocalBounds().toFloat();
+    g.setColour (col::ink);
+    g.fillRect (b.withTop (b.getBottom() - 1.5f));
 
-    icon::logo (g, juce::Rectangle<float> (16.0f, 15.0f, 36.0f, 22.0f), col::accent);
-    drawText (g, juce::String (CNOIDAL_PRODUCT_NAME).toUpperCase(), juce::Rectangle<float> (60.0f, 0.0f, 112.0f, (float) getHeight()), col::text, 15.0f,
-              Weight::Bold, juce::Justification::centredLeft, 0.22f);
+    icon::logo (g, juce::Rectangle<float> (24.0f, 22.0f, 56.0f, 20.0f), col::ink, 2.0f);
+    g.setColour (col::ink);
+    g.setFont (monoFont (20.0f, Weight::SemiBold, -0.01f));
+    g.drawText (juce::String (CNOIDAL_PRODUCT_NAME).toLowerCase(), juce::Rectangle<float> (90.0f, 0.0f, 110.0f, b.getHeight()), juce::Justification::centredLeft, false);
+
+    // the preset box
+    const auto box = presetBox.toFloat();
+    const bool open = browserOpen;
+    g.setColour (open ? col::buoy : col::ink);
+    g.drawRect (box, open ? 1.5f : 1.0f);
+    g.setColour (col::rule (0.2f));
+    g.fillRect ((float) name.getX(), box.getY() + 1.0f, 1.0f, box.getHeight() - 2.0f);
+    g.fillRect ((float) name.getRight() - 1.0f, box.getY() + 1.0f, 1.0f, box.getHeight() - 2.0f);
 
     // what the engine is doing
-    const float x = 1128.0f, w = 74.0f;
+    const float x = (float) master.getX() - 90.0f;
     const auto line = [&] (const char* label, const juce::String& value, float y)
     {
-        drawText (g, label, juce::Rectangle<float> (x, y, w, 14.0f), col::textFaint, 9.5f, Weight::SemiBold, juce::Justification::centredLeft, 0.08f);
-        drawText (g, value, juce::Rectangle<float> (x, y, w, 14.0f), col::textDim, 11.0f, Weight::Medium, juce::Justification::centredRight);
+        drawLabel (g, label, juce::Rectangle<float> (x, y, 42.0f, 14.0f), col::slate);
+        drawValue (g, value, juce::Rectangle<float> (x + 42.0f, y, 40.0f, 14.0f), col::ink, juce::Justification::centredLeft);
     };
-    line ("VOICES", juce::String (juce::jmax (0, voices)), 12.0f);
-    line ("CPU", juce::String (juce::jmax (0, cpu)) + "%", 27.0f);
+    line ("Voices", juce::String (juce::jmax (0, voices)), 15.0f);
+    line ("CPU", juce::String (juce::jmax (0, cpu)) + " %", 34.0f);
 }
 
 void Header::patchChanged()
 {
     presetName = ctx.patch().name;
+    presetCategory = ctx.patch().category;
     modified = ctx.proc.isModified();
+
+    // Nº: the place in the factory list, or "U 003" among the user's own
+    presetNumber = {};
+    const int index = ctx.proc.currentPresetIndex();
+    const auto& list = ctx.proc.presets.presets();
+    if (juce::isPositiveAndBelow (index, list.size()))
+    {
+        int n = 0;
+        for (int i = 0; i <= index; ++i)
+            if (list.getReference (i).factory == list.getReference (index).factory)
+                ++n;
+        presetNumber = (list.getReference (index).factory ? juce::String::fromUTF8 ("N\xc2\xba ") : juce::String ("U "))
+                     + juce::String (n).paddedLeft ('0', 3);
+        presetCategory = list.getReference (index).category;
+    }
     name.repaint();
+    updateCompareButtons();
 }
 
 void Header::tick()
@@ -149,7 +279,7 @@ void Header::tick()
     {
         voices = v;
         cpu = load;
-        repaint (1120, 0, 90, getHeight());
+        repaint (master.getX() - 92, 0, 92, getHeight());
     }
 
     const bool m = ctx.proc.isModified();
@@ -160,7 +290,12 @@ void Header::tick()
     }
 
     if (ctx.proc.historyVersion() != historySeen)
+    {
         updateHistoryButtons();
+        updateCompareButtons();
+    }
+    else if (ctx.proc.compareSlot() != compareSeen)
+        updateCompareButtons();
 }
 
 void Header::updateHistoryButtons()
@@ -182,6 +317,11 @@ void Header::showMenu()
 
     m.addItem ("New sound", [self] { if (self != nullptr) self->ctx.proc.initPatch(); });
     m.addItem ("Save preset...", [self] { if (self != nullptr && self->onSave) self->onSave(); });
+    {
+        const int slot = ctx.proc.compareSlot();
+        m.addItem ("Copy " + CnoidalProcessor::compareName (slot) + " to " + CnoidalProcessor::compareName (1 - slot),
+                   [self] { if (self != nullptr) self->ctx.proc.copyToOtherSide(); });
+    }
     m.addSeparator();
     {
         const juce::String back = ctx.proc.undoName(), forward = ctx.proc.redoName();
@@ -205,6 +345,7 @@ void Header::showMenu()
         sizes.addItem (juce::String (juce::roundToInt (scale * 100.0f)) + "%", true, std::abs (scale - current) < 0.03f,
                        [self, scale] { if (self != nullptr && self->onScale) self->onScale (scale); });
     m.addSubMenu ("Window size", sizes);
+    m.addItem ("Night chart", true, isNightPalette(), [self] { if (self != nullptr && self->onNightChart) self->onNightChart (! isNightPalette()); });
 
     // what has been taught with "Learn MIDI controller"
     {
@@ -291,7 +432,7 @@ void Header::exportPreset()
                               if (self == nullptr || file == juce::File())
                                   return;
                               file = file.withFileExtension (PresetManager::fileExtension());
-                              const bool ok = file.replaceWithText (juce::JSON::toString (self->ctx.proc.stateToVar (false), false));
+                              const bool ok = replaceFileSafely (file, juce::JSON::toString (self->ctx.proc.stateToVar (false), false));
                               if (self->ctx.showMessage)
                                   self->ctx.showMessage (ok ? "Exported " + file.getFileName() : "Could not write " + file.getFullPathName());
                           });
@@ -305,7 +446,7 @@ Overlay::Overlay()
 
 void Overlay::paint (juce::Graphics& g)
 {
-    g.fillAll (col::bg.withAlpha (scrim));
+    g.fillAll (col::paper.withAlpha (scrim));
 }
 
 void Overlay::mouseDown (const juce::MouseEvent& e)
@@ -324,28 +465,42 @@ bool Overlay::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-void Overlay::paintCard (juce::Graphics& g, const juce::String& title) const
+// A sheet of chart paper with an ink frame and a hard shadow, titled like a section.
+void Overlay::paintCard (juce::Graphics& g, const juce::String& number, const juce::String& title) const
 {
     const auto c = card.toFloat();
-    g.setColour (juce::Colours::black.withAlpha (0.3f));
-    g.fillRoundedRectangle (c.expanded (3.0f).translated (0.0f, 5.0f), 11.0f);
-    g.setColour (col::panel);
-    g.fillRoundedRectangle (c, 8.0f);
-    g.setColour (col::controlHi);
-    g.drawRoundedRectangle (c.reduced (0.5f), 8.0f, 1.0f);
-    drawText (g, title, juce::Rectangle<float> (c.getX() + 18.0f, c.getY(), 300.0f, 44.0f), col::text, 12.0f, Weight::SemiBold,
-              juce::Justification::centredLeft, 0.12f);
+    g.setColour (col::ink.withAlpha (0.14f));
+    g.fillRect (c.translated (6.0f, 6.0f));
+    g.setColour (col::paper);
+    g.fillRect (c);
+    g.setColour (col::ink);
+    g.drawRect (c, 1.5f);
+    if (title.isNotEmpty())
+    {
+        drawHeading (g, number, title, juce::Rectangle<float> (c.getX() + 24.0f, c.getY() + 12.0f, c.getWidth() - 48.0f, 24.0f));
+        g.setColour (col::rule (0.2f));
+        g.fillRect (c.getX() + 24.0f, c.getY() + 39.0f, c.getWidth() - 48.0f, 1.0f);
+    }
 }
 
 // =============================================================================================
 struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
 {
-    List() : juce::ListBox ({}, this)
+    // The list is its own model, and the model half of this object does not exist yet while the
+    // ListBox half is being built: handing `this` to the ListBox constructor made it read the
+    // model's memory before anything had been put there. So the model is set once both exist, and
+    // taken away again before either goes.
+    List() : juce::ListBox ({}, nullptr)
     {
-        setRowHeight (28);
+        setModel (this);
+        setRowHeight (30);
         setOutlineThickness (0);
+        getViewport()->setScrollBarThickness (8);       // as it has always been drawn (it took JUCE's own width, being made before it is
+                                                        // in the window): fixed, so that a change of palette does not widen it
         setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     }
+
+    ~List() override            { setModel (nullptr); }
 
     int getNumRows() override   { return count ? count() : 0; }
 
@@ -371,6 +526,11 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
         changedByThisClick = false;
     }
 
+    juce::String getNameForRow (int row) override
+    {
+        return nameOf && row >= 0 && row < getNumRows() ? nameOf (row) : juce::ListBoxModel::getNameForRow (row);
+    }
+
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override   { if (onDoubleClick) onDoubleClick (row); }
     void returnKeyPressed (int row) override                                    { if (onDoubleClick) onDoubleClick (row); }
 
@@ -382,37 +542,241 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
     }
 
     std::function<int()> count;
+    std::function<juce::String (int)> nameOf;          // what a screen reader says for a row
     std::function<void (int, juce::Graphics&, int, int, bool)> paintRow;
     std::function<void (int)> onSelect, onDoubleClick;
     bool quiet = false, changedByThisClick = false;
 };
 
+namespace
+{
+    constexpr int kShapePoints = 96;
+
+    // by PresetBrowser::shapeKey; used on the message thread only
+    std::map<juce::String, std::vector<float>>& shapeCache()
+    {
+        static std::map<juce::String, std::vector<float>> cache;
+        return cache;
+    }
+}
+
+std::vector<float> oscShape (const Patch& patch, const float* values, int points)
+{
+    using namespace cno;
+    if (juce::roundToInt (values[oscParam (0, OscP::Type)]) != OscType::Wavetable)
+        return {};
+
+    const juce::String reference = patch.osc[0].table, name = reference.fromFirstOccurrenceOf (":", false, false);
+    const auto& info = paramInfo (oscParam (0, OscP::Pos));
+    const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
+    const auto frameAt = [pos] (int numFrames) { return juce::roundToInt (pos * (float) (numFrames - 1)); };
+
+    // A factory table's frame is made alone from its definition: building the whole table for
+    // the picture took far longer, and held the library's lock (which loading a sound needs) the
+    // while. A user's table is already in the patch.
+    std::vector<float> made;
+    const float* frame = nullptr;
+    if (reference.startsWith ("factory:"))
+    {
+        const int index = findFactoryTable (name.toStdString());
+        made.resize ((size_t) Wavetable::kFrameSize);
+        if (index < 0 || ! renderFactoryFrame (index, frameAt (juce::jmin (factoryTableInfo (index).frames, Wavetable::kMaxFrames)), made.data()))
+            return {};
+        frame = made.data();
+    }
+    else if (auto it = patch.userTables.find (name); it != patch.userTables.end() && it->second != nullptr && it->second->numFrames() >= 1)
+        frame = it->second->sourceFrame (frameAt (it->second->numFrames()));
+    if (frame == nullptr)
+        return {};
+
+    std::vector<float> shape ((size_t) points);
+    float peak = 1.0e-6f;
+    for (int i = 0; i < points; ++i)
+    {
+        shape[(size_t) i] = frame[(size_t) (i * Wavetable::kFrameSize / points)];
+        peak = juce::jmax (peak, std::abs (shape[(size_t) i]));
+    }
+    for (auto& v : shape)
+        v /= peak;
+    return shape;
+}
+
+namespace
+{
+    // "LFO 1 on position and cutoff": the source that drives the most
+    juce::String routeSummary (UiContext& ctx)
+    {
+        const auto& m = ctx.patch().matrix;
+        if (m.count == 0)
+            return "None";
+
+        int best = 0, bestCount = 0;
+        for (int s = 1; s < cno::ModSrc::Count; ++s)
+        {
+            int n = 0;
+            for (int i = 0; i < m.count; ++i)
+                if (m.c[i].source == s && juce::isPositiveAndBelow ((int) m.c[i].dest, cno::kNumParams)) ++n;
+            if (n > bestCount) { best = s; bestCount = n; }
+        }
+        if (best == 0)
+            return juce::String (m.count);
+
+        juce::StringArray targets;
+        for (int i = 0; i < m.count; ++i)
+            if (m.c[i].source == best && juce::isPositiveAndBelow ((int) m.c[i].dest, cno::kNumParams))
+            {
+                const auto& info = cno::paramInfo (m.c[i].dest);
+                juce::String name = toJuce (info.name);
+                const juce::String group = toJuce (info.group);
+                if (name.startsWith (group + " ")) name = name.substring (group.length() + 1);
+                targets.addIfNotAlreadyThere (name.toLowerCase());
+            }
+        juce::String list = targets[0];
+        for (int i = 1; i < targets.size(); ++i)
+            list += (i == targets.size() - 1 ? " and " : ", ") + targets[i];
+
+        const juce::String who = best >= cno::ModSrc::Macro1 && best < cno::ModSrc::Macro1 + cno::kNumMacros ? ctx.patch().macroName[best - cno::ModSrc::Macro1]
+                                                                                          : juce::String (cno::modSourceName (best));
+        return juce::String (m.count) + juce::String::fromUTF8 (" \xc2\xb7 ") + who + " on " + list;
+    }
+}
+
+juce::String PresetBrowser::shapeKey (const PresetInfo& p)
+{
+    // a user preset saved again (or changed outside) is drawn again; one that is not is not read again
+    return p.factory ? "f:" + p.category + "/" + p.name
+                     : "u:" + p.category + "/" + p.name + "@" + juce::String (p.modified.toMilliseconds());
+}
+
+const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
+{
+    const auto& all = ctx.proc.presets.presets();
+    if (! juce::isPositiveAndBelow (presetIndex, all.size()))
+        return nullptr;
+
+    // a factory sound's picture comes with the bank's index
+    if (const auto& listed = all.getReference (presetIndex); listed.factory)
+        return listed.shape.empty() ? nullptr : &listed.shape;
+
+    const PresetInfo info = all.getReference (presetIndex);
+    const juce::String key = shapeKey (info);
+    if (auto it = shapeCache().find (key); it != shapeCache().end())
+        return &it->second;
+    if (! shapesPending.insert (key).second)
+        return nullptr;
+    getProperties().set ("shapesPending", (int) shapesPending.size());     // (for the tools)
+
+    juce::Component::SafePointer<PresetBrowser> self (this);
+    const PresetManager* manager = &ctx.proc.presets;
+    shapePool.addJob ([self, manager, info, key]
+    {
+        std::vector<float> shape;
+        juce::String error;
+        const juce::var data = manager->load (info, error);
+        Patch patch;
+        std::vector<float> values ((size_t) cno::kNumParams);
+        if (error.isEmpty() && Patch::fromVar (data, patch, values.data(), error))
+            shape = oscShape (patch, values.data(), kShapePoints);
+
+        juce::MessageManager::callAsync ([self, key, result = std::move (shape)]() mutable
+        {
+            if (self == nullptr) return;
+            shapeCache()[key] = std::move (result);
+            self->shapesPending.erase (key);
+            self->getProperties().set ("shapesPending", (int) self->shapesPending.size());
+            self->presetList->repaint();
+        });
+    });
+    return nullptr;
+}
+
+void PresetBrowser::drawShape (juce::Graphics& g, const std::vector<float>& shape, juce::Rectangle<float> area, juce::Colour colour, float thickness)
+{
+    if (shape.size() < 2)
+        return;
+    juce::Path p;
+    for (size_t i = 0; i < shape.size(); ++i)
+    {
+        const float x = area.getX() + area.getWidth() * (float) i / (float) (shape.size() - 1);
+        const float y = area.getCentreY() - shape[i] * area.getHeight() * 0.5f;
+        if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+    }
+    g.setColour (colour);
+    g.strokePath (p, juce::PathStrokeType (thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+juce::String PresetBrowser::number (int presetIndex) const
+{
+    const auto& all = ctx.proc.presets.presets();
+    if (! juce::isPositiveAndBelow (presetIndex, all.size()))
+        return {};
+    const bool factory = all.getReference (presetIndex).factory;
+    int n = ordinals[presetIndex];
+    if (ordinals.size() != all.size())                 // (not built yet for this list)
+    {
+        n = 0;
+        for (int i = 0; i <= presetIndex; ++i)
+            if (all.getReference (i).factory == factory)
+                ++n;
+    }
+    return (factory ? juce::String::fromUTF8 ("N\xc2\xba ") : juce::String ("U ")) + juce::String (n).paddedLeft ('0', 3);
+}
+
 PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 {
-    scrim = 0.86f;
+    setComponentID ("presetBrowser");
     categoryList = std::make_unique<List>();
     presetList = std::make_unique<List>();
+    categoryList->setComponentID ("presetCategories");
+    presetList->setComponentID ("presetList");
 
     categoryList->count = [this] { return categories.size(); };
+    categoryList->nameOf = [this] (int row) { return categories[row] + ", " + juce::String (counts[row]) + (counts[row] == 1 ? " sound" : " sounds"); };
+    categoryList->setTitle ("Categories");
     categoryList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
     {
-        const juce::Rectangle<float> r (2.0f, 1.0f, (float) w - 4.0f, (float) h - 2.0f);
+        const juce::Rectangle<float> r (0.0f, 1.0f, (float) w, (float) h - 2.0f);
+        if (rowKind (row) == Row::heading)
+        {
+            g.setColour (col::rule (0.2f));
+            g.fillRect (0.0f, r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+            drawLabel (g, categories[row], r.withTrimmedLeft (4.0f).withTrimmedBottom (3.0f), col::slate, juce::Justification::bottomLeft);
+            return;
+        }
         if (selected)
         {
-            g.setColour (col::accent.withAlpha (0.16f));
-            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (col::ink.withAlpha (0.06f));
+            g.fillRect (r);
+            g.setColour (col::buoy);
+            g.fillRect (5.0f, r.getCentreY() - 3.0f, 6.0f, 6.0f);
         }
-        drawText (g, categories[row], r.withTrimmedLeft (10.0f).withTrimmedRight (40.0f), selected ? col::text : col::textDim, 13.0f,
-                  selected ? Weight::Medium : Weight::Regular, juce::Justification::centredLeft);
-        drawText (g, juce::String (counts[row]), r.withTrimmedRight (10.0f), col::textFaint, 11.0f, Weight::Regular, juce::Justification::centredRight);
+        g.setColour (col::ink);
+        g.setFont (uiFont (13.0f, selected ? Weight::SemiBold : Weight::Medium));
+        g.drawText (categories[row], r.withTrimmedLeft (18.0f).withTrimmedRight (40.0f), juce::Justification::centredLeft, true);
+        drawValue (g, juce::String (counts[row]), r.withTrimmedRight (8.0f), col::slate, juce::Justification::centredRight, 10.0f);
     };
     categoryList->onSelect = [this] (int row)
     {
+        if (rowKind (row) == Row::heading)             // a heading is not a place to go
+        {
+            categoryList->selectQuietly (category);
+            return;
+        }
         category = row;
         applyFilter();
     };
 
     presetList->count = [this] { return shownPresets.size(); };
+    presetList->nameOf = [this] (int row)
+    {
+        const auto& all = ctx.proc.presets.presets();
+        const int index = shownPresets[row];
+        if (! juce::isPositiveAndBelow (index, all.size()))
+            return juce::String();
+        const auto& p = all.getReference (index);
+        return p.name + ", " + p.category + (p.factory ? juce::String() : juce::String (", user sound")) + ", " + number (index);
+    };
+    presetList->setTitle ("Sounds");
     presetList->paintRow = [this] (int row, juce::Graphics& g, int w, int h, bool selected)
     {
         const auto& all = ctx.proc.presets.presets();
@@ -420,35 +784,49 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
         if (! juce::isPositiveAndBelow (index, all.size()))
             return;
         const auto& p = all.getReference (index);
+        const juce::Rectangle<float> r (0.0f, 0.0f, (float) w, (float) h);
 
-        const juce::Rectangle<float> r (2.0f, 1.0f, (float) w - 4.0f, (float) h - 2.0f);
         if (selected)
         {
-            g.setColour (col::accent.withAlpha (0.16f));
-            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (col::ink);
+            g.fillRect (r);
         }
-        drawText (g, p.name, r.withTrimmedLeft (10.0f).withTrimmedRight (190.0f), selected ? col::text : col::text.withAlpha (0.82f), 13.0f,
-                  selected ? Weight::Medium : Weight::Regular, juce::Justification::centredLeft);
-
-        float right = r.getRight() - 10.0f;
-        if (! p.factory)
+        else
         {
-            const juce::Rectangle<float> tag (right - 36.0f, r.getCentreY() - 8.0f, 36.0f, 16.0f);
-            g.setColour (col::good.withAlpha (0.16f));
-            g.fillRoundedRectangle (tag, 3.0f);
-            drawText (g, "USER", tag, col::good, 8.5f, Weight::SemiBold, juce::Justification::centred, 0.08f);
-            right -= 44.0f;
+            g.setColour (col::rule (0.2f));
+            g.fillRect (0.0f, r.getBottom() - 1.0f, r.getWidth(), 1.0f);
         }
-        drawText (g, p.category.toUpperCase(), juce::Rectangle<float> (right - 130.0f, r.getY(), 130.0f, r.getHeight()), col::textFaint, 9.5f,
-                  Weight::SemiBold, juce::Justification::centredRight, 0.08f);
+        const juce::Colour main = selected ? col::paper : col::ink, faint = selected ? col::paper.withAlpha (0.75f) : col::slate;
+
+        drawValue (g, number (index), r.withX (9.0f).withWidth (60.0f), faint, juce::Justification::centredLeft, 10.0f);
+        g.setColour (main);
+        g.setFont (uiFont (13.0f, Weight::Medium));
+        g.drawText (p.name, r.withX (65.0f).withWidth (300.0f), juce::Justification::centredLeft, true);
+
+        // the category, where the list holds more than one
+        const float shapeX = 493.0f;
+        if (rowKind (category) != Row::category || search.getText().trim().isNotEmpty())
+            drawLabel (g, p.category, r.withX (shapeX - 130.0f).withWidth (110.0f), faint, juce::Justification::centredRight, 9.0f);
+        if (! p.factory)
+            drawLabel (g, "User", r.withX (shapeX - 130.0f - 116.0f).withWidth (110.0f), selected ? col::paper : col::buoyText,
+                       juce::Justification::centredRight, 9.0f);
+
+        if (const auto* shape = shapeFor (index))
+            drawShape (g, *shape, juce::Rectangle<float> (shapeX, r.getCentreY() - 8.0f, 96.0f, 16.0f), main, 1.2f);
     };
     presetList->onSelect = [this] (int row)
     {
         if (! juce::isPositiveAndBelow (row, shownPresets.size()))
             return;
-        const auto error = ctx.proc.loadPreset (shownPresets[row]);
-        if (error.isNotEmpty() && ctx.showMessage)
-            ctx.showMessage (error);
+        juce::Component::SafePointer<PresetBrowser> self (this);
+        ctx.proc.loadPresetSoon (shownPresets[row], [self] (const juce::String& error)
+        {
+            if (self == nullptr || error.isEmpty())
+                return;
+            if (self->ctx.showMessage)
+                self->ctx.showMessage (error);
+            self->syncSelection();          // back to the sound that is still loaded
+        });
     };
     presetList->onDoubleClick = [this] (int) { close(); };
 
@@ -456,15 +834,24 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     addAndMakeVisible (*presetList);
 
     styleBox (search);
-    search.setTextToShowWhenEmpty ("Search", col::textFaint);
+    search.setIndents (34, 7);
+    colourTextBox (search, col::ink, col::buoy);
     search.onTextChange = [this] { applyFilter(); };
     search.onEscapeKey = [this] { if (search.isEmpty()) close(); else search.setText ({}, true); };
     search.onReturnKey = [this] { presetList->grabKeyboardFocus(); };
     addAndMakeVisible (search);
 
     closeButton.filled = false;
-    closeButton.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::cross (g, a, colour, 1.7f); };
-    closeButton.setTooltip ("Close");
+    closeButton.drawIcon = [this] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour)
+    {
+        const auto colour = closeButton.isOver() ? col::buoyText : col::ink;
+        icon::cross (g, a.removeFromRight (12.0f).withSizeKeepingCentre (9.0f, 9.0f), colour, 1.5f);
+        g.setColour (colour);
+        g.setFont (uiFont (11.0f, Weight::SemiBold, 0.14f));
+        g.drawText ("CLOSE", a.withTrimmedRight (5.0f), juce::Justification::centredRight, false);
+    };
+    closeButton.setTooltip ("Close the browser (Esc)");
+    closeButton.setTitle ("Close");
     closeButton.onClick = [this] { close(); };
     saveButton.onClick = [this] { if (onSave) onSave(); };
     revealButton.onClick = [this]
@@ -496,11 +883,10 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
             ctx.showMessage (ok ? "Moved \"" + doomed.name + "\" to the Trash" : "Could not delete \"" + doomed.name + "\"");
         refresh();
     };
-    deleteButton.litColour = col::warn;
 
     for (auto* b : { &closeButton, &saveButton, &deleteButton, &revealButton })
     {
-        b->textHeight = 9.5f;
+        b->textHeight = 10.0f;
         b->weight = Weight::SemiBold;
         addAndMakeVisible (*b);
     }
@@ -510,6 +896,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
 
 PresetBrowser::~PresetBrowser()
 {
+    shapePool.removeAllJobs (true, 4000);
     ctx.removeListener (this);
 }
 
@@ -524,92 +911,175 @@ void PresetBrowser::visibilityChanged()
 
 void PresetBrowser::resized()
 {
-    card = getLocalBounds().reduced (8);
-    const int x = card.getX(), y = card.getY(), w = card.getWidth(), h = card.getHeight();
-    closeButton.setBounds (card.getRight() - 38, y + 10, 26, 26);
-    search.setBounds (x + 244, y + 9, 360, 28);
-    categoryList->setBounds (x + 10, y + 50, 224, h - 60);
-    presetList->setBounds (x + 242, y + 50, w - 242 - 344, h - 60);
+    card = getLocalBounds();
+    const int h = getHeight();
+    categoryList->setBounds (kIndexX, 36, kIndexW, h - 44);
+    search.setBounds (kListX, 38, kListW, 32);
+    presetList->setBounds (kListX, 101, kListW, h - 109);
+    closeButton.setBounds (kEntryX + kEntryW - 80, 4, 80, 24);
 
-    const int dx = card.getRight() - 332, by = card.getBottom() - 40;
-    saveButton.setBounds (dx, by, 100, 26);
-    deleteButton.setBounds (dx + 106, by, 118, 26);
-    revealButton.setBounds (dx + 230, by, 90, 26);
+    const int by = h - 40;
+    saveButton.setBounds (kEntryX, by, 76, 26);
+    deleteButton.setBounds (kEntryX + 84, by, 64, 26);
+    revealButton.setBounds (kEntryX + 156, by, 82, 26);
 }
 
 void PresetBrowser::paint (juce::Graphics& g)
 {
-    Overlay::paint (g);
-    paintCard (g, "PRESETS");
+    g.fillAll (col::paper);
+    const float h = (float) getHeight();
 
-    // column separators
-    g.setColour (col::panelEdge);
-    g.fillRect (categoryList->getRight() + 3, card.getY() + 50, 1, card.getHeight() - 60);
-    g.fillRect (presetList->getRight() + 5, card.getY() + 50, 1, card.getHeight() - 60);
+    // the column rules
+    g.setColour (col::ink);
+    g.fillRect ((float) (kIndexX + kIndexW + 24), 0.0f, 1.0f, h);
+    g.fillRect ((float) (kListX + kListW + 24), 0.0f, 1.0f, h);
 
-    if (shownPresets.isEmpty())
-        drawText (g, "No presets match", presetList->getBounds().toFloat().withHeight (120.0f), col::textFaint, 13.0f);
-
-    // details of the sound that is loaded
-    const auto& patch = ctx.patch();
-    juce::Rectangle<float> d ((float) card.getRight() - 332.0f, (float) card.getY() + 54.0f, 320.0f, (float) card.getHeight() - 110.0f);
-    const auto label = [&] (const juce::String& text)
+    const auto heading = [&g] (const juce::String& n, const juce::String& title, int x, int w)
     {
-        drawText (g, text, d.removeFromTop (14.0f), col::textFaint, 9.5f, Weight::SemiBold, juce::Justification::centredLeft, 0.08f);
-        d.removeFromTop (3.0f);
+        drawHeading (g, n, title, juce::Rectangle<float> ((float) x, 4.0f, (float) w, 24.0f));
+        g.setColour (col::rule (0.2f));
+        g.fillRect ((float) x, 27.0f, (float) w, 1.0f);
+    };
+    const auto headingEnd = [] (const juce::String& n, const juce::String& title, int x)
+    {
+        return (float) x + juce::GlyphArrangement::getStringWidth (monoFont (10.0f), n) + 10.0f
+             + juce::GlyphArrangement::getStringWidth (uiFont (11.0f, Weight::SemiBold, 0.14f), title.toUpperCase());
     };
 
-    drawText (g, patch.name + (ctx.proc.isModified() ? " *" : ""), d.removeFromTop (26.0f), col::text, 19.0f, Weight::SemiBold, juce::Justification::centredLeft);
-    drawText (g, patch.category.toUpperCase() + (patch.author.isNotEmpty() ? juce::String::fromUTF8 ("   \xc2\xb7   ") + patch.author : juce::String()), d.removeFromTop (18.0f),
-              col::textDim, 10.5f, Weight::Medium, juce::Justification::centredLeft, 0.06f);
-    d.removeFromTop (16.0f);
+    // 01 Index
+    heading ("01", "Index", kIndexX, kIndexW);
 
-    label ("SOURCES");
+    // 02 the list
+    const juce::String title = rowKind (category) == Row::category || rowKind (category) == Row::pack ? categories[category] : juce::String ("All sounds");
+    heading ("02", title, kListX, kListW);
+    drawValue (g, juce::String (shownPresets.size()) + (shownPresets.size() == 1 ? " entry" : " entries"),
+               juce::Rectangle<float> (headingEnd ("02", title, kListX) + 14.0f, 4.0f, 120.0f, 24.0f), col::slate, juce::Justification::centredLeft, 10.0f);
+    drawLabel (g, juce::String::fromUTF8 ("Click to hear \xc2\xb7 double-click to load"),
+               juce::Rectangle<float> ((float) kListX, 4.0f, (float) kListW, 24.0f), col::slate, juce::Justification::centredRight);
+
+    // the magnifier in the search box
+    {
+        const auto box = search.getBounds().toFloat();
+        const juce::Point<float> centre (box.getX() + 17.0f, box.getCentreY() - 1.0f);
+        g.setColour (col::ink);
+        g.drawEllipse (centre.x - 5.0f, centre.y - 5.0f, 10.0f, 10.0f, 1.4f);
+        g.drawLine (centre.x + 3.6f, centre.y + 3.6f, centre.x + 7.5f, centre.y + 7.5f, 1.4f);
+        if (search.isEmpty())
+        {
+            g.setColour (col::slate);
+            g.setFont (uiFont (13.0f));
+            g.drawText ("Search " + juce::String (ctx.proc.presets.presets().size()) + " sounds", box.withTrimmedLeft (34.0f),
+                        juce::Justification::centredLeft, false);
+        }
+    }
+
+    drawLabel (g, juce::String::fromUTF8 ("N\xc2\xba"), juce::Rectangle<float> ((float) kListX + 9.0f, 84.0f, 60.0f, 14.0f), col::slate);
+    drawLabel (g, "Name", juce::Rectangle<float> ((float) kListX + 65.0f, 84.0f, 200.0f, 14.0f), col::slate);
+    drawLabel (g, "Shape", juce::Rectangle<float> ((float) kListX + 493.0f, 84.0f, 100.0f, 14.0f), col::slate);
+    g.setColour (col::rule (0.2f));
+    g.fillRect ((float) kListX, 100.0f, (float) kListW, 1.0f);
+
+    if (shownPresets.isEmpty())
+        drawLabel (g, "No sounds match", presetList->getBounds().toFloat().withHeight (80.0f), col::slate, juce::Justification::centred);
+
+    // 03 Entry: the sound that is loaded
+    heading ("03", "Entry", kEntryX, kEntryW);
+    const auto& patch = ctx.patch();
+    const float x = (float) kEntryX, w = (float) kEntryW;
+    const int current = ctx.proc.currentPresetIndex();
+    const auto& all = ctx.proc.presets.presets();
+    const bool known = juce::isPositiveAndBelow (current, all.size());
+
+    juce::String line = known ? number (current) + juce::String::fromUTF8 (" \xc2\xb7 ") : juce::String();
+    line += patch.category + juce::String::fromUTF8 (" \xc2\xb7 ") + (known && ! all.getReference (current).factory ? "User" : (known ? "Factory" : "Not saved"));
+    drawValue (g, line, juce::Rectangle<float> (x, 38.0f, w, 16.0f), col::slate, juce::Justification::centredLeft, 10.0f);
+
+    const auto nameFont = uiFont (30.0f, Weight::SemiBold);
+    g.setColour (col::ink);
+    g.setFont (nameFont);
+    g.drawFittedText (patch.name, juce::Rectangle<float> (x, 56.0f, w - 16.0f, 40.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+    if (ctx.proc.isModified())
+    {
+        const float nameW = juce::jmin (w - 16.0f, juce::GlyphArrangement::getStringWidth (nameFont, patch.name));
+        g.setColour (col::buoy);
+        g.fillEllipse (x + nameW + 6.0f, 66.0f, 7.0f, 7.0f);
+    }
+
+    // osc A's wave
+    {
+        const juce::String key = patch.osc[0].table + "@" + juce::String (ctx.value (cno::oscParam (0, cno::OscP::Pos)))
+                               + "#" + juce::String (ctx.value (cno::oscParam (0, cno::OscP::Type)));
+        if (key != loadedShapeFor)
+        {
+            std::vector<float> values ((size_t) cno::kNumParams);
+            for (int i = 0; i < cno::kNumParams; ++i) values[(size_t) i] = ctx.value (i);
+            loadedShape = oscShape (patch, values.data(), 256);
+            loadedShapeFor = key;
+        }
+        const juce::Rectangle<float> plot (x, 106.0f, w, 76.0f);
+        if (loadedShape.empty())
+            drawLabel (g, oscSummary (ctx, 0), plot, col::slate, juce::Justification::centred);
+        else
+            drawShape (g, loadedShape, plot.reduced (0.0f, 3.0f), col::ink, 1.6f);
+        g.setColour (col::rule (0.33f));
+        g.fillRect (x, plot.getBottom() + 2.0f, w, 1.0f);
+    }
+
+    float y = 202.0f;
+    const float valueX = x + 92.0f, valueW = w - 92.0f;
+    const auto row = [&] (const juce::String& label, const juce::StringArray& lines, juce::Colour colour)
+    {
+        drawLabel (g, label, juce::Rectangle<float> (x, y + 2.0f, 90.0f, 14.0f), col::slate);
+        g.setColour (colour);
+        g.setFont (uiFont (13.0f, Weight::Medium));
+        for (const auto& text : lines)
+        {
+            juce::GlyphArrangement wrapped;
+            wrapped.addJustifiedText (uiFont (13.0f, Weight::Medium), text, valueX, y + 13.0f, valueW, juce::Justification::left);
+            const int numLines = juce::jmax (1, (int) std::ceil ((wrapped.getBoundingBox (0, -1, true).getHeight() - 1.0f) / 18.0f));
+            g.drawFittedText (text, juce::Rectangle<float> (valueX, y, valueW, 18.0f * (float) numLines).toNearestInt(),
+                              juce::Justification::topLeft, numLines, 1.0f);
+            y += 18.0f * (float) numLines;
+        }
+        y += 14.0f;
+    };
+
+    juce::StringArray sources;
     for (int o = 0; o < cno::kNumOscs; ++o)
-    {
-        if (ctx.value (cno::oscParam (o, cno::OscP::On)) < 0.5f)
-            continue;
-        auto row = d.removeFromTop (19.0f);
-        drawText (g, "OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + o)), row.removeFromLeft (52.0f), col::textDim, 10.0f, Weight::SemiBold,
-                  juce::Justification::centredLeft, 0.06f);
-        drawText (g, oscSummary (ctx, o), row, col::text.withAlpha (0.85f), 12.0f, Weight::Regular, juce::Justification::centredLeft);
-    }
-    juce::StringArray extras;
-    if (ctx.value (cno::pid::SubOn) > 0.5f) extras.add ("Sub");
-    if (ctx.value (cno::pid::NoiseOn) > 0.5f) extras.add ("Noise");
-    if (! extras.isEmpty())
-    {
-        auto row = d.removeFromTop (19.0f);
-        drawText (g, "PLUS", row.removeFromLeft (52.0f), col::textDim, 10.0f, Weight::SemiBold, juce::Justification::centredLeft, 0.06f);
-        drawText (g, extras.joinIntoString (", "), row, col::text.withAlpha (0.85f), 12.0f, Weight::Regular, juce::Justification::centredLeft);
-    }
-    d.removeFromTop (14.0f);
+        if (ctx.value (cno::oscParam (o, cno::OscP::On)) > 0.5f)
+            sources.add ("Osc " + juce::String::charToString ((juce::juce_wchar) ('A' + o)) + juce::String::fromUTF8 (" \xc2\xb7 ")
+                         + oscSummary (ctx, o).replace (juce::String::fromUTF8 ("  \xc2\xb7  "), juce::String::fromUTF8 (" \xc2\xb7 ")));
+    if (ctx.value (cno::pid::SubOn) > 0.5f)   sources.add ("Sub");
+    if (ctx.value (cno::pid::NoiseOn) > 0.5f) sources.add ("Noise");
+    if (sources.isEmpty()) sources.add ("None");
+    row ("Sources", sources, col::ink);
 
-    label ("EFFECTS");
     juce::StringArray effects;
-    for (int i = 0; i < cno::Fx::Count; ++i)
+    for (int i = 0; i < patch.fxRack.count; ++i)
     {
-        const int fx = patch.fxOrder.slot[i];
+        const int fx = patch.fxRack.slot[i];
         if (ctx.value (cno::fxOnParam (fx)) > 0.5f)
             effects.add (cno::fxName (fx));
     }
-    g.setColour (col::text.withAlpha (0.85f));
-    g.setFont (uiFont (12.0f));
-    g.drawFittedText (effects.isEmpty() ? juce::String ("None") : effects.joinIntoString (", "), d.removeFromTop (34.0f).toNearestInt(),
-                      juce::Justification::topLeft, 2, 1.0f);
-    d.removeFromTop (12.0f);
+    row ("Effects", { effects.isEmpty() ? juce::String ("None") : effects.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 ")) }, col::ink);
+    row ("Routes", { routeSummary (ctx) }, col::ink);
 
-    label ("MODULATION");
-    drawText (g, juce::String (patch.matrix.count) + (patch.matrix.count == 1 ? " route" : " routes"), d.removeFromTop (19.0f), col::text.withAlpha (0.85f),
-              12.0f, Weight::Regular, juce::Justification::centredLeft);
-    d.removeFromTop (14.0f);
+    juce::StringArray macros;
+    for (int m = 0; m < cno::kNumMacros; ++m)              // the ones that were given a name of their own
+        if (patch.macroName[m].isNotEmpty() && ! patch.macroName[m].equalsIgnoreCase ("Macro " + juce::String (m + 1)))
+            macros.add (patch.macroName[m]);
+    if (macros.isEmpty()) macros.add ("None named");
+    row ("Macros", { macros.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 ")) }, col::ink);
 
-    if (patch.notes.isNotEmpty() && d.getHeight() > 40.0f)
+    const float notesBottom = (float) saveButton.getY() - 14.0f;
+    if (y + 18.0f < notesBottom)
     {
-        label ("NOTES");
-        g.setColour (col::textDim);
-        g.setFont (uiFont (12.0f));
-        g.drawFittedText (patch.notes, d.toNearestInt(), juce::Justification::topLeft, juce::jmax (1, (int) (d.getHeight() / 16.0f)), 1.0f);
+        drawLabel (g, "Notes", juce::Rectangle<float> (x, y + 2.0f, 90.0f, 14.0f), col::slate);
+        g.setColour (patch.notes.isNotEmpty() ? col::ink : col::slate);
+        g.setFont (uiFont (13.0f, Weight::Medium));
+        g.drawFittedText (patch.notes.isNotEmpty() ? patch.notes : juce::String ("None yet"),
+                          juce::Rectangle<float> (valueX, y, valueW, notesBottom - y).toNearestInt(), juce::Justification::topLeft,
+                          juce::jmax (1, (int) ((notesBottom - y) / 18.0f)), 1.0f);
     }
 }
 
@@ -617,30 +1087,69 @@ void PresetBrowser::patchChanged()
 {
     if (! isVisible())
         return;
-    syncSelection();
+    if (ctx.proc.presets.revision() != shownRevision)
+        rebuild();                          // a sound was saved or deleted: the rows index a list that is gone
+    else
+        syncSelection();
     updateButtons();
     repaint();
 }
 
 void PresetBrowser::refresh()
 {
-    ctx.proc.presets.rescan();
+    ctx.proc.presets.rescanIfChanged();
+    rebuild();
+}
+
+void PresetBrowser::rebuild()
+{
     const auto& all = ctx.proc.presets.presets();
+    shownRevision = ctx.proc.presets.revision();
+
+    // the shapes of user presets that are gone, or have been saved again since, are let go
+    std::set<juce::String> listed;
+    for (const auto& p : all)
+        if (! p.factory)
+            listed.insert (shapeKey (p));
+    for (auto it = shapeCache().begin(); it != shapeCache().end();)
+        it = it->first.startsWith ("u:") && listed.count (it->first) == 0 ? shapeCache().erase (it) : std::next (it);
 
     const juce::String previous = juce::isPositiveAndBelow (category, categories.size()) ? categories[category] : juce::String();
+    const Row previousKind = rowKind (category);
     categories.clear();
+    kinds.clear();
     counts.clear();
-    categories.add ("All");
-    counts.add (all.size());
-    for (const auto& name : ctx.proc.presets.categories())
+    const auto addRow = [this] (const juce::String& text, Row kind, int count)
     {
-        int n = 0;
-        for (const auto& p : all)
-            if (p.category == name) ++n;
-        categories.add (name);
-        counts.add (n);
+        categories.add (text);
+        kinds.add ((int) kind);
+        counts.add (count);
+    };
+
+    std::map<juce::String, int> inCategory, inPack;
+    int factoryNumber = 0, userNumber = 0;
+    ordinals.clearQuick();
+    for (const auto& p : all)
+    {
+        ++inCategory[p.category];
+        if (p.pack.isNotEmpty()) ++inPack[p.pack];
+        ordinals.add (p.factory ? ++factoryNumber : ++userNumber);
     }
-    category = juce::jmax (0, categories.indexOf (previous));
+
+    addRow ("All", Row::all, all.size());
+    for (const auto& name : ctx.proc.presets.categories())
+        addRow (name, Row::category, inCategory[name]);
+    if (const auto packs = ctx.proc.presets.packs(); ! packs.isEmpty())
+    {
+        addRow ("Packs", Row::heading, 0);
+        for (const auto& name : packs)
+            addRow (name, Row::pack, inPack[name]);
+    }
+
+    category = 0;
+    for (int row = 0; row < categories.size(); ++row)
+        if (categories[row] == previous && rowKind (row) == previousKind)
+            category = row;
 
     categoryList->updateContent();
     categoryList->selectQuietly (category);
@@ -648,19 +1157,37 @@ void PresetBrowser::refresh()
     updateButtons();
 }
 
+bool presetMatches (const PresetInfo& p, const juce::StringArray& words)
+{
+    for (const auto& w : words)
+    {
+        bool found = p.name.containsIgnoreCase (w) || p.category.containsIgnoreCase (w) || p.pack.containsIgnoreCase (w)
+                  || p.author.containsIgnoreCase (w) || p.notes.containsIgnoreCase (w);
+        for (int t = 0; ! found && t < p.tags.size(); ++t)
+            found = p.tags[t].containsIgnoreCase (w);
+        if (! found)
+            return false;
+    }
+    return true;
+}
+
 void PresetBrowser::applyFilter()
 {
     const auto& all = ctx.proc.presets.presets();
-    const juce::String wanted = juce::isPositiveAndBelow (category, categories.size()) && category > 0 ? categories[category] : juce::String();
-    const juce::String text = search.getText().trim();
+    const Row kind = rowKind (category);
+    const juce::String wanted = kind == Row::category || kind == Row::pack ? categories[category] : juce::String();
+    juce::StringArray words;
+    words.addTokens (search.getText(), " \t,", {});
+    words.trim();
+    words.removeEmptyStrings();
 
     shownPresets.clearQuick();
     for (int i = 0; i < all.size(); ++i)
     {
         const auto& p = all.getReference (i);
-        if (wanted.isNotEmpty() && p.category != wanted)
+        if (wanted.isNotEmpty() && (kind == Row::pack ? p.pack : p.category) != wanted)
             continue;
-        if (text.isNotEmpty() && ! (p.name.containsIgnoreCase (text) || p.category.containsIgnoreCase (text) || p.author.containsIgnoreCase (text)))
+        if (! presetMatches (p, words))
             continue;
         shownPresets.add (i);
     }
@@ -669,11 +1196,17 @@ void PresetBrowser::applyFilter()
     presetList->repaint();
     syncSelection();
     repaint();
+
+    for (int i : shownPresets)              // have the shapes ready before the list is scrolled to them
+        shapeFor (i);
 }
 
 void PresetBrowser::syncSelection()
 {
-    const int row = shownPresets.indexOf (ctx.proc.currentPresetIndex());
+    // While a preset asked for is still loading, its row stays selected: arrow keys pressed faster
+    // than the presets load used to be pulled back to each one as it arrived, and went backwards.
+    const int loading = ctx.proc.presetBeingLoaded();
+    const int row = shownPresets.indexOf (loading >= 0 ? loading : ctx.proc.currentPresetIndex());
     presetList->selectQuietly (row);
     if (row >= 0)
         presetList->scrollToEnsureRowIsOnscreen (row);
@@ -704,19 +1237,26 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
         box->onTextChange = [this] { updateNote(); };
         addAndMakeVisible (*box);
     }
-    nameBox.setTextToShowWhenEmpty ("Name", col::textFaint);
-    categoryBox.setTextToShowWhenEmpty ("User", col::textFaint);
-    authorBox.setTextToShowWhenEmpty ("Your name", col::textFaint);
+    nameBox.setTextToShowWhenEmpty ("Name", col::slate);
+    categoryBox.setTextToShowWhenEmpty ("User", col::slate);
+    authorBox.setTextToShowWhenEmpty ("Your name", col::slate);
+    lookAndFeelChanged();
 
     categories.filled = false;
     categories.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (9.0f, 9.0f), 3, colour, 1.4f); };
     categories.setTooltip ("Pick a category");
+    categories.setTitle ("Pick a category");
     categories.onClick = [this]
     {
         juce::StringArray names { "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass", "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };
         for (const auto& existing : ctx.proc.presets.categories())
-            names.addIfNotAlreadyThere (existing);
-        names.removeString ("Templates");
+            names.addIfNotAlreadyThere (existing, true);
+        // a folder of the user's own is offered as it is spelled ("bass", not "Bass" as well)
+        for (const auto& p : ctx.proc.presets.presets())
+            if (! p.factory)
+                if (const int same = names.indexOf (p.category, true); same >= 0)
+                    names.set (same, p.category);
+        names.removeString ("Templates", true);
 
         juce::PopupMenu m;
         juce::Component::SafePointer<SaveDialog> self (this);
@@ -726,7 +1266,7 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
     };
     addAndMakeVisible (categories);
 
-    ok.lit = true;
+    ok.primary = true;
     for (auto* b : { &cancel, &ok })
     {
         b->textHeight = 10.0f;
@@ -743,7 +1283,8 @@ void SaveDialog::visibilityChanged()
         return;
     const auto& patch = ctx.patch();
     nameBox.setText (patch.name == "Init" ? juce::String() : patch.name, false);
-    categoryBox.setText (patch.category == "Templates" ? juce::String ("User") : patch.category, false);
+    categoryBox.setText (suggested.isNotEmpty() ? suggested : (patch.category == "Templates" ? juce::String ("User") : patch.category), false);
+    suggested.clear();
     // a sound that has no author yet gets the name typed here last time
     prefilledAuthor = patch.author.isNotEmpty() ? patch.author : settings::author();
     authorBox.setText (prefilledAuthor, false);
@@ -754,33 +1295,32 @@ void SaveDialog::visibilityChanged()
 
 void SaveDialog::resized()
 {
-    card = juce::Rectangle<int> (460, 286).withCentre ({ getWidth() / 2, getHeight() / 2 - 40 });
-    const int x = card.getX() + 112, w = card.getWidth() - 132;
-    nameBox.setBounds (x, card.getY() + 54, w, 30);
-    categoryBox.setBounds (x, card.getY() + 94, w - 34, 30);
-    categories.setBounds (x + w - 30, card.getY() + 94, 30, 30);
-    authorBox.setBounds (x, card.getY() + 134, w, 30);
-    ok.setBounds (card.getRight() - 116, card.getBottom() - 46, 96, 28);
-    cancel.setBounds (card.getRight() - 218, card.getBottom() - 46, 96, 28);
+    card = juce::Rectangle<int> (480, 300).withCentre ({ getWidth() / 2, getHeight() / 2 - 40 });
+    const int x = card.getX() + 120, w = card.getWidth() - 144;
+    nameBox.setBounds (x, card.getY() + 58, w, 30);
+    categoryBox.setBounds (x, card.getY() + 98, w - 34, 30);
+    categories.setBounds (x + w - 30, card.getY() + 98, 30, 30);
+    authorBox.setBounds (x, card.getY() + 138, w, 30);
+    ok.setBounds (card.getRight() - 24 - 90, card.getBottom() - 48, 90, 28);
+    cancel.setBounds (card.getRight() - 24 - 90 - 98, card.getBottom() - 48, 90, 28);
 }
 
 void SaveDialog::paint (juce::Graphics& g)
 {
     Overlay::paint (g);
-    paintCard (g, "SAVE PRESET");
+    paintCard (g, {}, "Save to the library");
 
     const auto label = [&] (const char* text, const juce::TextEditor& box)
     {
-        drawText (g, text, juce::Rectangle<float> ((float) card.getX() + 20.0f, (float) box.getY(), 90.0f, (float) box.getHeight()), col::textDim, 9.5f,
-                  Weight::SemiBold, juce::Justification::centredLeft, 0.08f);
+        drawLabel (g, text, juce::Rectangle<float> ((float) card.getX() + 24.0f, (float) box.getY(), 90.0f, (float) box.getHeight()), col::slate);
     };
     label ("NAME", nameBox);
     label ("CATEGORY", categoryBox);
     label ("AUTHOR", authorBox);
 
-    g.setColour (noteIsError ? col::warn : col::textFaint);
-    g.setFont (uiFont (11.5f));
-    g.drawFittedText (note, card.getX() + 20, card.getY() + 174, card.getWidth() - 40, 46, juce::Justification::topLeft, 3, 0.9f);
+    g.setColour (noteIsError ? col::buoyText : col::slate);
+    g.setFont (uiFont (12.0f, noteIsError ? Weight::Medium : Weight::Regular));
+    g.drawFittedText (note, card.getX() + 24, card.getY() + 184, card.getWidth() - 48, 46, juce::Justification::topLeft, 3, 0.9f);
 }
 
 void SaveDialog::updateNote()
@@ -818,39 +1358,56 @@ void SaveDialog::commit()
 }
 
 // =============================================================================================
-AboutBox::AboutBox() = default;
+AboutBox::AboutBox()
+{
+    setComponentID ("about");
+}
 
 void AboutBox::resized()
 {
-    card = juce::Rectangle<int> (480, 318).withCentre ({ getWidth() / 2, getHeight() / 2 - 30 });
+    card = juce::Rectangle<int> (500, 370).withCentre ({ getWidth() / 2, getHeight() / 2 - 30 });
 }
 
 void AboutBox::paint (juce::Graphics& g)
 {
     Overlay::paint (g);
-    paintCard (g, {});
+    paintCard (g, {}, {});
 
-    auto c = card.toFloat().reduced (28.0f, 24.0f);
-    icon::logo (g, c.removeFromTop (40.0f).withWidth (64.0f), col::accent);
+    auto c = card.toFloat().reduced (28.0f, 26.0f);
+    auto top = c.removeFromTop (28.0f);
+    icon::logo (g, top.removeFromLeft (64.0f).withSizeKeepingCentre (64.0f, 22.0f), col::ink, 2.0f);
+    top.removeFromLeft (12.0f);
+    g.setColour (col::ink);
+    g.setFont (monoFont (24.0f, Weight::SemiBold));
+    g.drawText ("cnoidal", top, juce::Justification::centredLeft, false);
+    c.removeFromTop (12.0f);
+    drawValue (g, juce::String::fromUTF8 ("Version " CNOIDAL_VERSION_STRING "  \xc2\xb7  " CNOIDAL_COMPANY_NAME), c.removeFromTop (18.0f), col::slate,
+               juce::Justification::centredLeft, 10.0f);
     c.removeFromTop (10.0f);
-    drawText (g, juce::String (CNOIDAL_PRODUCT_NAME).toUpperCase(), c.removeFromTop (30.0f), col::text, 24.0f, Weight::Bold, juce::Justification::centredLeft, 0.22f);
-    drawText (g, juce::String::fromUTF8 ("Version " CNOIDAL_VERSION_STRING "   \xc2\xb7   " CNOIDAL_COMPANY_NAME), c.removeFromTop (20.0f), col::textDim, 12.0f, Weight::Medium,
-              juce::Justification::centredLeft);
-    c.removeFromTop (16.0f);
+    g.setColour (col::rule (0.2f));
+    g.fillRect (c.removeFromTop (1.0f));
+    c.removeFromTop (14.0f);
 
     static const char* const lines[] = {
         "Wavetable, sample and granular synthesizer.",
         "Three oscillators, two filters, four envelopes, four drawable LFOs,",
         "drag-and-drop modulation and eleven effects.",
         "",
-        "Built with JUCE. Typeface: Inter by Rasmus Andersson, used under the",
-        "SIL Open Font License. CLAP support through clap-juce-extensions.",
-        "Their licences are under Licences in the menu at the top." };
+        "Built with JUCE. Typefaces: IBM Plex Sans Condensed and IBM Plex Mono,",
+        "used under the SIL Open Font License. CLAP support through clap-juce-extensions.",
+        "Their licences are under Licences in the menu at the top.",
+        "",
+        CNOIDAL_PRODUCT_NAME " is free software under the GNU Affero General Public License,",
+        "version 3, and comes with no warranty. Its source code is at",
+        CNOIDAL_SOURCE_URL };
+    g.setFont (uiFont (13.0f));
     for (const char* line : lines)
-        drawText (g, line, c.removeFromTop (18.0f), col::textDim, 12.0f, Weight::Regular, juce::Justification::centredLeft);
+    {
+        g.setColour (col::ink);
+        g.drawText (line, c.removeFromTop (19.0f), juce::Justification::centredLeft, true);
+    }
 
-    drawText (g, "Click anywhere to close", card.toFloat().removeFromBottom (34.0f).reduced (28.0f, 0.0f), col::textFaint, 10.5f, Weight::Regular,
-              juce::Justification::centredLeft);
+    drawLabel (g, "Click anywhere to close", card.toFloat().removeFromBottom (36.0f).reduced (28.0f, 0.0f), col::slate);
 }
 
 // =============================================================================================
@@ -867,13 +1424,32 @@ void Toast::show (const juce::String& message)
 
     juce::Desktop::getInstance().getAnimator().cancelAnimation (this, false);
     text = message;
-    const int w = juce::jmin (parent->getWidth() - 80, juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text)) + 44);
-    setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 132, w, 36);
+    place();
     setAlpha (1.0f);
     setVisible (true);
     toFront (false);
     repaint();
-    startTimer (2800);
+    // long enough to read: 2.8 s, and about 60 ms for each letter past the first 40, up to 12 s
+    startTimer (juce::jlimit (2800, 12000, 2800 + 60 * (message.length() - 40)));
+    // and read out by a screen reader, since it is shown nowhere else
+    juce::AccessibilityHandler::postAnnouncement (message, juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+// Centred near the bottom of the window, as wide as its text, and on up to four lines when the
+// text is wider than the window allows. Placed again when the window gets its size: a message
+// shown while the window is being put together is not lost at no size.
+void Toast::place()
+{
+    auto* parent = getParentComponent();
+    if (parent == nullptr || text.isEmpty())
+        return;
+    const float textWidth = juce::GlyphArrangement::getStringWidth (uiFont (13.0f, Weight::Medium), text);
+    const int w = juce::jmax (0, juce::jmin (parent->getWidth() - 80, juce::roundToInt (textWidth) + 50));
+    const float room = juce::jmax (1.0f, (float) w - 44.0f);
+    lines = textWidth <= room ? 1
+                              : juce::jlimit (2, kMaxLines, (int) std::ceil (textWidth * 1.08f / room));   // (a little over, for the breaks between words)
+    const int h = 36 + (lines - 1) * kLineHeight;
+    setBounds ((parent->getWidth() - w) / 2, parent->getHeight() - 96 - h, w, h);
 }
 
 void Toast::timerCallback()
@@ -885,11 +1461,16 @@ void Toast::timerCallback()
 void Toast::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (col::menu);
-    g.fillRoundedRectangle (b, 8.0f);
-    g.setColour (col::accent.withAlpha (0.6f));
-    g.drawRoundedRectangle (b.reduced (0.5f), 8.0f, 1.0f);
-    drawText (g, text, b.reduced (14.0f, 0.0f), col::text, 13.0f, Weight::Medium);
+    g.setColour (col::paper);
+    g.fillRect (b);
+    g.setColour (col::ink);
+    g.drawRect (b, 1.5f);
+    g.setColour (col::buoy);
+    g.fillRect (b.getX() + 14.0f, b.getY() + 15.0f, 6.0f, 6.0f);
+    g.setColour (col::ink);
+    g.setFont (uiFont (13.0f, Weight::Medium));
+    g.drawFittedText (text, b.withTrimmedLeft (30.0f).withTrimmedRight (14.0f).reduced (0.0f, 9.0f).toNearestInt(),
+                      juce::Justification::centredLeft, lines, 1.0f);
 }
 
 } // namespace cnoidal

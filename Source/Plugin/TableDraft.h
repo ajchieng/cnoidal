@@ -65,4 +65,17 @@ private:
     int frames = 1;
 };
 
+// The wavetable editor's work, kept by the processor while no window shows it: a drawing that
+// was not applied is not thrown away when the plug-in's window is closed (most hosts delete the
+// window then). Kept in memory only, not in the project.
+struct TableEditorState
+{
+    struct Step { TableDraft draft; int frame = 0; };
+
+    int osc = 0, frame = 0, hear = 0;
+    juce::String tableAtOpen, name;                         // what the oscillator played when it opened; the name typed
+    TableDraft draft, original;
+    std::vector<Step> undo, redo;
+};
+
 } // namespace cnoidal

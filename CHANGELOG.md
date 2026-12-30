@@ -1,6 +1,293 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (unreleased)
+
+Cnoidal is now free software under the GNU Affero General Public License, version 3. The full
+text is in `LICENSE`. `•••` > Licences in the plug-in now starts with Cnoidal's copyright line,
+the no-warranty notice, where the source is, and the AGPL itself, before the third-party
+licences. JUCE is used under its AGPLv3 option.
+
+The repository now says what the licence leaves open. `NOTICE.md` has the notices and two
+terms added under the licence's section 7; `TRADEMARKS.md` says the name and logo are the
+project's and a changed version needs another name; `CONTENT-LICENSE.md` dedicates the factory
+presets, wavetables and samples to the public domain (CC0 1.0) and says that what you make with
+Cnoidal is yours; `CONTRIBUTING.md` and `SECURITY.md` say how to take part and how to report a
+vulnerability. The ASK page and the manual call the model an AI language model, the About box
+says there is no warranty, and `•••` > Licences carries the added terms and the dedication.
+
+Eight macros, A/B compare, copy and paste of modules, microtuning and a tempo for the standalone
+app.
+
+- **Eight macros.** M5 to M8 join M1 to M4: in the code bar, in every source menu and as host
+  parameters. MACROS shows four at a time, with tabs 1–4 and 5–8; a click on M5 to M8 in the
+  code bar turns to them. The new parameters come after every earlier one in the list Audio
+  Unit hosts go by, so automation saved with 1.1 lands where it did. ASK leaves macros 5 to 8
+  alone, and so do the factory sounds: they are the player's. Every factory preset gains the
+  four new macros at 0 and their default names; no sound changes.
+- **A/B compare.** A and B beside SAVE. The first click on B makes it a copy of A; from then on a
+  click switches between the two sounds, each kept whole, modified mark and all. Every switch
+  is a step of undo. Right-click A or B, or open •••, to copy the sound playing onto the other
+  side. A preset loads into the side that is playing. The project saves both sides and which
+  one was playing.
+- **Copy and paste of modules.** Right-click an oscillator, a filter, the envelopes, the LFOs or
+  sequencers, or an effect: Copy, and Paste of a module that fits there. A copy goes on the
+  system clipboard as text, so it can be pasted into another instance or project. An oscillator
+  brings its wavetable or sample, an LFO its shape, a sequencer its pattern; an effect goes only
+  into the same effect. A drawn or imported wavetable that meets a different one of the same
+  name is pasted under a name of its own. Routes stay where they were. Each paste is one step of
+  undo.
+- **Microtuning.** TUNING on the PLAY line chooses a scale: twelve equal steps, seven built in
+  (5-limit just intonation, Pythagorean, quarter-comma meantone, 19, 24 and 31 equal steps,
+  Bohlen-Pierce), or any Scala scale (.scl), with or without a Scala keyboard mapping (.kbm).
+  Without a mapping, middle C plays the scale's first note at its usual pitch; keys a mapping
+  leaves out play nothing. Like MPE, the tuning belongs to the project rather than the sound:
+  presets play in it, both sides of A/B share it, and the project saves it. Choosing one is not
+  a step of undo. TUNING is lit while the tuning is not twelve equal steps. MTS-ESP is not
+  supported.
+- **Tempo in the standalone app.** TEMPO on the PLAY line, 20 to 300 beats a minute: the arrows,
+  a drag, the wheel, or a double-click to type one. Synced LFOs, sequencers, the arpeggiator
+  and the delay follow it, and it is saved with the session. A plug-in still follows its host,
+  and shows no TEMPO.
+- Checked by the tests: engine tests for reading Scala files (cents, ratios, comments, Windows
+  line ends, what is refused), the pitch of every key, keys a mapping leaves silent and the
+  pitch a tuned key plays at; processor tests for A/B (switching, undo and redo across sides,
+  presets, projects), copy and paste (every kind of module, undo, refusals, another instance,
+  wavetables of the same name, projects) and tuning (files, presets, projects); interface tests
+  with a scripted mouse for TEMPO, A and B, the macro tabs, TUNING and what the module menus
+  offer. Files saved by 1.1.0 still load with every setting they hold. None of it has been tried
+  in a host or listened to, and the right-click menus were checked as menus, not opened on
+  screen.
+
+Two step sequencers, S1 and S2, in the LFO panel: a row of up to 32 steps that can be dragged
+onto any fader like an LFO.
+
+- Each step has a value, a chance of firing (a step that does not fire holds the one before)
+  and a slide. Draw the steps with the mouse; CHANCE switches the bars to chances; PATTERNS
+  has ready-made ones.
+- STEPS, SYNC / RATE, MODE (Free, Trigger, One Shot, Per Note), ORDER (Forward, Backward,
+  Ping Pong, Random), GLIDE, SWING and START. RATE, GLIDE and SWING can be modulated.
+- A synced sequencer in Free mode follows the host's song position, and random order and
+  chance are worked out from the step number, so a passage plays the same every time it is
+  played, from wherever playback starts. Notes that start together share a step.
+- Presets keep the patterns only when they differ from the default, so existing presets and
+  saved projects load and save unchanged. Every edit is one undo step.
+- The sources appear after the LFOs in the code bar and in every source menu. ASK does not use
+  them yet: the model is not offered their settings or routes.
+- Six new factory presets in Sequence play them: Broken Gate, Chord Colours, Ping Pong Pluck,
+  Random Garden, Slide Line and Wave Walk (158 presets in all).
+- Checked by engine tests (order, swing, glide, chance, One Shot, Per Note, song position, host
+  block size) and the interface test with a scripted mouse. Not listened to, not tried in a host.
+
+46 more wavetables (112 in all) and 31 more samples (55 in all), all still worked out from
+maths in code, with no recorded audio.
+
+- Wavetables: a new **Cnoidal** family, the shape of the waves the synth is named after. Cnoidal
+  sweeps from a sine to a train of sharp crests as the elliptic parameter goes to 1, from the
+  exact Fourier series of cn². Cnoidal Pair, Cnoidal Lean and Cnoidal Fold double, lean and fold
+  the crest; Soliton Collision is two solitons of the KdV equation passing through each other,
+  and Soliton Train a hump breaking up into four. A new **Chip** group has 8-bit pulses at three
+  widths, a stepped triangle and saw, and 4-bit waves. The rest add to the existing groups:
+  an octave saw, a power-chord stack, a rectifier (octave fuzz), triangle sync, FM ratios and
+  cascades, a resonance window, random steps, a folded saw, a chirp inside every cycle,
+  bytebeat, a clipped sine, prime and Fibonacci partials, odd and even blooms, scattered
+  partials, metal clusters, the buzz of the vocal folds, one vowel shifted from low to high, an
+  overtone singer, a hum opening into "ah", ten instruments (clavinet, harpsichord, clarinet,
+  double reeds, a harmon-muted horn, a cello from sul tasto to sul ponticello, steel pan, pipe
+  organ, and a mallet and a tine from strike to ring) and three basses.
+- Each new table was measured against every other one (the levels of its harmonics at nine
+  points along it): none is closer to another than the closest pair among the tables that were
+  already there, and each changes clearly from its first frame to its last.
+- Samples: a new **Drums** group (two kicks, a tuned sub kick on C2, two snares, clap, closed
+  and open hats, crash, two toms, rim, shaker, cowbell) and a new **Cinematic** group (impact,
+  sub drop, riser, reverse swell, metal scrape, a braam on C2, and a looping tension bed). Voices
+  gain the vowels ee, eh and oh, a bass choir, breaths and a whisper; Atmospheres gain fire,
+  wind gusts, bubbles and night insects.
+- Tables and samples are built the first time they are chosen; the slowest of the new ones
+  takes about 50 ms. Existing tables and samples are unchanged, and presets find them by name,
+  so nothing that uses them sounds different. ASK's lists of tables and samples include the new
+  ones.
+- Checked by the engine tests (every table and sample builds, is finite, audible, not clipped
+  and centred) and by measuring each one's spectrum. The tables as they are now have not been
+  listened to yet.
+
+Ready for a factory bank of over a thousand sounds. No sound changes, and every preset and
+saved project loads as before.
+
+- The preset browser's search finds sounds by every word typed, in any order, across name,
+  category, pack, tags, notes and author ("warm pad" finds "Pad Warm"). Before, the whole text
+  had to appear in a name, category or author.
+- The browser's index lists the factory packs under the categories; the sounds so far form the
+  pack Core. A preset can carry a pack and tags; neither is written when empty, so existing
+  presets and projects are unchanged byte for byte.
+- The plug-in carries the factory bank as one compressed file of about 300 KB, read when the
+  preset list is first needed, in place of a file per preset (5.9 MB for the 511 sounds). The browser's drawings
+  of each sound's wave come with it, so nothing has to be worked out when the browser opens.
+- ASK no longer reads the whole factory bank in the fixed part of every request. For a new
+  sound it is offered the 30 factory sounds that share the most words with the request, plus
+  Init. The fixed part it reads once after START is about 4,000 tokens shorter, and no longer
+  grows with the bank (it would have reached about 30,000). A new sound no longer keeps the pack
+  and tags of the factory sound it began as, and can be filed under the new categories Chords
+  and Cinematic.
+- For whoever writes presets: `docs/preset-style-guide.md`, `docs/preset-tags.md`, rules that
+  refuse a sound in a pack without tags, velocity, a mod wheel route where one belongs, notes
+  for its macros, QUALITY 2x and the limiter (and any sound named after a maker or model); and
+  the `coverage`, `similar`, `audition-page` and `shortlist` commands. `presets` levels on
+  several threads (8 s for the bank where it took about a minute), and the long bank tests run
+  in parts that `ctest -j` runs side by side.
+- Checked by the tests: the bank, the review files and the code agree; the rules catch what
+  they are for; the browser's packs and search with a scripted mouse; ASK's shortlist with
+  scripted replies. ASK has not been tried with the real model since.
+
+353 new factory sounds, 511 in all, in twelve new packs: Core II, Low End, Club & Heavy,
+Euphoria & Neon, Dust, Struck & Bells, Ambient, Cinema, Motion & Arps, Hip-Hop & R&B, Leads &
+Expressive and Drums & Lab. The 158 sounds before them are unchanged and form the pack Core.
+The manual's Presets section says what each pack holds.
+
+- Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
+  and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
+  are made for MPE, where none were.
+- Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
+  now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
+  and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are the
+  exception: no factory sound uses them yet.
+- Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
+  with vinyl wear, drill and pluggnb sounds and comping chords.
+- The compressed bank inside the plug-in is about 300 KB.
+- Checked by the tests: every sound is levelled like the rest, no two are near-copies by ear or
+  by their settings, and `coverage` finds no unused part of the engine and every expression
+  aim met (velocity 65 %, mod wheel 55 %, aftertouch 20 %, MPE 5 % of the bank; the first two
+  were 90 % and 70 % when a bank of over a thousand was planned). Core II and the next seven
+  packs were listened to sound by sound: 22 were dropped and others renamed or reworked. The
+  first 21 Hip-Hop & R&B sounds were heard too; the other 92 new sounds have not been listened
+  to yet. Not tried in a host.
+- ASK's thirteen scored requests met 33 of 35 expectations with the larger bank, against 35 and
+  34 in the two runs before (one run, and runs differ). One miss started from a new sound: a
+  "glassy bell" begun from Golden Chime came out holding its level instead of fading. In the
+  other, "fade in over two seconds", the model planned a slower attack and changed nothing.
+
+The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
+thirteen new ones.
+
+- Click a row to select its slot; the pool under the rack swaps the slot's effect for another,
+  or fills an empty slot. REMOVE empties it. Rows still drag to change the order. Swapping,
+  adding, removing and moving are each one undo step, and a swap cross-fades, so it does not
+  click.
+- New: **Stereo** (width, mono below a frequency, pan, output), **Tremolo** (free or synced,
+  shape, stereo phase up to auto-pan), **Rotary** (a spinning speaker with slow and fast speeds
+  and its own inertia), **Tape** (wow, flutter, saturation, hiss, age), **Lo-fi** (sample rate,
+  bits, jitter, crackle, tone), **Transient** (attack and sustain), **Shifter** (frequency
+  shifter or ring modulator), **Pitch** (pitch shifter with feedback), **Vowel** (three formant
+  filters with their own LFO and envelope follower), **Grains** (granular delay with freeze),
+  **Stutter** (repeats slices in time with the song, by chance), **Resonator** (four tuned
+  strings on the key held or a fixed note, in a chord) and **Spectral** (blur, freeze, tilt and
+  shift of the spectrum; its wet signal is 43 ms late).
+- Each effect keeps its own settings, so automation, presets and modulation routes mean what
+  they did. The new settings come after all earlier ones, so no parameter index moves. An effect
+  that automation or a learned controller switches on joins the rack where it usually goes, in
+  place of one that is off if the rack is full, so a project that switches effects on keeps
+  them (up to eight on at once). Routes to an effect not in the rack are shown dimmed on the
+  ROUTING page.
+- Presets and projects saved before the rack load with the effects that are on (and the ones
+  whose settings were changed) in the order they had, up to eight: every factory preset sounds
+  as before. Files now also save `"rack"`, and still save the old `"fx"` order.
+- Checked by engine tests (each new effect does what it says, stays finite with any setting,
+  passes silence as silence, does not depend on the host's block size, and a swap does not
+  click), processor tests (loading, saving, undo) and pictures of the page drawn off-screen.
+  Listened to only as measurements so far; not tried in a host.
+
+A bench for ASK (`CnoidalTool ask-bench`, `docs/ask-plan.md`), so that a change to the model,
+its instructions or the factory bank can be shown to help or not. Nothing in the plug-in changes.
+
+- Round trip: 62 factory sounds, each asked for in its own words and in two rewordings
+  (`Tests/ask-bench/round-trip.txt`), with that sound left out of ASK's starting points. The
+  answer is played, and the whole bank is ranked by how near each sound measures to it; the
+  score is where the sound the request came from lands. Without leaving it out, the shortlist
+  would have offered the sound itself for 180 of the 186 requests.
+- Held out: 112 requests written before any tuning (`Tests/ask-bench/held-out.txt`), scored on
+  what can be measured, with sounds for a blind listening page that rates them 1 to 5.
+- Every request runs once per seed, and `ask-bench report` sets two runs side by side against
+  the spread of their seeds.
+- A change asked for counts only when it is big enough to hear: a third of an octave brighter or
+  darker, twice or half the tail, an octave as a held note opens or closes. Smaller ones went
+  unheard when the first run was listened to. `ask-bench rescore` scores an older run's saved
+  sounds again, into a new folder, and `report` warns when two runs were scored differently.
+- Requests to the model can carry a seed, and ASK can be told to leave factory sounds out of its
+  starting points; the plug-in uses neither.
+- Checked without a model by the test `ask-bench`.
+
+ASK gets to a sound sooner.
+
+- What the model read of Cnoidal's reference after START is saved on disk (about 1.2 GB, in
+  `~/Library/Application Support/Cnoidal/Run/Reads`; only the latest is kept). START and a
+  request that wakes the model from sleep put it back in under a second, where reading it again
+  took about 25 seconds. A different model file, llama.cpp or reference reads afresh. A model
+  that neither Cnoidal nor its script started (USE IT) is not asked to save or restore anything.
+  `scripts/ai-server.sh` gives the model the same folder.
+- For a new sound, the factory sound the model begins from goes into the synth as soon as it is
+  chosen, and the page says "playing" and its name. The finished sound replaces it as part of the
+  same undo step. After CANCEL or a failed answer the starting sound stays, and the note says
+  so; if you change it by hand meanwhile, the answer waits for LOAD IT or KEEP MINE as before.
+- The model is asked for a plan of at most 15 words and notes of one short sentence plus what
+  each macro does, and its numbers have at most four decimals, so there is less to write.
+- Checked by the tests with a scripted model server and scripted replies (saving, restoring, a
+  read saved under another name, waking, the early sound and undo, CANCEL and a hand edit after
+  the early sound), and by `assist-live` against the real model on an M5 Pro, with nothing else
+  using the model: the first START took 25.9 s, the next 1.8 s; waking for a request took 1.2 and
+  1.8 s; the starting sound went in 7.6 and 6.5 s into a new sound, which took 28.6 and 50.6 s in
+  all. `assist-live` shows the starting sound as it goes in.
+- The shorter replies, on the 30 requests of `Tests/ai-descriptions.txt` with the old wording and
+  the new: plans of 12 words on average where they were 24, notes of 14 where they were 19,
+  replies about 8 % shorter. The time per request did not measurably change (35.4 s a new sound
+  both times; the runs differ more by how many repairs they needed than by the wording), and
+  neither did the aims missed (1 and 2) or the repairs (9 and 10). Thirty unseeded requests cannot
+  show a small difference either way: the scoring harness is the place for that.
+
+A fourth page, ASK: type what you want to hear and a language model running on this computer
+writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
+change the sound that is loaded. Nothing is sent anywhere.
+
+- It needs llama.cpp (`brew install llama.cpp`) and a model file of about 17 GB. Cnoidal
+  installs and downloads neither; the manual says where the file goes.
+- START on the page loads the model, which takes under a minute and about 17 GB of memory.
+  After 15 minutes without a request the model unloads itself; STOP ends it at once. It keeps
+  running when the window or the host is closed, until STOP.
+- NEW begins from the factory sound closest to the description. CHANGE works on whatever is
+  loaded, including a preset of your own and anything moved by hand.
+- Every answer is one undo step, lists what it changed with old and new values, and shows what
+  the sound measured as. SAVE AS... files it in your presets.
+- The model cannot hear, so each answer first states what the sound should measure as (how
+  fast it starts, whether it holds under the key, how long it rings, brighter or darker than
+  before). The result is measured against that; a clear miss goes back to the model once, and
+  anything still off is listed under the answer as "Off its aim".
+- A new sound takes about 20 to 30 seconds on an M5 Pro and a change to one about 10; longer
+  on a Mac busy with other work.
+- Checked with prepared replies and, without a window, against the real model, including
+  thirteen requests scored against what a listener would expect of each (34 and 35 of 35
+  expectations met in two runs). START and three answers were tried once in the standalone
+  application. Not tried in a host yet, and nobody has judged the current sounds by ear: the
+  scoring covers how a note starts, holds and ends and whether it got brighter, not character.
+
+A new interface, the Tide chart: the window is drawn like a nautical chart, in ink on paper with
+one orange for whatever moves or is on. Only the interface changes: presets, saved projects,
+automation and MIDI assignments work as before.
+
+- Hairline faders replace the knobs. Modulation shows as a shaded band along the fader and a
+  short code tag after its label (E1, L1, M1, Vel ...); drag the tag to set the depth,
+  double-click it to remove the route. The code bar replaces the row of modulator chips.
+- The pages are now VOICE, EFFECTS and ROUTING (they were SYNTH, EFFECTS and MATRIX), each
+  divided into numbered sections.
+- The oscillators open one row at a time: a row shows its six main controls, and opening it
+  shows all of them, with the other two rows folded to a line.
+- The keyboard is larger and stays in view under the preset browser and the wavetable editor.
+- OCTAVE < > in the Play row moves the on-screen keyboard's four octaves (C1 to C5 at 0) up or
+  down by an octave, from -3 (C-2 to C2) to +3 (C5 to C9), so the keys reach MIDI notes 0 to 120.
+  The octave is saved with the project.
+- The preset browser covers the page, numbers every preset (Nº 021; your own are U 001 ...),
+  and draws each one's first wave.
+- The ROUTING page draws every route as a map from sources to destinations.
+- `•••` > Night chart switches to light ink on a dark chart, for every Cnoidal window.
+- The typefaces are IBM Plex Sans Condensed and IBM Plex Mono (SIL Open Font License); Inter is
+  no longer used.
 
 The synth is now called Cnoidal. It was called Soliton before.
 
@@ -10,6 +297,184 @@ The synth is now called Cnoidal. It was called Soliton before.
   `~/Music/Cnoidal` and change the ending of the files in `Presets` to `.cnopreset`.
 - A host sees Cnoidal as a new plug-in, so a project that used Soliton does not pick it up by
   itself.
+
+Five factory presets have new names, so that none is named after another company's
+instrument: Solina is now Ensemble Strings, Clavinet is Funk Clav, 808 Long is Boom Bass, Kick
+808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
+saved with one of them loads unchanged and keeps the name it was saved under.
+
+For developers: `scripts/ai-chat.sh` opens the same conversation in the terminal and writes
+each reply as a preset and an audio file. `cmake -DCNOIDAL_ASSIST=OFF` builds the plug-in
+without the ASK page (see the README).
+
+Fixes for crashes, hangs and stuck notes, found by reading the whole code and by tests that
+feed the synth damaged and hostile input. These fixes change no factory preset (each one is
+now compared with a recorded fingerprint on every test run); the sounds changes below do.
+
+- A value that is not a number, from a damaged preset or project, a typed "nan", a host's
+  clock or a reply from the model, no longer silences the synth until it is reloaded. On Intel
+  Macs the same values could hang or crash the audio thread. This covers S1 / S2 steps too: a
+  step value or chance that is not a number loads as the step's default.
+- A preset file or project state made of thousands of nested brackets no longer crashes the
+  host, and one that unpacks to gigabytes is refused. Presets over 8 MB and states over 16 MB
+  are not loaded.
+- A sound file whose header claims more audio than the file holds, or an impossible sample
+  rate, no longer makes the synth reserve gigabytes of memory. Sample rates from 1 kHz to
+  768 kHz are accepted, and a floating-point file with enormous sample values is brought
+  within 18 dB over full scale.
+- Changing VOICE MODE with a key held no longer leaves the note sounding after the key comes
+  up.
+- In MONO and LEGATO, a key pressed in the last instant of the previous note's release is no
+  longer silent.
+- With the arpeggiator on and the pedal down, the arpeggiator's notes keep their length. They
+  used to pile up until the pedal came up.
+- A LOOP END moved behind the play position (by an LFO, automation or a shorter sample) no
+  longer makes a loud click.
+- Bypassing the plug-in clears delay and reverb tails. An old tail used to play when the
+  bypass ended.
+- The window opens at the size it was saved at. It used to open small and overwrite the saved
+  size.
+- The preset list no longer reads memory that is not set up yet while the browser is built.
+- ASK: STOP could end an unrelated program if the model's server had crashed and its process
+  number had been given to something else; the page then also showed "loading" for good. The
+  server is now known by its process number and the moment it began, and anything else is
+  left alone. The file that records this, and the server's log, moved from the shared
+  temporary folder to `~/Library/Application Support/Cnoidal/Run`, which only you can read.
+  A server started by an earlier version shows as running but has to be stopped where it was
+  started.
+- ASK: an answer that still plays as silence after two corrections is not loaded.
+- ASK: an answer that arrives after you changed the sound in the synth is not loaded over
+  your changes. The page offers LOAD IT and KEEP MINE.
+- `scripts/ai-server.sh` unloads the model after 15 minutes without a request, as START does,
+  says "ready" only for the server it started, and keeps its record of a server that did not
+  stop.
+
+ASK: how the plug-in talks to the model's server.
+
+- START runs the model on port 8090, or on a free port of its own when something else holds
+  8090, with a key made for each launch; requests carry it, and what answers is taken for the
+  model only if it accepts the key and holds the model that was started. Anything else on port
+  8090 is shown as "Not started here" and sent nothing until you press the new USE IT button.
+- Requests go to 127.0.0.1 and nowhere else, follow no redirect and no proxy, and are held to
+  limits: an answer of endless length, one that trickles out or one that never comes no longer
+  hangs or fills the page. A reply counts only when the server says it has finished; a broken
+  connection or a server that went quiet is reported as such, and a request has ten minutes in
+  all. A server that hangs up while a request is being sent no longer ends the host.
+- START runs `llama-server` only if it, and the folder it is in, belong to you or the system and
+  nobody else can change them, and gives it an environment of its own. It refuses a llama.cpp
+  older than the 1.2.0 it was tried with. The page shows which program START runs.
+- Every Cnoidal using the model holds a lease on it: STOP warns when another is using it (STOP
+  FOR ALL stops it anyway), the last one to close stops a model that START loaded, and a model
+  left asleep after a crash is stopped by the next ASK page that looks.
+- CANCEL takes back a request still waiting behind START at once, and stops one being played
+  and measured; STOP reaches the reading of the reference after START. A long conversation
+  about one sound no longer outgrows what the model can read.
+- The manual and README say where to get the model file, its size and checksum, and which
+  llama.cpp was tried. Help texts suit each system and no longer name developer scripts.
+
+The plug-in and its saved state.
+
+- Samples of your own are kept in your Samples folder: one loaded from anywhere else is copied
+  there, and a sound names it by its name in that folder. A preset can no longer make Cnoidal
+  open a file elsewhere on the computer; such a sample shows as missing, and **Find** in the
+  oscillator's list picks the file and copies it in.
+- A learned MIDI controller moved by recorded data while the song plays no longer fills the undo
+  history, marks the sound as edited, or opens gestures a host could record. Host automation no
+  longer marks the sound as edited.
+- Presets, the settings file and wavetables are written whole or not at all: a full disk no
+  longer cuts a preset short or empties the settings. A preset save that fails no longer renames
+  the sound.
+- Preset names and categories can no longer lead outside the preset folder (`~`, `..`).
+- MIDI assignments made in the standalone application and a host at the same time are kept.
+- A note-off sent in a block of no samples is no longer lost; a controller's value no longer
+  holds off automation in an offline render; the on-screen keyboard no longer makes the audio
+  thread wait.
+- A project saved by a newer Cnoidal keeps its sound here and is saved back unchanged until you
+  change something; the window says so. Loading a preset tells the host the sound changed.
+- A project from a newer Cnoidal that this version can read only in part (it holds controls,
+  choices, routes, effects or more macros that this one does not have) plays what this version
+  knows, the window says some of its settings are not used, and it is saved back as it came
+  until you change something, so opening it here and saving does not take those parts away. A
+  preset like that loads with the same note. A newer version can mark what it saves as needing
+  a newer reader, and then this one keeps it unread.
+- A host that saves while a preset loads, or that lets go of the plug-in on another thread, no
+  longer catches it half-way.
+- Instances no longer read the whole preset folder when they are made, and presets loaded from
+  the browser read their samples without stopping the window.
+
+Sound engine fixes that change how some sounds play. Saved projects load the same settings, but
+twelve factory presets sound different: the nine named under noise, Dotted Motion, Laser Zap and
+Acid Arp. Some thirty others measure a little differently, by at most 0.35 dB in level and 0.8 dB
+in any part of the spectrum that matters.
+
+- Noise sounds the same at every QUALITY setting. It used to get quieter and change colour at 2x
+  and 4x (white noise 3 dB quieter at 2x and 6 dB at 4x, brown noise's corner moving from
+  164 Hz up to 609 Hz), so changing QUALITY or the project's sample rate changed the balance of
+  any sound with noise in it. Each type keeps the level it had at 2x, the default, and pink,
+  brown, blue and crackle get back the colour they were designed with. Karplus String, Clap,
+  Snare Tight, Hat Closed, Hat Open, Radio Static, Noise Sweep, Downlifter and Impact change.
+- An envelope or LFO on a wavetable's POSITION now sweeps smoothly through the frames; it used to
+  move in steps, with a jump at each new frame. Moving AM or RM depth no longer makes zipper
+  noise. Dotted Motion loses some grit above 6.4 kHz, and the first 4 ms of Laser Zap are about
+  3 dB quieter.
+- A sample, or a wavetable with no warp or FM, fades between its band-limited copies as the
+  pitch moves instead of switching at once. A bend, glide, vibrato or unison detune across a
+  switch point used to make the top of the sound appear and vanish. At QUALITY 1x a sample
+  played above its root still loses some of its top end.
+- The factory's looping samples no longer skip a frame each time round a loop over the whole
+  sample, and their copies for higher notes are made round the loop. X-FADE now works when the
+  loop begins at the very start of the sample (LOOP START at 0, the default): it used to do
+  nothing there, and the loop clicked. When the loop also runs to the very end (LOOP END at
+  100 %, also the default) of a sample of your own, the loop starts later by the length of the
+  fade, so that there is something to fade from.
+- Granular: grains near the end of the sample are no longer cut short, and backward grains there
+  no longer vanish. At the default POSITION half the grains were affected, about 3 dB quieter.
+- Sample unison voices start up to 5 ms apart, so UNISON with little detune no longer makes a
+  sample up to 11 dB louder than one voice.
+- The sub oscillator's triangle no longer aliases on high notes (the loudest unwanted tone was
+  33 dB below the loudest harmonic; it is now 48 dB below).
+- Routes from a macro, the mod wheel or any other source to a free-running LFO's RATE or SMOOTH
+  now work. They showed on the panel and changed nothing.
+- A key sent twice and let go once no longer leaves Glide Legato Only gliding on every note
+  after it, and a note-off for a key that was not down no longer restarts a legato note.
+- The arpeggiator, synced LFOs and the synced delay follow tempos down to 1 BPM. Below 20 BPM
+  they used to run out of time with the song.
+- The reverb at sample rates above about 90 kHz, and the chorus at very low ones, have the room
+  their modulation needs: at full settings they could read the wrong end of their delay lines.
+- Changing QUALITY or switching the delay off no longer does a large amount of work in one audio
+  block, which could cause a dropout at small buffer sizes, and the first granular note no
+  longer builds a table on the audio thread.
+- The factory presets these changes moved are levelled again, as the whole bank is: Acid Arp
+  is 1.3 dB louder (the steps in its wavetable sweep made peaks that held it down), Hat Closed
+  1.5 dB, Hat Open 1.1, Karplus String 0.9 and Radio Static 0.6 dB louder, Clap 1.9 dB and Snare
+  Tight 0.8 dB quieter, and Gamelan, Riser, Laser Zap and Noise Sweep move by 0.3 dB or less.
+- Sounds with noise, and samples and wavetables near a switch point, need a little more
+  processing: the whole factory bank takes about 2% longer to render.
+
+The window.
+
+- A click on ROUTING no longer sends typing into the Author box, where a press of the space
+  bar meant for the host used to end up. Author and Notes are saved as they are typed and when
+  the window closes, and a burst of typing is one step for undo.
+- Night chart repaints the open windows in place, so the wavetable editor and a half-typed name
+  stay as they were. The selected tab's underline and the browser's scroll bar no longer keep
+  the day chart's look.
+- The browser draws each sound's wave from one frame of its table, without building whole
+  wavetables or holding up a preset that is loading: the pictures are ready in a fraction of
+  the time.
+- A drag that the window closing, the mouse wheel or a second pointer cuts short always tells
+  the host the change has ended, so touch and latch automation no longer stay engaged. A window
+  closed with the mouse button down no longer joins later changes into one undo step.
+- A sound saved while the browser is open appears in its list straight away, under the chosen
+  category. The oscillator's picture can no longer show the waveform of a sample loaded
+  earlier.
+- Fonts are made and labels measured once rather than at every repaint, and a mouse move over
+  the wavetable editor's wave redraws only the pen, which lightens the work of an open window.
+- The About box closes on a click anywhere, its card included, as it says.
+- Screen readers (VoiceOver) can read and set every control: its name, what kind of control it
+  is and its value. Buttons that show an icon have names. Moving through the controls with the
+  keyboard is not supported yet, and the messages at the foot of the window, the ASK
+  conversation and the faders' right-click menus are not read out yet.
 
 Fixes to the sound engine. Presets and saved projects load unchanged. Sounds that use Sync, Flip
 or FM on a wavetable come out cleaner than before, and FM on a bright wavetable darker.
@@ -35,6 +500,159 @@ or FM on a wavetable come out cleaner than before, and FM on a bright wavetable 
   all on high notes and with FM on a bright wavetable. Other oscillators cost what they did.
 - The manual gave the number of built-in wavetables as 63. There are 66.
 
+The factory presets are levelled by how loud they sound rather than by a plain meter, and some
+were fixed. Your own presets and saved projects are not changed.
+
+- Each preset's master volume is now set with a K-weighted meter (ITU-R BS.1770), which counts
+  deep bass less and the upper range a little more, as a listener does. The plain RMS meter used
+  before let bright sounds play up to 6 dB louder than they measured and deep ones about 3 dB
+  quieter. Most presets moved by half a dB or less. The largest moves: Noise Sweep 4 dB,
+  Crash 3.6 dB and Ice Bells 3.3 dB quieter; Kick Boom 3.8 dB and Fat Mini 2.1 dB louder. Crash
+  used to sound about 9 dB louder than Kick Boom, and now about 2 dB. Sounds made on the ASK
+  page are levelled the same way.
+- Karplus String plays one string instead of two: its pluck is the same burst of noise on both
+  sides. It sounded hollow in mono, because the two strings partly cancelled.
+- Dirt Saw, Reese Engine and Wobble Bass keep their unison narrower, so their low end holds up
+  in mono. The octave-down layers of Rave Drive, Big 80s Brass, Dark Matter, Evolving Tables,
+  Cinema Strings, Slow Bow, Wind Tunnel and Monks are narrower for the same reason, as is Dark
+  Matter's brown noise.
+- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, FM Tines
+  and Reed Keys start every note at the same point of the wave, so each note hits the same way.
+  Before, their oscillators started at random points and the attack changed from note to note.
+  The other basses already worked this way.
+
+The reverb is rebuilt. Presets and saved projects that use it will sound somewhat different.
+
+- A centred sound's reverb no longer leans to one side. Before, it leaned by up to 12 dB one
+  way or the other depending on the note, because the two sides of the tail rang at different
+  pitches. Now both sides ring at the same pitches and differ only in phase, and a centred sine's
+  reverb stays within half a dB of centre on every note. Played as held notes and chords, ten
+  factory presets leaned more than 2 dB on some note; two still do, because a sound and its
+  reverb add up differently at each pitch.
+- A sound panned hard to one side gives a tail that leans 6 dB its way. Before, it leaned
+  between 1 and 6 dB, depending on the settings.
+- Below 150 Hz the tail is mono, so its bass no longer partly cancels when the mix is heard in
+  mono.
+- The tail is denser (sixteen delay lines a side instead of eight for both), and MOD moves it
+  twice as far, so a held note's reverb changes less from one note to the next. At high MOD
+  settings the tail wavers in pitch more than it did.
+- Decay time and overall level are as before, within a fraction of a dB; the tail is nearly as
+  wide as before; and a wide sound gets as much reverb as a centred one.
+- The reverb needs about four times the processing it did, still under 1 % of one core.
+- The factory presets that use the reverb were levelled again. 97 moved, 83 of them by a dB or
+  less; the largest moves are Granular Cloud 2.2 dB louder and Whistler 1.9 dB quieter.
+
+Fixes from a third read of the whole code (2026-12-29). Five factory presets were levelled again:
+Digi Pluck 0.7 dB quieter, Laser Zap 0.5 dB louder, Liquid 0.2 dB louder, Tine Piano and Acid
+Arp 0.1 dB quieter. Broken Gate's M1 now smooths the gate; it did nothing. Other factory sounds
+measure as before, within 0.2 dB.
+
+- The arpeggiator no longer falls silent, or drops steps, when the host loops a region two arp
+  steps long or less.
+- Effects are on from the first sample after the host prepares or resets the plug-in; they used
+  to fade in over 15 ms, so the first note of a bounce sounded different. Effect and master
+  modulation now move in the same steps whatever the host's block size.
+- A POSITION sweep is smooth in both directions, and the moments where a frame is crossed no
+  longer bunch the other changes of that moment together (zipper noise).
+- Raising UNISON on a Sample oscillator during a note no longer makes it about 12 dB louder.
+- Notes that start within 30 ms of each other (a strummed chord) share a sequencer step. Routes
+  to RATE of a tempo-synced Free LFO or sequencer work. A step that has not fired for two times
+  round the pattern rests at 0, as the manual says.
+- Sample loops: X-FADE now works with REVERSE on, and with LOOP START just above the start of
+  the sample, where it used to shrink to nothing. A whole sample looped backwards no longer skips
+  a frame each time round, and Ping Pong no longer jumps outside the loop when LOOP END is moved
+  behind the play position.
+- Imported wavetables whose frames are not 2,048 samples long are resampled without stray
+  harmonics, and one broken sample no longer silences a whole frame.
+- Changing a DIRECT route, or AM or RM depth on a sample or grain oscillator, no longer clicks.
+  At high sample rates the reverb's bass for a centred sound is as at 48 kHz, and the flanger's
+  slowest sweep no longer stops. A reset with the delay on no longer clears megabytes in one
+  block.
+- A wavetable drawing that has not been applied is kept when the window closes, a preset is
+  loaded or stepped, a file is dropped or an ASK answer arrives, and is there again when the
+  window opens. APPLY asks before it changes a table another oscillator plays, and a factory
+  table opens for editing under a name of its own.
+- The notice that a project was saved by a newer Cnoidal is shown; it was hidden. Such a
+  project is also kept and saved back unchanged when this version cannot read it at all.
+- A user preset that fails to load says so, and the arrows go on to the next one; they used to
+  stop there for good. Presets chosen quickly one after another load the last one chosen.
+- The preset browser notices presets added, changed or removed outside Cnoidal, and saving into
+  a category typed in another case ("pads") files the sound under the existing folder.
+- Audio Unit hosts are told when a wavetable, step pattern, sample or name changes, so they can
+  offer to save. Not yet tried in Logic. Hosts show a preset's name as it loads and after SAVE.
+- A key clicked on the on-screen keyboard is let go when the window closes, a host note on the
+  same key no longer leaves it hanging, and clicks made while the host is not playing are not
+  played late in a burst.
+- Moving a fader while a MIDI controller moves it no longer leaves the host's automation gesture
+  open, and values from presets, projects and the host come back exactly as they were set.
+- Typed values take a decimal comma ("2,5k" is 2500) and refuse what is not a value ("440
+  bananas"). Shift with a mouse wheel gives fine steps on macOS. Right-click on WAVE, SAMPLE or
+  GRAIN opens the usual menu. Notes and author typed on the ROUTING page are in the sound at once.
+- Screen readers are told the names of the page tabs, the oscillator type, the code tags and
+  the rows of the preset browser.
+- Samples: 12- and 20-bit files are refused instead of playing noise; an audio file over 32 MB is
+  kept only as far as the sound uses it; a linked file, or one with ":" in its name, is kept
+  correctly; and a damaged compressed file can no longer claim billions of frames. Clicking an
+  oscillator's name no longer reads a huge folder at length.
+- A settings file that cannot be read is kept beside the new one as `Settings.damaged.json`;
+  it used to be overwritten, losing MIDI assignments and the default author. (In the Windows
+  build, not released yet, two programs no longer overwrite each other's settings.)
+- A saved project far larger than any real one is refused at once; it could take gigabytes.
+  A plug-in closed from another thread no longer waits without limit for the window's thread.
+- ASK: a reply that never ends is cut off at 64 MB; START runs the program it checked; two
+  STARTs at once (two windows, or a window and the script) begin one server; a server stopped
+  from elsewhere does not linger as a finished process in the host; closing the window while
+  STOP waits no longer holds up the host; CANCEL reaches a long request the server has stopped
+  reading; USE IT stays with the server that was chosen, and stops if another takes its port;
+  a reply cannot change the limiter, tuning, MPE, oversampling or macro knobs; and a listen cut
+  short by CANCEL is not taken for a measurement.
+- ASK on Linux (a build not released yet): START works where `/bin/sh` is dash, and a server
+  is not lost when the clock is set. `scripts/ai-server.sh` works in any language setting, uses
+  the plug-in's folders, and takes turns with START.
+- Development: CI checks each pull request once; the build without the ASK page is loaded and
+  validated; the installer is built and checked in CI; a release checks that JUCE and the CLAP
+  extensions are the published ones and that its tag is at the source address; the tests' time
+  limits stretch for the sanitizers and Rosetta; the preset fingerprint also covers stereo and
+  tuning to a few cents; `CnoidalTool presets` swaps the whole folder at once and leaves a
+  folder of someone's own presets alone without `--replace`.
+
+Fixes from a fourth read of the whole code (2026-12-30).
+
+- A preset, sample, wavetable or settings file that is really a pipe or a device (one made with
+  `mkfifo`, or a link to `/dev/zero`) is no longer read. The preset browser leaves it out,
+  loading or dropping it is refused, and a settings file like that reads as no settings. Before,
+  Cnoidal waited on it without end, or read it without end, and the window stopped responding.
+- A host that closes the plug-in from another thread while the window is loading a sample,
+  wavetable, preset or project no longer crashes. The plug-in waits for that load to finish,
+  and refuses loads asked for while it closes.
+- ASK: when a server that START began stops, ASK shows the last line of its log. A log that
+  ended in something other than text, or partway through a character, crashed the plug-in at
+  that point.
+- Development: the tests never touch your own Cnoidal folder. Under ctest they ignore an
+  exported `CNOIDAL_USER_DIR`, `CNOIDAL_AI_RUN_DIR` and `CNOIDAL_AI_PORT`. Run by hand, they
+  refuse `--real-user-folder` and a `CNOIDAL_USER_DIR` that is not an empty folder, and every
+  `CnoidalTool` command refuses a `CNOIDAL_USER_DIR` that is not a full path.
+
+Before release.
+
+- Built with JUCE 8.0.18-security (was 8.0.13), which hardens reading VST3 state, JSON, text,
+  Base64 and audio files, and clap-juce-extensions b37119e4, which fixes a CLAP window drawn at
+  twice its size on Windows and Linux HiDPI screens.
+- Messages at the foot of the window stay up long enough to read (up to 12 seconds for a long
+  one), wrap onto up to four lines instead of being cut off, and are read out by VoiceOver.
+- ASK: "No model file" says which file to get, how large it is and how much memory it needs;
+  START also refuses an old llama.cpp that gives its version in the form used before 1.0.
+- Only the code chips that show something when pressed (envelopes, LFOs, sequencers) tell a
+  screen reader they are buttons.
+- A preset from a newer Cnoidal that cannot be loaded says to update; the message when all 64
+  routes are in use names the ROUTING page.
+- The installer puts the licence texts in `/Library/Application Support/Cnoidal/Licences`, and
+  each plug-in and the application carry them too. Its first page names the version of the
+  source and the trademarks it mentions. Hosts are given the project's web address.
+- Development: the processor test writes the files it imports in a temporary folder of its own,
+  so copies running at the same time (ctest in another build folder or checkout) no longer
+  overwrite or delete each other's files.
+
 ## 1.1.0
 
 - Wavetable editor: draw the frames of a wavetable, set their harmonics, add, remove and
@@ -55,8 +673,8 @@ First release.
 - Four envelopes, four drawable LFOs, 64-route modulation matrix, four macros.
 - Arpeggiator, MPE, mono / legato with glide.
 - Eleven effects in any order, master limiter.
-- 63 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
-- Preset browser with search; your own presets are kept as files in `~/Music/Cnoidal/Presets`.
+- 66 wavetables, 24 samples and 152 presets built in; import of your own wavetables and samples.
+- Preset browser with search; your own presets are kept as files in `~/Music/Soliton/Presets`.
 - Resizable window, 75 % to 200 %.
 - User manual and the licence texts of the third-party software built into the plug-in.
 - Audio Unit, VST3, CLAP and standalone application for macOS 10.15 and later (Apple silicon and Intel).

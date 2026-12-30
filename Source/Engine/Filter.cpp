@@ -54,8 +54,11 @@ void MultiFilter::prepare (float sampleRate, float* combL, float* combR, int com
     comb[0] = combL;
     comb[1] = combR;
     combMask = (combL != nullptr && combR != nullptr && combSize > 0) ? combSize - 1 : 0;
-    combDirty = true;
+    // The comb's memory (up to a megabyte or so for a voice) is cleared when the voice next starts
+    // (reset), not here: a change of QUALITY prepares every voice at once, on the audio thread.
+    combDirty = false;
     reset();
+    combDirty = true;
     lastType = -1;
 }
 
@@ -137,7 +140,20 @@ void MultiFilter::computeCoefs (const Settings& s, Coefs& c) const noexcept
 }
 
 // ---------------------------------------------------------------------------------------------
-void MultiFilter::process (float* l, float* r, int n, const Settings& s) noexcept
+MultiFilter::Coefs MultiFilter::between (const Coefs& a, const Coefs& b, float t) noexcept
+{
+    const auto at = [t] (float x, float y) { return x + (y - x) * t; };
+    Coefs c;
+    c.g = at (a.g, b.g); c.k = at (a.k, b.k);
+    c.driveGain = at (a.driveGain, b.driveGain); c.driveBlend = at (a.driveBlend, b.driveBlend); c.driveComp = at (a.driveComp, b.driveComp);
+    c.mixL = at (a.mixL, b.mixL); c.mixB = at (a.mixB, b.mixB); c.mixH = at (a.mixH, b.mixH);
+    c.delay = at (a.delay, b.delay); c.fb = at (a.fb, b.fb); c.damp = at (a.damp, b.damp);
+    for (int i = 0; i < 3; ++i) c.fg[i] = at (a.fg[i], b.fg[i]);
+    for (int i = 0; i < 6; ++i) c.ap[i] = at (a.ap[i], b.ap[i]);
+    return c;
+}
+
+void MultiFilter::process (float* l, float* r, int n, const Settings& s, int rampSamples) noexcept
 {
     if (n <= 0)
         return;
@@ -151,6 +167,8 @@ void MultiFilter::process (float* l, float* r, int n, const Settings& s) noexcep
     Coefs cur;
     computeCoefs (s, cur);
     if (fresh) { prev = cur; fresh = false; }
+    if (rampSamples > n)
+        cur = between (prev, cur, (float) n / (float) rampSamples);       // as far as this block goes
 
     switch (s.type)
     {

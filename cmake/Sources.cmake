@@ -7,11 +7,14 @@ set(CNOIDAL_ENGINE_SOURCES
     Source/Engine/Oscillator.cpp
     Source/Engine/Filter.cpp
     Source/Engine/Effects.cpp
+    Source/Engine/MoreEffects.cpp
     Source/Engine/Voice.cpp
-    Source/Engine/Engine.cpp)
+    Source/Engine/Engine.cpp
+    Source/Engine/Scala.cpp)
 
 set(CNOIDAL_PLUGIN_SOURCES
     Source/Plugin/Controllers.cpp
+    Source/Plugin/FactoryBank.cpp
     Source/Plugin/History.cpp
     Source/Plugin/Library.cpp
     Source/Plugin/Patch.cpp
@@ -28,4 +31,17 @@ set(CNOIDAL_UI_SOURCES
     Source/UI/Pages.cpp
     Source/UI/Header.cpp
     Source/UI/WavetableEditor.cpp
+    Source/UI/AskPage.cpp
     Source/UI/PluginEditor.cpp)
+
+# Text to sound: turns a model's reply into a sound, plays and checks it, and keeps the
+# conversation behind the ASK page. Always in CnoidalTool; in the plug-in when CNOIDAL_ASSIST is on.
+set(CNOIDAL_ASSIST_SOURCES
+    Source/Assist/SoundSpec.cpp
+    Source/Assist/SoundCheck.cpp
+    Source/Assist/LocalHttp.cpp
+    Source/Assist/ModelClient.cpp
+    Source/Assist/SoundDesigner.cpp
+    Source/Assist/Audition.cpp
+    Source/Assist/ModelServer.cpp
+    Source/Assist/Session.cpp)

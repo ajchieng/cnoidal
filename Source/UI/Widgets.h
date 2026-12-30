@@ -4,8 +4,32 @@
 #include "Plugin/PluginProcessor.h"
 #include "Theme.h"
 
+#include <cmath>
+#include <optional>
+
 namespace cnoidal
 {
+
+// How far a wheel turned, up positive. macOS hands a mouse wheel turned with Shift held on as a
+// sideways scroll, so with Shift (fine steps) a sideways movement counts too: it used to do nothing.
+inline float wheelTurn (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    const bool sideways = e.mods.isShiftDown() && std::abs (wheel.deltaY) < 1.0e-4f;
+    return (sideways ? wheel.deltaX : wheel.deltaY) * (wheel.isReversed ? -1.0f : 1.0f);
+}
+
+// The mouse, pen or finger dragging a control. Another one pressed on the control meanwhile is
+// ignored, so that one drag stays one gesture for the host and one step for undo.
+class Pointer
+{
+public:
+    bool isOther (const juce::MouseEvent& e) const noexcept    { return source.has_value() && *source != e.source; }
+    void hold (const juce::MouseEvent& e)                     { source = e.source; }
+    void release() noexcept                                    { source.reset(); }
+
+private:
+    std::optional<juce::MouseInputSource> source;
+};
 
 // =============================================================================================
 // Shared by every part of the editor: a cached copy of the patch, the refresh timer, and the
@@ -55,6 +79,7 @@ public:
     int draggedSource = 0;                                      // a mod source chip is being dragged: targets light up
     std::function<void (const juce::String&)> showMessage;      // brief note at the bottom of the window
     std::function<void (int osc, bool startBlank)> openWavetableEditor;
+    std::function<void (const juce::String& category)> openSaveDialog;   // with a category filled in, or empty for the sound's own
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
@@ -63,7 +88,18 @@ private:
     Patch cached;
     std::shared_ptr<const cno::Resources> res;
     juce::ListenerList<Listener> listeners;
-    int ticks = 0, seenLearns = 0;
+    int ticks = 0, seenLearns = 0, seenLoadNotices = 0;
+};
+
+// How a parameter control is drawn. Every one is a label, a value and a line under them: a
+// ticked hairline for a continuous value, a dashed line for a choice, a number or a switch.
+enum class Look
+{
+    Line,           // label and value on one row, the line under them (the usual one)
+    Stacked,        // label, then the value under it, then the line (narrow columns)
+    Row,            // label left, value right, a plain rule underneath (lists of settings)
+    Vertical,       // value on top, an upright fader, the label underneath (macros)
+    Compact         // the value alone, for a title row (a filter's type)
 };
 
 // =============================================================================================
@@ -84,7 +120,15 @@ public:
 
     void setValueNow (float realValue);                                     // one complete gesture
     void resetToDefault()               { setValueNow (info.def); }
+
+    // For screen readers: the parameter's name, what kind of control this is, and its value as
+    // the control shows it, which they can also set.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     std::function<void()> onValueChange;
+
+    Look look = Look::Line;
+    void setLook (Look l)               { look = l; repaint(); }
+    const juce::String& getLabel() const noexcept   { return label; }
 
 protected:
     void beginEdit();
@@ -93,6 +137,8 @@ protected:
     void addBasicMenuItems (juce::PopupMenu&);                              // reset, enter value, MIDI learn, host menu
     void startTextEntry();
     virtual void valueChanged() {}
+    virtual juce::AccessibilityRole accessibleRole() const      { return juce::AccessibilityRole::slider; }
+    virtual juce::AccessibilityActions accessibleActions()      { return {}; }
     void tick() override;                                                   // subclasses that override it call this one too
     juce::String describe() const;                                          // the name, and the MIDI controller if it has one
 
@@ -102,8 +148,10 @@ protected:
     juce::RangedAudioParameter& param;
     juce::String label;
     float current = 0.0f;
+    Pointer pointer;                                                        // what is dragging the control, if anything
 
 private:
+    struct AccessibleValue;
     void closeTextEntry();
 
     bool editing = false, closing = false, learning = false;
@@ -112,12 +160,13 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// Rotary control for continuous parameters. Accepts modulation sources dropped onto it and
-// shows each route as a coloured arc with a small depth handle underneath.
-class Knob : public ParamControl, public juce::DragAndDropTarget
+// Hairline fader for continuous parameters. Accepts modulation sources dropped onto it: each
+// route is a shaded band along the fader and a code tag after the label (drag a tag to change
+// how far the route reaches, double-click it to remove the route).
+class Fader : public ParamControl, public juce::DragAndDropTarget
 {
 public:
-    Knob (UiContext&, int paramId, juce::String label = {}, float diameter = 30.0f);
+    Fader (UiContext&, int paramId, juce::String label = {});
 
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override;
@@ -135,8 +184,10 @@ public:
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
 
-    juce::Colour colour = col::accent;
     bool showLabel = true;
+
+    // the space a fader wants in each look
+    static constexpr int kLineHeight = 31, kStackedHeight = 44, kRowHeight = 22;
 
 private:
     struct Route { int source = 0, via = 0; float amount = 0.0f; bool bipolar = false; };
@@ -144,15 +195,18 @@ private:
     void patchChanged() override;
     void tick() override;
     void showMenu();
-    int  handleAt (juce::Point<float>) const;
-    juce::Point<float> handleCentre (int index) const;
-    juce::Point<float> centre() const;
+    int  tagAt (juce::Point<float>) const;
+    juce::Rectangle<float> tagBox (int index) const;
+    juce::Rectangle<float> track() const;               // the line the value moves along
+    float valueToPos (float norm) const;                // along the track, in pixels
+    juce::Rectangle<float> labelArea() const;
+    juce::Rectangle<float> valueArea() const;
 
-    const float diameter;
     const bool bipolarParam;
     std::vector<Route> routes;
-    float liveNorm = -1.0f, lastY = 0.0f, dragNorm = 0.0f, handleAmount = 0.0f;
-    int   hoverHandle = -1, dragSource = 0;
+    float liveNorm = -1.0f, dragNorm = 0.0f, handleAmount = 0.0f;
+    juce::Point<float> lastPos;
+    int   hoverTag = -1, dragSource = 0, shownTags = 0;    // shownTags: drawn in the last paint (the rest did not fit)
     bool  hover = false, dragging = false, dropHover = false, dropHint = false;
 };
 
@@ -189,25 +243,30 @@ public:
     bool compact = false;               // no label underneath: the box fills the height
 
 private:
+    void showChoices();
+    juce::AccessibilityRole accessibleRole() const override     { return juce::AccessibilityRole::comboBox; }
+    juce::AccessibilityActions accessibleActions() override;
+
     float wheelAccum = 0.0f;
     bool hover = false;
 };
 
-// Switch. Pill: lit text. Power: the section on / off symbol.
+// Switch. Line: label, On / Off and a dashed line, like the other controls. Pill: a code tag
+// that is outlined in orange when on. Power: the dot that switches a section on and off.
 class Toggle : public ParamControl
 {
 public:
-    enum class Style { Pill, Power };
+    enum class Style { Line, Pill, Power };
     Toggle (UiContext&, int paramId, juce::String text = {}, Style style = Style::Pill);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseEnter (const juce::MouseEvent&) override   { hover = true; repaint(); }
     void mouseExit (const juce::MouseEvent&) override    { hover = false; repaint(); }
     bool isOn() const noexcept                           { return current > 0.5f; }
-
-    juce::Colour colour = col::accent;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;     // a switch, on or off
 
 private:
+    void flip()                                          { setValueNow (isOn() ? 0.0f : 1.0f); }
     const Style style;
     bool hover = false;
 };
@@ -217,18 +276,32 @@ class Segmented : public juce::Component
 {
 public:
     explicit Segmented (juce::StringArray options);
+    ~Segmented() override;
     void paint (juce::Graphics&) override;
+    void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override    { hoverIndex = -1; repaint(); }
-    void setSelected (int index)                         { if (index != selected) { selected = index; repaint(); } }
+    void setSelected (int index);
     int  getSelected() const noexcept                    { return selected; }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;     // a group of radio buttons
 
     std::function<void (int)> onSelect;
-    juce::Colour colour = col::accent;
-    bool underline = false;             // tab look: text with a line under the selection
+    std::function<void()> onMenu;       // a right-click (or Ctrl-click): this instead of choosing the option under it
+    bool underline = false;             // tab look: text with an orange line under the selection
+    bool packed = false;                // with underline: the options at their own width from the left, not spread out
+    float gap = 12.0f;                  // between packed options
+    float textHeight = 11.0f;
 
 private:
+    juce::Rectangle<float> optionArea (int index) const;
+    int optionAt (juce::Point<float>) const;
+    void choose (int index);
+
+    // one per option, for a screen reader only: they take no clicks and draw nothing
+    struct Option;
+    std::vector<std::unique_ptr<Option>> optionParts;
+
     juce::StringArray options;
     int selected = 0, hoverIndex = -1;
 };
@@ -254,10 +327,11 @@ public:
 
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> drawIcon;
     juce::Justification justification = juce::Justification::centred;
-    float textHeight = 12.0f;
-    Weight weight = Weight::Medium;
-    bool filled = true, lit = false;
-    juce::Colour litColour = col::accent;
+    float textHeight = 10.0f;
+    Weight weight = Weight::SemiBold;
+    bool filled = true;                 // an outlined box; false: the text or icon alone
+    bool primary = false;               // the main action: filled with ink
+    bool lit = false;                   // outlined in orange (a panel it opens is open)
 };
 
 // A modulation source that can be dragged onto any knob. Also used as the tabs of the
@@ -274,12 +348,14 @@ public:
     void mouseExit (const juce::MouseEvent&) override    { hover = false; repaint(); }
 
     static int sourceFromDescription (const juce::var& description);     // 0 if it is not a mod source
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     void setText (const juce::String& newText)           { if (text != newText) { text = newText; repaint(); } }
     const juce::String& getText() const noexcept         { return text; }
     float idealWidth() const;                             // of the pill look
 
     std::function<void()> onClick;
     bool selected = false, tabLook = false;
+    bool plainLook = false;             // the text alone, in ink (a macro's name)
     const int source;
 
 private:
@@ -288,27 +364,44 @@ private:
     bool hover = false, dragStarted = false;
 };
 
-// Card with a title and an optional power switch.
+// A block of controls under a title (with an optional power dot). No card: the chart separates
+// blocks with hairline rules. A block that is switched off is drawn faded.
 class Panel : public juce::Component
 {
 public:
     Panel (UiContext&, juce::String title, int powerParam = -1);
 
+    bool ruleUnderTitle = false;            // a hairline under the title row
+    bool ruleAtBottom = false;              // a hairline along the bottom edge
+    juce::String number;                    // a section number in front of the title: "01"
+    int titleTop = 0;                       // y of the title row (and the power dot)
+
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;      // right-click: copy or paste the module shown
 
-    static constexpr int kTitleHeight = 26;
-    juce::Rectangle<int> body() const       { return getLocalBounds().withTrimmedTop (kTitleHeight); }
+    static constexpr int kTitleHeight = 24;
+    bool isOn() const                       { return power == nullptr || power->isOn(); }
+    juce::Rectangle<int> body() const       { return getLocalBounds().withTrimmedTop (titleTop + kTitleHeight); }
     int titleRight() const;                 // x where the title text ends
 
     // Column `index` of `count` equal columns across `row`, optionally spanning several.
     static juce::Rectangle<int> cell (juce::Rectangle<int> row, int index, int count, int span = 1);
+
+    // The module this block shows, for Copy and Paste on its right-click menu; none by default.
+    virtual bool shownModule (CnoidalProcessor::Module&, int& /*index*/) const     { return false; }
 
 protected:
     UiContext& ctx;
     juce::String title;
     std::unique_ptr<Toggle> power;
 };
+
+// The right-click menu of a module: copy it to the clipboard, or paste the module copied there
+// into it (an oscillator into an oscillator, an effect only into the same effect). moduleMenu
+// makes it for what `clip` holds, without showing it.
+void showModuleMenu (UiContext&, juce::Component& target, CnoidalProcessor::Module, int index);
+juce::PopupMenu moduleMenu (UiContext&, juce::Component& target, CnoidalProcessor::Module, int index, const juce::String& clip);
 
 } // namespace cnoidal

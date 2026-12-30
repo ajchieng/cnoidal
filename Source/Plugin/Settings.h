@@ -5,6 +5,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <functional>
 #include <map>
 
 namespace cnoidal::settings
@@ -15,6 +16,9 @@ juce::File file();                          // ~/Library/Application Support/Cno
 float windowScale();                        // 1.0 until one has been chosen
 void setWindowScale (float scale);
 
+bool nightChart();                          // the dark palette: false until it has been chosen
+void setNightChart (bool night);
+
 juce::String author();                      // empty until one has been typed
 void setAuthor (const juce::String& name);
 
@@ -22,6 +26,13 @@ void setAuthor (const juce::String& name);
 // with "Learn MIDI controller". Use Plugin/Controllers.h rather than these directly.
 std::map<int, juce::String> controllers();
 void setControllers (const std::map<int, juce::String>& map);
+
+// Changes the assignments as the file holds them now, in one step that no other program using
+// the same file can come between (another host, the standalone application). False if the file
+// could not be written.
+bool updateControllers (const std::function<void (std::map<int, juce::String>&)>& change);
+
+juce::Time lastChanged();                   // when the file was last written, by anyone
 
 // The user manual and the third-party licence texts are built into the plug-in. These write
 // them out next to the settings file, so they can be opened, and return the file; an invalid

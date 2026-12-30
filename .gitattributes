@@ -1,0 +1,4 @@
+# Shell scripts keep Unix line ends on every system, so they still run after a checkout on Windows.
+*.sh text eol=lf
+# The factory bank is packed (Source/Plugin/FactoryBank.h): bytes, never text.
+*.cnobank binary

@@ -30,17 +30,17 @@ namespace
 
 void EditHistory::add (Edit&& edit)
 {
-    const juce::uint32 now = juce::Time::getMillisecondCounter();
+    const juce::uint32 now = this->now();
     edit.time = now;
 
     bool join = false;
-    if (! undoStack.empty())
+    if (! undoStack.empty() && ! edit.compare && ! undoStack.back().compare)
     {
         const Edit& top = undoStack.back();
         const juce::uint32 age = now - top.time;
 
         if (edit.isLoad)
-            join = top.isLoad;                          // browsing presets is one step: undo goes back to where you started
+            join = top.isLoad && top.key == edit.key;   // browsing presets is one step: undo goes back to where you started
         else if (! boundary && ! top.isLoad)
         {
             if (edit.key.isNotEmpty() && edit.key == top.key)
@@ -86,7 +86,7 @@ void EditHistory::hold (bool down) noexcept
 
     // A press starts a new step - unless that very press has just made a change (a control that
     // acts on the click and then goes on being dragged), which the drag then belongs to.
-    if (! down || undoStack.empty() || juce::Time::getMillisecondCounter() - undoStack.back().time > kSameMomentMs)
+    if (! down || undoStack.empty() || now() - undoStack.back().time > kSameMomentMs)
         boundary = true;
 }
 
