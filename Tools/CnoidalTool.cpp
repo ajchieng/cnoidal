@@ -4232,7 +4232,7 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             expect (false, "accessibility: there is a switch on the page (for the screen reader's toggle)");
 
         // A code chip is a button to a screen reader only when pressing it shows something (an
-        // envelope, LFO or sequencer in its panel); the others can only be dragged.
+        // envelope, LFO, sequencer or macro in its panel); the others can only be dragged.
         int chipButtons = 0;
         juce::StringArray idleButtons;
         for (int tab = 0; tab < 2; ++tab)
@@ -4248,7 +4248,8 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
                         return;
                     const int s = chip->source;
                     const bool shows = (s >= cno::ModSrc::Env1 && s <= cno::ModSrc::Env4) || (s >= cno::ModSrc::Lfo1 && s <= cno::ModSrc::Lfo4)
-                                    || (s >= cno::ModSrc::Seq1 && s <= cno::ModSrc::Seq2);
+                                    || (s >= cno::ModSrc::Seq1 && s <= cno::ModSrc::Seq2)
+                                    || (s >= cno::ModSrc::Macro1 && s < cno::ModSrc::Macro1 + cno::kNumMacros);
                     if (tab == 0 && shows && chip->onClick)
                         ++chipButtons;
                     else
