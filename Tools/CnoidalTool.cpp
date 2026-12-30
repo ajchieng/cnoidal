@@ -7829,7 +7829,7 @@ int coverage (const juce::StringArray& args)
     {
         juce::String text = "# Parts of the engine no factory sound uses yet, and expression targets the bank misses.\n"
                             "# Written by `CnoidalTool coverage --write-allowed`; the presets-coverage test fails on any gap not\n"
-                            "# listed here, and on any listed gap that has been filled. Empty since the bank's Phase E.\n";
+                            "# listed here, and on any listed gap that has been filled.\n";
         for (const auto& g : gaps) text << g << "\n";
         return juce::File::getCurrentWorkingDirectory().getChildFile (out).replaceWithText (text) ? 0 : 1;
     }

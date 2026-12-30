@@ -129,8 +129,8 @@ set_tests_properties(presets-code PROPERTIES TIMEOUT 300)
 # Every factory preset still sounds as it did when Tests/reference/presets.json was recorded.
 add_test(NAME presets-reference COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> fingerprint)
 # No part of the engine loses the last sound that used it, no expression share falls below its
-# aim, and the gaps listed in Tests/reference/coverage-gaps.txt (none since the bank's Phase E)
-# are still gaps.
+# aim, and the gaps listed in Tests/reference/coverage-gaps.txt (the rack's thirteen newer
+# effects, which no factory sound uses yet) are still gaps.
 add_test(NAME presets-coverage COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> coverage
                                        --allowed "${CMAKE_SOURCE_DIR}/Tests/reference/coverage-gaps.txt")
 # No two factory sounds are near-copies, by ear or by their settings. What it heard is kept in the

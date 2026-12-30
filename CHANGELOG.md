@@ -148,7 +148,8 @@ The manual's Presets section says what each pack holds.
   are made for MPE, where none were.
 - Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
   now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
-  and 22 of the 66 wavetables went unused.
+  and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are the
+  exception: no factory sound uses them yet.
 - Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
   with vinyl wear, drill and pluggnb sounds and comping chords.
 - The compressed bank inside the plug-in is about 300 KB.
