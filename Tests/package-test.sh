@@ -41,9 +41,13 @@ part() {
     check 'grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" "$files/$bundle/Contents/Resources/Licences.txt" 2> /dev/null' "$p: and carries the licence texts"
 }
 # AppleDouble "._" files in a payload are put back on the user's Mac as attributes of the files
-# beside them (the build machine's provenance mark, say)
+# beside them: quarantine, Finder info, the build's own. The one allowed is com.apple.provenance,
+# which macOS adds to every file written by a process it tracks (a shell started by such an app)
+# and does not let that process remove; pkgbuild records it whatever its options.
+attributes() { python3 -I "$HERE/payload-attributes.py" "$X/$1.pkg/Payload" 2> /dev/null; }
 for p in au vst3 clap app uninstaller; do
-    check '! tar -tf "$X/$p.pkg/Payload" 2> /dev/null | grep -qE "(^|/)\._"' "$p: no AppleDouble (._) files"
+    check 'a="$(attributes $p)" && [ -z "$(grep -vx com.apple.provenance <<< "$a")" ]' \
+          "$p: no file attributes carried to the user's Mac but macOS's provenance mark ($(attributes $p | tr '\n' ' '))"
 done
 part au   "/Library/Audio/Plug-Ins/Components"   "$NAME.component" AU
 part vst3 "/Library/Audio/Plug-Ins/VST3"         "$NAME.vst3"      VST3
