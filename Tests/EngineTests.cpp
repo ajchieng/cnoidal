@@ -1346,6 +1346,49 @@ void sequencers()
     }
 }
 
+// Every macro moves what it is routed to: a voice's filter, and MASTER, which belongs to no
+// voice. (Macros 5 to 8 came in 1.2; with the engine feeding only the first four, nothing else
+// in the tests noticed.)
+void macros()
+{
+    auto engine = std::make_unique<Engine>();
+    const double sr = 48000.0;
+    engine->prepare (sr);
+    engine->setResources (resources());
+
+    // the level of a held note, with the macro at `value` and routed to `dest`
+    const auto level = [&] (int macro, float value, int dest, float amount)
+    {
+        ParamValues p;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[filterParam (0, FltP::On)] = 1.0f;
+        p[filterParam (0, FltP::Cutoff)] = 200.0f;
+        p[filterParam (0, FltP::Res)] = 0.0f;
+        p[pid::Macro1 + macro] = value;
+        engine->params() = p;
+        ModMatrix m;
+        m.add (ModSrc::Macro1 + macro, dest, amount, false);
+        engine->setModMatrix (m);
+        engine->reset();
+        return render (*engine, { on (0, 72) }, (int) (0.4 * sr)).rms ((size_t) (0.2 * sr));
+    };
+
+    for (int macro = 0; macro < kNumMacros; ++macro)
+    {
+        const std::string name = "macro " + std::to_string (macro + 1);
+        const double closed = level (macro, 0.0f, filterParam (0, FltP::Cutoff), 1.0f),
+                     open   = level (macro, 1.0f, filterParam (0, FltP::Cutoff), 1.0f);
+        expect (closed > 1.0e-4 && open > 2.0 * closed, "a macro routed to a voice's filter opens it",
+                name + ": rms " + num (closed) + " at 0, " + num (open) + " at 1");
+
+        const double full = level (macro, 0.0f, pid::MasterVolume, -0.5f),
+                     down = level (macro, 1.0f, pid::MasterVolume, -0.5f);
+        expect (full > 1.0e-4 && down < 0.1 * full, "a macro routed to MASTER turns the whole sound down",
+                name + ": rms " + num (full) + " at 0, " + num (down) + " at 1");
+    }
+    engine->setModMatrix (ModMatrix());
+}
+
 // After a prepare or a reset (a bounce, the host's Reset, the end of a bypass) an effect that is on
 // is on from the first sample: the first note sounds like every later one. Every effect used to
 // fade in over the first 15 ms.
@@ -1462,6 +1505,7 @@ int main (int argc, char** argv)
     tableSwap();
     granularDensity();
     sequencers();
+    macros();
     effectsFromTheStart();
     reverb();
     randomPatches (quick ? 40 : 250);
