@@ -6892,7 +6892,8 @@ int assistCheck (const juce::StringArray& args)
             auto withTags = catalog;
             for (auto& e : withTags)
                 if (e.name == "Init") e.tags = { "hip-hop", "gritty" };
-            const auto byTag = assist::SoundDesigner (nobody, withTags, {}).shortlist ("gritty hiphop beat");
+            const assist::SoundDesigner tagged (nobody, withTags, {});     // (the shortlist points into its copy of the bank: it has to outlive the list)
+            const auto byTag = tagged.shortlist ("gritty hiphop beat");
             expect (! byTag.empty() && byTag.front()->name == "Init", "tags count, hyphens or none");
         }
 
