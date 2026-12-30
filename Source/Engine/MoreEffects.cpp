@@ -676,6 +676,13 @@ void VowelFx::process (float* l, float* r, int n, const float* v, int ramp) noex
 // Grains - up to 32 windowed grains of the last few seconds, started `time` back (give or take the
 // spray), pitched, spread across the sides, fed back. Freeze stops the recording: the grains
 // then play what is held.
+//
+// What is fed back is never louder than the loudest grain read: where the grains overlap so much
+// that their sum outgrows what they read (many grains reading nearly the same place add up in
+// step), the sum is taken as an average of them instead. So each pass round the loop is at most
+// Feedback (90 %) of the last one, and the sound always dies away. (The sum used to be fed back
+// as it is heard: DENSITY 60 and SIZE 500 ms gave a loop gain near 3, and FEEDBACK 50 % a drone
+// that never stopped.)
 // ---------------------------------------------------------------------------------------------
 double GrainsFx::timeSeconds (const float* v, double bpm) noexcept
 {
@@ -744,7 +751,7 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
             }
         }
 
-        float out[2] = { 0.0f, 0.0f };
+        float out[2] = { 0.0f, 0.0f }, weight[2] = { 0.0f, 0.0f };
         for (auto& g : grains)
         {
             if (! g.live) continue;
@@ -753,6 +760,8 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
             const float d = (float) clamp ((float) g.back, 2.0f, (float) cap);
             out[0] += line[0].readCubic (d) * w * g.gl;
             out[1] += line[1].readCubic (d) * w * g.gr;
+            weight[0] += w * g.gl;
+            weight[1] += w * g.gr;
             g.back += (freeze ? 0.0 : 1.0) - step;
             if (++g.age >= g.length) g.live = false;
         }
@@ -761,8 +770,9 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
         blend (mix.next(), dry, wet);
         for (int c = 0; c < 2; ++c)
         {
-            last[c] = out[c] * norm;
-            ch[c][i] = ch[c][i] * dry + last[c] * wet;
+            // fed back: the sum as heard, or the grains' average where that is quieter (see above)
+            last[c] = out[c] * (weight[c] * norm > 1.0f ? 1.0f / weight[c] : norm);
+            ch[c][i] = ch[c][i] * dry + out[c] * norm * wet;
         }
     }
     mix.end (ramp, n);

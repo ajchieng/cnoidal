@@ -1575,6 +1575,30 @@ void newEffects()
                                                              : "Grains: not frozen, they fall silent after the sound stops", num (level));
     }
 
+    // Grains, fed back: however many grains overlap, a burst dies away by 60 dB within the tail the
+    // effect reports. (Many long grains reading nearly the same place used to add up to a loop gain
+    // near 3: FEEDBACK 50 %, DENSITY 60, SIZE 500 ms droned on at +1 dBFS for good.)
+    {
+        struct Setting { float fb, density, size, spray; };
+        for (const Setting s : { Setting { 0.9f, 60.0f, 500.0f, 0.3f }, Setting { 0.9f, 60.0f, 500.0f, 0.0f },
+                                 Setting { 0.5f, 60.0f, 500.0f, 0.3f }, Setting { 0.9f, 30.0f, 200.0f, 0.3f } })
+        {
+            OneEffect e (Fx::Grains);
+            e.v[pid::GrainMix] = 1.0f; e.v[pid::GrainFb] = s.fb; e.v[pid::GrainDensity] = s.density;
+            e.v[pid::GrainSize] = s.size; e.v[pid::GrainSpray] = s.spray;
+            const double tail = FxChain::tailSeconds (e.v.v, e.rack, e.context.bpm);
+            const size_t burst = 24000, end = burst + (size_t) (tail * 48000.0);
+            Audio a = noise ((int) end, 11, 0.5f);
+            std::fill (a.l.begin() + (long) burst, a.l.end(), 0.0f);
+            std::fill (a.r.begin() + (long) burst, a.r.end(), 0.0f);
+            e.run (a);
+            const float loudest = a.peak(), last = a.peak (end - 4800);
+            expect (a.finite() && loudest > 0.05f && last <= 1.0e-3f * loudest, "Grains: fed back, a burst dies away by 60 dB within the tail reported",
+                    "FEEDBACK " + num (s.fb * 100.0f) + " %, DENSITY " + num (s.density) + ", SIZE " + num (s.size) + " ms, SPRAY " + num (s.spray * 100.0f)
+                        + " %: the last 100 ms of " + num (tail) + " s peak " + num (20.0 * std::log10 (last / loudest + 1.0e-12)) + " dB");
+        }
+    }
+
     // Transient: Attack lifts the start of a hit, Sustain lowers its tail
     {
         const auto hit = [] (float attack, float sustain)
