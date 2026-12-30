@@ -13,7 +13,7 @@
     "velocity"
   ],
   "params": {
-    "master_volume": 1.3,
+    "master_volume": 1.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
