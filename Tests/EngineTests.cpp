@@ -1686,6 +1686,130 @@ void newEffects()
     }
 }
 
+// The effects that came with the rack, with what changes from one control tick to the next: a
+// setting moved at every tick glides across the tick instead of jumping where it begins.
+void newEffectsGlide()
+{
+    // Each effect's setting that it glides (its MIX, or what does the most), moved from one end to
+    // the other at every tick (16 samples): the steepest step from one sample to the next where a
+    // tick begins is no steeper than within the ticks. A setting that jumped where each tick
+    // begins would make all of its change there, in one step.
+    struct Glided { int fx, id; float lo, hi; };
+    const Glided glided[] = {
+        { Fx::Stereo, pid::StereoWidth, 0.0f, 2.0f },  { Fx::Tremolo, pid::TremDepth, 0.0f, 1.0f },
+        { Fx::Rotary, pid::RotMix, 0.0f, 1.0f },       { Fx::Tape, pid::TapeMix, 0.0f, 1.0f },
+        { Fx::Lofi, pid::LofiMix, 0.0f, 1.0f },        { Fx::Transient, pid::TransOut, -24.0f, 12.0f },
+        { Fx::Shifter, pid::ShiftMix, 0.0f, 1.0f },    { Fx::Pitch, pid::PitchMix, 0.0f, 1.0f },
+        { Fx::Vowel, pid::VowelMix, 0.0f, 1.0f },      { Fx::Grains, pid::GrainMix, 0.0f, 1.0f },
+        { Fx::Stutter, pid::StutMix, 0.0f, 1.0f },     { Fx::Resonator, pid::ResoMix, 0.0f, 1.0f },
+        { Fx::Spectral, pid::SpecMix, 0.0f, 1.0f } };
+    static_assert (std::size (glided) == Fx::Count - kFxLegacy, "one for each effect that came with the rack");
+    for (const Glided& g : glided)
+    {
+        OneEffect e (g.fx);
+        e.context.playing = true;
+        e.v[pid::StutChance] = 1.0f;                                // (so that the stutter is heard)
+        Audio a;                                                    // (the sides differ, for Stereo)
+        for (int i = 0; i < 72000; ++i)
+        {
+            a.l.push_back (0.5f * (float) std::sin (kTwoPi * 220.0 * i / 48000.0));
+            a.r.push_back (0.5f * (float) std::sin (kTwoPi * 331.0 * i / 48000.0));
+        }
+        for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+        {
+            e.v[g.id] = (pos / kControlBlock) % 2 == 0 ? g.lo : g.hi;
+            FxContext c = e.context;
+            c.ppq = (double) pos * c.bpm / (60.0 * 48000.0);
+            e.chain->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, e.v.v, e.rack, c, kControlBlock);
+        }
+        float atTick = 0.0f, within = 0.0f;
+        for (size_t i = 24000; i < a.l.size(); ++i)
+        {
+            const float step = std::max (std::abs (a.l[i] - a.l[i - 1]), std::abs (a.r[i] - a.r[i - 1]));
+            float& steepest = i % kControlBlock == 0 ? atTick : within;
+            steepest = std::max (steepest, step);
+        }
+        expect (a.finite() && within > 0.0f && atTick <= 1.5f * within, "a setting moved at every tick glides across the tick: no step where it begins",
+                std::string (fxName (g.fx)) + ", " + paramInfo (g.id).name + ": steepest " + num (atTick) + " where a tick begins, "
+                    + num (within) + " within");
+    }
+}
+
+// The effects that came with the rack, played by the engine: what they take from it.
+void newEffectsInTheEngine()
+{
+    const auto engineWith = [] (int fx, ParamValues& p)
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (resources());
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[fxOnParam (fx)] = 1.0f;
+        FxRack one = FxRack::empty();
+        one.slot[one.count++] = (uint8_t) fx;
+        e->setFxRack (one);
+        e->params() = p;
+        e->reset();
+        return e;
+    };
+
+    // Synced, with the song playing: each chunk the effects are given starts where the song is
+    // at its first sample, so Tremolo and Stutter are where the song is at any host block size.
+    // (Given where the chunk ends, they were a chunk late: as much as the host's block, up to a
+    // tick.) Grains, synced, take only the tempo; they are here so that stays so.
+    for (const int fx : { Fx::Tremolo, Fx::Stutter, Fx::Grains })
+    {
+        ParamValues p;
+        p[pid::TremDepth] = 1.0f;
+        p[pid::StutChance] = 1.0f;
+        p[pid::GrainSync] = 1.0f; p[pid::GrainMix] = 1.0f;
+        auto engine = engineWith (fx, p);
+        Transport tr;
+        tr.playing = true; tr.bpm = 120.0; tr.ppq = 2.3;                // (off the beat)
+        const std::vector<Event> events = { on (0, 57), on (12000, 64), off (40000, 57), off (52000, 64) };
+        const int total = 60000;
+        const Audio reference = render (*engine, events, total, 256, tr);
+        for (const int block : { 1, 7 })
+        {
+            engine->reset();
+            const Audio other = render (*engine, events, total, block, tr);
+            float worst = 0.0f;
+            for (size_t i = 0; i < (size_t) total; ++i)
+                worst = std::max ({ worst, std::abs (other.l[i] - reference.l[i]), std::abs (other.r[i] - reference.r[i]) });
+            expect (reference.peak() > 0.01f && worst <= 3.0e-4f * reference.peak(), "synced, with the song playing: the host's block size changes nothing that can be heard",
+                    std::string (fxName (fx)) + ", block " + num (block) + " against 256: differs by "
+                        + num (20.0 * std::log10 (worst / reference.peak() + 1.0e-12)) + " dB of the peak");
+        }
+    }
+
+    // The Resonator, following the keys: with two held, it rings on the newer one, whichever it is.
+    // A and D (110 and 146.8 Hz): neither is near a harmonic of the other's string.
+    for (const bool lowFirst : { true, false })
+    {
+        ParamValues p;
+        p[pid::ResoFollow] = (float) ResoFollow::Keys;
+        p[pid::ResoChord] = (float) ResoChord::Unison;
+        p[pid::ResoMix] = 1.0f;
+        auto engine = engineWith (Fx::Resonator, p);
+        const int older = lowFirst ? 45 : 50, newer = lowFirst ? 50 : 45;
+        const Audio a = render (*engine, { on (0, older), on (9600, newer) }, 9600 + 57600, 256);
+        const auto level = [&a] (double hz)
+        {
+            std::complex<double> sum (0.0, 0.0);
+            const size_t from = 28800, to = a.l.size();
+            for (size_t i = from; i < to; ++i)
+            {
+                const double w = 0.5 - 0.5 * std::cos (kTwoPi * (double) (i - from) / (double) (to - from));
+                sum += w * (double) (a.l[i] + a.r[i]) * std::polar (1.0, -kTwoPi * hz * (double) i / 48000.0);
+            }
+            return std::abs (sum);
+        };
+        const double db = 20.0 * std::log10 (level (440.0 * std::exp2 ((newer - 69) / 12.0)) / (level (440.0 * std::exp2 ((older - 69) / 12.0)) + 1.0e-12));
+        expect (a.finite() && db > 12.0, "Resonator: following the keys, with two held it rings on the newer",
+                "note " + num (older) + " then " + num (newer) + ": the newer's note " + num (db) + " dB above the older's");
+    }
+}
+
 void rack()
 {
     // ---- the data ----
@@ -1897,6 +2021,8 @@ int main (int argc, char** argv)
     effectsFromTheStart();
     rack();
     newEffects();
+    newEffectsGlide();
+    newEffectsInTheEngine();
     reverb();
     randomPatches (quick ? 40 : 250);
 

@@ -323,6 +323,30 @@ void effectsRack()
     other.proc.setStateInformation (saved.getData(), (int) saved.getSize());
     expect (other.proc.patch().fxRack == moved, "a project saved with a rack opens with it: " + ids (other.proc.patch().fxRack));
     expect (rig.play().isEmpty(), "and plays");
+
+    // an effect moved ahead of others: builds before the rack (1.2) play the effects that are on in
+    // the order "fx" gives, so there the rack's effects come in the rack's order
+    {
+        cno::FxRack ahead = moved;
+        int lastOld = -1;
+        for (int i = 0; i < ahead.count; ++i)
+            if (ahead.slot[i] < cno::kFxLegacy) lastOld = i;
+        if (lastOld > 0)
+            std::rotate (ahead.slot, ahead.slot + lastOld, ahead.slot + lastOld + 1);  // (to the front)
+        rig.proc.setFxRack (ahead, "Move Effect");
+        const juce::var saved12 = rig.proc.stateToVar (true);
+        juce::StringArray fx, members, inFx;
+        if (auto* list = saved12["fx"].getArray())
+            for (const auto& f : *list) fx.add (f.toString());
+        for (int i = 0; i < ahead.count; ++i)
+            if (ahead.slot[i] < cno::kFxLegacy) members.add (cno::fxId (ahead.slot[i]));
+        for (const auto& f : fx)
+            if (members.contains (f)) inFx.add (f);
+        juce::StringArray once (fx);
+        once.removeDuplicates (false);
+        expect (lastOld > 0 && rig.proc.patch().fxRack == ahead && fx.size() == cno::kFxLegacy && once.size() == fx.size() && inFx == members,
+                "an effect moved is saved for builds before the rack in its new place: rack " + ids (ahead) + ", for them " + fx.joinIntoString (","));
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
