@@ -163,6 +163,13 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addSpaceSounds (all);
     bank::addMotionSounds (all);
     bank::addCoreII (all);
+    bank::addLowEnd (all);
+    bank::addClubHeavy (all);
+    bank::addEuphoriaNeon (all);
+    bank::addDust (all);
+    bank::addStruckBells (all);
+    bank::addAmbient (all);
+    bank::addCinema (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;

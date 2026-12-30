@@ -438,5 +438,12 @@ void addMotionSounds (Bank&);       // Arp, Sequence, FX, Drums
 // One function per pack, each in its own file in Tools/Bank, called in this order at the end of
 // buildFactoryPresets() in FactoryPresets.cpp.
 void addCoreII (Bank&);             // Tools/Bank/CoreII.cpp: the pilot pack, every category
+void addLowEnd (Bank&);             // Tools/Bank/LowEnd.cpp: subs, booms, analog mono and FM basses
+void addClubHeavy (Bank&);          // Tools/Bank/ClubHeavy.cpp: club chords, heavy leads, growls, techno plucks
+void addEuphoriaNeon (Bank&);       // Tools/Bank/EuphoriaNeon.cpp: trance and synthwave chords, pads, plucks, leads
+void addDust (Bank&);               // Tools/Bank/Dust.cpp: lo-fi and hip-hop chords, pads, plucks, tape and vinyl beds
+void addStruckBells (Bank&);       // Tools/Bank/StruckBells.cpp: bells, chimes and struck plucks
+void addAmbient (Bank&);           // Tools/Bank/Ambient.cpp: slow pads, drones, granular clouds, tuned atmospheres, choirs
+void addCinema (Bank&);            // Tools/Bank/Cinema.cpp: hits, booms, braams, risers, tension beds, sound effects
 
 } // namespace cnoidal::bank

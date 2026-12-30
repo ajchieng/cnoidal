@@ -1,57 +1,9 @@
 # Parts of the engine no factory sound uses yet, and expression targets the bank misses.
 # Written by `CnoidalTool coverage --write-allowed`; the presets-coverage test fails on any gap not
 # listed here, and on any listed gap that has been filled. The list is to be empty after Phase E.
-expression/aftertouch
 expression/mod-wheel
 expression/mpe
 expression/velocity
-filter/Ladder BP12
 sample/Cowbell
-sample/Crash
 sample/Kick
-sample/Kick Punch
 sample/Rim
-sample/Riser
-sample/Sub Boom
-sample/Sub Drop
-sample/Tom High
-sample/Tom Low
-tag/clean
-tag/downtempo
-tag/gritty
-tag/hip-hop
-tag/lo-fi
-tag/long
-tag/smooth
-tag/thin
-wavetable/Band Sweep
-wavetable/Chirp
-wavetable/Clavinet
-wavetable/Clipped Sine
-wavetable/Cnoidal Fold
-wavetable/Donk
-wavetable/Dual Formant
-wavetable/FM 3-2
-wavetable/FM 7-1
-wavetable/FM Cascade
-wavetable/FM Feedback
-wavetable/FM Octave
-wavetable/Harpsichord
-wavetable/High Pass Sweep
-wavetable/Impulse
-wavetable/Muted Horn
-wavetable/Odd Even
-wavetable/Partial Scatter
-wavetable/Phase Distortion
-wavetable/Rectifier
-wavetable/Reso Window
-wavetable/Resonant Square
-wavetable/Sample Hold
-wavetable/Saw Build
-wavetable/Saw Fold
-wavetable/Square Build
-wavetable/Sync Square
-wavetable/Tri to Saw
-wavetable/Triangle Fold
-wavetable/Triangle Sync
-wavetable/Wavefolder
