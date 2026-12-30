@@ -53,6 +53,10 @@ private:
 // peak of 1. Empty when oscillator A plays a sample or grains.
 std::vector<float> oscShape (const Patch& patch, const float* values, int points);
 
+// Whether a sound answers a search: every word, in any order, is somewhere in its name, category,
+// pack, tags, notes or author ("warm pad" finds "Pad Warm").
+bool presetMatches (const PresetInfo& preset, const juce::StringArray& words);
+
 // ---------------------------------------------------------------------------------------------
 // Base for the panels that open over the editor: fades what is behind, closes on Escape or on a
 // click outside the card.
@@ -113,9 +117,15 @@ private:
     const std::vector<float>* shapeFor (int presetIndex);
     static juce::String shapeKey (const PresetInfo&);
 
+    // The index's rows: "All", the categories, then (under a heading) the factory packs.
+    enum class Row { all, category, heading, pack };
+    Row rowKind (int row) const             { return juce::isPositiveAndBelow (row, kinds.size()) ? (Row) kinds[row] : Row::all; }
+
     UiContext& ctx;
-    juce::StringArray categories;           // [0] is "All"
+    juce::StringArray categories;           // the index's rows, as shown: [0] is "All"
+    juce::Array<int> kinds;                 // each row's Row
     juce::Array<int> counts;
+    juce::Array<int> ordinals;              // by preset index: its number among the factory or the user sounds
     juce::Array<int> shownPresets;          // indices into the preset list
     int shownRevision = -1;                 // of the preset list they index
     int category = 0;

@@ -1,5 +1,7 @@
 #include "WavetableFactory.h"
 
+#include <algorithm>
+#include <array>
 #include <complex>
 
 namespace cno
@@ -95,6 +97,99 @@ double vowelGain (const Vowel& v, double freq, double bwScale, double freqScale 
     for (const auto& f : v)
         g += std::pow (10.0, f.db / 20.0) * lorentz ((freq - f.f * freqScale) / (f.bw * bwScale));
     return g;
+}
+
+// ---- cnoidal waves ----------------------------------------------------------------------------
+// The Jacobi elliptic function cn (u | m) and the quarter period K (m), by the arithmetic-
+// geometric mean (Abramowitz and Stegun 16.4 and 17.6). The complement m1 = 1 - m is what is
+// given, so that m can come within 1e-15 of 1, where cn turns into sech and a cnoidal wave into a
+// train of solitons.
+struct Elliptic
+{
+    std::array<double, 40> a {}, c {};
+    int n = 0;
+    double K = kPi / 2.0;
+
+    explicit Elliptic (double m1) noexcept
+    {
+        m1 = std::clamp (m1, 1.0e-15, 1.0);
+        double b = std::sqrt (m1);
+        a[0] = 1.0;
+        c[0] = std::sqrt (1.0 - m1);
+        while (n < 38 && c[(size_t) n] > 1.0e-16)
+        {
+            a[(size_t) n + 1] = 0.5 * (a[(size_t) n] + b);
+            c[(size_t) n + 1] = 0.5 * (a[(size_t) n] - b);
+            b = std::sqrt (a[(size_t) n] * b);
+            ++n;
+        }
+        K = kPi / (2.0 * a[(size_t) n]);
+    }
+
+    double cn (double u) const noexcept
+    {
+        double phi = std::ldexp (a[(size_t) n] * u, n);
+        for (int i = n; i >= 1; --i)
+            phi = 0.5 * (phi + std::asin (std::clamp (c[(size_t) i] / a[(size_t) i] * std::sin (phi), -1.0, 1.0)));
+        return std::cos (phi);
+    }
+
+    // one crest of cn^2 to a cycle, at p = 1/2, and zero at p = 0 and 1 (cn (K) = 0)
+    double crest (double p) const noexcept { const double v = cn (2.0 * K * (p - 0.5)); return v * v; }
+
+    // The crest on a grid of 4096 steps, worked out for one half and mirrored, for shapes that
+    // bend or fold the wave itself: far cheaper than cn at every point of the analysis.
+    std::vector<double> crestGrid() const
+    {
+        constexpr int steps = 4096;
+        std::vector<double> g ((size_t) steps + 1);
+        for (int i = 0; i <= steps / 2; ++i)
+            g[(size_t) i] = g[(size_t) (steps - i)] = crest ((double) i / steps);
+        return g;
+    }
+
+    static double crestAt (const std::vector<double>& g, double p) noexcept      // cubic, periodic
+    {
+        const int n = (int) g.size() - 1;
+        const double x = frac (p) * n;
+        const int i = std::min ((int) x, n - 1);
+        const double f = x - i;
+        const auto at = [&g, n] (int k) { return g[(size_t) (((k % n) + n) % n)]; };
+        const double y0 = at (i - 1), y1 = at (i), y2 = at (i + 1), y3 = at (i + 2);
+        return y1 + 0.5 * f * (y2 - y0 + f * (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3 + f * (3.0 * (y1 - y2) + y3 - y0)));
+    }
+};
+
+// cn^2 straight from its Fourier series: harmonic n has the amplitude n q^n / (1 - q^2n), where q
+// is the nome exp (-pi K' / K) (Abramowitz and Stegun 16.23.2, squared and summed). The constant
+// term and the common factor drop out, because every table is normalised.
+void addCnoidal (Spectrum& sp, double m1)
+{
+    const double K = Elliptic (m1).K, Kc = Elliptic (1.0 - m1).K;
+    const double q = std::exp (-kPi * Kc / K);
+    double qn = 1.0;                                                           // q^(n-1)
+    for (int n = 1; n <= H && (n == 1 || qn > 1.0e-12); ++n)
+    {
+        sp.cosine (n, ((n & 1) ? -1.0 : 1.0) * n * qn / (1.0 - qn * qn * q * q));
+        qn *= q;
+    }
+}
+
+// The two-soliton solution of the Korteweg-de Vries equation u_t + 6 u u_x + u_xxx = 0:
+// u = 2 (ln tau)'' with tau = 1 + E1 + E2 + A E1 E2, Ei = exp (ki (x - ki^2 t)) and
+// A = ((k1 - k2) / (k1 + k2))^2. The taller soliton is the faster: it runs into the smaller one,
+// they merge for a moment, and both come out of it shifted.
+double kdvTwoSoliton (double x, double time, double k1, double k2) noexcept
+{
+    const double lnA = 2.0 * std::log (std::abs (k1 - k2) / (k1 + k2));
+    const double t1 = k1 * (x - k1 * k1 * time), t2 = k2 * (x - k2 * k2 * time);
+    const double top = std::max ({ 0.0, t1, t2, t1 + t2 + lnA });          // every term is scaled by
+    const double e0 = std::exp (-top), e1 = std::exp (t1 - top);               // exp (-top), so nothing
+    const double e2 = std::exp (t2 - top), e12 = std::exp (t1 + t2 + lnA - top); // overflows; u is unchanged
+    const double tau = e0 + e1 + e2 + e12;
+    const double d1 = k1 * e1 + k2 * e2 + (k1 + k2) * e12;
+    const double d2 = k1 * k1 * e1 + k2 * k2 * e2 + (k1 + k2) * (k1 + k2) * e12;
+    return 2.0 * (d2 * tau - d1 * d1) / (tau * tau);
 }
 
 // ---- table definitions ------------------------------------------------------------------------
@@ -243,6 +338,39 @@ const Def defs[] =
     {
         const double r = 1.0 + 15.0 * t;
         sp.fromFunction ([r] (double p) { return std::sin (kTwoPi * r * p) * (1.0 - p); });
+    }, true },
+
+    { "Octave Saw", "Analog", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a saw handing over to a saw an octave up: the tone climbs an octave and stays in tune
+        addSaw (sp, 1.0 - 0.85 * t);
+        for (int k = 1; 2 * k <= H; ++k) sp.sine (2 * k, (0.3 + 1.2 * t) * (2.0 / kPi) * alt (k) / k);
+    } },
+
+    { "Power Stack", "Analog", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a sine root under a saw an octave up, then a saw a twelfth up fading in: a power chord
+        sp.sine (1, 0.7);
+        for (int k = 1; 2 * k <= H; ++k) sp.sine (2 * k, (2.0 / kPi) * alt (k) / k);
+        for (int k = 1; 3 * k <= H; ++k) sp.sine (3 * k, 0.8 * t * (2.0 / kPi) * alt (k) / k);
+    } },
+
+    { "Rectifier", "Analog", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // an octave fuzz: a sine driven harder while its lower half is turned down, cut off
+        // (half-wave) and then folded up (full-wave), where the tone has jumped an octave
+        const double r = 2.0 * t - 1.0, g = 1.0 + 5.0 * t;
+        sp.fromFunction ([r, g] (double p)
+        {
+            const double s = std::tanh (g * std::sin (kTwoPi * p)) / std::tanh (g);
+            return s >= 0.0 ? s : -r * s;
+        });
+    } },
+
+    { "Triangle Sync", "Analog", 128, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double r = 1.0 + 7.0 * t;
+        sp.fromFunction ([r] (double p) { const double q = frac (p * r); return q < 0.5 ? 4.0 * q - 1.0 : 3.0 - 4.0 * q; });
     }, true },
 
     // =========================================== Digital =========================================
@@ -400,6 +528,77 @@ const Def defs[] =
         }
     } },
 
+    { "FM 3-2", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // carrier on the second harmonic, modulator on the third: the sidebands fill in the root
+        const double i = 1.2 + 4.0 * t;
+        sp.fromFunction ([i] (double p) { return std::sin (2.0 * kTwoPi * p + i * std::sin (3.0 * kTwoPi * p)); });
+        sp.sine (1, 0.3);
+    } },
+
+    { "FM 7-2", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a 7 : 2 ratio, a metallic bell, over a root that keeps it in tune
+        const double i = 0.8 + 3.2 * t;
+        sp.fromFunction ([i] (double p) { return std::sin (2.0 * kTwoPi * p + i * std::sin (7.0 * kTwoPi * p)); });
+        sp.sine (1, 0.6);
+    } },
+
+    { "FM Cascade", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double i1 = 0.4 + 2.6 * t, i2 = 3.0 * t;
+        sp.fromFunction ([i1, i2] (double p) { return std::sin (kTwoPi * p + i1 * std::sin (2.0 * kTwoPi * p + i2 * std::sin (3.0 * kTwoPi * p))); });
+    } },
+
+    { "Reso Window", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a resonance restarted every cycle under a triangular window, as phase distortion makes it
+        const double r = 1.0 + 15.0 * t;
+        sp.fromFunction ([r] (double p) { return (1.0 - std::abs (2.0 * p - 1.0)) * std::cos (kTwoPi * r * p); });
+    } },
+
+    { "Data Steps", "Digital", 32, Normalize::Loudness, [] (Spectrum& sp, double, int frame)
+    {
+        // steps from a fixed random stream: a new pattern, and a finer grid, on every frame
+        const int steps = 8 + frame;
+        Rng rng (0xD47Au + (uint32_t) frame * 104729u);
+        std::array<double, 40> v {};
+        for (int i = 0; i < steps; ++i) v[(size_t) i] = 2.0 * rng.uni() - 1.0;
+        sp.fromFunction ([&v, steps] (double p) { return v[(size_t) std::min ((int) (p * steps), steps - 1)]; });
+    } },
+
+    { "Saw Fold", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double g = 1.0 + 11.0 * t;
+        sp.fromFunction ([g] (double p) { return std::sin (0.5 * kPi * g * (2.0 * frac (p + 0.5) - 1.0)); });
+    } },
+
+    { "Chirp", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a sine that sweeps up inside every cycle, faster along the table: a laser zap at audio rate
+        const double b = 16.0 * t * t;
+        sp.fromFunction ([b] (double p) { return std::sin (kTwoPi * (p + b * p * p)) * std::sqrt (std::sin (kPi * p)); });
+    } },
+
+    { "Bitwise", "Digital", 32, Normalize::Loudness, [] (Spectrum& sp, double, int frame)
+    {
+        // bytebeat: 256 steps whose values are bit operations on the step number. A ramp k times
+        // faster, XORed with the step number halved, puts the energy around harmonic k with a
+        // spray of digital grit; k goes up by one on every frame
+        const int k = 1 + frame;
+        sp.fromFunction ([k] (double p)
+        {
+            const int n = std::min ((int) (p * 256.0), 255);
+            return (double) (((n * k) ^ (n >> 1)) & 255) / 127.5 - 1.0;
+        });
+    } },
+
+    { "Clipped Sine", "Digital", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double g = std::pow (2.0, 5.0 * t);
+        sp.fromFunction ([g] (double p) { return std::clamp (g * std::sin (kTwoPi * p), -1.0, 1.0); });
+    } },
+
     // =========================================== Spectral ========================================
     { "Spectral Tilt", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
@@ -490,6 +689,79 @@ const Def defs[] =
             sp.polar (h, std::pow ((double) h, -0.55) * (0.15 + 0.85 * amps.uni()), phases.uni() * kTwoPi);
     } },
 
+    { "Prime Partials", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // the root and its prime-numbered harmonics only, more of them along the table
+        const double top = 3.0 + 125.0 * t * t;
+        sp.sine (1, 1.0);
+        for (int h = 2; h <= 128; ++h)
+        {
+            bool prime = true;
+            for (int d = 2; d * d <= h && prime; ++d) prime = h % d != 0;
+            if (prime) sp.sine (h, alt (h) * std::pow ((double) h, -0.7) * std::clamp ((top - h) / 4.0 + 1.0, 0.0, 1.0));
+        }
+    } },
+
+    { "Fibonacci", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        static const int fib[14] = { 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610 };
+        const double alpha = 1.6 - 1.3 * t;
+        for (int i = 0; i < 14; ++i) sp.sine (fib[i], ((i & 1) ? -1.0 : 1.0) * std::pow ((double) fib[i], -alpha));
+    } },
+
+    { "Odd Bloom", "Spectral", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double c = 1.0 + 60.0 * t * t;
+        sp.sine (1, 0.6);
+        for (int h = 3; h <= 200; h += 2) sp.sine (h, gauss ((h - c) / (2.0 + c / 4.0)) / std::sqrt ((double) h));
+    } },
+
+    { "Even Bloom", "Spectral", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double c = 2.0 + 60.0 * t * t;
+        sp.sine (1, 1.0);
+        for (int h = 2; h <= 200; h += 2) sp.sine (h, gauss ((h - c) / (2.0 + c / 4.0)) / std::sqrt ((double) h));
+    } },
+
+    { "Partial Scatter", "Spectral", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // four sparse random spectra in turn, every harmonic gliding from one to the next
+        constexpr int keys = 4, harmonics = 64;
+        static const auto table = []
+        {
+            std::vector<double> v ((size_t) keys * (harmonics + 1), 0.0);
+            Rng rng (0x5CA7u);
+            for (int k = 0; k < keys; ++k)
+                for (int h = 1; h <= harmonics; ++h)
+                {
+                    const double r = rng.uni();
+                    v[(size_t) k * (harmonics + 1) + (size_t) h] = (h == 1 ? 1.0 : (r > 0.55 ? r : 0.0)) / std::sqrt ((double) h);
+                }
+            return v;
+        }();
+
+        const double x = t * (keys - 1);
+        const int k0 = std::min ((int) x, keys - 2);
+        const double f = smooth01 (x - k0);
+        for (int h = 1; h <= harmonics; ++h)
+            sp.sine (h, alt (h) * mix (table[(size_t) k0 * (harmonics + 1) + (size_t) h],
+                                       table[(size_t) (k0 + 1) * (harmonics + 1) + (size_t) h], f));
+    } },
+
+    { "Metal Cluster", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // four clusters of high harmonics that narrow along the table into ringing points
+        static const double centres[4] = { 17.0, 29.0, 43.0, 61.0 };
+        const double w = 3.0 * std::pow (0.2, t);
+        sp.sine (1, 1.0);
+        for (int h = 2; h <= 120; ++h)
+        {
+            double g = 0.0;
+            for (int i = 0; i < 4; ++i) g += gauss ((h - centres[i]) / w) / (1.0 + i);
+            sp.polar (h, g, 1.7 * h);
+        }
+    } },
+
     // =========================================== Vocal ===========================================
     { "Vowels", "Vocal", 80, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
@@ -520,6 +792,49 @@ const Def defs[] =
         const double f0 = 250.0 * std::pow (14.0, t);
         for (int h = 1; h <= 380; ++h)
             sp.sine (h, alt (h) / h * (0.15 + 3.0 * lorentz ((h * 110.0 - f0) / (f0 / 12.0))));
+    } },
+
+    { "Glottal", "Vocal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // the buzz of the vocal folds before the mouth shapes it (the slope of a Rosenberg pulse):
+        // from a breathy voice, open most of the cycle, to a pressed one that snaps shut
+        const double open = 0.9 - 0.6 * t;                     // the share of the cycle the folds are open
+        const double tp = open * (0.6 + 0.15 * t), tn = open - tp;
+        sp.fromFunction ([tp, tn] (double p)
+        {
+            if (p < tp)       return 0.5 * kPi / tp * std::sin (kPi * p / tp);
+            if (p < tp + tn)  return -0.5 * kPi / tn * std::sin (0.5 * kPi * (p - tp) / tn);
+            return 0.0;
+        });
+    } },
+
+    { "Vowel Shift", "Vocal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // one sharp "ah" with all its formants moved together, from a giant's throat to a child's
+        const double scale = 0.5 * std::pow (3.6, t);
+        for (int h = 1; h <= 380; ++h)
+            sp.sine (h, alt (h) * std::pow ((double) h, -0.6) * (0.04 + vowelGain (vowelA, h * 130.0, 0.9, scale)));
+    } },
+
+    { "Overtone Singer", "Vocal", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a throat-singing drone: an "oo" with one narrow resonance picking out harmonics 4 to 16
+        const double peak = 4.0 + 12.0 * t;
+        for (int h = 1; h <= 200; ++h)
+            sp.sine (h, alt (h) * std::pow ((double) h, -1.0) * (0.25 + vowelGain (vowelU, h * 130.0, 1.4) + 14.0 * gauss ((h - peak) / 0.3)));
+    } },
+
+    { "Hum to Ah", "Vocal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a hummed "m", one low nasal resonance and a gap above it, opening into "ah"
+        const double o = smooth01 (t);
+        for (int h = 1; h <= 300; ++h)
+        {
+            const double f = h * 130.0;
+            const double hum = (1.6 * lorentz ((f - 250.0) / 70.0) + 0.3 * lorentz ((f - 2200.0) / 300.0) + 0.04)
+                             * (1.0 - 0.95 * gauss ((f - 1000.0) / 250.0));
+            sp.sine (h, alt (h) * std::pow ((double) h, -0.7) * mix (hum, 0.04 + vowelGain (vowelA, f, 1.0), o));
+        }
     } },
 
     // =========================================== Instrument ======================================
@@ -618,6 +933,126 @@ const Def defs[] =
             sp.sine (hs[i], sign[i] * std::exp (-i * (1.3 - 1.15 * t)));
     } },
 
+    { "Clavinet", "Instrument", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a struck string read by a pickup near one end: moving the pickup in sweeps its notches
+        // down through the harmonics
+        const double x = 0.06 + 0.24 * t;
+        addPulse (sp, 0.15, 1.0);
+        applyResponse (sp, [x] (int h)
+        {
+            return highpass2 (h / 1.4, 0.8) * std::abs (std::sin (kPi * h * x)) * (1.0 + 0.8 * lorentz ((h * 220.0 - 2200.0) / 700.0));
+        });
+    } },
+
+    { "Harpsichord", "Instrument", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a string plucked near its end and then further in: the harmonics at multiples of the
+        // pluck point drop out, and the top rolls off more along the table
+        const double point = 1.0 / (14.0 - 11.0 * t);
+        for (int h = 1; h <= 300; ++h)
+            sp.sine (h, std::sin (kPi * h * point) / (double) h * std::exp (-h / (90.0 - 60.0 * t)));
+    } },
+
+    { "Clarinet", "Instrument", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a closed pipe: odd harmonics, the even ones creeping in as it is blown into its bright
+        // upper register
+        for (int h = 1; h <= 120; ++h)
+        {
+            const double f = h * 147.0;
+            const double even = (h & 1) ? 1.0 : (f < 1500.0 ? 0.03 + 0.3 * t : 0.1 + 0.6 * t);
+            sp.sine (h, alt (h) * even * std::pow ((double) h, -0.55) * std::exp (-f / (1200.0 + 5000.0 * t)));
+        }
+    } },
+
+    { "Double Reed", "Instrument", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // an oboe's two nasal formants (about 1.1 and 2.9 kHz) sliding down to a bassoon's
+        const double s = std::pow (0.45, t);
+        for (int h = 1; h <= 100; ++h)
+        {
+            const double f = h * 196.0;
+            const double body = 0.12 + 2.0 * lorentz ((f - 1150.0 * s) / (180.0 * s)) + 1.0 * lorentz ((f - 2900.0 * s) / (400.0 * s));
+            sp.sine (h, alt (h) * body * std::pow ((double) h, -0.4) * std::exp (-f / 10000.0));
+        }
+    } },
+
+    { "Muted Horn", "Instrument", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a trumpet through a harmon mute, the hand opening it: a narrow "wah" from 500 Hz to 2.5 kHz
+        const double peak = 500.0 * std::pow (5.0, t);
+        addSaw (sp, 1.0);
+        applyResponse (sp, [peak] (int h) { return lowpass2 (h / 14.0, 0.7) * (0.12 + 3.0 * lorentz ((h * 233.0 - peak) / (peak / 6.0))); });
+    }, true },
+
+    { "Cello", "Instrument", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a bowed string, from over the fingerboard (sul tasto: soft and dark) to close to the
+        // bridge (sul ponticello: glassy, its fundamental faint), through the body's resonances
+        const double alpha = 1.9 - 1.3 * t, lowCut = 4.0 * t;
+        for (int h = 1; h <= 300; ++h)
+        {
+            const double f = h * 98.0;
+            const double body = 1.0 * lorentz ((f - 200.0) / 60.0) + 1.1 * lorentz ((f - 580.0) / 120.0)
+                              + 0.6 * lorentz ((f - 1500.0) / 400.0) + 0.5 * lorentz ((f - 2800.0) / 700.0);
+            const double cut = h / (h + lowCut);
+            sp.sine (h, alt (h) * std::pow ((double) h, -alpha) * (0.45 + body) * cut * cut);
+        }
+    } },
+
+    // Tuned bars and tines ring with partials that are not harmonics; these round them to the
+    // nearest harmonic so the table stays in tune. Both run from the strike to the ring, for an
+    // envelope to sweep.
+    { "Mallet Decay", "Instrument", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a struck bar (about 1 : 3.9 : 9.2 : 16 : 25 : 36): the mallet's spread of high harmonics
+        // dies first, then the bar's partials, the highest soonest, down to the root
+        static const int hs[6] = { 1, 4, 9, 16, 25, 36 };
+        static const double a0[6] = { 1.0, 0.8, 0.6, 0.45, 0.35, 0.25 };
+        for (int i = 0; i < 6; ++i) sp.sine (hs[i], a0[i] * std::exp (-7.0 * t * (hs[i] - 1) / 8.0));
+        Rng rng (0x3A11E7u);
+        const double strike = 0.35 * std::exp (-30.0 * t);
+        for (int h = 2; h <= 80; ++h)
+        {
+            const double r = rng.uni(), ph = rng.uni() * kTwoPi;
+            sp.polar (h, strike * r / std::sqrt ((double) h), ph);
+        }
+    } },
+
+    { "Tine Decay", "Instrument", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a struck tine: a metallic bark of clusters around harmonics 7 and 20 that dies quickly,
+        // over a root and its octave that ring on
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.35 * (0.3 + 0.7 * std::exp (-2.0 * t)));
+        for (int h = 3; h <= 40; ++h)
+            sp.sine (h, alt (h) * (0.9 * gauss ((h - 7.0) / 0.8) * std::exp (-5.0 * t) + 0.5 * gauss ((h - 20.0) / 1.5) * std::exp (-9.0 * t)));
+    } },
+
+    { "Steel Pan", "Instrument", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a pan note is tuned so that its partials fall on the root, octave and twelfth; bright
+        // when struck, mellowing as it rings
+        static const double w[8] = { 1.0, 0.9, 0.55, 0.7, 0.3, 0.35, 0.15, 0.2 };
+        for (int h = 1; h <= 8; ++h) sp.polar (h, w[h - 1] * std::exp (-0.9 * t * (h - 1)), 0.6 * h);
+    } },
+
+    { "Pipe Organ", "Instrument", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a principal pipe; the 4', the 2' and a mixture are drawn in along the table
+        auto pipe = [&sp] (int base, double level)
+        {
+            for (int k = 1; base * k <= 64; ++k) sp.sine (base * k, level * std::pow (0.42, k - 1) * (k == 2 ? 1.6 : 1.0));
+        };
+        pipe (1, 1.0);
+        pipe (2, smooth01 (t * 3.0) * 0.7);
+        pipe (4, smooth01 (t * 3.0 - 1.0) * 0.55);
+        pipe (3, smooth01 (t * 3.0 - 2.0) * 0.35);
+        pipe (6, smooth01 (t * 3.0 - 2.0) * 0.3);
+        pipe (8, smooth01 (t * 3.0 - 2.0) * 0.25);
+    } },
+
     // =========================================== Bass ============================================
     { "Sub Bass", "Bass", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
@@ -668,6 +1103,151 @@ const Def defs[] =
         addSquare (sp, 0.4);
         applyResponse (sp, [hc] (int h) { return lowpass2 (h / hc, 8.0); });
     }, true },
+
+    { "Tube Bass", "Bass", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a sine through a biased, harder-driven stage: one side clips before the other, which
+        // adds even harmonics, warmer than the symmetric Sub Bass
+        const double g = 1.0 + 7.0 * t, b = 0.15 + 0.5 * t;
+        sp.fromFunction ([g, b] (double p) { return std::tanh (g * (std::sin (kTwoPi * p) + b)) - std::tanh (g * b); });
+    } },
+
+    { "Donk", "Bass", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.7);
+        sp.sine (3, 0.15 * t);
+        sp.sine (4, 0.45);
+        sp.sine (6, 0.1 + 0.2 * t);
+        sp.sine (8, 0.15 * t);
+    } },
+
+    { "Talking Bass", "Bass", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        static const Vowel* const seq[] = { &vowelU, &vowelO, &vowelA, &vowelE, &vowelI };
+        const Vowel v = vowelSequence (seq, 5, t);
+        for (int h = 1; h <= 400; ++h)
+            sp.sine (h, alt (h) * std::pow ((double) h, -0.5) * (0.04 + 3.0 * vowelGain (v, h * 55.0, 0.7)));
+        sp.sine (1, 0.5);                                                  // a bass needs its root
+    } },
+
+    // =========================================== Cnoidal =========================================
+    // The waves the synth is named after: the shapes of long water waves in shallow water.
+    { "Cnoidal", "Cnoidal", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // cn^2 (2K (p - 1/2) | m): a sine when m = 0, then sharper crests between flatter troughs
+        // as m nears 1, until each crest is a soliton, sech^2
+        addCnoidal (sp, std::pow (10.0, -13.0 * t));
+    } },
+
+    { "Cnoidal Pair", "Cnoidal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // two crests to a cycle, the second much lower, so the root stays
+        const auto g = Elliptic (std::pow (10.0, -11.0 * t)).crestGrid();
+        sp.fromFunction ([&g] (double p) { return (p < 0.5 ? 1.0 : 0.35) * Elliptic::crestAt (g, 2.0 * p); });
+    } },
+
+    { "Cnoidal Lean", "Cnoidal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a cnoidal wave leaning forward as it nears breaking: a steep front and a long back
+        static const auto g = Elliptic (1.0e-3).crestGrid();
+        const double s = 0.97 * t;
+        sp.fromFunction ([s] (double p) { return Elliptic::crestAt (g, p + s / kTwoPi * (std::sin (kTwoPi * (p - 0.25)) + 1.0)); });
+    } },
+
+    { "Soliton Collision", "Cnoidal", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // two solitons, followed from between them: along the table the taller one catches the
+        // smaller, they merge, and they part again (with copies a cycle either side, so it loops)
+        constexpr double L = 40.0, k1 = 1.2, k2 = 0.9;
+        const double time = -19.0 + 38.0 * t;
+        sp.fromFunction ([time] (double p)
+        {
+            const double x = -0.5 * L + L * p + 0.5 * (k1 * k1 + k2 * k2) * time;
+            return kdvTwoSoliton (x - L, time, k1, k2) + kdvTwoSoliton (x, time, k1, k2) + kdvTwoSoliton (x + L, time, k1, k2);
+        });
+    } },
+
+    { "Soliton Train", "Cnoidal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a hump breaking up into solitons, as the KdV equation makes it: four crests with heights
+        // 1, 9/16, 1/4 and 1/16, each as narrow as its height asks (width ~ 1 / sqrt (height)),
+        // drawing apart along the table, the tallest in front
+        static const double a[4] = { 1.0, 0.5625, 0.25, 0.0625 };
+        sp.fromFunction ([t] (double p)
+        {
+            double y = 0.0;
+            for (int j = 0; j < 4; ++j)
+            {
+                const double x = 0.5 + 0.75 * t * (0.5 - j / 3.0);
+                const double w = (0.012 + 0.06 * (1.0 - t)) / std::sqrt (a[j]);
+                for (int k = -1; k <= 1; ++k)
+                {
+                    const double c = 1.0 / std::cosh ((p - x + k) / w);
+                    y += a[j] * c * c;
+                }
+            }
+            return y;
+        });
+    } },
+
+    { "Cnoidal Fold", "Cnoidal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a sharp cnoidal wave folded back on itself, more along the table
+        static const auto grid = Elliptic (1.0e-6).crestGrid();
+        const double g = 1.0 + 5.0 * t;
+        sp.fromFunction ([g] (double p) { return std::sin (kPi * g * (Elliptic::crestAt (grid, p) - 0.5)); });
+    } },
+
+    // =========================================== Chip ============================================
+    { "Chip Pulse", "Chip", 3, Normalize::Loudness, [] (Spectrum& sp, double, int frame)
+    {
+        // the three pulse widths of an 8-bit sound chip, one to a frame: 12.5 %, 25 % and 50 %
+        static const double duty[3] = { 0.125, 0.25, 0.5 };
+        const double d = duty[std::clamp (frame, 0, 2)];
+        sp.fromFunction ([d] (double p) { return p < d ? 1.0 : -1.0; });
+    } },
+
+    { "Chip Triangle", "Chip", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double levels = std::round (16.0 * std::pow (0.25, t));         // 16 steps, down to 4
+        sp.fromFunction ([levels] (double p)
+        {
+            const double tri = p < 0.5 ? 4.0 * p - 1.0 : 3.0 - 4.0 * p;
+            return (std::floor ((tri * 0.5 + 0.5) * levels * 0.9999) + 0.5) / levels * 2.0 - 1.0;
+        });
+    } },
+
+    { "Chip Saw", "Chip", 32, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        const double levels = std::round (12.0 * std::pow (0.25, t));        // 12 steps, down to 3
+        sp.fromFunction ([levels] (double p) { return (std::floor (p * levels * 0.9999) + 0.5) / levels * 2.0 - 1.0; });
+    } },
+
+    { "Chip Wave", "Chip", 8, Normalize::Loudness, [] (Spectrum& sp, double, int frame)
+    {
+        // 32 steps of 16 levels, as a sound chip's wave channel plays them: one shape to a frame
+        std::array<double, 32> v {};
+        Rng rng (0xC41Bu);
+        for (int i = 0; i < 32; ++i)
+        {
+            const double x = (i + 0.5) / 32.0, s = std::sin (kTwoPi * x);
+            double y = 0.0;
+            switch (frame)
+            {
+                case 0:  y = s; break;
+                case 1:  y = 2.0 * std::sin (kPi * x) - 1.0; break;
+                case 2:  y = 2.0 * x - 1.0; break;
+                case 3:  y = x < 0.25 ? 1.0 : -1.0; break;
+                case 4:  y = std::sin (2.0 * kTwoPi * x) * (x < 0.5 ? 1.0 : 0.4); break;
+                case 5:  y = 0.6 * s + 0.4 * std::sin (2.0 * kTwoPi * x); break;
+                case 6:  y = std::floor (x * 4.0) / 1.5 - 1.0; break;
+                default: y = 2.0 * rng.uni() - 1.0; break;
+            }
+            v[(size_t) i] = std::round ((0.5 + 0.5 * std::clamp (y, -1.0, 1.0)) * 15.0) / 7.5 - 1.0;
+        }
+        sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

@@ -14,9 +14,14 @@ struct PresetInfo
 {
     juce::String name, category, author;
     bool factory = true;
-    juce::String resource;      // factory: name of the embedded file
+    int bankIndex = -1;         // factory: its place in the bank (FactoryBank)
     juce::File file;            // user: the .cnopreset file
     juce::Time modified;        // user: the file's, when the folder was read
+
+    // Factory sounds only (a user preset is listed by its file name, unread):
+    juce::String pack, notes;
+    juce::StringArray tags;
+    std::vector<float> shape;   // oscillator A's wave for the browser; empty for a sample or grains
 
     bool operator== (const PresetInfo& o) const noexcept { return factory == o.factory && name == o.name && category == o.category; }
 };
@@ -33,6 +38,7 @@ public:
     const juce::Array<PresetInfo>& presets() const              { scanOnce(); return list; }
     int revision() const noexcept                               { return listRevision.load(); }    // goes up each time the list is made again
     juce::StringArray categories() const;
+    juce::StringArray packs() const;                            // of the factory sounds, in bank order
 
     // A user preset may carry the same name and category as a factory one; preferUser says which
     // of the two is meant. An empty category matches any.

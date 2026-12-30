@@ -1,6 +1,7 @@
 #include "TextureFactory.h"
 #include "Fft.h"
 
+#include <algorithm>
 #include <complex>
 #include <mutex>
 
@@ -218,6 +219,146 @@ void addStrike (Stereo& s, double lengthSeconds, double brightnessHz, double amp
 }
 
 // -------------------------------------------------------------------------------------------
+// Building blocks for drums and effects: a state-variable filter, band-limited oscillators,
+// shaped noise and falling sine tones.
+// -------------------------------------------------------------------------------------------
+struct Svf    // trapezoidal state-variable filter; band output has unity gain at its peak
+{
+    double ic1 = 0.0, ic2 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0, k = 1.0;
+
+    void set (double hz, double q) noexcept
+    {
+        const double g = std::tan (kPi * std::clamp (hz, 10.0, kRate * 0.48) / kRate);
+        k = 1.0 / q;
+        a1 = 1.0 / (1.0 + g * (g + k));
+        a2 = g * a1;
+        a3 = g * a2;
+    }
+
+    void run (double x, double& low, double& band, double& high) noexcept
+    {
+        const double v3 = x - ic2;
+        const double v1 = a1 * ic1 + a2 * v3;
+        const double v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0 * v1 - ic1;
+        ic2 = 2.0 * v2 - ic2;
+        low = v2;
+        band = k * v1;
+        high = x - k * v1 - v2;
+    }
+
+    double lp (double x) noexcept { double l, b, h; run (x, l, b, h); return l; }
+    double bp (double x) noexcept { double l, b, h; run (x, l, b, h); return b; }
+    double hp (double x) noexcept { double l, b, h; run (x, l, b, h); return h; }
+};
+
+constexpr double kButterworth = 0.70710678;
+
+double polyBlep (double t, double dt) noexcept
+{
+    if (t < dt)        { t /= dt;               return t + t - t * t - 1.0; }
+    if (t > 1.0 - dt)  { t = (t - 1.0) / dt;    return t * t + t + t + 1.0; }
+    return 0.0;
+}
+
+struct BlepOsc
+{
+    double phase = 0.0, dt = 0.0;
+
+    double saw() noexcept
+    {
+        const double v = 2.0 * phase - 1.0 - polyBlep (phase, dt);
+        advance();
+        return v;
+    }
+
+    double square() noexcept
+    {
+        double v = phase < 0.5 ? 1.0 : -1.0;
+        v += polyBlep (phase, dt);
+        v -= polyBlep (std::fmod (phase + 0.5, 1.0), dt);
+        advance();
+        return v;
+    }
+
+    void advance() noexcept { phase += dt; if (phase >= 1.0) phase -= 1.0; }
+};
+
+// Band-passed noise under an envelope. width 0 puts the same noise in both channels, 1 puts
+// independent noise in each.
+template <typename EnvFn>
+void addNoise (Stereo& s, double hpHz, double lpHz, double amp, double width, uint32_t seed, EnvFn&& env)
+{
+    Rng rng (seed);
+    Svf h[2], l[2];
+    for (int c = 0; c < 2; ++c) { h[c].set (hpHz, kButterworth); l[c].set (lpHz, kButterworth); }
+    const double wc = std::sqrt (1.0 - width), wi = std::sqrt (width);
+    for (int i = 0; i < s.size(); ++i)
+    {
+        const double e = amp * env ((double) i / kRate);
+        const double common = rng.bi(), a = rng.bi(), b = rng.bi();
+        s.l[(size_t) i] += (float) (l[0].lp (h[0].hp (wc * common + wi * a)) * e);
+        s.r[(size_t) i] += (float) (l[1].lp (h[1].hp (wc * common + wi * b)) * e);
+    }
+}
+
+// A sine that falls from startHz towards endHz with time constant `sweep`, holds full level
+// for `hold` seconds, then decays with time constant `decay`. drive > 0 saturates it.
+void addDrop (Stereo& s, double startHz, double endHz, double sweep, double hold, double decay, double amp, double drive = 0.0)
+{
+    double ph = 0.0;
+    const double norm = drive > 0.0 ? 1.0 / std::tanh (drive) : 1.0;
+    for (int i = 0; i < s.size(); ++i)
+    {
+        const double t = (double) i / kRate;
+        const double env = t < hold ? 1.0 : std::exp (-(t - hold) / decay);
+        double v = std::sin (ph) * env;
+        if (drive > 0.0) v = std::tanh (drive * v) * norm;
+        s.l[(size_t) i] += (float) (amp * v);
+        s.r[(size_t) i] += (float) (amp * v);
+        ph += kTwoPi * (endHz + (startHz - endHz) * std::exp (-t / sweep)) / kRate;
+        if (ph > kTwoPi) ph -= kTwoPi;
+    }
+}
+
+// A bank of square waves at unrelated pitches, high-passed: the metallic noise of hats,
+// cymbals and cowbells. Mono.
+template <typename EnvFn>
+void addMetal (Stereo& s, const std::vector<double>& freqs, double hpHz, double lpHz, double amp, uint32_t seed, EnvFn&& env)
+{
+    Rng rng (seed);
+    std::vector<BlepOsc> osc;
+    for (double f : freqs) osc.push_back ({ (double) rng.uni(), f / kRate });
+    Svf h1, h2, l1;
+    h1.set (hpHz, kButterworth);
+    h2.set (hpHz, kButterworth);
+    l1.set (lpHz, kButterworth);
+    const double scale = amp / (double) std::max<size_t> (1, freqs.size());
+    for (int i = 0; i < s.size(); ++i)
+    {
+        double sum = 0.0;
+        for (auto& o : osc) sum += o.square();
+        const float v = (float) (l1.lp (h2.hp (h1.hp (sum))) * scale * env ((double) i / kRate));
+        s.l[(size_t) i] += v;
+        s.r[(size_t) i] += v;
+    }
+}
+
+// Adds a short event to a looping texture, wrapping around its end.
+void addWrapped (Stereo& s, int at, float v, double pan, int i)
+{
+    const size_t idx = (size_t) ((at + i) & (s.size() - 1));
+    s.l[idx] += v * (float) std::sqrt (0.5 * (1.0 - pan));
+    s.r[idx] += v * (float) std::sqrt (0.5 * (1.0 + pan));
+}
+
+double smoothstep (double x) noexcept
+{
+    x = std::clamp (x, 0.0, 1.0);
+    return x * x * (3.0 - 2.0 * x);
+}
+
+// -------------------------------------------------------------------------------------------
 // The library
 // -------------------------------------------------------------------------------------------
 const double kC2 = 65.406391, kC3 = 130.812783, kC4 = 261.625565;
@@ -229,9 +370,9 @@ Stereo analogStrings()
     return padSynth (kPadOrder, harmonics (kC3, 22.0, 1.0, [&] (int h, double f) { return formantGain (f, body, 2, 0.35) / h; }), noNoise, 11, 0.9);
 }
 
-Stereo choir (const Formant* fm, int count, uint32_t seed, double breath)
+Stereo choir (const Formant* fm, int count, uint32_t seed, double breath, double f0 = kC3)
 {
-    auto partials = harmonics (kC3, 38.0, 0.9, [&] (int h, double f) { return formantGain (f, fm, count, 0.012) / std::pow ((double) h, 0.75); });
+    auto partials = harmonics (f0, 38.0, 0.9, [&] (int h, double f) { return formantGain (f, fm, count, 0.012) / std::pow ((double) h, 0.75); });
     return padSynth (kPadOrder, partials, [&] (double f) { return breath * formantGain (f, fm, count, 0.01) * std::exp (-f / 9000.0); }, seed, 1.0);
 }
 
@@ -532,6 +673,520 @@ Stereo pluckedString()
     return s;
 }
 
+// ---- more voices ----
+Stereo choirEeh()
+{
+    const Formant fm[] = { { 270.0, 90.0, 1.0 }, { 2300.0, 180.0, 0.35 }, { 3000.0, 220.0, 0.25 }, { 3700.0, 260.0, 0.08 }, { 4950.0, 300.0, 0.02 } };
+    return choir (fm, 5, 24, 0.0012);
+}
+
+Stereo choirEhh()
+{
+    const Formant fm[] = { { 530.0, 100.0, 1.0 }, { 1850.0, 160.0, 0.45 }, { 2500.0, 200.0, 0.2 }, { 3500.0, 260.0, 0.07 }, { 4950.0, 300.0, 0.02 } };
+    return choir (fm, 5, 25, 0.0014);
+}
+
+Stereo choirOhh()
+{
+    const Formant fm[] = { { 450.0, 100.0, 1.0 }, { 800.0, 110.0, 0.5 }, { 2830.0, 200.0, 0.07 }, { 3800.0, 260.0, 0.03 }, { 4950.0, 300.0, 0.01 } };
+    return choir (fm, 5, 26, 0.0012);
+}
+
+Stereo bassChoir()
+{
+    const Formant fm[] = { { 400.0, 80.0, 1.0 }, { 750.0, 100.0, 0.45 }, { 2400.0, 180.0, 0.1 }, { 3300.0, 240.0, 0.04 } };
+    return choir (fm, 4, 27, 0.0010, kC2);
+}
+
+// Two breaths a loop: a soft "oo" in, a longer "ah" out, with a pause between.
+Stereo breath()
+{
+    const Formant ah[] = { { 700.0, 250.0, 1.0 }, { 1200.0, 300.0, 0.6 }, { 2600.0, 400.0, 0.35 }, { 3500.0, 500.0, 0.2 } };
+    const Formant oo[] = { { 350.0, 200.0, 1.0 }, { 900.0, 300.0, 0.4 }, { 2400.0, 400.0, 0.25 }, { 4200.0, 800.0, 0.2 } };
+    auto out = padSynth (kPadOrder, {}, [&] (double f) { return formantGain (f, ah, 4, 0.05) * std::exp (-f / 7000.0); }, 281, 1.0);
+    auto in  = padSynth (kPadOrder, {}, [&] (double f) { return formantGain (f, oo, 4, 0.08) * std::min (1.0, f / 1500.0); }, 282, 1.0);
+    modulate (out, [] (double t, int c)
+    {
+        const double u = std::fmod (2.0 * t + 0.01 * c, 1.0);
+        if (u < 0.42 || u > 0.97) return 0.0;
+        const double w = std::sin (kPi * (u - 0.42) / 0.55);
+        return w * w;
+    });
+    modulate (in, [] (double t, int c)
+    {
+        const double u = std::fmod (2.0 * t + 0.01 * c, 1.0);
+        if (u > 0.38) return 0.0;
+        const double w = std::sin (kPi * u / 0.38);
+        return 0.5 * w * w;
+    });
+    for (int i = 0; i < out.size(); ++i) { out.l[(size_t) i] += in.l[(size_t) i]; out.r[(size_t) i] += in.r[(size_t) i]; }
+    return out;
+}
+
+// Unvoiced vowels, a, i and u, fading into one another three times a loop.
+Stereo whisper()
+{
+    const Formant vowels[3][4] = {
+        { { 800.0, 150.0, 1.0 }, { 1200.0, 170.0, 0.6 }, { 2600.0, 250.0, 0.3 }, { 3500.0, 300.0, 0.15 } },
+        { { 300.0, 120.0, 0.6 }, { 2300.0, 200.0, 1.0 }, { 3000.0, 250.0, 0.6 }, { 3700.0, 300.0, 0.3 } },
+        { { 350.0, 120.0, 1.0 }, { 750.0, 140.0, 0.5 }, { 2500.0, 250.0, 0.15 }, { 3500.0, 300.0, 0.08 } },
+    };
+    Stereo sum (1 << kPadOrder);
+    for (int k = 0; k < 3; ++k)
+    {
+        auto v = padSynth (kPadOrder, {}, [&] (double f)
+        {
+            const double hiss = 0.15 * std::exp (-std::abs (std::log2 (std::max (f, 20.0) / 7000.0)) * 2.0);
+            return formantGain (f, vowels[k], 4, 0.02) + hiss;
+        }, 291 + (uint32_t) k, 1.0);
+        // cos^2 windows a third of a cycle apart always add up to 1.5
+        modulate (v, [k] (double t, int c)
+        {
+            const double w = std::cos (kPi * 3.0 * t - kPi * k / 3.0 + 0.05 * c);
+            return w * w * (0.8 + 0.2 * std::sin (kTwoPi * 5.0 * t));
+        });
+        for (int i = 0; i < sum.size(); ++i) { sum.l[(size_t) i] += v.l[(size_t) i]; sum.r[(size_t) i] += v.r[(size_t) i]; }
+    }
+    return sum;
+}
+
+// ---- more atmospheres ----
+Stereo fire()
+{
+    const int n = 1 << kPadOrder;
+    auto s = padSynth (kPadOrder, {}, [] (double f)
+    {
+        return (f > 25.0 ? 1.0 / (1.0 + std::pow (f / 180.0, 2.0)) : 0.0) + 0.02 * std::exp (-std::abs (std::log2 (std::max (f, 20.0) / 4500.0)) * 1.2);
+    }, 301, 1.0);
+    const auto activity = [] (double t, int c)
+    {
+        return 0.6 + 0.25 * std::sin (kTwoPi * (3.0 * t + 0.1 * c)) + 0.15 * std::sin (kTwoPi * (7.0 * t + 0.3))
+                   + 0.1 * std::sin (kTwoPi * (13.0 * t + 0.7 + 0.2 * c));
+    };
+    modulate (s, activity);
+    normalise (s, 0.05f, 0.5f);
+
+    Rng rng (302);
+    for (int e = 0; e < 2400; ++e)                                               // crackles come in bursts
+    {
+        const int at = (int) (rng.uni() * (float) n);
+        if (rng.uni() > 0.5 * activity ((double) at / n, 0)) continue;
+        const double pan = rng.bi() * 0.8;
+        if (rng.uni() < 0.75f)                                                  // a tick: a few bright samples of noise
+        {
+            const int len = 30 + (int) (rng.uni() * 90.0f);
+            const double amp = 0.02 + 0.3 * std::pow ((double) rng.uni(), 4.0);
+            double prev = 0.0;
+            for (int i = 0; i < len; ++i)
+            {
+                const double x = rng.bi(), hp = x - prev;
+                prev = x;
+                addWrapped (s, at, (float) (amp * hp * std::exp (-7.0 * i / len)), pan, i);
+            }
+        }
+        else                                                                    // a pop: a short, low ring
+        {
+            const int len = 200 + (int) (rng.uni() * 400.0f);
+            const double amp = 0.1 + 0.4 * std::pow ((double) rng.uni(), 3.0);
+            const double w = kTwoPi * (400.0 + 1200.0 * rng.uni()) / kRate;
+            for (int i = 0; i < len; ++i)
+                addWrapped (s, at, (float) (amp * std::sin (w * i) * std::exp (-6.0 * i / len)), pan, i);
+        }
+    }
+    return s;
+}
+
+// Wind that rises and drops away: the higher band only speaks in the gusts.
+Stereo windGusts()
+{
+    auto low  = padSynth (kPadOrder, {}, [] (double f) { return std::exp (-std::abs (std::log2 (std::max (f, 20.0) / 280.0)) * 1.8); }, 311, 1.0);
+    auto high = padSynth (kPadOrder, {}, [] (double f) { return 0.6 * std::exp (-std::abs (std::log2 (std::max (f, 20.0) / 1400.0)) * 2.2); }, 312, 1.0);
+    const auto gust = [] (double t, int c)
+    {
+        const double g = 0.45 + 0.25 * std::sin (kTwoPi * (t + 0.05 * c)) + 0.2 * std::sin (kTwoPi * (2.0 * t + 0.31 + 0.04 * c))
+                       + 0.12 * std::sin (kTwoPi * (4.0 * t + 0.67)) + 0.08 * std::sin (kTwoPi * (7.0 * t + 0.2));
+        return std::clamp (g, 0.05, 1.0);
+    };
+    modulate (low, [&] (double t, int c) { const double g = gust (t, c); return 0.15 + 0.85 * g * g; });
+    modulate (high, [&] (double t, int c) { const double g = gust (t, c); return 1.3 * g * g * g * g; });
+    for (int i = 0; i < low.size(); ++i) { low.l[(size_t) i] += high.l[(size_t) i]; low.r[(size_t) i] += high.r[(size_t) i]; }
+    return low;
+}
+
+// Bubbles ring at a pitch set by their size and glide up as they rise.
+Stereo bubbles()
+{
+    const int n = 1 << kPadOrder;
+    auto s = padSynth (kPadOrder, {}, [] (double f) { return 0.4 / (1.0 + std::pow (std::max (f, 20.0) / 300.0, 2.0)); }, 321, 1.0);
+    normalise (s, 0.02f, 0.3f);
+    Rng rng (322);
+    int at = 0;
+    for (int b = 0; b < 650; ++b)
+    {
+        at = rng.uni() < 0.4f ? at + 240 + (int) (rng.uni() * 1700.0f) : (int) (rng.uni() * (float) n);    // some follow one another
+        const double f0 = 350.0 + 2600.0 * std::pow ((double) rng.uni(), 2.2);
+        const double tau = 0.0035 + 2.2 / f0;
+        const double rise = 0.15 + 0.5 * rng.uni();
+        const double amp = 0.08 + 0.4 * std::pow ((double) rng.uni(), 3.0);
+        const double pan = rng.bi() * 0.7;
+        const int len = (int) (6.0 * tau * kRate);
+        double ph = 0.0;
+        for (int i = 0; i < len; ++i)
+        {
+            const double t = (double) i / kRate;
+            const double attack = std::min (1.0, (double) i / 48.0);                         // 1 ms, so it does not click
+            addWrapped (s, at, (float) (amp * attack * std::exp (-t / tau) * std::sin (ph)), pan, i);
+            ph += kTwoPi * f0 * (1.0 + rise * (double) i / len) / kRate;
+        }
+    }
+    return s;
+}
+
+// Crickets chirping at their own rates over a faint night hiss.
+Stereo nightInsects()
+{
+    const int n = 1 << kPadOrder;
+    auto s = padSynth (kPadOrder, {}, [] (double f)
+    {
+        return 0.002 * std::exp (-std::abs (std::log2 (std::max (f, 20.0) / 3000.0))) + 0.004 / (1.0 + std::pow (std::max (f, 20.0) / 200.0, 2.0));
+    }, 331, 1.0);
+    normalise (s, 0.012f, 0.2f);
+    struct Insect { double carrier; int chirps, pulses; double pulseMs, gapMs, amp, pan; };
+    const Insect insects[] = { { 4600.0, 11, 3, 14.0, 22.0, 0.25, -0.6 }, { 5200.0, 13, 4, 10.0, 18.0, 0.18, 0.5 },
+                               { 4100.0, 8, 2, 20.0, 30.0, 0.2, 0.15 },   { 3800.0, 17, 3, 8.0, 15.0, 0.12, -0.25 },
+                               { 6100.0, 23, 1, 25.0, 0.0, 0.08, 0.8 } };
+    Rng rng (332);
+    for (const auto& in : insects)
+        for (int j = 0; j < in.chirps; ++j)
+        {
+            const int start = j * (n / in.chirps) + (int) (rng.bi() * 0.02f * (float) n / (float) in.chirps);
+            const int len = (int) (in.pulseMs * 0.001 * kRate), gap = (int) (in.gapMs * 0.001 * kRate);
+            for (int p = 0; p < in.pulses; ++p)
+            {
+                const double w = kTwoPi * in.carrier * (1.0 + 0.004 * rng.bi()) / kRate;
+                for (int i = 0; i < len; ++i)
+                {
+                    const double e = std::sin (kPi * i / len);
+                    addWrapped (s, start + p * (len + gap), (float) (in.amp * e * e * std::sin (w * i)), in.pan, i);
+                }
+            }
+        }
+    return s;
+}
+
+// ---- cinematic ----
+Stereo tensionBed()
+{
+    std::vector<Partial> p;
+    const double tones[] = { 1.0, 1.0595, 1.4142, 2.1189 };       // a semitone cluster and a tritone
+    const double level[] = { 1.0, 0.8, 0.6, 0.35 };
+    for (int k = 0; k < 4; ++k)
+        for (int h = 1; h <= 24; ++h)
+        {
+            const double f = kC3 * tones[k] * h;
+            p.push_back ({ f, level[k] / std::pow ((double) h, 1.25), cents (9.0) * f / std::sqrt ((double) h) });
+        }
+    auto s = padSynth (kPadOrder, p, [] (double f) { return 0.0008 * std::exp (-std::abs (std::log2 (std::max (f, 20.0) / 3200.0)) * 2.0); }, 341, 1.0);
+    modulate (s, [] (double t, int c) { return 0.75 + 0.25 * std::sin (kTwoPi * (6.0 * t + 0.1 * c)); });
+    return s;
+}
+
+Stereo impact()
+{
+    Stereo s ((int) (kRate * 4.5));
+    addDrop (s, 95.0, 34.0, 0.09, 0.03, 0.75, 1.0, 2.5);
+    addNoise (s, 60.0, 5000.0, 0.9, 0.5, 351, [] (double t) { return std::exp (-t / 0.035); });
+    addNoise (s, 30.0, 700.0, 0.5, 1.0, 352, [] (double t) { return (1.0 - std::exp (-t / 0.02)) * std::exp (-t / 1.3); });
+    addModes (s, { { 43.0, 0.5, 3.5, -0.3 }, { 61.0, 0.4, 3.0, 0.3 }, { 89.0, 0.3, 2.4, -0.1 }, { 131.0, 0.2, 1.8, 0.2 }, { 187.0, 0.12, 1.3, 0.0 } }, 353);
+    fadeOut (s, 9600);
+    return s;
+}
+
+Stereo subDrop()
+{
+    Stereo s ((int) (kRate * 3.5));
+    addDrop (s, 160.0, 27.0, 0.55, 0.4, 1.2, 1.0, 1.6);
+    fadeOut (s, 9600);
+    return s;
+}
+
+// Noise through a band-pass that climbs five octaves, under a rising tone.
+Stereo riser()
+{
+    constexpr double T = 6.0;
+    Stereo s ((int) (kRate * T));
+    Rng rng (361);
+    Svf bp[2];
+    double ph1 = 0.0, ph2 = 0.0;
+    for (int i = 0; i < s.size(); ++i)
+    {
+        const double t = (double) i / kRate, x = t / T;
+        if ((i & 15) == 0)
+            for (int c = 0; c < 2; ++c)
+                bp[c].set (250.0 * std::pow (32.0, std::pow (x, 1.3)) * (1.0 + (c ? 0.04 : -0.04) * std::sin (kTwoPi * 0.7 * t)), 4.0);
+        const double amp = std::pow (x, 2.2);
+        const double f = 220.0 * std::pow (8.0, x);
+        const double tone = 0.12 * x * x * (std::sin (ph1) + 0.6 * std::sin (ph2));
+        ph1 += kTwoPi * f / kRate;
+        ph2 += kTwoPi * f * 1.4983 / kRate;
+        s.l[(size_t) i] = (float) (amp * bp[0].bp (rng.bi()) + tone);
+        s.r[(size_t) i] = (float) (amp * bp[1].bp (rng.bi()) + tone);
+    }
+    fadeOut (s, 960);
+    return s;
+}
+
+// A decaying wash on C, played backwards so that it swells into the beat.
+Stereo reverseSwell()
+{
+    Stereo s ((int) (kRate * 3.5));
+    addNoise (s, 80.0, 6000.0, 0.6, 1.0, 371, [] (double t) { return std::exp (-t / 0.6); });
+    const double chord[] = { 1.0, 1.4983, 2.0, 2.5198, 3.0 };
+    std::vector<Mode> m;
+    for (int i = 0; i < 5; ++i)
+        for (int k = 0; k < 2; ++k)
+            m.push_back ({ kC3 * chord[i] * (k ? 1.002 : 0.998), 0.25, 3.0 - 0.3 * i, k ? 0.5 : -0.5 });
+    addModes (s, m, 372);
+    std::reverse (s.l.begin(), s.l.end());
+    std::reverse (s.r.begin(), s.r.end());
+    fadeOut (s, 480);
+    return s;
+}
+
+// A rod dragged over metal: stick-slip impulses ringing a bank of inharmonic resonators.
+Stereo metalScrape()
+{
+    Stereo s ((int) (kRate * 4.5));
+    const double freqs[] = { 387.0, 911.0, 1474.0, 2163.0, 2829.0, 3611.0, 4473.0, 5370.0, 6421.0, 7588.0 };
+    constexpr int R = 10;
+    Svf res[R], grit;
+    grit.set (2000.0, kButterworth);
+    Rng rng (381);
+    double slip = 0.0;
+    for (int i = 0; i < s.size(); ++i)
+    {
+        const double t = (double) i / kRate;
+        if ((i & 15) == 0)
+            for (int k = 0; k < R; ++k)
+                res[k].set (freqs[k] * (1.0 + 0.015 * std::sin (kTwoPi * 0.25 * t + k)), 80.0 + 7.0 * k);
+        const double gesture = smoothstep (t / 0.25) * (1.0 - smoothstep ((t - 3.6) / 0.9)) * (0.7 + 0.3 * std::sin (kTwoPi * 0.9 * t));
+        slip += (45.0 + 25.0 * std::sin (kTwoPi * 0.4 * t) + 20.0 * rng.bi()) / kRate;
+        double impulse = 0.0;
+        if (slip >= 1.0) { slip -= 1.0; impulse = 0.5 + 0.5 * rng.uni(); }
+        const double x = gesture * (impulse + 0.25 * rng.bi());
+        double l = 0.0, r = 0.0;
+        for (int k = 0; k < R; ++k)
+        {
+            const double y = res[k].bp (x) * 4.0;
+            const double pan = ((k * 7) % R) / (R - 1.0) * 1.4 - 0.7;
+            l += y * std::sqrt (0.5 * (1.0 - pan));
+            r += y * std::sqrt (0.5 * (1.0 + pan));
+        }
+        const double g = 0.1 * grit.hp (x);
+        s.l[(size_t) i] = (float) (l + g);
+        s.r[(size_t) i] = (float) (r + g);
+    }
+    fadeOut (s, 4800);
+    return s;
+}
+
+// Detuned saws on C2, G2 and C3 through a low-pass that bursts open, then saturated.
+Stereo braam()
+{
+    constexpr double T = 5.0;
+    Stereo s ((int) (kRate * T));
+    struct Voice { double ratio, cents, amp; };
+    const Voice voices[] = { { 0.5, 0.0, 0.7 }, { 1.0, -14.0, 1.0 }, { 1.0, -6.0, 1.0 }, { 1.0, 0.0, 1.0 }, { 1.0, 7.0, 1.0 }, { 1.0, 13.0, 1.0 },
+                             { 1.4983, -8.0, 0.7 }, { 1.4983, 5.0, 0.7 }, { 2.0, -4.0, 0.5 }, { 2.0, 9.0, 0.5 } };
+    constexpr int V = 10;
+    Rng rng (391);
+    for (int c = 0; c < 2; ++c)
+    {
+        BlepOsc osc[V];
+        double total = 0.0;
+        for (int v = 0; v < V; ++v)
+        {
+            const double detune = c ? voices[v].cents : -voices[v].cents;
+            osc[v] = { (double) rng.uni(), kC2 * voices[v].ratio * std::exp2 (detune / 1200.0) / kRate };
+            total += voices[v].amp;
+        }
+        Svf lp;
+        auto& out = c == 0 ? s.l : s.r;
+        for (int i = 0; i < s.size(); ++i)
+        {
+            const double t = (double) i / kRate;
+            if ((i & 7) == 0)
+                lp.set (120.0 + 2600.0 * (1.0 - std::exp (-t / 0.08)) * (0.35 + 0.65 * std::exp (-t / 0.9)), 1.4);
+            double sum = 0.0;
+            for (int v = 0; v < V; ++v) sum += voices[v].amp * osc[v].saw();
+            const double env = (1.0 - std::exp (-t / 0.03)) * (0.85 + 0.15 * std::exp (-t)) * (t < 3.8 ? 1.0 : std::exp (-(t - 3.8) / 0.35));
+            out[(size_t) i] = (float) (std::tanh (1.8 * lp.lp (sum / total)) * env);
+        }
+    }
+    fadeOut (s, 4800);
+    return s;
+}
+
+// ---- drums ----
+Stereo kickDrum()
+{
+    Stereo s ((int) (kRate * 0.9));
+    addDrop (s, 230.0, 48.0, 0.035, 0.02, 0.28, 1.0, 1.5);
+    addNoise (s, 1500.0, 9000.0, 0.35, 0.2, 401, [] (double t) { return std::exp (-t / 0.002); });
+    fadeOut (s, 2400);
+    return s;
+}
+
+Stereo kickPunch()
+{
+    Stereo s ((int) (kRate * 0.75));
+    addDrop (s, 330.0, 58.0, 0.022, 0.01, 0.13, 1.0, 3.0);
+    addNoise (s, 2500.0, 10000.0, 0.5, 0.2, 411, [] (double t) { return std::exp (-t / 0.0015); });
+    fadeOut (s, 2400);
+    return s;
+}
+
+// A long, tuned sub kick: lands on C2, so it plays in tune as a bass.
+Stereo subBoom()
+{
+    Stereo s ((int) (kRate * 2.6));
+    addDrop (s, 190.0, kC2, 0.05, 0.05, 0.9, 1.0, 1.8);
+    addNoise (s, 1500.0, 8000.0, 0.15, 0.2, 421, [] (double t) { return std::exp (-t / 0.002); });
+    fadeOut (s, 4800);
+    return s;
+}
+
+Stereo snareDrum()
+{
+    Stereo s ((int) (kRate * 0.7));
+    addDrop (s, 290.0, 185.0, 0.012, 0.0, 0.07, 0.8, 1.2);
+    addDrop (s, 480.0, 330.0, 0.01, 0.0, 0.045, 0.35);
+    addNoise (s, 1200.0, 9500.0, 0.6, 0.5, 431, [] (double t) { return std::exp (-t / 0.11); });
+    fadeOut (s, 2400);
+    return s;
+}
+
+Stereo snareCrack()
+{
+    Stereo s ((int) (kRate * 0.5));
+    addDrop (s, 380.0, 240.0, 0.01, 0.0, 0.05, 0.7, 2.0);
+    addNoise (s, 2000.0, 12000.0, 0.8, 0.5, 441, [] (double t) { return std::exp (-t / 0.07); });
+    fadeOut (s, 2400);
+    return s;
+}
+
+Stereo clap()
+{
+    Stereo s ((int) (kRate * 0.8));
+    const auto env = [] (double t)
+    {
+        const double at[] = { 0.0, 0.011, 0.023, 0.034 }, amp[] = { 0.8, 0.9, 0.85, 1.0 };
+        double e = 0.0;
+        for (int k = 0; k < 4; ++k) if (t >= at[k]) e += amp[k] * std::exp (-(t - at[k]) / 0.0045);
+        if (t >= 0.034) e += 0.55 * std::exp (-(t - 0.034) / 0.16);
+        return e;
+    };
+    addNoise (s, 900.0, 2800.0, 1.0, 0.7, 451, env);
+    addNoise (s, 2500.0, 9000.0, 0.25, 0.7, 452, env);
+    fadeOut (s, 2400);
+    return s;
+}
+
+const std::vector<double> kHatTones { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
+
+Stereo closedHat()
+{
+    Stereo s ((int) (kRate * 0.3));
+    addMetal (s, kHatTones, 7000.0, 16000.0, 1.0, 461, [] (double t) { return std::exp (-t / 0.022); });
+    addNoise (s, 8000.0, 16000.0, 0.4, 0.6, 462, [] (double t) { return std::exp (-t / 0.018); });
+    fadeOut (s, 1200);
+    return s;
+}
+
+Stereo openHat()
+{
+    Stereo s ((int) (kRate * 1.3));
+    addMetal (s, kHatTones, 7000.0, 16000.0, 1.0, 471, [] (double t) { return std::exp (-t / 0.32); });
+    addNoise (s, 8000.0, 16000.0, 0.4, 0.6, 472, [] (double t) { return std::exp (-t / 0.25); });
+    fadeOut (s, 4800);
+    return s;
+}
+
+Stereo crash()
+{
+    Stereo s ((int) (kRate * 4.0));
+    std::vector<double> tones;
+    for (double f : kHatTones) { tones.push_back (f * 1.47); tones.push_back (f * 2.13); }
+    addMetal (s, tones, 3500.0, 15000.0, 1.0, 481, [] (double t) { return std::exp (-t / 1.1); });
+    addNoise (s, 3000.0, 14000.0, 0.6, 1.0, 482, [] (double t) { return std::exp (-t / 0.8); });
+    fadeOut (s, 9600);
+    return s;
+}
+
+Stereo tomLow()
+{
+    Stereo s ((int) (kRate * 1.3));
+    addDrop (s, 140.0, 92.0, 0.06, 0.0, 0.35, 1.0, 1.2);
+    addDrop (s, 230.0, 150.0, 0.04, 0.0, 0.12, 0.25);
+    addNoise (s, 300.0, 4000.0, 0.15, 0.3, 491, [] (double t) { return std::exp (-t / 0.04); });
+    fadeOut (s, 4800);
+    return s;
+}
+
+Stereo tomHigh()
+{
+    Stereo s ((int) (kRate * 1.0));
+    addDrop (s, 250.0, 170.0, 0.05, 0.0, 0.25, 1.0, 1.2);
+    addDrop (s, 410.0, 280.0, 0.035, 0.0, 0.09, 0.25);
+    addNoise (s, 400.0, 5000.0, 0.15, 0.3, 501, [] (double t) { return std::exp (-t / 0.035); });
+    fadeOut (s, 4800);
+    return s;
+}
+
+Stereo rimShot()
+{
+    Stereo s ((int) (kRate * 0.3));
+    addModes (s, { { 1680.0, 1.0, 0.06, 0.0 }, { 520.0, 0.45, 0.04, 0.0 }, { 3350.0, 0.35, 0.025, 0.0 }, { 2440.0, 0.2, 0.03, 0.0 } }, 511);
+    addNoise (s, 2500.0, 12000.0, 0.5, 0.3, 512, [] (double t) { return std::exp (-t / 0.0015); });
+    fadeOut (s, 1200);
+    return s;
+}
+
+// One shake: a swell of beads striking the shell, each a tiny burst.
+Stereo shaker()
+{
+    Stereo s ((int) (kRate * 0.35));
+    std::vector<float> grains ((size_t) s.size(), 0.0f);
+    Rng rng (521);
+    const auto gesture = [] (double t) { return t < 0.04 ? (t / 0.04) * (t / 0.04) : std::exp (-(t - 0.04) / 0.06); };
+    for (int g = 0; g < 90; ++g)
+    {
+        const double t0 = 0.01 + 0.16 * std::pow ((double) rng.uni(), 0.7);
+        const double a = gesture (t0) * (0.4 + 0.6 * rng.uni());
+        for (int i = (int) (t0 * kRate); i < s.size(); ++i)
+        {
+            const double d = (double) i / kRate - t0;
+            if (d > 0.015) break;
+            grains[(size_t) i] += (float) (a * std::min (1.0, d / 0.0003) * std::exp (-d / 0.0025));
+        }
+    }
+    addNoise (s, 4500.0, 13000.0, 1.0, 0.5, 522, [&] (double t)
+    {
+        const int i = std::min ((int) (t * kRate), s.size() - 1);
+        return gesture (t) * 0.35 + (double) grains[(size_t) i];
+    });
+    fadeOut (s, 1200);
+    return s;
+}
+
+Stereo cowbell()
+{
+    Stereo s ((int) (kRate * 0.8));
+    addMetal (s, { 540.0, 800.0 }, 350.0, 5000.0, 1.0, 531, [] (double t) { return 0.55 * std::exp (-t / 0.012) + 0.45 * std::exp (-t / 0.2); });
+    fadeOut (s, 2400);
+    return s;
+}
+
 struct Def
 {
     FactorySampleInfo info;
@@ -552,11 +1207,28 @@ const Def kDefs[] = {
     { { "Choir Aah",      "Voices",      48.0f, true }, choirAah,      false },
     { { "Choir Ooh",      "Voices",      48.0f, true }, choirOoh,      false },
     { { "Vocal Mist",     "Voices",      48.0f, true }, vocalMist,     false },
+    { { "Choir Eeh",      "Voices",      48.0f, true }, choirEeh,      false },
+    { { "Choir Ehh",      "Voices",      48.0f, true }, choirEhh,      false },
+    { { "Choir Ohh",      "Voices",      48.0f, true }, choirOhh,      false },
+    { { "Bass Choir",     "Voices",      36.0f, true }, bassChoir,     false },
+    { { "Breath",         "Voices",      60.0f, true }, breath,        false },
+    { { "Whisper",        "Voices",      60.0f, true }, whisper,       false },
     { { "Air",            "Atmospheres", 60.0f, true }, air,           false },
     { { "Wind",           "Atmospheres", 60.0f, true }, wind,          false },
     { { "Ocean",          "Atmospheres", 60.0f, true }, ocean,         false },
     { { "Rain",           "Atmospheres", 60.0f, true }, rain,          false },
     { { "Vinyl",          "Atmospheres", 60.0f, true }, vinyl,         false },
+    { { "Fire",           "Atmospheres", 60.0f, true }, fire,          false },
+    { { "Wind Gusts",     "Atmospheres", 60.0f, true }, windGusts,     false },
+    { { "Bubbles",        "Atmospheres", 60.0f, true }, bubbles,       false },
+    { { "Night Insects",  "Atmospheres", 60.0f, true }, nightInsects,  false },
+    { { "Tension Bed",    "Cinematic",   48.0f, true }, tensionBed,    false },
+    { { "Impact",         "Cinematic",   60.0f, false }, impact,       true },
+    { { "Sub Drop",       "Cinematic",   60.0f, false }, subDrop,      true },
+    { { "Riser",          "Cinematic",   60.0f, false }, riser,        true },
+    { { "Reverse Swell",  "Cinematic",   48.0f, false }, reverseSwell, true },
+    { { "Metal Scrape",   "Cinematic",   60.0f, false }, metalScrape,  true },
+    { { "Braam",          "Cinematic",   36.0f, false }, braam,        true },
     { { "Felt Piano",     "Keys",        60.0f, false }, feltPiano,    true },
     { { "Bell",           "Keys",        60.0f, false }, bell,         true },
     { { "Music Box",      "Keys",        72.0f, false }, musicBox,     true },
@@ -564,6 +1236,20 @@ const Def kDefs[] = {
     { { "Marimba",        "Keys",        60.0f, false }, marimba,      true },
     { { "Glass Hit",      "Keys",        72.0f, false }, glassHit,     true },
     { { "Plucked String", "Keys",        60.0f, false }, pluckedString, true },
+    { { "Kick",           "Drums",       60.0f, false }, kickDrum,     true },
+    { { "Kick Punch",     "Drums",       60.0f, false }, kickPunch,    true },
+    { { "Sub Boom",       "Drums",       36.0f, false }, subBoom,      true },
+    { { "Snare",          "Drums",       60.0f, false }, snareDrum,    true },
+    { { "Snare Crack",    "Drums",       60.0f, false }, snareCrack,   true },
+    { { "Clap",           "Drums",       60.0f, false }, clap,         true },
+    { { "Closed Hat",     "Drums",       60.0f, false }, closedHat,    true },
+    { { "Open Hat",       "Drums",       60.0f, false }, openHat,      true },
+    { { "Crash",          "Drums",       60.0f, false }, crash,        true },
+    { { "Tom Low",        "Drums",       60.0f, false }, tomLow,       true },
+    { { "Tom High",       "Drums",       60.0f, false }, tomHigh,      true },
+    { { "Rim",            "Drums",       60.0f, false }, rimShot,      true },
+    { { "Shaker",         "Drums",       60.0f, false }, shaker,       true },
+    { { "Cowbell",        "Drums",       60.0f, false }, cowbell,      true },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));

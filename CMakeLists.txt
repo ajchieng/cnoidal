@@ -113,7 +113,8 @@ cnoidal_add_engine(cnoidal_engine)
 # Assets
 # ---------------------------------------------------------------------------------------------
 include(cmake/Licences.cmake)
-file(GLOB_RECURSE CNOIDAL_PRESET_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Presets/*.cnopreset")
+# The factory presets go in as one compressed bank (Source/Plugin/FactoryBank.h), which
+# `CnoidalTool presets Assets/Presets` writes together with the .cnopreset files kept for review.
 juce_add_binary_data(CnoidalAssets
     NAMESPACE CnoidalAssets
     HEADER_NAME CnoidalAssets.h
@@ -127,7 +128,7 @@ juce_add_binary_data(CnoidalAssets
         Assets/Fonts/IBMPlexMono-SemiBold.ttf
         "Assets/Manual/Cnoidal Manual.html"
         "${CNOIDAL_LICENCES_FILE}"
-        ${CNOIDAL_PRESET_FILES})
+        Assets/Bank/factory.cnobank)
 set_target_properties(CnoidalAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ---------------------------------------------------------------------------------------------

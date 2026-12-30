@@ -372,7 +372,7 @@ namespace
 const juce::StringArray& soundCategories()
 {
     static const juce::StringArray list { "Pad", "Bass", "Lead", "Drums", "Keys", "Pluck", "FX", "Texture",
-                                          "Arp", "Bells", "Sequence", "Vocal", "Brass", "Strings" };
+                                          "Arp", "Bells", "Sequence", "Vocal", "Brass", "Strings", "Chords", "Cinematic" };
     return list;
 }
 

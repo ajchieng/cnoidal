@@ -88,6 +88,13 @@ juce::var Patch::toVar (const float* values) const
     set (root, "author", author);
     set (root, "category", category);
     if (notes.isNotEmpty()) set (root, "notes", notes);
+    if (pack.isNotEmpty()) set (root, "pack", pack);
+    if (! tags.isEmpty())
+    {
+        juce::Array<juce::var> words;
+        for (const auto& t : tags) words.add (t);
+        set (root, "tags", words);
+    }
 
     // parameters: numbers, except choices (stored by name, so the lists can grow) and switches
     juce::var params = object();
@@ -229,6 +236,12 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     patch.author = data.getProperty ("author", "").toString();
     patch.category = data.getProperty ("category", "User").toString();
     patch.notes = data.getProperty ("notes", "").toString();
+    if (const juce::var& p = data["pack"]; p.isString())
+        patch.pack = p.toString().substring (0, 64);
+    if (auto* words = data["tags"].getArray())
+        for (const auto& w : *words)
+            if (w.isString() && w.toString().isNotEmpty() && w.toString().length() <= kMaxTagLength && patch.tags.size() < kMaxTags)
+                patch.tags.addIfNotAlreadyThere (w.toString());
 
     if (auto* params = data["params"].getDynamicObject())
     {
@@ -405,7 +418,7 @@ namespace
 
 bool Patch::sameAs (const Patch& o) const noexcept
 {
-    if (name != o.name || author != o.author || category != o.category || notes != o.notes)
+    if (name != o.name || author != o.author || category != o.category || notes != o.notes || pack != o.pack || tags != o.tags)
         return false;
     if (! same (matrix, o.matrix) || ! same (fxOrder, o.fxOrder) || userTables != o.userTables)
         return false;
@@ -426,6 +439,8 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     if (from.author != to.author)       target.author = to.author;
     if (from.category != to.category)   target.category = to.category;
     if (from.notes != to.notes)         target.notes = to.notes;
+    if (from.pack != to.pack)           target.pack = to.pack;
+    if (from.tags != to.tags)           target.tags = to.tags;
     if (! same (from.matrix, to.matrix))    target.matrix = to.matrix;
     if (! same (from.fxOrder, to.fxOrder))  target.fxOrder = to.fxOrder;
 

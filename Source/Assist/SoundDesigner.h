@@ -18,6 +18,8 @@ struct CatalogEntry
 {
     juce::String name, category, notes;
     Sound sound;
+    juce::String pack;
+    juce::StringArray tags;
 };
 
 // What playing a sound offline showed.
@@ -87,9 +89,16 @@ public:
     // stage: "start" (choosing a starting point), "write" (writing the changes) or "repair".
     using Progress = std::function<void (const juce::String& stage, const juce::String& replySoFar)>;
 
-    // Has the model read the fixed part of every request (the reference and the factory sounds),
-    // so that the first real request does not have to wait for it. A server keeps what it read.
+    // Has the model read the fixed part of every request (the reference), so that the first real
+    // request does not have to wait for it. A server keeps what it read.
     ModelReply warmUp();
+
+    // The factory sounds a new request is offered to start from: the kShortlist that share the
+    // most words with it (in name, category, tags, notes and pack), the rest of the places taken
+    // by one sound of each category in turn, and Init. The whole bank would make every request
+    // tens of thousands of words long.
+    std::vector<const CatalogEntry*> shortlist (const juce::String& request) const;
+    static constexpr int kShortlist = 30;
 
     // One request. With no sound yet it first picks a factory sound to start from.
     Turn ask (const juce::String& request, const Progress& progress = {});
