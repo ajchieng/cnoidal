@@ -2,8 +2,4 @@
 # Written by `CnoidalTool coverage --write-allowed`; the presets-coverage test fails on any gap not
 # listed here, and on any listed gap that has been filled. The list is to be empty after Phase E.
 expression/mod-wheel
-expression/mpe
 expression/velocity
-sample/Cowbell
-sample/Kick
-sample/Rim

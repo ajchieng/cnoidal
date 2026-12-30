@@ -447,5 +447,7 @@ void addAmbient (Bank&);           // Tools/Bank/Ambient.cpp: slow pads, drones,
 void addCinema (Bank&);            // Tools/Bank/Cinema.cpp: hits, booms, braams, risers, tension beds, sound effects
 void addMotionArps (Bank&);        // Tools/Bank/MotionArps.cpp: arpeggios, step-sequenced patterns, pads that move in time
 void addHipHopRnB (Bank&);         // Tools/Bank/HipHopRnB.cpp: hip-hop and R&B: pure vinyl pads, drill, pluggnb
+void addLeadsExpressive (Bank&);   // Tools/Bank/LeadsExpressive.cpp: mono and gliding leads and plucks, most of them MPE
+void addDrumsLab (Bank&);          // Tools/Bank/DrumsLab.cpp: hip-hop drums on the sampled kit, and drum patterns
 
 } // namespace cnoidal::bank
