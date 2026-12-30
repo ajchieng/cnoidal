@@ -106,6 +106,10 @@ The manual's Presets section says what each pack holds.
   packs were listened to sound by sound: 22 were dropped and others renamed or reworked. The
   first 21 Hip-Hop & R&B sounds were heard too; the other 92 new sounds have not been listened
   to yet. Not tried in a host.
+- ASK's thirteen scored requests met 33 of 35 expectations with the larger bank, against 35 and
+  34 in the two runs before (one run, and runs differ). One miss started from a new sound: a
+  "glassy bell" begun from Golden Chime came out holding its level instead of fading. In the
+  other, "fade in over two seconds", the model planned a slower attack and changed nothing.
 
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
