@@ -498,6 +498,7 @@ void scala()
 {
     const auto tuningOf = [] (const std::string& scl, const std::string& kbm, std::string& error)
     {
+        error.clear();
         Scale scale;
         KeyMap map = KeyMap::standard();
         Tuning t;
@@ -555,6 +556,28 @@ void scala()
         expect (! parseKeyMap ("12\n0\n127\n60\n", map, error), "a mapping that stops short is refused", error);
         expect (! parseKeyMap ("12\n0\n200\n60\n69\n440.0\n12\n", map, error), "a mapping with a key beyond 127 is refused", error);
         expect (! parseKeyMap ("0\n0\n127\n60\n69\n-440\n0\n", map, error), "a mapping with a frequency below zero is refused", error);
+    }
+
+    // a scale whose notes are too far apart to play as the file says is refused, with the reason;
+    // a scale of few notes, whose keys run past hearing at the ends of the keyboard, is not
+    {
+        const auto [huge, t1] = tuningOf ("huge\n 1\n1.e308\n", "", error);
+        expect (! huge && error.find ("no pitch") != std::string::npos, "a scale with a period of 1e308 cents is refused", error);
+        const auto [tiny, t2] = tuningOf ("tiny\n 1\n1/99999999999999999999\n", "", error);
+        expect (! tiny && error.find ("can be played") != std::string::npos, "a scale with a step of 1/99999999999999999999 is refused", error);
+        const auto [low, t3] = tuningOf ("twelve\n 1\n100.0\n", "0\n0\n127\n60\n69\n0.0001\n0\n", error);
+        expect (! low && error.find ("can be played") != std::string::npos, "a mapping whose reference is 0.0001 Hz is refused", error);
+
+        const auto [five, t5] = tuningOf ("five\n 5\n240.0\n480.0\n720.0\n960.0\n2/1\n", "", error);
+        expect (five && std::abs (t5.pitch[65] - 72.0f) < 1.0e-4f && std::abs (t5.pitch[55] - 48.0f) < 1.0e-4f
+                 && std::abs (t5.pitch[0] - Tuning::lowest) < 1.0e-4f && std::abs (t5.pitch[127] - Tuning::highest) < 1.0e-4f,
+                "five equal steps to the octave: read, with the keys past hearing held at the edge", error);
+        const auto [six, t6] = tuningOf ("whole tone\n 6\n200.0\n400.0\n600.0\n800.0\n1000.0\n2/1\n", "", error);
+        expect (six && std::abs (t6.pitch[66] - 72.0f) < 1.0e-4f && std::abs (t6.pitch[127] - Tuning::highest) < 1.0e-4f,
+                "a whole-tone scale is read", error);
+        const auto [one, t7] = tuningOf ("octaves\n 1\n2/1\n", "", error);
+        expect (one && std::abs (t7.pitch[61] - 72.0f) < 1.0e-4f && std::abs (t7.pitch[59] - 48.0f) < 1.0e-4f,
+                "a scale of one note, an octave a key, is read", error);
     }
 
     // a mapping of the white keys onto a scale of seven notes: the black keys are silent

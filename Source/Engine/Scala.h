@@ -46,7 +46,8 @@ bool parseScale (const std::string& text, Scale& out, std::string& error);
 bool parseKeyMap (const std::string& text, KeyMap& out, std::string& error);
 
 // The pitch of every key. false (and `error`) when the mapping cannot be used with this scale:
-// its reference key plays nothing, or it names a degree the scale does not have.
+// its reference key plays nothing, or it names a degree the scale does not have; or when the
+// scale gives a key no pitch, or the keys near the reference key pitches that cannot be played.
 bool makeTuning (const Scale& scale, const KeyMap& map, Tuning& out, std::string& error);
 
 // Scales that come with Cnoidal, as .scl text, for the tuning menu.

@@ -1,5 +1,6 @@
 #include "Scala.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -225,14 +226,47 @@ bool makeTuning (const Scale& scale, const KeyMap& map, Tuning& out, std::string
     }
     const double referencePitch = 69.0 + 12.0 * std::log2 (map.frequency / 440.0);
 
+    // Refused: a scale that gives a key no pitch at all (a period of 1e308 cents), or puts a key
+    // near the reference key beyond what the voices can play (a step of 1/99999999999999999999,
+    // a reference of 0.0001 Hz). It could not be played as the file says. Near is within one
+    // round of the scale or the mapping, and at most an octave of keys, either side. Further out,
+    // a scale of few notes played a note a key (five to the octave, say) runs past hearing at both
+    // ends of the keyboard: those keys are held at the edge of what can be played, as inaudible
+    // there as where the scale puts them.
+    const long long cycle = map.size > 0 ? (long long) map.size : steps;
+    const int nearby = (int) std::min (12LL, cycle);
+    const auto midiNote = [] (double pitch)
+    {
+        char text[32];
+        std::snprintf (text, sizeof (text), "%.5g", pitch);
+        return std::string (text);
+    };
+
     Tuning t;
     int sounding = 0;
     for (int key = 0; key < 128; ++key)
     {
         const double cents = keyCents (key, plays);
         t.silent[key] = ! plays || key < map.first || key > map.last;
-        t.pitch[key] = t.silent[key] ? (float) key : (float) (referencePitch + (cents - referenceCents) / 100.0);
-        sounding += t.silent[key] ? 0 : 1;
+        if (t.silent[key])
+        {
+            t.pitch[key] = (float) key;
+            continue;
+        }
+        const double pitch = referencePitch + (cents - referenceCents) / 100.0;
+        if (! std::isfinite (pitch))
+        {
+            error = "The scale's notes are too far apart: MIDI key " + std::to_string (key) + " gets no pitch at all.";
+            return false;
+        }
+        if (std::abs (key - map.reference) <= nearby && (pitch < (double) Tuning::lowest || pitch > (double) Tuning::highest))
+        {
+            error = "The tuning puts MIDI key " + std::to_string (key) + " at note " + midiNote (pitch) + ", and only notes "
+                  + midiNote (Tuning::lowest) + " to " + midiNote (Tuning::highest) + " can be played.";
+            return false;
+        }
+        t.pitch[key] = (float) std::clamp (pitch, (double) Tuning::lowest, (double) Tuning::highest);
+        ++sounding;
     }
     if (sounding == 0)
     {
