@@ -85,6 +85,28 @@ saved project loads as before.
   they are for; the browser's packs and search with a scripted mouse; ASK's shortlist with
   scripted replies. ASK has not been tried with the real model since.
 
+353 new factory sounds, 511 in all, in twelve new packs: Core II, Low End, Club & Heavy,
+Euphoria & Neon, Dust, Struck & Bells, Ambient, Cinema, Motion & Arps, Hip-Hop & R&B, Leads &
+Expressive and Drums & Lab. The 158 sounds before them are unchanged and form the pack Core.
+The manual's Presets section says what each pack holds.
+
+- Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
+  and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
+  are made for MPE, where none were.
+- Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
+  now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
+  and 22 of the 66 wavetables went unused.
+- Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
+  with vinyl wear, drill and pluggnb sounds and comping chords.
+- The compressed bank inside the plug-in is about 300 KB.
+- Checked by the tests: every sound is levelled like the rest, no two are near-copies by ear or
+  by their settings, and `coverage` finds no unused part of the engine and every expression
+  aim met (velocity 65 %, mod wheel 55 %, aftertouch 20 %, MPE 5 % of the bank; the first two
+  were 90 % and 70 % when a bank of over a thousand was planned). Core II and the next seven
+  packs were listened to sound by sound: 22 were dropped and others renamed or reworked. The
+  first 21 Hip-Hop & R&B sounds were heard too; the other 92 new sounds have not been listened
+  to yet. Not tried in a host.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.

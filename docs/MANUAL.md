@@ -633,6 +633,27 @@ and whose tags say techno. Clicking a preset loads it at once so you can play it
 CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
+**The factory sounds.** 511 sounds in 13 packs. Every sound outside Core also carries tags: its
+genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
+the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
+lists those sounds.
+
+| Pack | Sounds | What is in it |
+| --- | --- | --- |
+| Core | 158 | The first sounds, in every category |
+| Core II | 46 | More of every category |
+| Low End | 47 | Subs, booms, analog mono and FM basses, a bass sequence |
+| Club & Heavy | 19 | House, techno and garage chords, drum and bass and dubstep leads, growling basses |
+| Euphoria & Neon | 25 | Trance and synthwave chords, pads, plucks and leads |
+| Dust | 23 | Lo-fi chords and plucks, warbling pads, vinyl beds |
+| Struck & Bells | 26 | Mallets, glass, FM bells, struck and plucked tones |
+| Ambient | 27 | Evolving pads, drones, granular textures, voices |
+| Cinema | 27 | Hits, braams, risers, impacts, tension beds |
+| Motion & Arps | 27 | Step sequences, rhythmic pads, arpeggiator patches |
+| Hip-Hop & R&B | 43 | Pure, nearly dry pads with vinyl wear, drill and pluggnb sounds, comping chords, effects for the turns of a beat |
+| Leads & Expressive | 27 | Gliding, talking and pure leads, most played with aftertouch or MPE |
+| Drums & Lab | 16 | One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns |
+
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 
 **Saving.** Click SAVE, give the sound a name and a category (pick one from the list or type a

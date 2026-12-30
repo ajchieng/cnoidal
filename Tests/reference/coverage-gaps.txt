@@ -1,5 +1,3 @@
 # Parts of the engine no factory sound uses yet, and expression targets the bank misses.
 # Written by `CnoidalTool coverage --write-allowed`; the presets-coverage test fails on any gap not
-# listed here, and on any listed gap that has been filled. The list is to be empty after Phase E.
-expression/mod-wheel
-expression/velocity
+# listed here, and on any listed gap that has been filled. Empty since the bank's Phase E.

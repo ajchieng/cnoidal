@@ -39,7 +39,8 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
 - **Eleven effects** in any order: distortion (9 types), filter, hyper / dimension, chorus,
   flanger, phaser, delay, reverb, EQ, compressor, multiband compressor. Master limiter.
 - **MPE**, poly aftertouch, mono and legato modes with glide, 1x / 2x / 4x oversampling.
-- **158 factory presets** in 15 categories, with a searchable browser.
+- **511 factory presets** in 17 categories and 13 packs, tagged, with a browser that searches
+  names, tags and notes.
 - **Undo and redo** for everything done to a sound, including loading a preset by accident.
 - **MIDI learn**: right-click any control and move a knob on your controller.
 - **ASK**: type a description ("warm pad that opens slowly") and a language model running on
