@@ -71,7 +71,7 @@ scripts/bootstrap.sh
 scripts/build.sh
 ```
 
-`bootstrap.sh` downloads JUCE 8.0.13 and clap-juce-extensions into the project folder (both are
+`bootstrap.sh` downloads JUCE 8.0.18-security and clap-juce-extensions into the project folder (both are
 git-ignored), each at a pinned commit. Run again, it checks that both are still exactly those
 commits, with their submodules and no local changes, and stops if not (`--check` only checks). `build.sh` builds all four formats into
 `build/Cnoidal_artefacts/Release` and runs the tests.

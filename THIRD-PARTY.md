@@ -7,7 +7,7 @@ with the latter. The IBM Plex font files are in `Assets/Fonts`.
 
 | Component | Used for | Licence |
 | --- | --- | --- |
-| [JUCE](https://juce.com) 8.0.13 | plug-in formats, windows, drawing, audio file reading | AGPLv3 or the commercial JUCE licence (`JUCE/LICENSE.md`); Cnoidal uses the AGPLv3 |
+| [JUCE](https://juce.com) 8.0.18-security | plug-in formats, windows, drawing, audio file reading | AGPLv3 or the commercial JUCE licence (`JUCE/LICENSE.md`); Cnoidal uses the AGPLv3 |
 | [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) | the CLAP format | MIT |
 | [CLAP](https://github.com/free-audio/clap) and clap-helpers | the CLAP format | MIT |
 | [IBM Plex](https://github.com/IBM/plex) Sans Condensed and Mono | interface typefaces | SIL Open Font License 1.1 (`Assets/Fonts/IBM-Plex-LICENSE.txt`) |

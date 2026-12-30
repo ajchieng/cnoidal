@@ -21,9 +21,9 @@ for arg in "$@"; do
     esac
 done
 
-JUCE_TAG=8.0.13
-JUCE_COMMIT=7c9d3783b127263d72bb65fe0a7e2dc8a02a7ac2       # what the tag named when it was pinned
-CLAP_JUCE_COMMIT=cacbc07d54a86f35c2c4430ab37cdb57b6b746da
+JUCE_TAG=8.0.18-security
+JUCE_COMMIT=e929d107f59a7d14d826236bbe66fcc4ee46fdc8       # what the tag named when it was pinned
+CLAP_JUCE_COMMIT=b37119e4ddf7da3cc386370ae51831c6b37c0333
 
 need() { command -v "$1" > /dev/null 2>&1 || { echo "Missing '$1'. $2"; exit 1; }; }
 need git   "Install the Xcode Command Line Tools: xcode-select --install"
