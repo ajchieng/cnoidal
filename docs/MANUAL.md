@@ -679,7 +679,7 @@ Cnoidal can be built without this page. If your copy has no ASK tab, it was.
 While the model is loaded it takes about as much memory as the file is large, so a Mac with
 32 GB of memory or more is a sensible minimum. START and STOP work on macOS.
 
-**04 MODEL**, at the bottom right of the page, shows where the model is:
+**04 AI MODEL**, at the bottom right of the page, shows where the model is:
 
 | It says | Which means |
 | --- | --- |
@@ -689,7 +689,7 @@ While the model is loaded it takes about as much memory as the file is large, so
 | Ready | You can ask |
 | Asleep | After 15 minutes without a request the model lets go of its memory by itself. The next request loads it again first, which adds about 40 seconds |
 | Not installed | llama.cpp was not found |
-| No model file | Nothing was found at the place shown |
+| No model file | Nothing was found at the place shown. For the usual file it also says what the file is, its size and the memory it needs |
 | Could not start | The model's program ended at once; the line under it is what the program said |
 | Not started here | Something answers on the model's usual port that neither Cnoidal nor its script started. Your requests are not sent to it. USE IT sends them to it anyway, for as long as it keeps answering; START runs the model beside it, on a port of its own |
 
@@ -712,8 +712,11 @@ request is about:
   own, or the last answer with everything you have moved by hand since. After the first
   answer the switch moves to CHANGE by itself.
 
-On a Mac with an M5 Pro processor a new sound takes about 15 to 30 seconds and a change to
-one about 10, and longer when the sound has to be sent back. The line under your request says what is happening
+On a Mac with an M5 Pro processor a new sound takes about 20 to 30 seconds and a change to
+one about 10, and longer when the sound has to be sent back (the longest of thirteen test
+requests took 48 seconds). The answer is worked out at a low priority so that the music comes
+first: on a Mac busy with other work, a large session playing say, it can take several times
+as long. The line under your request says what is happening
 (choosing a starting point, writing the sound, playing and measuring it, repairing it) and for
 how long. You can go on playing and use the other pages meanwhile; the request carries on with
 the window closed. CANCEL gives up and leaves the sound as it is. One request runs at a time.

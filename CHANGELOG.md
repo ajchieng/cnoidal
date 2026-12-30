@@ -50,7 +50,8 @@ change the sound that is loaded. Nothing is sent anywhere.
   fast it starts, whether it holds under the key, how long it rings, brighter or darker than
   before). The result is measured against that; a clear miss goes back to the model once, and
   anything still off is listed under the answer as "Off its aim".
-- A new sound takes about 15 to 30 seconds on an M5 Pro and a change to one about 10.
+- A new sound takes about 20 to 30 seconds on an M5 Pro and a change to one about 10; longer
+  on a Mac busy with other work.
 - Checked with prepared replies and, without a window, against the real model, including
   thirteen requests scored against what a listener would expect of each (34 and 35 of 35
   expectations met in two runs). START and three answers were tried once in the standalone

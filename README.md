@@ -274,11 +274,13 @@ CNOIDAL_USER_DIR=<empty folder> CNOIDAL_AI_IDLE_SECONDS=40 ./build/CnoidalTool_a
 
 drives the ASK page's own path against the real model with no window: START, a new sound, a
 change, the model going to sleep and waking for one more change, STOP. It loads the model, so
-it is not part of `ctest`. Two runs on an M5 Pro with 64 GB, with the model file already in
-the system's file cache: START to ready 35 and 36 seconds (2 to 3 loading, the rest reading
+it is not part of `ctest`. Two runs of the page's first version on an M5 Pro with 64 GB, with
+the model file already in the system's file cache: START to ready 35 and 36 seconds (2 to 3 loading, the rest reading
 the reference), a new sound 27 and 33 seconds, a change 14 and 30, and a change that first had
 to wake the model 53 and 65 (waking took 33). Loaded, the model's process had 18 GB resident
-and the Mac's free memory went from 94 % to 67 %; asleep, 0.7 GB and back to 94 %.
+and the Mac's free memory went from 94 % to 67 %; asleep, 0.7 GB and back to 94 %. The current
+page answers faster: thirteen test requests, run twice, averaged 26 and 21 seconds for a new
+sound and 12 and 11 for a change, the longest 48 seconds.
 
 The code is in `Source/Assist`. Its tests (`CnoidalTool assist-check` and the ASK page's part
 of `CnoidalTool ui`, both in `ctest`) run on prepared replies and need no model.

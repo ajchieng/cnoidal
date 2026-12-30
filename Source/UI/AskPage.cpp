@@ -695,14 +695,17 @@ void AskPage::paintModel (juce::Graphics& g)
         case State::notInstalled:
             title = "Not installed";
            #if JUCE_MAC
-            detail = "The program that runs the model was not found. In Terminal: brew install llama.cpp";
+            detail = "The program that runs the model was not found. In Terminal: brew install llama.cpp (that needs Homebrew, from brew.sh).";
            #else
             detail = "The program that runs the model (llama-server, from llama.cpp) was not found. Install llama.cpp and START finds it.";
            #endif
             break;
         case State::noModel:
             title = "No model file";
-            detail = "Looked for " + tildePath (view.model.detail);
+            detail = "Looked for " + tildePath (view.model.detail) + ".";
+            if (view.model.detail.endsWith ("Qwen3.6-27B-Q4_K_M.gguf"))         // the usual file: what it is, and what it takes
+                detail << " That file is Qwen3.6-27B at 4 bits, about 17 GB, from unsloth/Qwen3.6-27B-GGUF on Hugging Face. "
+                          "Running it needs a Mac with 32 GB of memory or more. The manual says how to set it up, under Asking for a sound.";
             break;
         case State::failed:
             title = "Could not start";

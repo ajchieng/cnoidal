@@ -61,6 +61,8 @@ def inline(text: str) -> str:
         part = html.escape(part, quote=False)
         part = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
         part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda m: '<a href="%s">%s</a>' % (html.escape(m.group(2)), m.group(1)), part)
+        # <https://...>, a bare address in angle brackets (escaped by now), is a link too
+        part = re.sub(r"&lt;(https?://[^\s&]+)&gt;", lambda m: '<a href="%s">%s</a>' % (m.group(1), m.group(1)), part)
         out.append(part)
     return "".join(out)
 
