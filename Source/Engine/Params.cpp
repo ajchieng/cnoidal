@@ -672,7 +672,7 @@ std::vector<ParamInfo> buildTable()
     b.F (pid::PitchMix,     "pitch_mix",     "Pitch Mix",     "MIX",    "Pitch", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
 
     b.B (pid::VowelOn,      "vowel_on",      "Vowel On",      "VOWEL",  "Vowel", false, A);
-    b.F (pid::VowelVowel,   "vowel_vowel",   "Vowel Vowel",   "A E I O U", "Vowel", 0.0f, 4.0f, 0.0f, L, PUnit::None, AG);
+    b.F (pid::VowelVowel,   "vowel_vowel",   "Vowel Position", "A E I O U", "Vowel", 0.0f, 4.0f, 0.0f, L, PUnit::None, AG);
     b.F (pid::VowelShift,   "vowel_shift",   "Vowel Shift",   "SHIFT",  "Vowel", -12.0f, 12.0f, 0.0f, L, PUnit::Semis, AG);
     b.F (pid::VowelRes,     "vowel_res",     "Vowel Resonance", "RES",  "Vowel", 0.0f, 1.0f, 0.5f, L, PUnit::Percent, AG);
     b.F (pid::VowelRate,    "vowel_rate",    "Vowel Motion Rate", "RATE", "Vowel", 0.02f, 10.0f, 0.5f, PMap::Exp, PUnit::Hz, AG);
