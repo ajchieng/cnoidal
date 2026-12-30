@@ -351,7 +351,7 @@ namespace
     juce::String alternatives (const juce::StringArray& quotedLiterals)   { return quotedLiterals.joinIntoString (" | "); }
 
     const char* const kCommonRules =
-        "num ::= \"-\"? (\"0\" | [1-9] [0-9]{0,5}) (\".\" [0-9]{1,6})?\n"
+        "num ::= \"-\"? (\"0\" | [1-9] [0-9]{0,5}) (\".\" [0-9]{1,4})?\n"   // (four decimals: a cent of pitch is 0.0001 of a route; every digit is a token to wait for)
         "int ::= \"-\"? (\"0\" | [1-9] [0-9]{0,2})\n"
         "bool ::= \"true\" | \"false\"\n"
         "str ::= \"\\\"\" char* \"\\\"\"\n"
@@ -618,12 +618,14 @@ juce::String referenceText()
          "  Aim only at what the request speaks of. Everything it does not speak of keeps the current sound's measurement (for a "
          "new sound that is the starting sound's): repeat that figure, and say \"as it is\" unless brighter or darker was asked for "
          "or follows from the request.\n"
-         "\"plan\": one sentence of at most 25 words on how you get from the current sound to the aim.\n"
+         "\"plan\": at most 15 words on how you get from the current sound to the aim, for example \"Slower attack, filter "
+         "opens with the envelope, longer reverb.\" The musician reads it, and waits for every word.\n"
          "\"name\", \"category\", \"notes\": always for a new sound. For a change to an existing sound leave all three out, unless "
          "the change is large enough that the name or the notes no longer fit; then give all three.\n"
          "  name: a short name for the sound, two or three words.\n"
          "  category: one of " << soundCategories().joinIntoString (", ") << ".\n"
-         "  notes: one or two sentences for the player, ending with what each macro does, for example \"M1 cutoff, M2 space.\"\n"
+         "  notes: one short sentence for the player, then what each macro does, for example \"A soft pad that swells. M1 "
+         "cutoff, M2 space.\"\n"
          "\"set\": only the settings you are changing, as \"id\": value. Everything you leave out stays as it is.\n"
          "\"tables\": optional, the wavetable of an oscillator, for example {\"A\": \"Analog Saw\"}.\n"
          "\"samples\": optional, the sample of a Sample or Granular oscillator, for example {\"B\": \"Choir Aah\"}.\n"

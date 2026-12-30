@@ -93,6 +93,10 @@ public:
     // request does not have to wait for it. A server keeps what it read.
     ModelReply warmUp();
 
+    // Everything warmUp has the model read. A saved read (ModelClient::saveRead) is of this text
+    // and fits no other: when it changes, so must the file's name.
+    juce::String warmUpText() const;
+
     // The factory sounds a new request is offered to start from: the kShortlist that share the
     // most words with it (in name, category, tags, notes and pack), the rest of the places taken
     // by one sound of each category in turn, and Init. The whole bank would make every request
@@ -100,8 +104,11 @@ public:
     std::vector<const CatalogEntry*> shortlist (const juce::String& request) const;
     static constexpr int kShortlist = 30;
 
-    // One request. With no sound yet it first picks a factory sound to start from.
-    Turn ask (const juce::String& request, const Progress& progress = {});
+    // One request. With no sound yet it first picks a factory sound to start from, and `started`,
+    // when given, is told that sound as soon as it is chosen, before any changes are written (so
+    // that it can be played while they are).
+    using Started = std::function<void (const Sound& startingSound)>;
+    Turn ask (const juce::String& request, const Progress& progress = {}, const Started& started = {});
 
     void startNew();                                                     // the next request begins a new sound
     void startFrom (const Sound& sound);                                 // the next request changes this one

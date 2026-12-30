@@ -5533,8 +5533,12 @@ int interfaceChecks (const juce::StringArray& args)
         // ---- a new sound
         const assist::Sound before = sound();
         expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
+        replies->delayMs = 400;                         // (time to see the starting sound in the synth while the changes are "written")
         expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
+        expect (waitFor ([&] { return proc.currentPatchName() == "Ensemble Strings" && (bool) shows ("busy"); }),
+                "the starting sound goes into the synth as soon as it is chosen, while the changes are still being written" + state());
         expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth" + state());
+        replies->delayMs = 0;
         settle (120);
         const assist::Sound made = sound();
         expect (proc.undoName() == "Ask: warm pad that opens slowly" && proc.isModified() && proc.currentPresetIndex() < 0,
@@ -6351,6 +6355,7 @@ int assistLive (const juce::StringArray& args)
             if (view.modelBusy)     line << ", being started or stopped";
             if (view.modelReading)  line << ", reading the reference";
             if (view.busy)          line << "   request: " << view.stage;
+            if (view.playing.isNotEmpty()) line << ", playing " << view.playing;
             if (line != lastLine)
             {
                 std::cout << clock() << line << std::endl;
@@ -7291,7 +7296,8 @@ int assistCheck (const juce::StringArray& args)
                                             .replace ("\\\n", " ").replace ("\"$MODEL\"", config.model.getFullPathName())
                                             .replace ("\"$PORT\"", juce::String (config.port)).replace ("\"$CONTEXT\"", juce::String (config.context))
                                             .replace ("\"$SLEEP_AFTER\"", juce::String (config.idleSeconds))
-                                            .replace ("\"$KEYFILE\"", config.keyFile().getFullPathName());
+                                            .replace ("\"$KEYFILE\"", config.keyFile().getFullPathName())
+                                            .replace ("\"$RUN/Reads\"", config.readsFolder().getFullPathName());
             juce::StringArray words;
             words.addTokens (line, " \t\n", {});
             words.removeEmptyStrings();
@@ -7365,17 +7371,34 @@ int assistCheck (const juce::StringArray& args)
         session.useForTests (std::move (script), standInModel (folder));
 
         std::optional<assist::Sound> got;
-        juce::StringArray steps;
-        session.onSound = [&] (const assist::Sound& sound, const juce::String& step) { got = sound; steps.add (step); };
+        juce::StringArray steps, loaded;                // the undo steps begun, and every sound handed over
+        session.onSound = [&] (const assist::Sound& sound, const juce::String& step, bool sameStep)
+        {
+            got = sound;
+            loaded.add (sound.patch.name + (sameStep ? " (same step)" : ""));
+            if (! sameStep)
+                steps.add (step);
+        };
 
         const assist::Sound init = catalog.front().sound;
+        replies->delayMs = 300;                         // (the starting sound is handed over while the changes are "written")
         expect (session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init), "a session takes a request");
         expect (! session.ask ("and another", assist::Session::Mode::newSound, init), "and only one at a time");
+        bool playingShown = false;
+        for (int waited = 0; waited < 20000 && session.view().busy; waited += 5)
+        {
+            pump (5);
+            playingShown = playingShown || session.view().playing == "Ensemble Strings";
+        }
         expect (waitUntilIdle (session), "it finishes");
+        replies->delayMs = 0;
 
         auto view = session.view();
         expect (steps.size() == 1 && steps[0] == "Ask: warm pad that opens slowly" && got.has_value() && got->patch.name == "Slow Harbour",
-                "the finished sound is handed over once, on the message thread, with a name for the undo step");
+                "the finished sound is handed over on the message thread, with a name for the undo step");
+        expect (loaded.joinIntoString (", ") == "Ensemble Strings, Slow Harbour (same step)" && playingShown && view.playing.isEmpty(),
+                "the starting sound is handed over first, as soon as it is chosen, and the finished sound replaces it in the same step ("
+                    + loaded.joinIntoString (", ") + ")");
         expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Ensemble Strings"
                     && view.log[1].text.startsWith ("Slowed the attack") && view.log[1].repairs == 0 && view.log[1].problems.isEmpty() && ! view.busy,
                 "the conversation holds the request and the reply: where it began and what the model says it did");
@@ -7504,6 +7527,44 @@ int assistCheck (const juce::StringArray& args)
                 const bool taken = askSlowly ("something else");
                 expect (taken && ! session.view().held, "asking for something else leaves a held sound behind");
                 expect (waitUntilIdle (session) && steps.size() == before + 3 && ! session.view().held, "... and that request's own sound is loaded as usual");
+
+                // a new sound's starting sound goes in at once, and is the synth's sound from then on
+                const auto startGoesIn = [&]
+                {
+                    for (int waited = 0; waited < 20000; waited += 5)
+                    {
+                        pump (5);
+                        if (session.view().playing == "Ensemble Strings")
+                            return true;
+                    }
+                    return false;
+                };
+                {
+                    replies->replies = { prepared::start, prepared::pad };
+                    replies->seen.clear();
+                    replies->delayMs = 300;
+                    const int stepsBefore = steps.size();
+                    session.ask ("warm pad, once more", Mode::newSound, *got);
+                    const bool startIn = startGoesIn();
+                    ++revision;                                         // a knob turned on the starting sound while the changes are written
+                    idle = waitUntilIdle (session);
+                    now = session.view();
+                    expect (startIn && idle && steps.size() == stepsBefore + 1 && now.held && now.heldName == "Slow Harbour",
+                            "a starting sound changed by hand while the changes are written is not replaced: the finished sound is held");
+                    session.keepMine();
+                }
+                {
+                    replies->replies = { prepared::start, prepared::pad };
+                    replies->seen.clear();
+                    replies->delayMs = 800;
+                    session.ask ("warm pad, called off", Mode::newSound, *got);
+                    const bool startIn = startGoesIn();
+                    session.cancel();
+                    idle = waitUntilIdle (session);
+                    const auto last = session.view().log.back();
+                    expect (startIn && idle && last.kind == Kind::note && last.text.contains ("The starting sound, Ensemble Strings, stays in the synth"),
+                            "a new sound called off after its starting sound went in says that sound stays, and how to go back (" + last.text + ")");
+                }
                 replies->delayMs = 0;
                 session.soundRevision = nullptr;                        // (`revision` is about to go)
             }
@@ -7663,7 +7724,7 @@ int assistCheck (const juce::StringArray& args)
         assist::Session session (host.proc.presets);
         session.useForTests (nullptr, config);                          // the real client, against whatever answers on the port
         std::optional<assist::Sound> got;
-        session.onSound = [&] (const assist::Sound& sound, const juce::String&) { got = sound; };
+        session.onSound = [&] (const assist::Sound& sound, const juce::String&, bool) { got = sound; };
         const assist::Sound init = catalog.front().sound;
         const auto posted = [&stranger]
         {

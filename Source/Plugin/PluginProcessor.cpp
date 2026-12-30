@@ -2505,7 +2505,7 @@ juce::String CnoidalProcessor::keyMapName() const
     return tuningFiles.kbm.isEmpty() ? juce::String() : tuningFiles.kbmName;
 }
 
-juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::String& stepName)
+juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::String& stepName, bool sameStep)
 {
     const LongCalls::Scope call (longCalls);
     if (! call)
@@ -2513,8 +2513,11 @@ juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::Str
     const juce::ScopedLock state (stateLock);
 
     // A key of its own: unlike presets clicked through in the browser, two of these in a row are
-    // two steps, and undo takes back one at a time.
-    const EditScope scope (*this, stepName, "sound" + juce::String (++soundsLoaded), true);
+    // two steps, and undo takes back one at a time. `sameStep` keeps the last one's key, so that
+    // this sound joins its step (ASK's finished sound after the starting sound it began from).
+    if (! sameStep || soundsLoaded == 0)
+        ++soundsLoaded;
+    const EditScope scope (*this, stepName, "sound" + juce::String (soundsLoaded), true);
     const juce::String error = applyState (data, true);
     if (error.isEmpty())
     {
@@ -2533,9 +2536,9 @@ assist::Session& CnoidalProcessor::assistSession()
     if (assist == nullptr)
     {
         assist = std::make_unique<assist::Session> (presets);
-        assist->onSound = [this] (const assist::Sound& sound, const juce::String& stepName)
+        assist->onSound = [this] (const assist::Sound& sound, const juce::String& stepName, bool sameStep)
         {
-            loadSound (sound.toVar(), stepName);
+            loadSound (sound.toVar(), stepName, sameStep);
         };
         // different after any edit by hand, undo or redo, and after any whole sound put in place
         // (a preset, a project's state): what tells a finished request that the sound it was

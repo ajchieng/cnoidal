@@ -51,6 +51,7 @@ public:
         juce::File keyFile() const                  { return pidFile.withFileExtension ("key"); }
         juce::File leaseFile() const                { return pidFile.withFileExtension ("users"); }
         juce::File startLockFile() const            { return pidFile.withFileExtension ("start"); }     // held while a START (here or the script's) begins a server
+        juce::File readsFolder() const              { return pidFile.getParentDirectory().getChildFile ("Reads"); }  // the model's saved reads (ModelClient::saveRead)
         juce::StringArray command() const;          // the program and its options, as START runs them (on `port`)
     };
 

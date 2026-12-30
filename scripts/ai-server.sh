@@ -151,6 +151,7 @@ case "${1:-}" in
         command -v llama-server > /dev/null 2>&1 || { echo "llama-server not found. Install it with: brew install llama.cpp"; exit 1; }
         [ -f "$MODEL" ] || { echo "No model file at $MODEL (set CNOIDAL_AI_MODEL to use another)"; exit 1; }
 
+        mkdir -p "$RUN/Reads"                       # the model's saved read of Cnoidal's reference (Cnoidal keeps it there)
         rm -f "$PIDFILE" "$LOG" "$KEYFILE"
         head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$KEYFILE"
         echo >> "$KEYFILE"
@@ -158,7 +159,8 @@ case "${1:-}" in
         # One request at a time, thinking switched off (the reply's own "plan" is where the model
         # reasons), and the sampling the model's makers suggest for answers without thinking.
         nohup llama-server -m "$MODEL" --host 127.0.0.1 --port "$PORT" -c "$CONTEXT" -np 1 \
-            --reasoning off --top-k 20 --top-p 0.8 --sleep-idle-seconds "$SLEEP_AFTER" --api-key-file "$KEYFILE" > "$LOG" 2>&1 9>&- &
+            --reasoning off --top-k 20 --top-p 0.8 --sleep-idle-seconds "$SLEEP_AFTER" --api-key-file "$KEYFILE" \
+            --slot-save-path "$RUN/Reads" > "$LOG" 2>&1 9>&- &
         pid=$!
         disown || true
 

@@ -215,6 +215,33 @@ its instructions or the factory bank can be shown to help or not. Nothing in the
   starting points; the plug-in uses neither.
 - Checked without a model by the test `ask-bench`.
 
+ASK gets to a sound sooner.
+
+- What the model read of Cnoidal's reference after START is saved on disk (about 1.2 GB, in
+  `~/Library/Application Support/Cnoidal/Run/Reads`; only the latest is kept). START and a
+  request that wakes the model from sleep put it back in under a second, where reading it again
+  took about 25 seconds. A different model file, llama.cpp or reference reads afresh. A model
+  that neither Cnoidal nor its script started (USE IT) is not asked to save or restore anything.
+  `scripts/ai-server.sh` gives the model the same folder.
+- For a new sound, the factory sound the model begins from goes into the synth as soon as it is
+  chosen, and the page says "playing" and its name. The finished sound replaces it as part of the
+  same undo step. After CANCEL or a failed answer the starting sound stays, and the note says
+  so; if you change it by hand meanwhile, the answer waits for LOAD IT or KEEP MINE as before.
+- The model is asked for a plan of at most 15 words and notes of one short sentence plus what
+  each macro does, and its numbers have at most four decimals, so there is less to write.
+- Checked by the tests with a scripted model server and scripted replies (saving, restoring, a
+  read saved under another name, waking, the early sound and undo, CANCEL and a hand edit after
+  the early sound), and by `assist-live` against the real model on an M5 Pro, with nothing else
+  using the model: the first START took 25.9 s, the next 1.8 s; waking for a request took 1.2 and
+  1.8 s; the starting sound went in 7.6 and 6.5 s into a new sound, which took 28.6 and 50.6 s in
+  all. `assist-live` shows the starting sound as it goes in.
+- The shorter replies, on the 30 requests of `Tests/ai-descriptions.txt` with the old wording and
+  the new: plans of 12 words on average where they were 24, notes of 14 where they were 19,
+  replies about 8 % shorter. The time per request did not measurably change (35.4 s a new sound
+  both times; the runs differ more by how many repairs they needed than by the wording), and
+  neither did the aims missed (1 and 2) or the repairs (9 and 10). Thirty unseeded requests cannot
+  show a small difference either way: the scoring harness is the place for that.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.

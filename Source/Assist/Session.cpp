@@ -259,27 +259,53 @@ Session::View Session::view() const
 bool Session::isIdle() const
 {
     const juce::ScopedLock sl (lock);
-    return jobs.empty() && ! working && ! shown.busy && ! shown.modelBusy && ! finished.has_value();
+    return jobs.empty() && ! working && ! shown.busy && ! shown.modelBusy && ! finished.has_value() && ! early.has_value();
 }
 
 void Session::handleAsyncUpdate()
 {
+    // A new sound's starting sound, chosen a second or so after the request: into the synth while
+    // the changes are written, so that there is something to play at once. Only if nothing has
+    // changed the synth's sound since the request was sent; otherwise it waits for the answer.
+    std::optional<Sound> start;
+    juce::String startStep;
+    {
+        const juce::ScopedLock sl (lock);
+        if (early.has_value() && (! soundRevision || soundRevision() == earlyRevision))
+        {
+            start.swap (early);
+            startStep = earlyName;
+            earlyLoadedJob = earlyJob;      // (said before the lock goes: the request's thread asks whether it went in)
+            shown.playing = start->patch.name;
+        }
+        early.reset();
+    }
+    if (start.has_value())
+    {
+        if (onSound)
+            onSound (*start, startStep, false);
+        earlyLoadedRevision = soundRevision ? soundRevision() : 0;
+    }
+
     std::optional<Sound> sound;
     juce::String name;
     juce::int64 revision = 0;
+    bool afterStart = false;
     {
         const juce::ScopedLock sl (lock);
         sound.swap (finished);
         name = finishedName;
         revision = finishedRevision;
+        afterStart = sound.has_value() && finishedJob == earlyLoadedJob;
     }
 
     if (sound.has_value())
     {
         // The answer was a long time coming. If the sound in the synth is no longer the one the
-        // request was sent from, loading the answer would throw away whatever was done to it in
-        // the meantime (and undo cannot always bring that back): the player decides.
-        if (soundRevision && soundRevision() != revision)
+        // request was sent from (or, for a new sound, the starting sound that went in while it
+        // was written), loading the answer would throw away whatever was done to it in the
+        // meantime (and undo cannot always bring that back): the player decides.
+        if (soundRevision && soundRevision() != (afterStart ? earlyLoadedRevision : revision))
         {
             const juce::ScopedLock sl (lock);
             shown.held = true;
@@ -292,7 +318,7 @@ void Session::handleAsyncUpdate()
             heldStep = name;
         }
         else if (onSound)
-            onSound (*sound, name);
+            onSound (*sound, name, afterStart);
     }
     touched();
 }
@@ -309,7 +335,7 @@ void Session::loadHeld()
         shown.heldName.clear();
     }
     if (sound.has_value() && onSound)
-        onSound (*sound, name);
+        onSound (*sound, name, false);
     touched();
 }
 
@@ -387,6 +413,7 @@ void Session::finish()
         const juce::ScopedLock sl (lock);
         shown.busy = false;
         shown.stage.clear();
+        shown.playing.clear();
     }
     touched();
 }
@@ -462,7 +489,7 @@ bool Session::readReference (bool afterSleep)
         shown.modelSince = now();
     }
     touched();
-    const ModelReply reply = designer->warmUp();
+    const ModelReply reply = readOrRestore();
     {
         const juce::ScopedLock sl (lock);
         shown.modelReading = false;
@@ -480,6 +507,51 @@ bool Session::readReference (bool afterSleep)
     const juce::ScopedLock sl (lock);
     readFor = shown.model.pid;
     return true;
+}
+
+// The model's read of the reference, put back from the file of an earlier read where there is
+// one (a fraction of a second), otherwise read now (tens of seconds) and kept in a file for next
+// time. Only with a server that Cnoidal or its script began: a stranger keeps its files somewhere
+// else, if anywhere, and may run another model under the same name. The file holds the
+// reference and nothing the player typed: it is saved straight after the reading, before any
+// request.
+ModelReply Session::readOrRestore()
+{
+    bool stranger = false;
+    {
+        const juce::ScopedLock sl (lock);
+        stranger = shown.model.trusted;
+    }
+    const juce::String file = stranger ? juce::String() : savedReadName();
+    if (file.isNotEmpty() && client->restoreRead (file))
+    {
+        ModelReply restored;
+        restored.ok = true;
+        return restored;
+    }
+    const ModelReply reply = designer->warmUp();
+    if (reply.ok && file.isNotEmpty() && client->saveRead (file))
+        forgetOtherReads (file);
+    return reply;
+}
+
+juce::String Session::savedReadName() const
+{
+    const ModelServer::Config& c = server->config();
+    juce::String identity;
+    identity << designer->warmUpText() << "\n"
+             << c.model.getFullPathName() << "|" << c.model.getSize() << "|" << c.model.getLastModificationTime().toMilliseconds() << "\n"
+             << c.program.getFullPathName() << "|" << c.program.getLastModificationTime().toMilliseconds() << "\n"
+             << c.context;
+    return "cnoidal-read-" + juce::String::toHexString (identity.hashCode64()) + ".bin";
+}
+
+// A gigabyte or two each: only the one that fits the reference, the model and the program now stays.
+void Session::forgetOtherReads (const juce::String& keep) const
+{
+    for (const auto& file : server->config().readsFolder().findChildFiles (juce::File::findFiles, false, "cnoidal-read-*.bin"))
+        if (file.getFileName() != keep)
+            file.deleteFile();
 }
 
 bool Session::waitForModel()
@@ -586,7 +658,7 @@ void Session::perform (Job& job)
                 shown.modelSince = now();
             }
             touched();
-            const ModelReply reply = designer->warmUp();
+            const ModelReply reply = readOrRestore();
             const juce::ScopedLock sl (lock);
             if (reply.ok)
                 readFor = shown.model.pid;
@@ -665,17 +737,47 @@ void Session::performAsk (Job& job)
     else
         designer->startFrom (job.sound, job.earlier);
 
-    const Turn turn = designer->ask (job.request, [this] (const juce::String& stage, const juce::String&) { setStage (stage); });
+    const juce::int64 number = ++requestsTaken;
+    const Turn turn = designer->ask (job.request,
+                                     [this] (const juce::String& stage, const juce::String&) { setStage (stage); },
+                                     [this, &job, number] (const Sound& start)
+                                     {
+                                         {
+                                             const juce::ScopedLock sl (lock);
+                                             early = start;
+                                             earlyName = stepNameFor (job.request);
+                                             earlyRevision = job.revision;
+                                             earlyJob = number;
+                                         }
+                                         triggerAsyncUpdate();
+                                     });
+
+    // A starting sound not loaded yet is not loaded now: the answer replaces it, or there is none.
+    // One that went in stays, whatever happened next, and the messages say so.
+    bool startIn = false;
+    {
+        const juce::ScopedLock sl (lock);
+        early.reset();
+        startIn = earlyLoadedJob == number;
+    }
+    const auto told = [&] (const juce::String& message)
+    {
+        if (! startIn)
+            return message;
+        const juce::String leftAsItIs = "The sound in the synth was left as it is.";
+        const juce::String stays = "The starting sound, " + turn.startedFrom + ", stays in the synth: undo goes back to the sound from before.";
+        return message.contains (leftAsItIs) ? message.replace (leftAsItIs, stays) : message + " " + stays;
+    };
 
     if (turn.cancelled || cancelled.load())
     {
         if (turn.ok && ! designer->undo())          // it finished just as it was called off: forget the result
             designer->startNew();
-        add (entry (Entry::Kind::note, gaveUp));
+        add (entry (Entry::Kind::note, told (gaveUp)));
     }
     else if (! turn.ok)
     {
-        add (entry (Entry::Kind::error, turn.error));
+        add (entry (Entry::Kind::error, told (turn.error)));
     }
     else
     {
@@ -716,6 +818,7 @@ void Session::performAsk (Job& job)
             finished = sound;
             finishedName = stepNameFor (job.request);
             finishedRevision = job.revision;
+            finishedJob = number;
         }
         touched();
         triggerAsyncUpdate();
