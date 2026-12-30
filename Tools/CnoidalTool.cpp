@@ -3538,6 +3538,74 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             expect (false, "accessibility: there is a switch on the page (for the screen reader's toggle)");
     }
 
+    // ---- the Play row's OCTAVE arrows move the keys shown, stop at the ends of MIDI, and are kept
+    if (wanted ("keyboard-octave"))
+    {
+        struct Played : juce::MidiKeyboardState::Listener
+        {
+            int last = -1;
+            void handleNoteOn (juce::MidiKeyboardState*, int, int note, float) override   { last = note; }
+            void handleNoteOff (juce::MidiKeyboardState*, int, int, float) override        {}
+        } played;
+        proc.keyboardState.addListener (&played);
+        proc.uiKeyboardOctave.store (0);
+
+        int lowestKey = -2;
+        {
+            UiDriver d (host);
+            auto* down = dynamic_cast<juce::Button*> (d.find ("octaveDown"));
+            auto* up = dynamic_cast<juce::Button*> (d.find ("octaveUp"));
+            juce::MidiKeyboardComponent* keys = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c) { if (keys == nullptr) keys = dynamic_cast<juce::MidiKeyboardComponent*> (&c); });
+            expect (down != nullptr && up != nullptr && keys != nullptr, "keyboard-octave: the Play row has the keyboard and its two OCTAVE arrows");
+            if (down != nullptr && up != nullptr && keys != nullptr)
+            {
+                const auto leftKey = [&]
+                {
+                    played.last = -1;
+                    d.click (d.at (*keys, 0.5f / 29.0f, 0.9f));     // the first white key, below the black ones
+                    return played.last;
+                };
+                expect (leftKey() == 36, "keyboard-octave: the keys start at C1 (36) to begin with (" + juce::String (played.last) + ")");
+                d.click (d.at (*up));
+                expect (proc.uiKeyboardOctave.load() == 1 && leftKey() == 48,
+                        "keyboard-octave: up moves them an octave higher, to C2 (" + juce::String (played.last) + ")");
+                for (int i = 0; i < 6; ++i)
+                    d.click (d.at (*down));
+                expect (proc.uiKeyboardOctave.load() == -3 && ! down->isEnabled() && up->isEnabled() && leftKey() == 0,
+                        "keyboard-octave: down stops at C-2, note 0, and is greyed out there (" + juce::String (played.last) + ")");
+                for (int i = 0; i < 8; ++i)
+                    d.click (d.at (*up));
+                expect (proc.uiKeyboardOctave.load() == 3 && ! up->isEnabled() && leftKey() == 72,
+                        "keyboard-octave: up stops with the top key at C8, note 120 (" + juce::String (played.last) + ")");
+                d.click (d.at (*down));
+                expect (proc.uiKeyboardOctave.load() == 2, "keyboard-octave: and goes back down from there");
+            }
+        }
+        {
+            UiDriver d (host);                                      // the window closed and opened again
+            juce::MidiKeyboardComponent* keys = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c) { if (keys == nullptr) keys = dynamic_cast<juce::MidiKeyboardComponent*> (&c); });
+            if (keys != nullptr)
+            {
+                played.last = -1;
+                d.click (d.at (*keys, 0.5f / 29.0f, 0.9f));
+                lowestKey = played.last;
+            }
+        }
+        expect (lowestKey == 60, "keyboard-octave: a window opened again keeps the octave (first key " + juce::String (lowestKey) + ")");
+
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        proc.uiKeyboardOctave.store (0);
+        proc.setStateInformation (state.getData(), (int) state.getSize());
+        expect (proc.uiKeyboardOctave.load() == 2, "keyboard-octave: and the project saves it (" + juce::String (proc.uiKeyboardOctave.load()) + ")");
+
+        proc.keyboardState.removeListener (&played);
+        proc.uiKeyboardOctave.store (0);
+        host.run (4);
+    }
+
     return ran;
 }
 

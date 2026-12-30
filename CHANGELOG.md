@@ -61,6 +61,9 @@ automation and MIDI assignments work as before.
 - The oscillators open one row at a time: a row shows its six main controls, and opening it
   shows all of them, with the other two rows folded to a line.
 - The keyboard is larger and stays in view under the preset browser and the wavetable editor.
+- OCTAVE < > in the Play row moves the on-screen keyboard's four octaves (C1 to C5 at 0) up or
+  down by an octave, from -3 (C-2 to C2) to +3 (C5 to C9), so the keys reach every MIDI note.
+  The octave is saved with the project.
 - The preset browser covers the page, numbers every preset (Nº 021; your own are U 001 ...),
   and draws each one's first wave.
 - The ROUTING page draws every route as a map from sources to destinations.

@@ -265,11 +265,16 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void setNumber (int n)                  { number = n; repaint(); }
+    void shiftOctave (int delta);           // moves the keys shown by whole octaves, within the MIDI range
 
 private:
+    void showOctave();
+
     UiContext& ctx;
     GridPanel voice;
     ChartKeyboard keyboard;
+    FlatButton octaveDown, octaveUp;
+    juce::Rectangle<float> octaveLabel, octaveValue;
     int number = 5;
 };
 

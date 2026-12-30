@@ -1380,7 +1380,6 @@ KeyboardStrip::KeyboardStrip (UiContext& c)
     voice.num (1, 2, pid::BendUp, "BEND +");
     addAndMakeVisible (voice);
 
-    keyboard.setAvailableRange (36, 84);
     keyboard.setOctaveForMiddleC (3);
     keyboard.clearKeyMappings();
     keyboard.setScrollButtonsVisible (false);
@@ -1388,6 +1387,46 @@ KeyboardStrip::KeyboardStrip (UiContext& c)
     keyboard.setWantsKeyboardFocus (false);
     keyboard.setMouseClickGrabsKeyboardFocus (false);
     addAndMakeVisible (keyboard);
+
+    // OCTAVE < 0 >: slides the four octaves shown, so the keys can play the whole MIDI range
+    octaveDown.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (9.0f, 9.0f), 0, colour); };
+    octaveUp.drawIcon   = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (9.0f, 9.0f), 1, colour); };
+    octaveDown.setComponentID ("octaveDown");           // for the tools
+    octaveUp.setComponentID ("octaveUp");
+    octaveDown.onClick = [this] { shiftOctave (-1); };
+    octaveUp.onClick   = [this] { shiftOctave (1); };
+    for (auto* b : { &octaveDown, &octaveUp })
+        addAndMakeVisible (*b);
+    showOctave();
+}
+
+void KeyboardStrip::shiftOctave (int delta)
+{
+    const int limit = CnoidalProcessor::kKeyboardOctaveLimit;
+    const int octave = juce::jlimit (-limit, limit, ctx.proc.uiKeyboardOctave.load() + delta);
+    if (octave == ctx.proc.uiKeyboardOctave.load())
+        return;
+    ctx.proc.uiKeyboardOctave.store (octave);
+    showOctave();
+}
+
+void KeyboardStrip::showOctave()
+{
+    const int limit = CnoidalProcessor::kKeyboardOctaveLimit;
+    const int octave = juce::jlimit (-limit, limit, ctx.proc.uiKeyboardOctave.load());
+    const int lowest = 36 + 12 * octave;                // C1 at 0
+    keyboard.setAvailableRange (lowest, lowest + 48);
+    keyboard.setLowestVisibleKey (lowest);              // (setAvailableRange keeps the old first key when it is still in range)
+
+    const auto name = [] (int note) { return juce::MidiMessage::getMidiNoteName (note, true, true, 3); };
+    const juce::String range = name (lowest) + " to " + name (lowest + 48);
+    octaveDown.setEnabled (octave > -limit);
+    octaveUp.setEnabled (octave < limit);
+    octaveDown.setTooltip ("Keyboard an octave lower (now " + range + ")");
+    octaveUp.setTooltip ("Keyboard an octave higher (now " + range + ")");
+    octaveDown.setTitle ("Keyboard octave down");
+    octaveUp.setTitle ("Keyboard octave up");
+    repaint();
 }
 
 // A key still held with the mouse when the window closes is let go: the keyboard itself does not,
@@ -1402,6 +1441,10 @@ void KeyboardStrip::paint (juce::Graphics& g)
     g.setColour (col::ink);
     g.fillRect (0.0f, 0.0f, (float) getWidth(), 1.5f);
     drawHeading (g, juce::String (number).paddedLeft ('0', 2), "Play", juce::Rectangle<float> (24.0f, 8.0f, 300.0f, 24.0f));
+
+    const int octave = ctx.proc.uiKeyboardOctave.load();
+    drawLabel (g, "OCTAVE", octaveLabel, col::slate, juce::Justification::centredRight);
+    drawValue (g, octave > 0 ? "+" + juce::String (octave) : juce::String (octave), octaveValue, col::ink, juce::Justification::centred);
 }
 
 void KeyboardStrip::paintOverChildren (juce::Graphics& g)
@@ -1413,9 +1456,13 @@ void KeyboardStrip::paintOverChildren (juce::Graphics& g)
 void KeyboardStrip::resized()
 {
     voice.setBounds (24, 42, 432, 92);
+    octaveUp.setBounds (434, 9, 22, 22);                // on the heading's line, over the right of the voice settings
+    octaveValue = { 404.0f, 9.0f, 30.0f, 22.0f };
+    octaveDown.setBounds (382, 9, 22, 22);
+    octaveLabel = { 300.0f, 9.0f, 78.0f, 22.0f };
     const juce::Rectangle<int> keys (480, 12, getWidth() - 480 - 24, getHeight() - 12 - 14);
     keyboard.setBounds (keys);
-    keyboard.setKeyWidth ((float) keys.getWidth() / 29.0f);         // 29 white keys from C1 to C5
+    keyboard.setKeyWidth ((float) keys.getWidth() / 29.0f);         // 29 white keys, C to C four octaves up
     keyboard.setBlackNoteWidthProportion (0.58f);
     keyboard.setBlackNoteLengthProportion (0.6f);
 }

@@ -108,7 +108,8 @@ computer: see [Asking for a sound](#asking-for-a-sound).
 
 **The Play row along the bottom** has the voice settings and a keyboard you can click. It stays
 in view when the preset browser or the wavetable editor is open, so you can play while you
-choose or draw.
+choose or draw. The keyboard shows four octaves, C1 to C5; the arrows by **OCTAVE** move them
+an octave down or up, as far as C-2 to C2 or C5 to C9.
 
 **Night chart** in the `•••` menu switches the whole window to light ink on a dark chart, which
 is easier on the eyes in a dark studio. The choice is remembered for every Cnoidal window.
@@ -603,6 +604,7 @@ In the Play row at the bottom left:
 | GLIDE | Time to slide from one note's pitch to the next |
 | LEGATO | Glide only between overlapping notes |
 | BEND -, BEND + | Pitch bend range down and up, in semitones |
+| OCTAVE | Moves the on-screen keyboard down or up by an octave, from -3 to +3. It changes only the keys you click, not the sound or notes from MIDI, and is saved with the project |
 
 In 03 GLOBAL on the ROUTING page:
 

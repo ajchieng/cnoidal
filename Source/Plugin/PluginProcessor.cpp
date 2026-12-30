@@ -962,6 +962,7 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
         session->setProperty ("uiScale", (double) uiScale.load());
         session->setProperty ("uiTab", uiTab.load());
         session->setProperty ("uiOpenOsc", uiOpenOsc.load());
+        session->setProperty ("uiKeyboardOctave", uiKeyboardOctave.load());
         root.getDynamicObject()->setProperty ("session", juce::var (session));
     }
     return root;
@@ -1030,6 +1031,7 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
             uiScale.store ((float) numberFrom (session.getProperty ("uiScale", 1.0), 1.0, 0.5, 3.0));
             uiTab.store (intFrom (session.getProperty ("uiTab", 0), 0, 0, kNumPages - 1));
             uiOpenOsc.store (intFrom (session.getProperty ("uiOpenOsc", -1), -1, -1, cno::kNumOscs - 1));
+            uiKeyboardOctave.store (intFrom (session.getProperty ("uiKeyboardOctave", 0), 0, -kKeyboardOctaveLimit, kKeyboardOctaveLimit));
         }
     }
 

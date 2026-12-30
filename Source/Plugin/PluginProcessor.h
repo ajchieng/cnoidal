@@ -204,6 +204,9 @@ public:
     std::atomic<float> uiScale { 1.0f };
     std::atomic<int>   uiTab { 0 };
     std::atomic<int>   uiOpenOsc { -1 };       // the oscillator row opened to show all its controls, -1 for none
+    // How many octaves the on-screen keyboard is moved from C1 to C5. Saved with the project.
+    static constexpr int kKeyboardOctaveLimit = 3;  // -3 starts at note 0, +3 ends at note 120
+    std::atomic<int>   uiKeyboardOctave { 0 };
     std::atomic<float> cpuLoad { 0.0f };
 
     // Not empty when the host handed over a state this version cannot read (one saved by a newer
