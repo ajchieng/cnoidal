@@ -185,7 +185,7 @@ if [ "$RELEASE" = 0 ]; then
 fi
 # What the user is told the source is: the tag for a release, the commit otherwise.
 COMMIT="$(git rev-parse HEAD)"
-if [ "$RELEASE" = 1 ]; then SOURCE_AT="the tag v$VERSION"; else SOURCE_AT="commit ${COMMIT:0:12} (not a release)"; fi
+if [ "$RELEASE" = 1 ]; then SOURCE_AT="the tag v$VERSION"; else SOURCE_AT="commit ${COMMIT:0:12}, not a release"; fi
 LICENCES="$BUILD/generated/Cnoidal Licences.txt"      # (the name cmake/Licences.cmake gives it, whatever the product)
 [ -f "$LICENCES" ] || stop "$LICENCES was not made by the build (cmake/Licences.cmake)."
 
