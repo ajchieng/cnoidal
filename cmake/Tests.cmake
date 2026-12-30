@@ -157,7 +157,9 @@ set_tests_properties(processor PROPERTIES TIMEOUT 600)
 # Text to sound (development prototype): the reply grammar, applying a reply to a sound, the
 # checks and the repair loop, all with scripted replies, so no model has to be running.
 add_test(NAME assist COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> assist-check)
-set_tests_properties(assist PROPERTIES TIMEOUT 300)
+# (about 80 s on a quiet M5 Pro; its answers are made on a low-priority thread, which a busy Mac
+# runs several times slower)
+set_tests_properties(assist PROPERTIES TIMEOUT 600)
 
 # Talking to the model's server, against a scripted server on this computer that answers at
 # endless length, redirects, trickles, goes quiet or is not there (Tests/AssistServerTests.cpp).
@@ -218,6 +220,25 @@ endif()
 get_property(CNOIDAL_ALL_TESTS DIRECTORY PROPERTY TESTS)
 if(CNOIDAL_ALL_TESTS)
     set_property(TEST ${CNOIDAL_ALL_TESTS} APPEND PROPERTY ENVIRONMENT "CNOIDAL_TEST_TIME_SCALE=${CNOIDAL_TIME_SCALE}")
+endif()
+# A scale asked for (a slow or busy machine) lengthens the limit ctest keeps on each whole test as
+# well (rounded up to a whole number; a test with no limit of its own has ctest's 1500 s).
+if(CNOIDAL_TEST_TIME_SCALE AND CNOIDAL_ALL_TESTS)
+    string(REGEX MATCH "^[0-9]+" whole "${CNOIDAL_TEST_TIME_SCALE}")
+    if(NOT whole)
+        set(whole 1)
+    endif()
+    if(NOT CNOIDAL_TEST_TIME_SCALE MATCHES "^[0-9]+$")
+        math(EXPR whole "${whole} + 1")
+    endif()
+    foreach(test IN LISTS CNOIDAL_ALL_TESTS)
+        get_test_property(${test} TIMEOUT limit)
+        if(NOT limit)
+            set(limit 1500)
+        endif()
+        math(EXPR limit "${limit} * ${whole}")
+        set_tests_properties(${test} PROPERTIES TIMEOUT ${limit})
+    endforeach()
 endif()
 # A CNOIDAL_USER_DIR, CNOIDAL_AI_RUN_DIR or CNOIDAL_AI_PORT exported in the shell (by someone who
 # keeps their library on another disk, say) never reaches a test: the tests given a folder above
