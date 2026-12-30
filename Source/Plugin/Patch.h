@@ -24,6 +24,12 @@ struct Patch
 {
     juce::String name { "Init" }, author, category { "Templates" }, notes;
 
+    // The factory bank's grouping: the pack a sound came in ("Low End") and words to find it by
+    // ("warm", "techno"). Both are left out of the file when empty, so a sound without them is
+    // written exactly as before they existed.
+    juce::String pack;
+    juce::StringArray tags;
+
     cno::ModMatrix matrix;
     cno::LfoShapes lfos;
     cno::FxOrder   fxOrder;
@@ -57,6 +63,7 @@ struct Patch
     static juce::StringArray unknownParts (const juce::var& data);
 
     static constexpr int kFormatVersion = 1;
+    static constexpr int kMaxTags = 32, kMaxTagLength = 40;         // more, or longer, in a file are dropped
 };
 
 } // namespace cnoidal

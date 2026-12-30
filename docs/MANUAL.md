@@ -237,7 +237,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 [Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
 up picks up tones that do not belong to the note.
 
-There are 66 wavetables built in. To use your own, choose **Import wavetable** from the list,
+There are 112 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -300,7 +300,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 24 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 55 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -627,13 +627,37 @@ shown in the browser.
 ## Presets
 
 Click the preset name to open the browser. It covers the page and leaves the Play row free.
-**01 INDEX** lists the categories. **02** lists the presets of the category, numbered as in the
+**01 INDEX** lists the categories and, under PACKS, the packs the factory sounds come in (the
+first ones are Core). **02** lists the presets of the category or pack, numbered as in the
 top bar (Nº 021; your own are U 001, U 002 ...), each with a drawing of its first oscillator's
 wave. **03 ENTRY** describes the sound that is loaded: its wave, what it is made of, which
-effects are on, its routes, macros and notes. Type in the search box to filter by name,
-category or author. Clicking a preset loads it at once so you can play it; double-click, CLOSE
-or Esc closes the browser. The arrows on either side of the name step through all presets
+effects are on, its routes, macros and notes. Type in the search box to filter: every word you
+type has to appear somewhere in a sound's name, category, pack, tags, notes or author, in any
+order, so "warm pad" also finds "Pad Warm" and "dark techno" finds a bass whose notes say dark
+and whose tags say techno. Clicking a preset loads it at once so you can play it; double-click,
+CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
+
+**The factory sounds.** 511 sounds in 13 packs. Every sound outside Core also carries tags: its
+genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
+the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
+lists those sounds.
+
+| Pack | Sounds | What is in it |
+| --- | --- | --- |
+| Core | 158 | The first sounds, in every category |
+| Core II | 46 | More of every category |
+| Low End | 47 | Subs, booms, analog mono and FM basses, a bass sequence |
+| Club & Heavy | 19 | House, techno and garage chords, drum and bass and dubstep leads, growling basses |
+| Euphoria & Neon | 25 | Trance and synthwave chords, pads, plucks and leads |
+| Dust | 23 | Lo-fi chords and plucks, warbling pads, vinyl beds |
+| Struck & Bells | 26 | Mallets, glass, FM bells, struck and plucked tones |
+| Ambient | 27 | Evolving pads, drones, granular textures, voices |
+| Cinema | 27 | Hits, braams, risers, impacts, tension beds |
+| Motion & Arps | 27 | Step sequences, rhythmic pads, arpeggiator patches |
+| Hip-Hop & R&B | 43 | Pure, nearly dry pads with vinyl wear, drill and pluggnb sounds, comping chords, effects for the turns of a beat |
+| Leads & Expressive | 27 | Gliding, talking and pure leads, most played with aftertouch or MPE |
+| Drums & Lab | 16 | One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

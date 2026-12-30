@@ -1,5 +1,8 @@
 #include "SoundDesigner.h"
 
+#include <map>
+#include <set>
+
 #include "SoundCheck.h"
 
 namespace cnoidal::assist
@@ -123,20 +126,111 @@ std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& a
 SoundDesigner::SoundDesigner (ModelClient& m, std::vector<CatalogEntry> factorySounds, Listener listener)
     : model (m), factory (std::move (factorySounds)), listen (std::move (listener)), grammar (replyGrammar (true)), changeGrammar (replyGrammar (false))
 {
-    // The fixed part of every request: the reference, then the sounds that can be started from.
-    // It never changes within a session, so a model server reads it once and keeps it.
+    // The fixed part of every request: the reference. It never changes, so a model server reads it
+    // once and keeps it. The factory sounds a request may start from go with the request itself
+    // (see shortlist).
     system = referenceText();
-    system << "\nFACTORY SOUNDS (possible starting points), by category, as name: description\n";
-    juce::String category;
-    for (const auto& entry : factory)
+}
+
+namespace
+{
+    // A text's words for matching: lower case, letters and digits only, a plural's "s" taken off,
+    // and the words that say nothing about a sound left out.
+    juce::StringArray matchWords (const juce::String& text)
     {
-        if (entry.category != category)
+        static const juce::StringArray empty { "a", "an", "and", "the", "of", "with", "for", "to", "in", "on", "that", "is", "it", "its", "like",
+                                               "some", "very", "more", "less", "sound", "sounds", "synth", "patch", "preset", "make", "me", "my",
+                                               "i", "want", "need", "something", "kind", "sort", "really", "bit", "little", "but", "not", "no",
+                                               "this", "be", "as", "at", "by", "or", "from", "into", "up", "down", "m1", "m2", "m3", "m4", "plays",
+                                               "play", "adds", "add", "sets", "set", "one", "two" };
+        juce::StringArray words;
+        juce::String word;
+        const auto flush = [&]
         {
-            category = entry.category;
-            system << category << "\n";
+            if (word.length() > 3 && word.endsWithChar ('s') && ! word.endsWith ("ss"))
+                word = word.dropLastCharacters (1);
+            if (word.isNotEmpty() && ! empty.contains (word))
+                words.addIfNotAlreadyThere (word);
+            word.clear();
+        };
+        const juce::String lower = text.toLowerCase();
+        for (auto p = lower.getCharPointer(); ! p.isEmpty();)
+        {
+            const juce::juce_wchar c = p.getAndAdvance();
+            if (juce::CharacterFunctions::isLetterOrDigit (c)) word += c;
+            else flush();
         }
-        system << "  " << entry.name << ": " << entry.notes << "\n";
+        flush();
+        return words;
     }
+
+    // Words a musician uses for a category, beside its own name.
+    juce::String categoryFor (const juce::String& word)
+    {
+        static const std::map<juce::String, juce::String> said {
+            { "piano", "keys" }, { "organ", "keys" }, { "ep", "keys" }, { "key", "keys" }, { "violin", "strings" }, { "cello", "strings" },
+            { "string", "strings" }, { "orchestra", "strings" }, { "orchestral", "strings" }, { "horn", "brass" }, { "trumpet", "brass" },
+            { "drum", "drums" }, { "kick", "drums" }, { "snare", "drums" }, { "hat", "drums" }, { "percussion", "drums" },
+            { "choir", "vocal" }, { "voice", "vocal" }, { "vox", "vocal" }, { "riser", "fx" }, { "sweep", "fx" }, { "impact", "cinematic" },
+            { "arpeggio", "arp" }, { "arpeggiated", "arp" }, { "drone", "texture" }, { "atmosphere", "texture" }, { "ambience", "texture" },
+            { "bell", "bells" }, { "mallet", "bells" }, { "sequence", "sequence" }, { "sequenced", "sequence" }, { "chord", "chords" },
+            { "stab", "chords" }, { "sub", "bass" }, { "808", "bass" } };
+        const auto it = said.find (word);
+        return it != said.end() ? it->second : word;
+    }
+}
+
+std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& request) const
+{
+    const juce::StringArray asked = matchWords (request);
+    std::vector<std::pair<int, size_t>> scored;           // score, place in the bank
+    for (size_t i = 0; i < factory.size(); ++i)
+    {
+        const auto& e = factory[i];
+        const auto name = matchWords (e.name), notes = matchWords (e.notes), pack = matchWords (e.pack);
+        const auto category = matchWords (e.category);
+        juce::StringArray tags;
+        for (const auto& t : e.tags)
+            tags.addArray (matchWords (t.replaceCharacter ('-', ' ') + " " + t.removeCharacters ("-")));
+        int score = 0;
+        for (const auto& w : asked)
+        {
+            if (name.contains (w))                                                              score += 4;
+            if (category.contains (w) || category.contains (categoryFor (w)))                   score += 3;
+            if (tags.contains (w))                                                              score += 2;
+            if (notes.contains (w))                                                             score += 1;
+            if (pack.contains (w))                                                              score += 1;
+        }
+        scored.emplace_back (score, i);
+    }
+    std::stable_sort (scored.begin(), scored.end(), [] (const auto& a, const auto& b) { return a.first > b.first; });
+
+    std::vector<const CatalogEntry*> chosen;
+    std::set<size_t> taken;
+    for (const auto& [score, i] : scored)
+    {
+        if (score <= 0 || (int) chosen.size() >= kShortlist) break;
+        chosen.push_back (&factory[i]);
+        taken.insert (i);
+    }
+
+    // the places left: one sound of each category in turn, in the bank's order
+    for (bool added = true; added && (int) chosen.size() < kShortlist;)
+    {
+        added = false;
+        std::set<juce::String> thisRound;
+        for (size_t i = 0; i < factory.size() && (int) chosen.size() < kShortlist; ++i)
+            if (taken.count (i) == 0 && thisRound.insert (factory[i].category).second)
+            {
+                chosen.push_back (&factory[i]);
+                taken.insert (i);
+                added = true;
+            }
+    }
+
+    if (const auto* init = find ("Init"); init != nullptr && std::find (chosen.begin(), chosen.end(), init) == chosen.end())
+        chosen.push_back (init);
+    return chosen;
 }
 
 const CatalogEntry* SoundDesigner::find (const juce::String& name) const
@@ -237,15 +331,22 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
     if (fresh)
     {
         // ---- which factory sound to begin from ------------------------------------------------
+        const auto candidates = shortlist (request);
         juce::StringArray names;
-        for (const auto& entry : factory) names.add (entry.name);
+        juce::String listed;
+        for (const auto* entry : candidates)
+        {
+            names.add (entry->name);
+            listed << "  " << entry->name << " (" << entry->category << "): " << entry->notes << "\n";
+        }
         if (names.isEmpty())
             return done (false, "There are no factory sounds to start from.");
 
         ModelRequest q;
         q.messages.push_back ({ "system", system });
         q.messages.push_back ({ "user", "A musician asks for a new sound: \"" + request + "\"\n\n"
-                                        "Which factory sound is the best starting point? Pick one that is already close in character, "
+                                        "FACTORY SOUNDS that could be a starting point, as name (category): description\n" + listed + "\n"
+                                        "Which of these factory sounds is the best starting point? Pick one that is already close in character, "
                                         "so that few settings need to change. Pick \"Init\" (a single plain oscillator, no filter, no "
                                         "effects) only if nothing is close.\n"
                                         "Reply as {\"start\": \"<name>\"}." });
@@ -270,6 +371,8 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         if (entry == nullptr) entry = &factory.front();
         turn.startedFrom = entry->name;
         working = entry->sound;
+        working.patch.pack.clear();                 // the new sound is not in the factory's pack, and its tags were the old sound's
+        working.patch.tags.clear();
         heardNow = listen ? listen (working) : Heard();
         if (heardNow.stopped)
         {

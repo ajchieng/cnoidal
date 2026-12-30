@@ -35,6 +35,88 @@ onto any fader like an LFO.
 - Checked by engine tests (order, swing, glide, chance, One Shot, Per Note, song position, host
   block size) and the interface test with a scripted mouse. Not listened to, not tried in a host.
 
+46 more wavetables (112 in all) and 31 more samples (55 in all), all still worked out from
+maths in code, with no recorded audio.
+
+- Wavetables: a new **Cnoidal** family, the shape of the waves the synth is named after. Cnoidal
+  sweeps from a sine to a train of sharp crests as the elliptic parameter goes to 1, from the
+  exact Fourier series of cn². Cnoidal Pair, Cnoidal Lean and Cnoidal Fold double, lean and fold
+  the crest; Soliton Collision is two solitons of the KdV equation passing through each other,
+  and Soliton Train a hump breaking up into four. A new **Chip** group has 8-bit pulses at three
+  widths, a stepped triangle and saw, and 4-bit waves. The rest add to the existing groups:
+  an octave saw, a power-chord stack, a rectifier (octave fuzz), triangle sync, FM ratios and
+  cascades, a resonance window, random steps, a folded saw, a chirp inside every cycle,
+  bytebeat, a clipped sine, prime and Fibonacci partials, odd and even blooms, scattered
+  partials, metal clusters, the buzz of the vocal folds, one vowel shifted from low to high, an
+  overtone singer, a hum opening into "ah", ten instruments (clavinet, harpsichord, clarinet,
+  double reeds, a harmon-muted horn, a cello from sul tasto to sul ponticello, steel pan, pipe
+  organ, and a mallet and a tine from strike to ring) and three basses.
+- Each new table was measured against every other one (the levels of its harmonics at nine
+  points along it): none is closer to another than the closest pair among the tables that were
+  already there, and each changes clearly from its first frame to its last.
+- Samples: a new **Drums** group (two kicks, a tuned sub kick on C2, two snares, clap, closed
+  and open hats, crash, two toms, rim, shaker, cowbell) and a new **Cinematic** group (impact,
+  sub drop, riser, reverse swell, metal scrape, a braam on C2, and a looping tension bed). Voices
+  gain the vowels ee, eh and oh, a bass choir, breaths and a whisper; Atmospheres gain fire,
+  wind gusts, bubbles and night insects.
+- Tables and samples are built the first time they are chosen; the slowest of the new ones
+  takes about 50 ms. Existing tables and samples are unchanged, and presets find them by name,
+  so nothing that uses them sounds different. ASK's lists of tables and samples include the new
+  ones.
+- Checked by the engine tests (every table and sample builds, is finite, audible, not clipped
+  and centred) and by measuring each one's spectrum. The tables as they are now have not been
+  listened to yet.
+
+Ready for a factory bank of over a thousand sounds. No sound changes, and every preset and
+saved project loads as before.
+
+- The preset browser's search finds sounds by every word typed, in any order, across name,
+  category, pack, tags, notes and author ("warm pad" finds "Pad Warm"). Before, the whole text
+  had to appear in a name, category or author.
+- The browser's index lists the factory packs under the categories; the sounds so far form the
+  pack Core. A preset can carry a pack and tags; neither is written when empty, so existing
+  presets and projects are unchanged byte for byte.
+- The plug-in carries the factory bank as one compressed file of about 80 KB, read when the
+  preset list is first needed, in place of a file per preset (1.7 MB). The browser's drawings
+  of each sound's wave come with it, so nothing has to be worked out when the browser opens.
+- ASK no longer reads the whole factory bank in the fixed part of every request. For a new
+  sound it is offered the 30 factory sounds that share the most words with the request, plus
+  Init. The fixed part it reads once after START is about 4,000 tokens shorter, and no longer
+  grows with the bank (it would have reached about 30,000). A new sound no longer keeps the pack
+  and tags of the factory sound it began as, and can be filed under the new categories Chords
+  and Cinematic.
+- For whoever writes presets: `docs/preset-style-guide.md`, `docs/preset-tags.md`, rules that
+  refuse a sound in a pack without tags, velocity, a mod wheel route where one belongs, notes
+  for its macros, QUALITY 2x and the limiter (and any sound named after a maker or model); and
+  the `coverage`, `similar`, `audition-page` and `shortlist` commands. `presets` levels on
+  several threads (8 s for the bank where it took about a minute), and the long bank tests run
+  in parts that `ctest -j` runs side by side.
+- Checked by the tests: the bank, the review files and the code agree; the rules catch what
+  they are for; the browser's packs and search with a scripted mouse; ASK's shortlist with
+  scripted replies. ASK has not been tried with the real model since.
+
+353 new factory sounds, 511 in all, in twelve new packs: Core II, Low End, Club & Heavy,
+Euphoria & Neon, Dust, Struck & Bells, Ambient, Cinema, Motion & Arps, Hip-Hop & R&B, Leads &
+Expressive and Drums & Lab. The 158 sounds before them are unchanged and form the pack Core.
+The manual's Presets section says what each pack holds.
+
+- Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
+  and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
+  are made for MPE, where none were.
+- Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
+  now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
+  and 22 of the 66 wavetables went unused.
+- Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
+  with vinyl wear, drill and pluggnb sounds and comping chords.
+- The compressed bank inside the plug-in is about 300 KB.
+- Checked by the tests: every sound is levelled like the rest, no two are near-copies by ear or
+  by their settings, and `coverage` finds no unused part of the engine and every expression
+  aim met (velocity 65 %, mod wheel 55 %, aftertouch 20 %, MPE 5 % of the bank; the first two
+  were 90 % and 70 % when a bank of over a thousand was planned). Core II and the next seven
+  packs were listened to sound by sound: 22 were dropped and others renamed or reworked. The
+  first 21 Hip-Hop & R&B sounds were heard too; the other 92 new sounds have not been listened
+  to yet. Not tried in a host.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.

@@ -1,5 +1,5 @@
 #include "PresetManager.h"
-
+#include "FactoryBank.h"
 #include "Library.h"
 #include "SafeFile.h"
 #include "SafeJson.h"
@@ -36,8 +36,8 @@ namespace
     }
 
     // Display order of the factory categories; anything else follows alphabetically.
-    const char* const kCategoryOrder[] = { "Templates", "Bass", "Lead", "Pad", "Pluck", "Keys", "Strings", "Brass",
-                                           "Bells", "Arp", "Sequence", "Texture", "FX", "Vocal", "Drums", "User" };
+    const char* const kCategoryOrder[] = { "Templates", "Bass", "Lead", "Pad", "Pluck", "Keys", "Chords", "Strings", "Brass",
+                                           "Bells", "Arp", "Sequence", "Texture", "Cinematic", "FX", "Vocal", "Drums", "User" };
 
     int categoryRank (const juce::String& c)
     {
@@ -61,38 +61,60 @@ namespace
     };
 }
 
-// The factory bank is the same for every instance, so it is read once per process.
-static const juce::Array<PresetInfo>& factoryPresets()
+// The factory bank is the same for every instance, so it is read once per process: its index only.
+// A development build reads the file CNOIDAL_FACTORY_BANK names instead, if it is set (for trying
+// the browser and ASK on a bank larger than the real one).
+static const FactoryBank& factoryBank()
 {
-    static const juce::Array<PresetInfo> bank = []
+    static const FactoryBank bank = []
     {
-        juce::Array<PresetInfo> found;
+        FactoryBank b;
+       #if CNOIDAL_DEVELOPMENT
+        static juce::MemoryBlock fromFile;
+        if (const auto path = juce::SystemStats::getEnvironmentVariable ("CNOIDAL_FACTORY_BANK", {}); path.isNotEmpty())
+            if (juce::File (path).loadFileAsData (fromFile) && b.open (fromFile.getData(), fromFile.getSize()))
+                return b;
+       #endif
         for (int i = 0; i < CnoidalAssets::namedResourceListSize; ++i)
         {
-            const juce::String original = juce::String::fromUTF8 (CnoidalAssets::originalFilenames[i]);
-            if (! original.endsWithIgnoreCase (PresetManager::fileExtension()))
+            if (juce::String::fromUTF8 (CnoidalAssets::originalFilenames[i]) != "factory.cnobank")
                 continue;
-
             int size = 0;
             const char* data = CnoidalAssets::getNamedResource (CnoidalAssets::namedResourceList[i], size);
-            if (data == nullptr || size <= 0)
-                continue;
+            if (data != nullptr && size > 0)
+                b.open (data, (size_t) size);
+            break;
+        }
+        return b;
+    }();
+    return bank;
+}
 
-            juce::var parsed;
-            if (parseJson (juce::String::fromUTF8 (data, size), parsed, kMaxPresetBytes).failed() || ! parsed.isObject())
-                continue;
-
+static const juce::Array<PresetInfo>& factoryPresets()
+{
+    static const juce::Array<PresetInfo> list = []
+    {
+        const auto& bank = factoryBank();
+        juce::Array<PresetInfo> found;
+        found.ensureStorageAllocated (bank.size());
+        for (int i = 0; i < bank.size(); ++i)
+        {
+            const auto& e = bank.entry (i);
             PresetInfo info;
             info.factory = true;
-            info.resource = CnoidalAssets::namedResourceList[i];
-            info.name = parsed.getProperty ("name", original.upToLastOccurrenceOf (".", false, false)).toString();
-            info.category = parsed.getProperty ("category", "Factory").toString();
-            info.author = parsed.getProperty ("author", "").toString();
-            found.add (info);
+            info.bankIndex = i;
+            info.name = e.name;
+            info.category = e.category.isNotEmpty() ? e.category : juce::String ("Factory");
+            info.author = e.author;
+            info.pack = e.pack;
+            info.notes = e.notes;
+            info.tags = e.tags;
+            info.shape = e.shape;
+            found.add (std::move (info));
         }
         return found;
     }();
-    return bank;
+    return list;
 }
 
 PresetManager::PresetManager()
@@ -201,6 +223,15 @@ juce::StringArray PresetManager::categories() const
     return c;
 }
 
+juce::StringArray PresetManager::packs() const
+{
+    juce::StringArray found;
+    for (const auto& p : factoryPresets())
+        if (p.pack.isNotEmpty())
+            found.addIfNotAlreadyThere (p.pack);
+    return found;
+}
+
 int PresetManager::indexOf (const juce::String& name, const juce::String& category, bool preferUser) const
 {
     scanOnce();
@@ -222,11 +253,7 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
 {
     juce::String text;
     if (info.factory)
-    {
-        int size = 0;
-        const char* data = CnoidalAssets::getNamedResource (info.resource.toRawUTF8(), size);
-        if (data != nullptr && size > 0) text = juce::String::fromUTF8 (data, size);
-    }
+        text = factoryBank().text (info.bankIndex);
     else if (info.file.exists())
     {
         if (info.file.getSize() > (juce::int64) kMaxPresetBytes)

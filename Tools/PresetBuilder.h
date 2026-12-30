@@ -229,6 +229,15 @@ struct Sound
     Sound& modUni (int source, int dest, float amount, int via = ModSrc::None)  { return route (source, dest, amount, false, via); }
     Sound& modBi (int source, int dest, float amount, int via = ModSrc::None)   { return route (source, dest, amount, true, via); }
 
+    // Words to find the sound by, from the vocabulary in Tools/PresetTags.h (docs/preset-tags.md).
+    Sound& tags (std::initializer_list<const char*> words)
+    {
+        for (const char* w : words)
+            if (! p.patch.tags.addIfNotAlreadyThere (w))
+                fail (p.patch.name, juce::String ("the tag ") + w + " is given twice");
+        return *this;
+    }
+
     Sound& macro (int index, const char* name, float value = 0.0f)
     {
         p.patch.macroName[index] = name;
@@ -406,16 +415,39 @@ struct Bank
 {
     std::vector<Sound> sounds;
 
+    // The pack the sounds added after this belong to. The first 158 sounds have none, and are
+    // listed as "Core"; every sound in a pack is held to the factory rules in FactoryPresets.cpp.
+    void pack (const char* name)                { currentPack = name; }
+
     Sound& add (const char* category, const char* name, const char* notes = "")
     {
         sounds.emplace_back (category, name, notes);
+        sounds.back().p.patch.pack = currentPack;
         return sounds.back();
     }
+
+private:
+    juce::String currentPack;
 };
 
 // One function per group of categories (PresetsSynth.cpp, PresetsSpace.cpp, PresetsMotion.cpp).
 void addSynthSounds (Bank&);        // Templates, Bass, Lead, Pluck, Keys, Brass
 void addSpaceSounds (Bank&);        // Pad, Strings, Bells, Texture, Vocal
 void addMotionSounds (Bank&);       // Arp, Sequence, FX, Drums
+
+// One function per pack, each in its own file in Tools/Bank, called in this order at the end of
+// buildFactoryPresets() in FactoryPresets.cpp.
+void addCoreII (Bank&);             // Tools/Bank/CoreII.cpp: the pilot pack, every category
+void addLowEnd (Bank&);             // Tools/Bank/LowEnd.cpp: subs, booms, analog mono and FM basses
+void addClubHeavy (Bank&);          // Tools/Bank/ClubHeavy.cpp: club chords, heavy leads, growls, techno plucks
+void addEuphoriaNeon (Bank&);       // Tools/Bank/EuphoriaNeon.cpp: trance and synthwave chords, pads, plucks, leads
+void addDust (Bank&);               // Tools/Bank/Dust.cpp: lo-fi and hip-hop chords, pads, plucks, tape and vinyl beds
+void addStruckBells (Bank&);       // Tools/Bank/StruckBells.cpp: bells, chimes and struck plucks
+void addAmbient (Bank&);           // Tools/Bank/Ambient.cpp: slow pads, drones, granular clouds, tuned atmospheres, choirs
+void addCinema (Bank&);            // Tools/Bank/Cinema.cpp: hits, booms, braams, risers, tension beds, sound effects
+void addMotionArps (Bank&);        // Tools/Bank/MotionArps.cpp: arpeggios, step-sequenced patterns, pads that move in time
+void addHipHopRnB (Bank&);         // Tools/Bank/HipHopRnB.cpp: hip-hop and R&B: pure vinyl pads, drill, pluggnb
+void addLeadsExpressive (Bank&);   // Tools/Bank/LeadsExpressive.cpp: mono and gliding leads and plucks, most of them MPE
+void addDrumsLab (Bank&);          // Tools/Bank/DrumsLab.cpp: hip-hop drums on the sampled kit, and drum patterns
 
 } // namespace cnoidal::bank

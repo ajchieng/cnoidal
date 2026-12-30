@@ -1,6 +1,8 @@
 # Development tools and tests. None of this ships.
 
 # CnoidalTool: renders the editor to PNG, renders presets to WAV, writes and checks the factory bank.
+# Each factory pack is a file of its own in Tools/Bank (docs/preset-style-guide.md).
+file(GLOB CNOIDAL_PRESET_PACKS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Tools/Bank/*.cpp")
 juce_add_console_app(CnoidalTool PRODUCT_NAME "CnoidalTool")
 target_sources(CnoidalTool PRIVATE
     Tools/CnoidalTool.cpp
@@ -8,6 +10,7 @@ target_sources(CnoidalTool PRIVATE
     Tools/PresetsSynth.cpp
     Tools/PresetsSpace.cpp
     Tools/PresetsMotion.cpp
+    ${CNOIDAL_PRESET_PACKS}
     Tests/ProcessorTests.cpp
     Tests/AssistServerTests.cpp
     ${CNOIDAL_PLUGIN_SOURCES}
@@ -106,15 +109,36 @@ if(APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT CNOIDAL_SANITI
 endif()
 # CnoidalTool gives itself an empty scratch user folder unless CNOIDAL_USER_DIR names one, so
 # these read the factory bank alone and never the real ~/Music/Cnoidal.
-add_test(NAME presets-level   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> check)
+#
+# The bank's level and repeat checks run in parts (every n-th sound), so that `ctest -j` plays
+# them side by side; scripts/validate.sh --full-bank runs each whole.
+set(CNOIDAL_BANK_TESTS presets-state)
+foreach(k 1 2 3 4)
+    add_test(NAME presets-level-${k} COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> check --shard ${k}/4)
+    list(APPEND CNOIDAL_BANK_TESTS presets-level-${k})
+endforeach()
+foreach(k 1 2)
+    add_test(NAME presets-repeat-${k} COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> repeat --shard ${k}/2)
+    list(APPEND CNOIDAL_BANK_TESTS presets-repeat-${k})
+endforeach()
 add_test(NAME presets-state   COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> state)
-add_test(NAME presets-repeat  COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> repeat)
-# The preset files built into the plug-in are the bank that Tools/Presets*.cpp describe.
+# The bank built into the plug-in is the one that Tools/Presets*.cpp describe, the review files in
+# Assets/Presets hold the same, docs/preset-tags.md lists the tags, and the factory rules work.
 add_test(NAME presets-code COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> bank)
 set_tests_properties(presets-code PROPERTIES TIMEOUT 300)
 # Every factory preset still sounds as it did when Tests/reference/presets.json was recorded.
 add_test(NAME presets-reference COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> fingerprint)
-set_tests_properties(engine presets-level presets-state presets-repeat presets-reference PROPERTIES TIMEOUT 900)
+# No part of the engine loses the last sound that used it, no expression share falls below its
+# aim, and the gaps listed in Tests/reference/coverage-gaps.txt (none since the bank's Phase E)
+# are still gaps.
+add_test(NAME presets-coverage COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> coverage
+                                       --allowed "${CMAKE_SOURCE_DIR}/Tests/reference/coverage-gaps.txt")
+# No two factory sounds are near-copies, by ear or by their settings. What it heard is kept in the
+# build folder, so a run after a change hears only the sounds that changed.
+add_test(NAME presets-similar COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> similar
+                                      --cache "${CMAKE_BINARY_DIR}/similar-cache.json")
+list(APPEND CNOIDAL_BANK_TESTS presets-reference presets-coverage presets-similar)
+set_tests_properties(engine ${CNOIDAL_BANK_TESTS} PROPERTIES TIMEOUT 900)
 
 # The user's own presets (save, list, step, import, session). Runs in a scratch folder inside the
 # build tree instead of the real ~/Music/Cnoidal.
@@ -200,7 +224,7 @@ endif()
 # and a slow test must not be taken for one that hangs: the time limits above are for the plain
 # build.
 if(CNOIDAL_SANITIZE)
-    set_tests_properties(engine engine-stress presets-level presets-state presets-repeat presets-reference
+    set_tests_properties(engine engine-stress ${CNOIDAL_BANK_TESTS}
                          presets-user edits ui processor assist assist-server PROPERTIES TIMEOUT 3600)
 endif()
 
