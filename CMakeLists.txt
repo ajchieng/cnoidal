@@ -151,6 +151,7 @@ juce_add_plugin(Cnoidal
     PLUGIN_MANUFACTURER_CODE    ${CNOIDAL_MANUFACTURER_CODE}
     PLUGIN_CODE                 ${CNOIDAL_PLUGIN_CODE}
     COMPANY_COPYRIGHT           "${CNOIDAL_COPYRIGHT}"
+    COMPANY_WEBSITE             "${CNOIDAL_SOURCE_URL}"
     DESCRIPTION                 "Hybrid wavetable, sample and granular synthesizer"
     ICON_BIG                    "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Icon/Cnoidal.png"
     FORMATS                     ${CNOIDAL_FORMATS}
