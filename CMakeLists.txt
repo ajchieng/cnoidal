@@ -166,6 +166,15 @@ juce_add_plugin(Cnoidal
     PLIST_TO_MERGE              "<plist><dict><key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>${CNOIDAL_PLIST_EXTRA}</dict></plist>"
     COPY_PLUGIN_AFTER_BUILD     ${CNOIDAL_COPY_AFTER_BUILD})
 
+# JUCE signs the VST3 (ad hoc) and only then writes moduleinfo.json into it, which breaks the
+# seal: a copy taken straight from the build, as CI uploads it, fails macOS's check. It is signed
+# again here, after the manifest (commands run in the order they were added).
+if(APPLE AND TARGET Cnoidal_VST3)
+    add_custom_command(TARGET Cnoidal_VST3 POST_BUILD
+        COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:Cnoidal_VST3>"
+        VERBATIM)
+endif()
+
 target_sources(Cnoidal PRIVATE ${CNOIDAL_PLUGIN_SOURCES} ${CNOIDAL_UI_SOURCES})
 if(CNOIDAL_ASSIST)
     target_sources(Cnoidal PRIVATE ${CNOIDAL_ASSIST_SOURCES})
