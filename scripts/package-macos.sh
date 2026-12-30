@@ -320,7 +320,8 @@ cat > "$STAGE/distribution.xml" <<XML
 XML
 
 OUT="$DIST/$OUT_NAME"
-rm -f "$OUT"
+WROTE_SOURCE=0
+rm -f "$OUT" "$OUT.sha256" "$DIST/$SOURCE_NAME.tar.gz"     # (nothing from an earlier run is left beside the new installer)
 SIGN_ARGS=()      # (the ${X[@]+...} form below is what bash 3.2, as shipped with macOS, needs for an empty array)
 if [ -n "$SIGN_INSTALLER" ]; then SIGN_ARGS=(--sign "$SIGN_INSTALLER" --timestamp); fi
 productbuild --quiet --distribution "$STAGE/distribution.xml" --package-path "$STAGE/pkg" --resources "$STAGE/resources" \
@@ -384,14 +385,17 @@ if [ "$RELEASE" = 1 ] || [ "$WITH_SOURCE" = 1 ]; then
         echo "are already in place (they are not git clones, so bootstrap.sh --check does not apply). Build with:"
         echo "  cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build"
     } > "$SRC/$SOURCE_NAME/SOURCE.txt"
-    tar -czf "$DIST/$SOURCE_NAME.tar.gz" -C "$SRC" "$SOURCE_NAME"
+    # (owned by no one in particular, not by whoever built it, and without macOS's "._" metadata files)
+    COPYFILE_DISABLE=1 tar --no-mac-metadata --uid 0 --gid 0 --uname root --gname wheel \
+        -czf "$DIST/$SOURCE_NAME.tar.gz" -C "$SRC" "$SOURCE_NAME"
     (cd "$DIST" && shasum -a 256 "$SOURCE_NAME.tar.gz" >> "$OUT_NAME.sha256")
     rm -rf "$SRC"
+    WROTE_SOURCE=1
 fi
 
 echo
 echo "Wrote $OUT ($(du -h "$OUT" | cut -f1 | tr -d ' '))"
-if [ -f "$DIST/$SOURCE_NAME.tar.gz" ]; then
+if [ "$WROTE_SOURCE" = 1 ]; then
     echo "Wrote $DIST/$SOURCE_NAME.tar.gz ($(du -h "$DIST/$SOURCE_NAME.tar.gz" | cut -f1 | tr -d ' ')) and $DIST/$OUT_NAME.sha256"
 fi
 if [ "$SIGNING_SET" = 0 ]; then
