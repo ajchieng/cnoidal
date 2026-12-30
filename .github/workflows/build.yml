@@ -9,9 +9,10 @@
 #                  host (clap-smoke) and checked by pluginval on the VST3, so the build without the
 #                  ASK page keeps compiling and working
 #   sanitizers     scripts/sanitize.sh with the address and the thread sanitizer
-#   Windows, Linux the VST3, CLAP and standalone builds and ctest. They have never been seen to pass,
-#                  so a failure there is shown but does not fail the run. Cnoidal does not claim
-#                  to support either until someone has run it there.
+#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Both pass,
+#                  but Cnoidal has not been used in a host on either, so a failure there is shown
+#                  but does not fail the run. Cnoidal does not claim to support either until
+#                  someone has run it there.
 #
 # Everything runs on GitHub's machines; nothing is installed on anyone's own Mac. Actions are pinned
 # by commit, and pluginval by version and checksum.
