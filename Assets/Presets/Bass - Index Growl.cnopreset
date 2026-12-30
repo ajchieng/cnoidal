@@ -36,6 +36,10 @@
     "macro2": 0.7,
     "macro3": 0.0,
     "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
     "sub_on": true,
     "sub_shape": "Sine",
     "sub_octave": 0,
@@ -510,6 +514,10 @@
     "INDEX",
     "WOBBLE",
     "RATIO",
-    "DRIVE"
+    "DRIVE",
+    "MACRO 5",
+    "MACRO 6",
+    "MACRO 7",
+    "MACRO 8"
   ]
 }

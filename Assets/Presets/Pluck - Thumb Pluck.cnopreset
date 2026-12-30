@@ -36,6 +36,10 @@
     "macro2": 0.0,
     "macro3": 0.0,
     "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
     "sub_on": false,
     "sub_shape": "Sine",
     "sub_octave": -1,
@@ -498,6 +502,10 @@
     "TONE",
     "LENGTH",
     "DRIVE",
-    "ROOM"
+    "ROOM",
+    "MACRO 5",
+    "MACRO 6",
+    "MACRO 7",
+    "MACRO 8"
   ]
 }
