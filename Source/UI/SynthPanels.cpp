@@ -460,15 +460,11 @@ void OscPanel::loadSample (const juce::String& reference)   { report (ctx.proc.s
 
 void OscPanel::importTableFile (const juce::File& file)
 {
-    // keep a copy in the user's wavetable folder, so it is in the menu next time
-    const auto folder = Library::wavetableDir();
-    if (! file.isAChildOf (folder) && folder.createDirectory().wasOk())
-    {
-        const auto copy = folder.getChildFile (file.getFileName());
-        if (! copy.exists())
-            file.copyFileTo (copy);
-    }
-    report (ctx.proc.importWavetable (osc, file));
+    // checked and read, and a copy kept in the user's wavetable folder so that it is in the menu
+    // next time, on a thread of its own: a file of gigabytes, or a pipe with an audio file's name,
+    // cannot stop the window (or the host)
+    juce::Component::SafePointer<OscPanel> self (this);
+    ctx.proc.importWavetableSoon (osc, file, [self] (const juce::String& error) { if (self != nullptr) self->report (error); });
 }
 
 void OscPanel::stepSource (int delta)

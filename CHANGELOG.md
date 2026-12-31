@@ -199,9 +199,19 @@ The effects are now a rack of up to eight, chosen from a pool of 24: the eleven 
 thirteen new ones.
 
 - Click a row to select its slot; the pool under the rack swaps the slot's effect for another,
-  or fills an empty slot. REMOVE empties it. Rows still drag to change the order. Swapping,
-  adding, removing and moving are each one undo step, and a swap cross-fades, so it does not
-  click.
+  or fills an empty slot. REMOVE empties it. Rows still drag to change the order, and the two
+  arrows beside REMOVE move the selected effect a slot up or down. Swapping, adding, removing
+  and moving are each one undo step, and a swap cross-fades, so it does not click.
+- The rack can be used from the keyboard and with a screen reader. Each slot, the empty slot
+  and each of the 24 effects in the pool can be reached, with Tab or a screen reader's keys, and
+  is outlined in orange while it has the keyboard. A screen reader reads them as buttons: a slot
+  as its number and effect (and whether that is switched off or selected), an effect of the pool
+  as whether it is in the rack and where, and what pressing it would do. Return or Space presses
+  one; Up and Down go from slot to slot, and the arrow keys about the pool; Option-Up and
+  Option-Down move an effect a slot, and Delete takes it out. A screen reader is told what each
+  change did, and a slot's menu (copy and paste) can be opened from it. So every effect's
+  controls can be reached: put it in the rack. The rest of the window still cannot be moved
+  through with the keyboard.
 - New: **Stereo** (width, mono below a frequency, pan, output), **Tremolo** (free or synced,
   shape, stereo phase up to auto-pan), **Rotary** (a spinning speaker with slow and fast speeds
   and its own inertia), **Tape** (wow, flutter, saturation, hiss, age), **Lo-fi** (sample rate,
@@ -223,6 +233,9 @@ thirteen new ones.
 - Checked by engine tests (each new effect does what it says, stays finite with any setting,
   passes silence as silence, does not depend on the host's block size, and a swap does not
   click), processor tests (loading, saving, undo) and pictures of the page drawn off-screen.
+  The keyboard and screen reader use of the rack is checked with a scripted keyboard and the
+  screen reader's own actions, off-screen (`CnoidalTool ui --only fx-rack-keys`), down to every
+  effect's controls being reachable from the pool; it has not been tried with VoiceOver itself.
   Listened to only as measurements so far; not tried in a host.
 
 A bench for ASK (`CnoidalTool ask-bench`, `docs/ask-plan.md`), so that a change to the model,
@@ -674,6 +687,13 @@ Before release.
   START also refuses an old llama.cpp that gives its version in the form used before 1.0.
 - Only the code chips that show something when pressed (envelopes, LFOs, sequencers) tell a
   screen reader they are buttons.
+- Import wavetable... checks the file before keeping a copy of it in the Wavetables folder, and
+  does both away from the window's thread. It used to copy any file first, whole and on that
+  thread: a file of gigabytes stopped the host while it copied, a pipe with an audio file's name
+  stopped it for good, and a file that was then refused stayed in the folder, listed and failing
+  each time it was chosen. Now a folder, a pipe or a device, a file over 32 MB and one that does
+  not read as a wavetable are refused with a message and leave nothing behind, and only a file
+  that was taken is kept. Checked by the processor test `wavetable-import`.
 - A preset from a newer Cnoidal that cannot be loaded says to update; the message when all 64
   routes are in use names the ROUTING page.
 - The installer puts the licence texts in `/Library/Application Support/Cnoidal/Licences`, and

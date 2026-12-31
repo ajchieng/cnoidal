@@ -51,6 +51,24 @@ public:
     static juce::File   keepSample (const juce::File& source, juce::String& error, const cno::SampleData* used = nullptr);
     static constexpr juce::int64 kMaxCopyBytes = 32 * 1024 * 1024;
 
+    // A wavetable file the user imports: checked, read, and then kept in wavetableDir() so that it
+    // is in the list next time (unless it is in that folder already, or a file of its name is).
+    // Refused before anything is copied: what is not a plain file (a folder, or a device or a pipe
+    // with an audio file's name), a file over kMaxTableFileBytes, and one that does not read as a
+    // wavetable. Nothing is left in the folder when it is refused or the copy fails; a copy that
+    // fails does not stop the import (the table goes into the sound either way). It reads and
+    // copies the file, so it belongs off the message thread.
+    struct ImportedTable
+    {
+        cno::WavetablePtr table;    // null if the file was refused
+        juce::String error;         // why it was
+        juce::File kept;            // the copy in wavetableDir(), if one was made
+    };
+    ImportedTable importTableFile (const juce::File& file);
+    // A table uses 256 x 4096 samples a channel at most: 8 MB of 32-bit stereo. This leaves room
+    // for files with other chunks in them, and keeps a slip of the file chooser from copying gigabytes.
+    static constexpr juce::int64 kMaxTableFileBytes = 32 * 1024 * 1024;
+
     // What a sound file may be: its header is not believed beyond these.
     static constexpr double kMaxSampleSeconds = 90.0;
     static constexpr double kMinSampleRate = 1000.0, kMaxSampleRate = 768000.0;

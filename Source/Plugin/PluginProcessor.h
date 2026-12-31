@@ -144,6 +144,11 @@ public:
     juce::String setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop);
     juce::String importWavetable (int osc, const juce::File& file);
     juce::String importSample (int osc, const juce::File& file);
+    // Import wavetable... in the window: the file is checked, read and kept in the Wavetables
+    // folder on a thread of its own (Library::importTableFile), so a large or odd file cannot stop
+    // the window, and the oscillator gets the table afterwards. `then` gets the error message, or
+    // empty, on the message thread. Message thread.
+    void importWavetableSoon (int osc, const juce::File& file, std::function<void (const juce::String&)> then = {});
 
     // For the wavetable editor. applyUserTable keeps the table inside the patch under that name
     // and gives it to the oscillator. previewTable only lets the oscillator play a table while
@@ -450,8 +455,9 @@ private:
     double lastBpm = 120.0;
     bool hostTempoSeen = false;                     // the host has given a tempo: ownTempo is not used (audio thread)
 
-    // preset loads from the window (message thread)
+    // preset loads and wavetable imports from the window, one at a time (message thread)
     std::unique_ptr<juce::ThreadPool> loader;
+    juce::ThreadPool& loaderPool();
     int pendingPreset = -1;                         // the last one asked for and not loaded yet
     int presetRequests = 0;                         // how many have been asked for: only the last is loaded
     bool audioUnitHostToTell = false;               // (message thread) see tellHostStateChanged

@@ -936,6 +936,31 @@ juce::String CnoidalProcessor::importWavetable (int osc, const juce::File& file)
     return applyUserTable (osc, name, std::move (table));
 }
 
+void CnoidalProcessor::importWavetableSoon (int osc, const juce::File& file, std::function<void (const juce::String&)> then)
+{
+    if (! juce::isPositiveAndBelow (osc, cno::kNumOscs))
+    {
+        if (then) then ("No such oscillator.");
+        return;
+    }
+
+    juce::String name = file.getFileNameWithoutExtension().trim().substring (0, 48);
+    if (name.isEmpty()) name = "Imported";
+    std::weak_ptr<std::atomic<bool>> stillHere = alive;
+    loaderPool().addJob ([this, osc, file, name, stillHere, then]
+    {
+        auto read = Library::instance().importTableFile (file);             // the slow part, off the message thread
+        juce::MessageManager::callAsync ([this, osc, name, stillHere, then, imported = std::move (read)]
+        {
+            const auto here = stillHere.lock();
+            if (here == nullptr || ! here->load())
+                return;
+            const juce::String problem = imported.table == nullptr ? imported.error : applyUserTable (osc, name, imported.table);
+            if (then) then (problem);
+        });
+    });
+}
+
 juce::String CnoidalProcessor::applyUserTable (int osc, const juce::String& name, cno::WavetablePtr table)
 {
     const LongCalls::Scope call (longCalls);
@@ -1397,6 +1422,13 @@ namespace
     }
 }
 
+juce::ThreadPool& CnoidalProcessor::loaderPool()
+{
+    if (loader == nullptr)
+        loader = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions{}.withThreadName ("Cnoidal loader").withNumberOfThreads (1));
+    return *loader;
+}
+
 void CnoidalProcessor::loadPresetSoon (int index, std::function<void (const juce::String&)> then)
 {
     if (! juce::isPositiveAndBelow (index, presets.presets().size()))
@@ -1404,8 +1436,6 @@ void CnoidalProcessor::loadPresetSoon (int index, std::function<void (const juce
         if (then) then ("No such preset.");
         return;
     }
-    if (loader == nullptr)
-        loader = std::make_unique<juce::ThreadPool> (juce::ThreadPoolOptions{}.withThreadName ("Cnoidal presets").withNumberOfThreads (1));
 
     pendingPreset = index;
     const int request = ++presetRequests;
@@ -1413,7 +1443,7 @@ void CnoidalProcessor::loadPresetSoon (int index, std::function<void (const juce
     const PresetInfo info = presets.presets().getReference (index);
     const PresetManager* manager = &presets;
     std::weak_ptr<std::atomic<bool>> stillHere = alive;
-    loader->addJob ([this, info, manager, stillHere, request, epoch, then]
+    loaderPool().addJob ([this, info, manager, stillHere, request, epoch, then]
     {
         juce::String error;
         const juce::var data = manager->load (info, error);

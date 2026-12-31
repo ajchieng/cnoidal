@@ -277,6 +277,84 @@ cno::WavetablePtr Library::tableFromFile (const juce::File& file, juce::String& 
     return table;
 }
 
+// The bytes of `source` as `target`, by way of a hidden file beside it that takes the name only
+// once all of it is there: a copy that fails, or is stopped because the plug-in is closing, leaves
+// nothing behind. No more than maxBytes is copied (the file may have grown since it was checked).
+static bool stopping()
+{
+    auto* job = juce::ThreadPoolJob::getCurrentThreadPoolJob();
+    return (job != nullptr && job->shouldExit()) || juce::Thread::currentThreadShouldExit();
+}
+
+static bool copyWhole (const juce::File& source, const juce::File& target, juce::int64 maxBytes)
+{
+    juce::FileInputStream in (source);
+    if (! in.openedOk())
+        return false;
+    const juce::File temp = target.getParentDirectory().getNonexistentChildFile (".importing", ".tmp", false);
+    bool ok = false;
+    {
+        juce::FileOutputStream out (temp);
+        if (out.openedOk())
+        {
+            constexpr int chunk = 1 << 16;
+            juce::HeapBlock<char> buffer (chunk);
+            juce::int64 copied = 0;
+            ok = true;
+            while (ok && ! in.isExhausted())
+            {
+                const int n = in.read (buffer, chunk);
+                copied += n;
+                ok = n > 0 && copied <= maxBytes && out.write (buffer, (size_t) n) && ! stopping();
+            }
+            out.flush();
+            ok = ok && in.getStatus().wasOk() && out.getStatus().wasOk();
+        }
+    }
+    ok = ok && ! target.exists() && temp.moveFileTo (target);
+    if (! ok)
+        temp.deleteFile();
+    return ok;
+}
+
+Library::ImportedTable Library::importTableFile (const juce::File& file)
+{
+    ImportedTable result;
+    if (! file.exists())
+    {
+        result.error = "File not found: " + file.getFileName();
+        return result;
+    }
+    if (! isPlainFile (file))                       // (a folder, or a pipe whose reading would never end)
+    {
+        result.error = "Could not read " + file.getFileName();
+        return result;
+    }
+    if (file.getSize() > kMaxTableFileBytes)
+    {
+        result.error = file.getFileName() + " is too large for a wavetable: Cnoidal takes files of up to "
+                     + juce::String (kMaxTableFileBytes / (1024 * 1024)) + " MB";
+        return result;
+    }
+    result.table = tableFromFile (file, result.error);
+    if (result.table == nullptr)
+    {
+        if (result.error.isEmpty())
+            result.error = "Could not read " + file.getFileName();
+        return result;
+    }
+
+    // only a file that was taken is kept, so that the list never offers one that fails
+    const juce::File folder = wavetableDir();
+    if (! file.isAChildOf (folder) && folder.createDirectory().wasOk())
+    {
+        const juce::File copy = folder.getChildFile (file.getFileName());
+        if (! copy.exists() && copyWhole (file, copy, kMaxTableFileBytes))
+            result.kept = copy;
+    }
+    return result;
+}
+
 // =============================================================================================
 juce::String Library::sampleReference (const juce::File& file)
 {
