@@ -3,7 +3,7 @@
   "name": "Glacier",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A vast, dark, slowly evolving ambient pad: shimmer ringing fifths and thirds up high over a tone that blooms over five seconds, into a long frozen reverb. Hard notes bloom further; the mod wheel slows the bloom. M1 bloom, M2 shimmer, M3 tone, M4 space.",
+  "notes": "A vast, dark, slowly evolving ambient pad: shimmer ringing fifths and thirds up high over a tone that blooms over five seconds, smeared by a spectral blur into a long frozen reverb. Hard notes bloom further; the mod wheel slows the bloom. M1 bloom, M2 shimmer, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -17,7 +17,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 8.4,
+    "master_volume": 7.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -450,12 +450,12 @@
     "reso_decay": 1.5,
     "reso_bright": 0.5,
     "reso_mix": 0.5,
-    "spec_on": false,
-    "spec_blur": 0.3,
+    "spec_on": true,
+    "spec_blur": 0.6,
     "spec_freeze": false,
-    "spec_tilt": 0.0,
+    "spec_tilt": -0.3,
     "spec_shift": 0.0,
-    "spec_mix": 0.5
+    "spec_mix": 0.35
   },
   "mod": [
     {
@@ -575,9 +575,9 @@
     "chorus",
     "phaser",
     "delay",
+    "spectral",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

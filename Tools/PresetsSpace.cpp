@@ -64,13 +64,13 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "cinematic", "glassy", "lush", "long", "wavetable", "sample" });
 
-    b.add ("Pad", "Shimmer Rise", "A bright, airy pad whose high sparkle blooms a few seconds into each chord. M1 sparkle, M2 width, M3 space.")
+    b.add ("Pad", "Shimmer Rise", "A bright, airy pad whose high sparkle blooms a few seconds into each chord, with octaves climbing up into its hall. M1 sparkle, M2 width, M3 space.")
         .sample (A, "Shimmer")
         .wave (B, "Shimmer", 0.2f, 0.5f)
         .env (1, 2.5f, 2.0f, 1.0f, 2.0f).mod (M::Env2, pos (B), 0.7f)
         .env (0, 1.0f, 1.0f, 1.0f, 3.5f)
-        .hyper (0.25f, 0.3f, 4, 0.5f).reverb (0.5f, 9.0f, 0.95f, 0.3f)
-        .macro (0, "SPARKLE").mod (M::Macro1, level (B), 0.2f).mod (M::Macro1, pid::ReverbHighCut, 0.2f)
+        .hyper (0.25f, 0.3f, 4, 0.5f).pitchFx (12, 0.18f, 0.35f, 0.6f, 90.0f).reverb (0.5f, 9.0f, 0.95f, 0.3f)
+        .macro (0, "SPARKLE").mod (M::Macro1, level (B), 0.2f).mod (M::Macro1, pid::ReverbHighCut, 0.2f).mod (M::Macro1, pid::PitchMix, 0.25f)
         .macro (1, "WIDTH").mod (M::Macro2, pid::HyperMix, 0.4f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbDecay, 0.2f)
         .tags ({ "ambient", "bright", "evolving", "airy", "dreamy", "wavetable", "sample" });
@@ -128,14 +128,15 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "evolving", "airy", "glassy", "wavetable", "granular" });
 
-    b.add ("Pad", "Cold Steel", "A tense, metallic pad of bowed metal with a ring-modulated edge, for thrillers and dark cinematic beds. M1 edge, M2 flanger, M3 space.")
+    b.add ("Pad", "Cold Steel", "A tense, metallic pad of bowed metal with a ring-modulated edge, slowly spiralling through a frequency shifter, for thrillers and dark cinematic beds. M1 edge, M2 flanger, M3 space.")
         .sample (A, "Bowed Metal")
         .wave (B, "Ring Metal", 0.2f, 0.3f).tune (B, 1)
         .filter (0, FT::LP12, 3500.0f, 0.2f)
         .lfoHz (0, LfoShape::triangle(), 0.07f, LfoMode::Free).mod (M::Lfo1, pos (B), 0.15f)
         .env (0, 1.0f, 1.0f, 1.0f, 3.0f)
+        .shifter (ShiftMode::Shift, 3.0f, 0.45f, 0.6f, 0.25f)
         .flanger (0.25f, 0.1f, 0.5f, 0.4f).reverb (0.45f, 6.0f, 0.85f)
-        .macro (0, "EDGE").mod (M::Macro1, level (B), 0.4f).mod (M::Macro1, pos (B), 0.3f)
+        .macro (0, "EDGE").mod (M::Macro1, level (B), 0.4f).mod (M::Macro1, pos (B), 0.3f).mod (M::Macro1, pid::ShiftMix, 0.3f)
         .macro (1, "FLANGER").mod (M::Macro2, pid::FlangerMix, 0.4f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "metallic", "eerie", "wavetable", "sample" });
@@ -597,13 +598,13 @@ void addSpaceSounds (Bank& b)
     b.add ("Vocal", "Formant Pad", "A singing, vowel-shaped pad of saws drifting between vowels, like a synthetic choir. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 5, 0.26f)
         .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, -1)
-        .filter (0, FT::Formant, 1000.0f, 0.5f).morph (0, 0.2f)
-        .lfoHz (0, LfoShape::sine(), 0.12f, LfoMode::Free).mod (M::Lfo1, morphOf (0), 0.2f)
-        .mod (M::ModWheel, morphOf (0), 0.6f)
+        .filter (0, FT::LP12, 3500.0f, 0.1f)                        // the saws' fizz kept down, as the formant filter did
+        .vowel (0.8f, 0.65f, 0.0f, 0.12f, 0.25f)                  // drifting on its own between A and E
+        .mod (M::ModWheel, pid::VowelVowel, 0.6f)
         .env (0, 0.35f, 1.0f, 1.0f, 1.2f)
         .reverb (0.32f, 3.5f)
-        .macro (0, "VOWEL").mod (M::Macro1, morphOf (0), 0.6f)
-        .macro (1, "THROAT").mod (M::Macro2, cut (0), -oct (1.0f))
+        .macro (0, "VOWEL").mod (M::Macro1, pid::VowelVowel, 0.6f)
+        .macro (1, "THROAT").mod (M::Macro2, pid::VowelShift, -0.25f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "evolving", "hollow", "smooth", "mod-wheel", "wavetable", "unison" });
 
