@@ -17,7 +17,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 2.3,
+    "master_volume": 1.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -117,10 +117,10 @@
     "reverb_on": true,
     "reverb_size": 0.4,
     "reverb_decay": 1.2,
-    "reverb_predelay": 10.0,
-    "reverb_damp": 0.5,
-    "reverb_lowcut": 100.0,
-    "reverb_highcut": 12000.0,
+    "reverb_predelay": 25.0,
+    "reverb_damp": 0.6,
+    "reverb_lowcut": 300.0,
+    "reverb_highcut": 6000.0,
     "reverb_mod": 0.3,
     "reverb_mix": 0.08,
     "eq_on": true,
@@ -338,9 +338,9 @@
     "lfo3_delay": 0.0,
     "lfo3_fade": 0.0,
     "lfo3_smooth": 0.0,
-    "lfo4_type": "Shape",
-    "lfo4_sync": true,
-    "lfo4_rate": 2.0,
+    "lfo4_type": "Smooth Random",
+    "lfo4_sync": false,
+    "lfo4_rate": 0.22,
     "lfo4_div": "1/4",
     "lfo4_mode": "Trigger",
     "lfo4_phase": 0.0,
@@ -384,10 +384,10 @@
     "rot_depth": 0.6,
     "rot_drive": 0.2,
     "rot_mix": 1.0,
-    "tape_on": false,
-    "tape_wow": 0.3,
-    "tape_flutter": 0.2,
-    "tape_sat": 0.3,
+    "tape_on": true,
+    "tape_wow": 0.0,
+    "tape_flutter": 0.0,
+    "tape_sat": 0.15,
     "tape_hiss": 0.0,
     "tape_age": 0.2,
     "tape_mix": 1.0,
@@ -497,6 +497,18 @@
       "amt": 0.15
     },
     {
+      "src": "lfo4",
+      "dst": "oscA_fine",
+      "amt": 0.012,
+      "bi": true
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscB_fine",
+      "amt": -0.01,
+      "bi": true
+    },
+    {
       "src": "macro1",
       "dst": "noise_level",
       "amt": 0.2
@@ -587,30 +599,40 @@
     [
       [
         0.0,
-        0.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.25,
+        1.0,
+        0.2062
       ],
       [
         0.5,
-        1.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.75,
+        0.0,
+        0.2062
       ],
       [
         1.0,
-        0.0,
+        0.5,
         0.0
       ]
     ]
   ],
   "rack": [
     "distortion",
+    "tape",
     "filter",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

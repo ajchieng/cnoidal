@@ -10,7 +10,6 @@ effect/Shifter
 effect/Spectral
 effect/Stereo
 effect/Stutter
-effect/Tape
 effect/Transient
 effect/Tremolo
 effect/Vowel

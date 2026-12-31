@@ -265,6 +265,26 @@ struct Sound
         return *this;
     }
 
+    // Slow drift, as an analogue voice has. LFO `index` becomes a smooth random line at 0.22 Hz
+    // that every note restarts from a seed of its own, so each voice wanders apart from the
+    // others: A and B about 2 cents, in opposite directions, and filter 1 a little. Every note's
+    // cutoff also sits up to a fifth of an octave higher or lower. Call it once the oscillators
+    // and filter are set, with an LFO nothing else uses.
+    Sound& drift (int index)
+    {
+        const int source = ModSrc::Lfo1 + index;
+        for (int i = 0; i < p.patch.matrix.count; ++i)
+            if (p.patch.matrix.c[i].source == source || p.patch.matrix.c[i].via == source)
+                fail (p.patch.name, "drift needs an LFO that nothing else uses");
+        lfoHz (index, LfoShape::sine(), 0.22f, LfoMode::Trigger).lfoRandom (index, true);
+        modBi (source, fine (A), ct (2.4f));
+        if (p.values[oscParam (B, OscP::On)] >= 0.5f)
+            modBi (source, fine (B), -ct (2.0f));
+        if (p.values[filterParam (0, FltP::On)] >= 0.5f)
+            modBi (source, cut (0), oct (0.12f)).modBi (ModSrc::Random, cut (0), oct (0.2f));
+        return *this;
+    }
+
     // ---- voice ---------------------------------------------------------------------------
     Sound& mono (float glideSeconds = 0.0f, bool legato = true, bool glideOnlyWhenLegato = true)
     {
@@ -289,6 +309,14 @@ struct Sound
     {
         return set (pid::DistOn, 1.0f).set (pid::DistType, (float) type).set (pid::DistDrive, drv).set (pid::DistMix, mix)
               .set (pid::DistTone, tone).set (pid::DistLevel, levelDb);
+    }
+
+    // age: how worn the tape is (the highs it loses, the low bump it gains). Wow and flutter are
+    // a moving delay, so the mix stays at 1: mixed with the dry sound they would comb.
+    Sound& tape (float saturation, float age, float wow = 0.0f, float flutter = 0.0f, float hiss = 0.0f)
+    {
+        return set (pid::TapeOn, 1.0f).set (pid::TapeSat, saturation).set (pid::TapeAge, age).set (pid::TapeWow, wow)
+              .set (pid::TapeFlutter, flutter).set (pid::TapeHiss, hiss).set (pid::TapeMix, 1.0f);
     }
 
     Sound& fxFilter (int type, float cutoffHz, float res = 0.15f, float mix = 1.0f, float morphAmount = 0.0f, float drv = 0.0f)

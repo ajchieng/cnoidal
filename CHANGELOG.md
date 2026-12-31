@@ -173,13 +173,23 @@ loads unchanged and keeps the name it was saved under.
   Theory Fading Partials. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
   Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
 
+Ten pads and chords are polished: Silk Pad, Worn Sine Pad, Chorus Glow Pad, Glassy Haze Chords
+and Scoop Chords in Hip-Hop & R&B, Tape Chords, Late Night Chords, Seasick Pad and Wilting Pad
+in Dust, and Prime Air in Core II. Their reverb leaves out what is below 300 Hz and above 5.5 to
+7 kHz and starts 25 ms after the note; seven have less of it and four a shorter tail. Every
+voice drifts on its own by about 2 cents; in the nine with a filter, the filter drifts a little
+too and sits a little higher or lower on every note. Seven run through the Tape effect (gentle
+saturation and wear, with a touch of wow and flutter in five), and eight have 2 dB less around
+320 Hz. They were listened to against the old sounds at the same loudness before the change.
+Their master volumes are set again, so they play as loud as the rest of the bank.
+
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
   and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
   are made for MPE, where none were.
 - Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
   now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
   and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are the
-  exception: no factory sound uses them yet.
+  exception: of them, only Tape is used, by seven sounds.
 - Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
   with vinyl wear, drill and pluggnb sounds and comping chords.
 - The compressed bank inside the plug-in is about 300 KB.
