@@ -3,17 +3,20 @@
   "name": "Euphoria Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "An uplifting trance lead: wide saws that scoop up into each note, spread further by the hyper effect, into a long echo and hall. The mod wheel adds vibrato, aftertouch brings in a sine an octave up, hard notes scoop deeper. M1 scoop, M2 detune, M3 cutoff, M4 hall.",
+  "notes": "A bright, lush, uplifting supersaw lead for trance drops: wide saws scoop up into each note, spread by the hyper effect into a long echo and hall. The mod wheel adds vibrato, aftertouch brings in a sine an octave up, hard notes scoop deeper. M1 scoop, M2 detune, M3 cutoff, M4 hall.",
   "pack": "Euphoria & Neon",
   "tags": [
     "trance",
     "bright",
     "lush",
+    "wide",
     "unison",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 5.3,

@@ -3,7 +3,7 @@
   "name": "Talking Wind",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Gusts that almost speak: the Wind Gusts sample through a formant filter whose vowel drifts at random, with a faint voiced tone at the note moving with it. Hard notes shift the vowels higher; the mod wheel makes the wind talk faster. M1 speak, M2 voice, M3 shift, M4 space.",
+  "notes": "An eerie, airy wind texture whose gusts almost speak: wind through a formant filter drifting between vowels at random, with a faint voiced tone at the note. Hard notes shift the vowels higher; the mod wheel makes the wind talk faster. M1 speak, M2 voice, M3 shift, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

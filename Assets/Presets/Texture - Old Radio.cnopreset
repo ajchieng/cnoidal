@@ -3,7 +3,16 @@
   "name": "Old Radio",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A buzzing chord playing on a worn record, heard through a small speaker. M1 warble, M2 crackle, M3 fidelity.",
+  "notes": "A buzzing chord on a worn, crackly old record heard through a tiny speaker: lo-fi, warbly and thin. M1 warble, M2 crackle, M3 fidelity.",
+  "tags": [
+    "hip-hop",
+    "lo-fi",
+    "thin",
+    "vintage",
+    "noisy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 0.8,
     "master_tune": 0.0,

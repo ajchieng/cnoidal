@@ -3,7 +3,7 @@
   "name": "8-Bit Hero",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A bright pulse lead from an old game console: the mod wheel narrows the pulse, a quick vibrato fades in on held notes, and hard notes start with a blip an octave up. M1 width, M2 crunch, M3 echo.",
+  "notes": "A bright, retro chiptune pulse lead: the mod wheel narrows the pulse, a quick vibrato fades in on held notes, and hard notes blip an octave up. M1 width, M2 crunch, M3 echo.",
   "pack": "Core II",
   "tags": [
     "chiptune",
@@ -11,7 +11,8 @@
     "digital",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 9.6,

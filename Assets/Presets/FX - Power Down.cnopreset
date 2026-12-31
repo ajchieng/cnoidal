@@ -3,12 +3,14 @@
   "name": "Power Down",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A machine powering down: a buzzing tone that sags two octaves over two seconds, breaking up into crushed steps and crackle as it dies. Hard notes start brighter; the mod wheel slows it. M1 length, M2 crush, M3 tone.",
+  "notes": "A gritty machine powering down: a buzzing tone that sags two octaves over two seconds, breaking up into crushed steps and crackle, for transitions and endings. Hard notes start brighter; the mod wheel slows it. M1 length, M2 crush, M3 tone.",
   "pack": "Cinema",
   "tags": [
     "experimental",
     "digital",
     "gritty",
+    "glitchy",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel"

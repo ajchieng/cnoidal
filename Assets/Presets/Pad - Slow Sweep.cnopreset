@@ -3,7 +3,15 @@
   "name": "Slow Sweep",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "Unison saws under a filter that opens and closes over four bars. M1 cutoff, M2 resonance, M3 phaser, M4 space.",
+  "notes": "A wide unison saw pad whose filter slowly opens and closes over four bars, for trance breakdowns and synthwave. M1 cutoff, M2 resonance, M3 phaser, M4 space.",
+  "tags": [
+    "trance",
+    "synthwave",
+    "wide",
+    "evolving",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -6.9,
     "master_tune": 0.0,

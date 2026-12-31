@@ -3,7 +3,17 @@
   "name": "Nylon",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A plucked nylon string. Play harder for a brighter pick. M1 tone, M2 room. Mod wheel adds vibrato.",
+  "notes": "A soft, sampled nylon-string pluck, warm and intimate for bossa, lo-fi and acoustic-feeling melodies. Play harder for a brighter pick. M1 tone, M2 room. Mod wheel adds vibrato.",
+  "tags": [
+    "lo-fi",
+    "warm",
+    "plucky",
+    "soft",
+    "organic",
+    "velocity",
+    "mod-wheel",
+    "sample"
+  ],
   "params": {
     "master_volume": 7.1,
     "master_tune": 0.0,

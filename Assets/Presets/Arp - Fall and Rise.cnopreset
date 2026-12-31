@@ -3,11 +3,13 @@
   "name": "Fall and Rise",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: thin, buzzing pulses fall two octaves and climb back up (Down / Up) in sixteenths, each one plucked by the filter. Play hard for brighter notes. M1 cutoff, M2 length, M3 echo, M4 space.",
+  "notes": "Thin, buzzing, plucky pulses that fall two octaves and climb back up in sixteenths (Down / Up) while you hold a chord, each plucked by the filter. Play hard for brighter notes. M1 cutoff, M2 length, M3 echo, M4 space.",
   "pack": "Core II",
   "tags": [
     "plucky",
     "bright",
+    "thin",
+    "rhythmic",
     "arp",
     "wavetable",
     "velocity"

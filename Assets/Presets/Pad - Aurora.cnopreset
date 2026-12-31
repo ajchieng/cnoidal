@@ -3,7 +3,15 @@
   "name": "Aurora",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "An airy pad where every note of a chord settles on a different overtone. M1 overtone, M2 air, M3 echo, M4 space.",
+  "notes": "An airy, shimmering pad where every note of a chord settles on a different overtone. M1 overtone, M2 air, M3 echo, M4 space.",
+  "tags": [
+    "ambient",
+    "evolving",
+    "airy",
+    "dreamy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": -6.6,
     "master_tune": 0.0,

@@ -3,14 +3,17 @@
   "name": "Opening Triangle",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A soft triangle bass that opens into a saw as each note starts and closes again: a gentle bite with no filter in the way. Hard notes open further; the mod wheel holds it open. M1 bite, M2 bite length, M3 warmth.",
+  "notes": "A soft, warm triangle bass that opens into a saw as each note starts and closes again: a gentle bite with no filter in the way. Hard notes open further; the mod wheel holds it open. M1 bite, M2 bite length, M3 warmth.",
   "pack": "Low End",
   "tags": [
     "smooth",
     "warm",
+    "soft",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 7.4,

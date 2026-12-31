@@ -3,7 +3,14 @@
   "name": "Spinning Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Steady, buzzing chords with a percussive click on the third harmonic and a chorus that spins like a rotating speaker. M1 spins it fast, M2 adds upper harmonics, M3 click, M4 drive.",
+  "notes": "Steady, buzzing gospel-style chords with a percussive click and a spinning rotary-speaker chorus, for soul, funk and R&B. M1 spins it fast, M2 adds upper harmonics, M3 click, M4 drive.",
+  "tags": [
+    "hip-hop",
+    "r&b",
+    "warm",
+    "vintage",
+    "wavetable"
+  ],
   "params": {
     "master_volume": -3.7,
     "master_tune": 0.0,

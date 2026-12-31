@@ -3,15 +3,19 @@
   "name": "Soliton Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A squelchy, sliding bass from a train of solitons through a resonant 12 dB ladder filter: the filter sweeps down through each note as the train's spacing tightens, and notes played legato slide into each other. Play hard for a wider sweep; the mod wheel adds resonance. M1 cutoff, M2 resonance, M3 sweep length, M4 the train's spacing.",
+  "notes": "A squelchy, dirty, sliding bass from a train of solitons through a resonant ladder filter that sweeps down through each note, legato notes sliding into each other. Play hard for a wider sweep; the mod wheel adds resonance. M1 cutoff, M2 resonance, M3 sweep length, M4 the train's spacing.",
   "pack": "Core II",
   "tags": [
     "electro",
     "dirty",
+    "dry",
+    "techno",
     "cnoidal",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 5.1,

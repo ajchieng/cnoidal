@@ -3,7 +3,16 @@
   "name": "Octave Runner",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold one note or a fifth: a square bass line bounces over three octaves. M1 cutoff, M2 resonance, M3 drive.",
+  "notes": "A bouncy square-wave bass arp jumping over three octaves; hold one note or a fifth. M1 cutoff, M2 resonance, M3 drive.",
+  "tags": [
+    "synthwave",
+    "electro",
+    "punchy",
+    "analog",
+    "rhythmic",
+    "wavetable",
+    "arp"
+  ],
   "params": {
     "master_volume": 8.300000000000001,
     "master_tune": 0.0,

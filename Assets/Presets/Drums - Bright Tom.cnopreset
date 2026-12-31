@@ -3,14 +3,16 @@
   "name": "Bright Tom",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled high tom following the key you play, tight and bright, for quick fills and syncopated percussion. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.",
+  "notes": "A tight, bright sampled high tom that follows the key you play, for quick fills, tom runs and syncopated percussion in hip-hop and pop beats. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "bright",
     "percussive",
+    "short",
     "sample",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 10.800000000000001,

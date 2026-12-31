@@ -3,16 +3,19 @@
   "name": "Riddim Square",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A sparse dubstep bass: a hard-clipped square whose filter is chopped open and shut in triplets, over a sine that holds the floor steady. Hard notes and the mod wheel open it. M1 chop, M2 grit, M3 resonance, M4 sub.",
+  "notes": "A sparse, chopped riddim bass for dubstep: a hard-clipped square whose filter opens and shuts in triplets over a steady sine floor. Hard notes and the mod wheel open it. M1 chop, M2 grit, M3 resonance, M4 sub.",
   "pack": "Club & Heavy",
   "tags": [
     "dubstep",
     "dark",
     "rhythmic",
     "aggressive",
+    "gritty",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": -5.2,

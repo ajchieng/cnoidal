@@ -3,16 +3,18 @@
   "name": "Soft Sync Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A synced sine lead: soft at rest, gaining a vocal edge as the sync opens, with a little sync sweep at the start of each note. MPE: sliding up a key opens the sync; pressing opens the filter. On an ordinary keyboard the mod wheel opens the sync and aftertouch the filter. Hard notes are brighter. M1 sync, M2 sweep, M3 tone, M4 echo.",
+  "notes": "A smooth, soft sine sync lead that gains a vocal edge as the sync opens, with a little sync sweep at the start of each note. MPE: sliding up a key opens the sync; pressing opens the filter. On an ordinary keyboard the mod wheel opens the sync and aftertouch the filter. Hard notes are brighter. M1 sync, M2 sweep, M3 tone, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "smooth",
     "bright",
+    "soft",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 6.3,

@@ -3,15 +3,17 @@
   "name": "Building Saw",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A saw built up one harmonic at a time: each note starts near a sine and grows harmonics as its envelope rises, a filter sweep with no filter in it. Hard notes build faster; the mod wheel and aftertouch add harmonics. M1 harmonics, M2 build time, M3 sub.",
+  "notes": "A clean saw bass that builds one harmonic at a time: each note starts near a sine and grows brighter as its envelope rises, a filter sweep with no filter in it. Hard notes build faster; the mod wheel and aftertouch add harmonics. M1 harmonics, M2 build time, M3 sub.",
   "pack": "Low End",
   "tags": [
     "clean",
     "evolving",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 5.5,

@@ -3,14 +3,16 @@
   "name": "Lo-Fi Snare",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled snare crunched by a low sample rate, muffled and saturated, for boom-bap and lo-fi beats. Every key plays the same drum. Hard hits are brighter. M1 crunch, M2 tone, M3 length, M4 room.",
+  "notes": "A dusty, crunchy snare crushed by a low sample rate, muffled and saturated, for boom bap and lo-fi hip-hop beats. Every key plays the same drum. Hard hits are brighter. M1 crunch, M2 tone, M3 length, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "lo-fi",
     "hip-hop",
     "vintage",
+    "gritty",
     "sample",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 11.699999999999999,

@@ -3,17 +3,21 @@
   "name": "Tuned Sub Kick",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The click of the sampled kick over a long sine sub that follows the key you play, with a quick pitch drop at the front for punch: the long, tuned sub kick trap and drill bass lines are played on. Hard hits punch harder; the mod wheel lengthens the tail. M1 tail, M2 click, M3 drive, M4 punch.",
+  "notes": "A deep, punchy tuned sub kick: a kick click over a long sine sub that follows the key, with a pitch drop, for trap and drill bass lines. Hard hits punch harder; the mod wheel lengthens the tail. M1 tail, M2 click, M3 drive, M4 punch.",
   "pack": "Drums & Lab",
   "tags": [
     "hip-hop",
+    "trap",
+    "drill",
     "deep",
     "punchy",
     "sub",
+    "dry",
     "sample",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 5.0,

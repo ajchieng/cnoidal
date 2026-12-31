@@ -3,7 +3,18 @@
   "name": "Dream Sequence",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: soft, round notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.",
+  "notes": "A soft, dreamy arpeggio for lo-fi and R&B: hold a chord and round, warm notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.",
+  "tags": [
+    "lo-fi",
+    "downtempo",
+    "r&b",
+    "warm",
+    "soft",
+    "dreamy",
+    "wavetable",
+    "sample",
+    "arp"
+  ],
   "params": {
     "master_volume": 6.9,
     "master_tune": 0.0,

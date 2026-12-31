@@ -3,7 +3,16 @@
   "name": "Formant Pad",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "Saws sung through a vowel filter that drifts between vowels. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.",
+  "notes": "A singing, vowel-shaped pad of saws drifting between vowels, like a synthetic choir. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.",
+  "tags": [
+    "ambient",
+    "evolving",
+    "hollow",
+    "smooth",
+    "mod-wheel",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -2.6,
     "master_tune": 0.0,

@@ -3,7 +3,17 @@
   "name": "Lush Saws",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "The big, wide supersaw pad. M1 cutoff, M2 detune, M3 width, M4 space.",
+  "notes": "The big, wide, lush supersaw pad for trance, EDM and pop chords. M1 cutoff, M2 detune, M3 width, M4 space.",
+  "tags": [
+    "trance",
+    "pop",
+    "bright",
+    "wide",
+    "lush",
+    "detuned",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -4.3,
     "master_tune": 0.0,

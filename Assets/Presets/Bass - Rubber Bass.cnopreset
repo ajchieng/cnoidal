@@ -3,17 +3,21 @@
   "name": "Rubber Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A round, rubbery synth bass for R&B and funk: a soft tone between triangle and saw over a sine an octave down, through a ladder filter that pops open and closes on every note, gliding between held notes. Hard notes are brighter; aftertouch opens it; the mod wheel makes the filter ring. M1 pop, M2 sub, M3 tone, M4 drive.",
+  "notes": "A round, rubbery synth bass for R&B and funk: a soft tone between triangle and saw over a sine an octave down, popping open on every note and gliding between held notes. Hard notes are brighter; aftertouch opens it; the mod wheel makes the filter ring. M1 pop, M2 sub, M3 tone, M4 drive.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "r&b",
     "warm",
     "punchy",
     "analog",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 5.9,

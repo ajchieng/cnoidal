@@ -3,7 +3,17 @@
   "name": "Choir Ooh",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A soft, closed-vowel choir for quiet moments. M1 opens the vowel, M2 tone, M3 space.",
+  "notes": "A soft, closed-vowel ooh choir for quiet moments and R&B backgrounds. M1 opens the vowel, M2 tone, M3 space.",
+  "tags": [
+    "cinematic",
+    "r&b",
+    "warm",
+    "soft",
+    "organic",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
     "master_volume": 5.6,
     "master_tune": 0.0,

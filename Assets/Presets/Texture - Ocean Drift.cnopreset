@@ -3,7 +3,16 @@
   "name": "Ocean Drift",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Surf rolling under a slow harmonic drone. M1 waves, M2 drone, M3 space.",
+  "notes": "Ocean surf rolling under a slow harmonic drone, calm and wide. M1 waves, M2 drone, M3 space.",
+  "tags": [
+    "ambient",
+    "wide",
+    "organic",
+    "noisy",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
     "master_volume": -0.2,
     "master_tune": 0.0,

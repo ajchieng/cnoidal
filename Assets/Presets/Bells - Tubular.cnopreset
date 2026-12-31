@@ -3,7 +3,15 @@
   "name": "Tubular",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A large church bell, rich at the strike and long in the ring. M1 strike, M2 space.",
+  "notes": "A huge, deep church bell, rich at the strike and long in the ring, for dramatic and cinematic moments. M1 strike, M2 space.",
+  "tags": [
+    "cinematic",
+    "metallic",
+    "deep",
+    "long",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 3.4,
     "master_tune": 0.0,

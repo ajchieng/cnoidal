@@ -3,17 +3,20 @@
   "name": "Mirror Reese",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A drum and bass reese: two saws mirrored against themselves, beating slowly, folded by a sine shaper. The stereo is in the upper saw, so the low end stays mono. The mod wheel speeds up the beating. M1 mirror, M2 fold, M3 cutoff.",
+  "notes": "A dark, beating drum and bass reese of two mirrored saws folded by a sine shaper. The stereo is in the upper saw, so the low end stays mono. The mod wheel speeds up the beating. M1 mirror, M2 fold, M3 cutoff.",
   "pack": "Core II",
   "tags": [
     "dnb",
     "dark",
     "detuned",
+    "gritty",
+    "dry",
     "warp",
     "unison",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 0.5,

@@ -3,7 +3,7 @@
   "name": "Warm Saw Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm, quick pad: two saws barely apart under a low-pass that takes away their buzz, speaking at once and stopping soon after you let go, on a wowing record with a little crackle. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 tone, M4 age.",
+  "notes": "A warm, short lo-fi pad of two saws barely apart, low-passed to take away their buzz, stopping soon after you let go, on crackling vinyl, for hip-hop. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 tone, M4 age.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "lo-fi",
@@ -11,6 +11,7 @@
     "warm",
     "analog",
     "short",
+    "dry",
     "unison",
     "wavetable",
     "velocity",

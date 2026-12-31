@@ -3,17 +3,22 @@
   "name": "Tube Triangle",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A triangle lead through a tube stage, clean at rest and growing grit as you press, for darker trap lines. MPE: pressing a key drives it harder; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both drive it. Hard notes are brighter. M1 grit, M2 tone, M3 room.",
+  "notes": "A dark, gritty triangle lead through a tube stage, clean at rest and growing grit as you press, for darker trap and drill lines. MPE: pressing a key drives it harder; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both drive it. Hard notes are brighter. M1 grit, M2 tone, M3 room.",
   "pack": "Leads & Expressive",
   "tags": [
     "gritty",
     "dirty",
     "hip-hop",
+    "trap",
+    "drill",
+    "dark",
+    "dry",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 2.7,

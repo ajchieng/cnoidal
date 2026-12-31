@@ -3,15 +3,18 @@
   "name": "Rumble Floor",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A sine sub with a band of low brown noise under it, a rumble that follows the note while the sine skips the filter. Hard notes rumble more; the mod wheel opens the rumble into a growl. M1 rumble, M2 cutoff, M3 shorter.",
+  "notes": "A dark, rumbling sub with a band of low brown noise under it that follows the note. Hard notes rumble more; the mod wheel opens the rumble into a growl. M1 rumble, M2 cutoff, M3 shorter.",
   "pack": "Low End",
   "tags": [
     "sub",
     "dark",
     "noisy",
+    "deep",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 6.9,

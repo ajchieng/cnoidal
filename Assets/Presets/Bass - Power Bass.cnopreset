@@ -3,15 +3,18 @@
   "name": "Power Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A bass with its fifth and octave stacked into the wave: gritty and wide in the mids, for rock and electro lines. Hard notes open the filter; aftertouch adds drive; the mod wheel stacks it higher. M1 stack, M2 cutoff, M3 drive.",
+  "notes": "A gritty bass, wide in the mids, with its fifth and octave stacked into the wave, for rock and electro lines. Hard notes open the filter; aftertouch adds drive; the mod wheel stacks it higher. M1 stack, M2 cutoff, M3 drive.",
   "pack": "Low End",
   "tags": [
     "gritty",
     "electro",
+    "aggressive",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": -0.8,

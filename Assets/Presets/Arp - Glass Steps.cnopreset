@@ -3,7 +3,17 @@
   "name": "Glass Steps",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: glass bells walk up and back down in eighths. M1 glass, M2 echo, M3 space.",
+  "notes": "A glassy, twinkling bell arpeggio: hold a chord and the notes walk up and back down in eighths with a long echo. M1 glass, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "pop",
+    "bright",
+    "glassy",
+    "long",
+    "wavetable",
+    "sample",
+    "arp"
+  ],
   "params": {
     "master_volume": 7.9,
     "master_tune": 0.0,

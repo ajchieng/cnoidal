@@ -3,15 +3,20 @@
   "name": "Hat Roll",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a key: crisp hats tick in sixteenths, accented, and roll into quick thirty-second bursts at the end of each half bar, the way trap hats move. Hard notes are brighter; the mod wheel darkens the hats. M1 tone, M2 length, M3 metal, M4 room.",
+  "notes": "Crisp trap hi-hats with rolls: hold a key and they tick in accented sixteenths and roll into quick thirty-second bursts at the end of each half bar. Hard notes are brighter; the mod wheel darkens the hats. M1 tone, M2 length, M3 metal, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "hip-hop",
+    "trap",
     "rhythmic",
     "percussive",
+    "bright",
+    "short",
+    "dry",
     "sequencer",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 8.4,

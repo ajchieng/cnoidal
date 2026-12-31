@@ -3,11 +3,12 @@
   "name": "Underwater",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Hold a key: bubbles rise in pitch through a band-pass that climbs with them, as if surfacing over three seconds. The mod wheel shakes the filter. M1 faster rise, M2 bubbles, M3 depth.",
+  "notes": "A bubbly underwater rise: hold a key and bubbles climb in pitch through a rising band-pass, as if surfacing over three seconds, for transitions and intros. The mod wheel shakes the filter. M1 faster rise, M2 bubbles, M3 depth.",
   "pack": "Core II",
   "tags": [
     "experimental",
     "organic",
+    "ambient",
     "sample",
     "granular",
     "mod-wheel"

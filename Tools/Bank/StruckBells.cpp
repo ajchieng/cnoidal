@@ -42,7 +42,7 @@ void addStruckBells (Bank& b)
     // =========================================================================================
     // Bells
     // =========================================================================================
-    b.add ("Bells", "Rubbed Glass", "A wet finger run round the rim of a glass: two glassy tones a few cents apart swell in slowly and beat against each other while the key is held. Hard notes change which partials ring; the mod wheel makes the beating faster; aftertouch presses harder and it swells louder. M1 glass, M2 beat, M3 swell, M4 space.")
+    b.add ("Bells", "Rubbed Glass", "A soft, glassy swell, a wet finger round the edge of a glass: two close tones beating against each other while held, for ambient and dreamy intros. Hard notes change which partials ring; the mod wheel makes the beating faster; aftertouch presses harder and it swells louder. M1 glass, M2 beat, M3 swell, M4 space.")
         .wave (A, "Glass", 0.15f)
         .wave (B, "Glass", 0.15f, 0.6f).tune (B, 0, 0, 3.0f)
         .wave (C, "Sine", 0.0f, 0.3f).tune (C, 1)
@@ -56,9 +56,9 @@ void addStruckBells (Bank& b)
         .macro (1, "BEAT").mod (M::Macro2, fine (B), ct (8.0f))
         .macro (2, "SWELL").mod (M::Macro3, envP (0, EnvP::Attack), 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "glassy", "soft", "evolving", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "glassy", "soft", "evolving", "long", "dreamy", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Bells", "Distant Bell", "The sampled bell heard from across a valley: its top rolled off, its low end thinned, arriving late into a long, wide space with a faint echo. Hard notes bring it a little nearer; the mod wheel carries it further away. M1 distance, M2 echo, M3 length, M4 size.")
+    b.add ("Bells", "Distant Bell", "A dark, distant bell heard from across a valley, its top rolled off, into a long, wide space with a faint echo, for film score and ambient intros. Hard notes bring it a little nearer; the mod wheel carries it further away. M1 distance, M2 echo, M3 length, M4 size.")
         .sample (A, "Bell", 0.9f)
         .filter (0, FT::LP12, 2200.0f, 0.05f, 0.0f, 0.3f)
         .mod (M::Velocity, cut (0), oct (0.8f))
@@ -72,9 +72,9 @@ void addStruckBells (Bank& b)
         .macro (1, "ECHO").mod (M::Macro2, pid::DelayMix, 0.3f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "SIZE").mod (M::Macro4, pid::ReverbSize, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "ambient", "dark", "long", "sample", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "ambient", "dark", "long", "wide", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Ring Bell", "A bell made by ring-modulating two sines at an uneven ratio, so its partials fall between the harmonics, with a plain sine under it to carry the note. Hard notes ring more of the clang; the mod wheel bends the ratio for a stranger bell. M1 ratio, M2 clang, M3 decay, M4 space.")
+    b.add ("Bells", "Ring Bell", "A strange, clangy ring-modulated bell of two sines at an uneven ratio, its partials falling between the harmonics, over a plain sine, for experimental beats and sci-fi cues. Hard notes ring more of the clang; the mod wheel bends the ratio for a stranger bell. M1 ratio, M2 clang, M3 decay, M4 space.")
         .wave (A, "Sine", 0.0f, 0.7f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 4)
         .xmod (A, XmodMode::RM, XmodSrc::OscB, 0.6f)
@@ -90,7 +90,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "experimental", "metallic", "clean", "digital", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Prime Chime", "A chime of the root and its prime-numbered harmonics only, so it rings neither quite hollow nor quite full. It strikes with many primes and thins to a few as it rings. Hard notes strike with more; the mod wheel keeps more of them ringing. M1 primes, M2 bloom, M3 echo, M4 space.")
+    b.add ("Bells", "Prime Chime", "A bright, digital chime of prime-numbered harmonics only, neither quite hollow nor full, striking rich and thinning as it rings, for pop hooks and sparkly intros. It strikes with many primes and thins to a few as it rings. Hard notes strike with more; the mod wheel keeps more of them ringing. M1 primes, M2 bloom, M3 echo, M4 space.")
         .wave (A, "Prime Partials", 0.35f).phase (A, 0.0f, 0.0f)
         .env (1, 0.001f, 1.0f, 0.0f, 1.0f).mod (M::Env2, pos (A), 0.4f)
         .mod (M::Velocity, pos (A), 0.25f)
@@ -103,7 +103,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "pop", "bright", "glassy", "digital", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Golden Chime", "A soft chime built only from Fibonacci harmonics (1, 2, 3, 5, 8, 13 and up), with a second, brighter copy an octave above; the balance between their high and low partials drifts slowly while it rings, so it shimmers. Hard notes are brighter; the mod wheel lets the upper copy drift too. M1 tone, M2 drift speed, M3 length, M4 space.")
+    b.add ("Bells", "Golden Chime", "A soft, shimmering chime of Fibonacci harmonics with a brighter copy an octave above, its partials drifting slowly as it rings, for ambient, film and dreamy R&B. Hard notes are brighter; the mod wheel lets the upper copy drift too. M1 tone, M2 drift speed, M3 length, M4 space.")
         .wave (A, "Fibonacci", 0.25f)
         .wave (B, "Fibonacci", 0.5f, 0.35f).tune (B, 1, 0, 4.0f)
         .lfoHz (0, LfoShape::sine(), 0.35f, LfoMode::Trigger)
@@ -116,9 +116,9 @@ void addStruckBells (Bank& b)
         .macro (1, "DRIFT").mod (M::Macro2, lfoRate (0), rateX2)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "soft", "glassy", "evolving", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "r&b", "soft", "glassy", "evolving", "long", "dreamy", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Shivering Ring", "A bright ring that shivers as it fades: a wide cluster of clashing high partials narrows over a couple of seconds into a few clear ringing tones, with a breath of noise at the strike and a slow flanger sweeping through. Hard notes strike harder; the mod wheel shakes the cluster; aftertouch wobbles the pitch. M1 ring, M2 strike, M3 flange, M4 space.")
+    b.add ("Bells", "Shivering Ring", "A bright, shivering metallic ring whose clashing high cluster narrows into a few clear tones as it fades, through a slow flanger, for film score and sci-fi. Hard notes strike harder; the mod wheel shakes the cluster; aftertouch wobbles the pitch. M1 ring, M2 strike, M3 flange, M4 space.")
         .wave (A, "Metal Cluster", 0.8f).tune (A, -1)
         .env (1, 0.001f, 2.5f, 0.0f, 2.0f).mod (M::Env2, pos (A), -0.8f)
         .noise (NoiseType::White, 0.0f, 0.3f)
@@ -135,9 +135,9 @@ void addStruckBells (Bank& b)
         .macro (1, "STRIKE").mod (M::Macro2, pid::NoiseLevel, 0.3f)
         .macro (2, "FLANGE").mod (M::Macro3, pid::FlangerMix, 0.4f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "bright", "evolving", "noisy", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "bright", "evolving", "noisy", "metallic", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Bells", "Mallet Roll", "Wooden bars rolled with two mallets while the key is held: the sampled wooden bar strikes first, then a mallet tone repeats under it in a fast roll. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.")
+    b.add ("Bells", "Mallet Roll", "A warm, woody marimba roll while the key is held: the sampled marimba strikes, then a mallet tone rolls fast under it, for film score and downtempo. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.")
         .sample (A, "Marimba", 0.6f)
         .wave (B, "Mallet Decay", 0.3f, 0.2f)
         .lfoHz (0, LfoShape::pulseDecay(), 13.0f, LfoMode::Trigger)
@@ -154,7 +154,7 @@ void addStruckBells (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "organic", "warm", "percussive", "rhythmic", "sample", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Bells", "Glass Drops", "Drops of glass: each note falls into place from a little above, a quick chirp down onto a small glassy ring with the sampled glass hit under it, skipping across the stereo field in sixteenth echoes. Hard notes fall further and hit harder; the mod wheel adds more echoes. M1 fall, M2 echo, M3 ring, M4 space.")
+    b.add ("Bells", "Glass Drops", "Bright, glassy drops: each note chirps down onto a glassy ring over a sampled glass hit, skipping across the stereo in sixteenth echoes, for pop, pluggnb and R&B. Hard notes fall further and hit harder; the mod wheel adds more echoes. M1 fall, M2 echo, M3 ring, M4 space.")
         .wave (A, "Glass", 0.6f).tune (A, 1)
         .sample (B, "Glass Hit", 0.35f)
         .env (2, 0.0f, 0.035f, 0.0f, 0.03f).mod (M::Env3, pitch (A), st (7.0f), M::Velocity)
@@ -168,9 +168,9 @@ void addStruckBells (Bank& b)
         .macro (1, "ECHO").mod (M::Macro2, pid::DelayMix, 0.3f)
         .macro (2, "RING").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "pop", "glassy", "bright", "wide", "wavetable", "sample", "velocity", "mod-wheel" });
+        .tags ({ "pop", "r&b", "glassy", "bright", "wide", "plucky", "wavetable", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Struck Tube", "A metal tube struck with a hard mallet: a short click rings in a tuned comb that keeps only the odd harmonics, so it sounds hollow, with a soft sine beside it for the note. Hard notes strike brighter; the mod wheel damps the tube. M1 damp, M2 mallet, M3 body, M4 room.")
+    b.add ("Bells", "Struck Tube", "A bright, hollow struck metal tube: a hard mallet click rings in a comb of odd harmonics over a soft sine, for percussive melodies and experimental beats. Hard notes strike brighter; the mod wheel damps the tube. M1 damp, M2 mallet, M3 body, M4 room.")
         .wave (A, "Sine", 0.0f, 0.25f).direct (A)
         .noise (NoiseType::White, 0.0f, 0.2f, false, 0.0f)                          // one burst for both sides
         .env (1, 0.0f, 0.01f, 0.0f, 0.01f).envShape (1, 0.0f, 0.0f, 0.0f).modUni (M::Env2, pid::NoiseLevel, 1.0f)
@@ -185,9 +185,9 @@ void addStruckBells (Bank& b)
         .macro (1, "MALLET").mod (M::Macro2, pid::NoiseColor, -0.7f)
         .macro (2, "BODY").mod (M::Macro3, level (A), 0.3f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "metallic", "hollow", "percussive", "organic", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "metallic", "hollow", "percussive", "organic", "bright", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Tiny Bells", "A handful of tiny bells, high and short: a bright FM wave an octave up with a sine above it, each strike landing a little differently, with a quick echo. Hard notes ring brighter; the mod wheel lets them ring longer. M1 shine, M2 length, M3 echo, M4 space.")
+    b.add ("Bells", "Tiny Bells", "Tiny, bright, twinkly FM bells, high and short, each strike landing a little differently with a quick echo, for pop, pluggnb and sparkly intros. Hard notes ring brighter; the mod wheel lets them ring longer. M1 shine, M2 length, M3 echo, M4 space.")
         .wave (A, "FM 7-1", 0.3f).tune (A, 1)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, 2)
         .modBi (M::Random, pos (A), 0.15f).modBi (M::Random, fine (A), ct (6.0f))
@@ -200,9 +200,9 @@ void addStruckBells (Bank& b)
         .macro (1, "LENGTH").mod (M::Macro2, envP (0, EnvP::Decay), 0.3f)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "pop", "bright", "glassy", "short", "metallic", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "pop", "bright", "glassy", "short", "metallic", "percussive", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Humming Ring", "A struck metal ring that keeps humming: three sine partials at uneven ratios, the lower two doubled a few cents apart so it beats slowly as it rings. MPE: pressing keeps it humming louder and sliding up the key brings out the top partial. On an ordinary keyboard aftertouch does the pressing and the mod wheel brings out the top partial. Hard notes strike brighter. M1 beat, M2 partials, M3 decay, M4 space.")
+    b.add ("Bells", "Humming Ring", "A long, humming metallic ring of three sine partials at uneven ratios, the lower two beating slowly as it rings, for ambient beds, drones and film score. MPE: pressing keeps it humming louder and sliding up the key brings out the top partial. On an ordinary keyboard aftertouch does the pressing and the mod wheel brings out the top partial. Hard notes strike brighter. M1 beat, M2 partials, M3 decay, M4 space.")
         .wave (A, "Sine", 0.0f, 0.6f).unison (A, 2, 0.02f, 0.7f, 0.5f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, 1, 5, 26.0f).unison (B, 2, 0.03f, 0.7f, 0.6f)
         .wave (C, "Sine", 0.0f, 0.15f).tune (C, 2, 4, 38.0f)
@@ -219,7 +219,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "metallic", "evolving", "long", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
 
-    b.add ("Bells", "Scatter Chime", "A chime whose partials are scattered at random: each strike reads one of several sparse spectra, chosen anew for every note, and glides toward the next as it rings, so no two notes ring alike. Hard notes ring brighter; the mod wheel moves it to another set of partials. M1 scatter, M2 partials, M3 tone, M4 space.")
+    b.add ("Bells", "Scatter Chime", "A bright, glassy chime whose partials are scattered at random, a new sparse spectrum for every note gliding toward the next, for experimental and ambient textures. Hard notes ring brighter; the mod wheel moves it to another set of partials. M1 scatter, M2 partials, M3 tone, M4 space.")
         .wave (A, "Partial Scatter", 0.2f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.3f)
         .modBi (M::Random, pos (A), 0.3f, M::Macro1)
@@ -233,9 +233,9 @@ void addStruckBells (Bank& b)
         .macro (1, "PARTIALS").mod (M::Macro2, pos (A), 0.4f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "experimental", "glassy", "metallic", "evolving", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "experimental", "glassy", "metallic", "evolving", "bright", "ambient", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Deep Bell", "A deep, slow FM bell an octave down: two sines a tritone apart, so it booms with an uneven, dark clang, into a long tail. Hard notes clang harder; the mod wheel and aftertouch bring the clang back in as it rings. M1 clang, M2 weight, M3 length, M4 space.")
+    b.add ("Bells", "Deep Bell", "A deep, dark FM bell an octave down that booms with an uneven tritone clang into a long tail, for film score, horror and dark trap. Hard notes clang harder; the mod wheel and aftertouch bring the clang back in as it rings. M1 clang, M2 weight, M3 length, M4 space.")
         .wave (A, "Sine", 0.0f, 0.85f).tune (A, -1).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, -1, 6, -5.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.08f)
@@ -250,9 +250,9 @@ void addStruckBells (Bank& b)
         .macro (1, "WEIGHT").mod (M::Macro2, pid::EqLowGain, 0.2f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "dark", "deep", "metallic", "fm", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "trap", "dark", "deep", "metallic", "long", "fm", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Bells", "Wind Chime", "Hold a key and a chime sways in the wind: thin tubes tuned to a minor seventh chord around the note strike one at a time, in random order, some harder and brighter than others. Hard notes strike brighter; the mod wheel uses harder tubes. M1 gusts, M2 echo, M3 ring, M4 space.")
+    b.add ("Bells", "Wind Chime", "Hold a key and an airy wind chime sways: thin tubes tuned to a minor seventh strike one by one in random order, for ambient and film score. Hard notes strike brighter; the mod wheel uses harder tubes. M1 gusts, M2 echo, M3 ring, M4 space.")
         .wave (A, "Bell Tones", 0.4f, 1.0f).tune (A, 1)
         .wave (B, "Sine", 0.0f, 0.45f).tune (B, 2)
         .seq (0, { 0.0f, 3.0f / 12.0f, 7.0f / 12.0f, 10.0f / 12.0f, 1.0f, -2.0f / 12.0f, -5.0f / 12.0f, 7.0f / 12.0f }, Eighth, SeqMode::Trigger)
@@ -274,7 +274,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "metallic", "airy", "rhythmic", "sequencer", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Singing Bell", "A struck bell whose ring opens into a sung aah: the sampled bell strikes, and the aah choir fades in under it at the same pitch and holds while the key does. Hard notes strike the bell harder; the mod wheel brings the voices forward; aftertouch swells them. M1 voices, M2 bell, M3 swell, M4 space.")
+    b.add ("Bells", "Singing Bell", "A soft, lush sampled bell whose ring opens into a sung choir aah that holds while the key does, for film score, ambient and R&B intros. Hard notes strike the bell harder; the mod wheel brings the voices forward; aftertouch swells them. M1 voices, M2 bell, M3 swell, M4 space.")
         .sample (A, "Bell", 0.7f)
         .sample (B, "Choir Aah", 0.2f)
         .env (1, 0.5f, 0.5f, 1.0f, 1.5f).mod (M::Env2, level (B), 0.4f)
@@ -288,12 +288,12 @@ void addStruckBells (Bank& b)
         .macro (1, "BELL").mod (M::Macro2, level (A), 0.3f)
         .macro (2, "SWELL").mod (M::Macro3, envP (1, EnvP::Attack), 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "ambient", "lush", "soft", "sample", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "ambient", "r&b", "lush", "soft", "sample", "velocity", "mod-wheel", "aftertouch" });
 
     // =========================================================================================
     // Plucks
     // =========================================================================================
-    b.add ("Pluck", "Jangle Pluck", "A bright, jangling pluck: two slightly detuned copies of a tone plucked near its end, so the harmonics at the pluck point drop out, with a quieter copy an octave up. Hard notes pluck nearer the end for more jangle; the mod wheel plucks further in, rounder and darker. M1 pluck point, M2 jangle, M3 length, M4 room.")
+    b.add ("Pluck", "Jangle Pluck", "A bright, jangling, vintage pluck of two slightly detuned tones plucked near their end, with a quieter copy an octave up, for pop riffs. Hard notes pluck nearer the end for more jangle; the mod wheel plucks further in, rounder and darker. M1 pluck point, M2 jangle, M3 length, M4 room.")
         .wave (A, "Harpsichord", 0.15f).unison (A, 2, 0.06f, 0.6f, 0.7f)
         .wave (B, "Harpsichord", 0.3f, 0.3f).tune (B, 1)
         .filter (0, FT::LP12, 5500.0f, 0.05f, 0.0f, 0.4f)
@@ -305,9 +305,9 @@ void addStruckBells (Bank& b)
         .macro (1, "JANGLE").mod (M::Macro2, detuneOf (A), 0.3f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "pop", "bright", "vintage", "plucky", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "pop", "bright", "vintage", "plucky", "detuned", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Hammered Wire", "A taut wire struck with a small hammer: a bright burst ringing in a tuned comb, with a soft tone a few cents sharp beside it so it shimmers like a pair of wires. Hard notes strike brighter; the mod wheel lets it ring longer. M1 damp, M2 hammer, M3 pair, M4 room.")
+    b.add ("Pluck", "Hammered Wire", "A bright, metallic struck-wire pluck: a hammered burst ringing in a tuned comb, with a second tone a few cents sharp so it shimmers like paired wires. Hard notes strike brighter; the mod wheel lets it ring longer. M1 damp, M2 hammer, M3 pair, M4 room.")
         .wave (A, "Pluck Decay", 0.3f, 0.2f).tune (A, 0, 0, 7.0f).direct (A)
         .noise (NoiseType::Blue, 0.0f, 0.2f, false, 0.0f)                           // one burst for both sides
         .env (1, 0.0f, 0.006f, 0.0f, 0.006f).envShape (1, 0.0f, 0.0f, 0.0f).modUni (M::Env2, pid::NoiseLevel, 1.0f)
@@ -324,7 +324,7 @@ void addStruckBells (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "metallic", "bright", "organic", "plucky", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Water Drop", "A drop of water: a round sine that leaps up an octave into the note in a few hundredths of a second, each drop tuned a hair differently, with a soft echo. Hard notes are brighter; the mod wheel adds more echoes. M1 bloop, M2 echo, M3 length, M4 space.")
+    b.add ("Pluck", "Water Drop", "A round, clean water-drop pluck: a sine leaping up an octave into each note, each drop tuned a hair differently, with a soft echo, for downtempo and lo-fi. Hard notes are brighter; the mod wheel adds more echoes. M1 bloop, M2 echo, M3 length, M4 space.")
         .wave (A, "Sine", 0.0f, 0.9f).phase (A, 0.0f, 0.0f)
         .wave (B, "Triangle", 0.0f, 0.15f).tune (B, 1)
         .env (2, 0.0f, 0.04f, 0.0f, 0.04f)
@@ -340,7 +340,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "downtempo", "soft", "organic", "clean", "plucky", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Wood Knock", "A tuned knock on a hollow block of wood: two sines at an uneven ratio that drop quickly onto the note, a short click of filtered noise at the strike, and almost no ring. Hard notes knock harder and brighter; the mod wheel lets the block ring a little. M1 ring, M2 click, M3 drop, M4 room.")
+    b.add ("Pluck", "Wood Knock", "A short, hollow, woody tuned knock: two sines at an uneven ratio dropping quickly onto the note, a click of noise at the strike, and almost no ring. Hard notes knock harder and brighter; the mod wheel lets the block ring a little. M1 ring, M2 click, M3 drop, M4 room.")
         .wave (A, "Sine", 0.0f, 0.9f).phase (A, 0.0f, 0.0f).direct (A)
         .wave (B, "Sine", 0.0f, 0.25f).tune (B, 1, 5).direct (B)
         .env (2, 0.0f, 0.02f, 0.0f, 0.02f).mod (M::Env3, pitch (A), st (5.0f)).mod (M::Env3, pitch (B), st (5.0f))
@@ -355,9 +355,9 @@ void addStruckBells (Bank& b)
         .macro (1, "CLICK").mod (M::Macro2, pid::NoiseLevel, 0.3f)
         .macro (2, "DROP").mod (M::Macro3, envP (2, EnvP::Decay), 0.1f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "percussive", "organic", "short", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "percussive", "organic", "short", "hollow", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Buzzing Pluck", "A pluck that buzzes as it rings: a comb of notches sweeps through the tone as it dies, so it shimmers and whines, and the wave is folded back on itself a little for a hard edge. Hard notes buzz more; the mod wheel moves the comb; aftertouch adds more buzz to held notes. M1 buzz, M2 sweep, M3 length, M4 room.")
+    b.add ("Pluck", "Buzzing Pluck", "A gritty, buzzing pluck that shimmers and whines as it dies, a comb of notches sweeping through the tone, with a little folding for a hard edge. Hard notes buzz more; the mod wheel moves the comb; aftertouch adds more buzz to held notes. M1 buzz, M2 sweep, M3 length, M4 room.")
         .wave (A, "Comb Sweep", 0.1f).warp (A, WarpMode::Mirror, 0.15f)
         .env (1, 0.0f, 0.9f, 0.0f, 0.5f).mod (M::Env2, pos (A), 0.5f)
         .mod (M::Velocity, warpOf (A), 0.25f)
@@ -372,7 +372,7 @@ void addStruckBells (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "experimental", "gritty", "plucky", "warp", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pluck", "Shard Pluck", "Shards of glass: the sampled glass hit broken into short grains that scatter a little in pitch and across the stereo field, over a soft glassy tone. Hard notes throw out more grains; the mod wheel scatters them wider in pitch. M1 scatter, M2 grain size, M3 length, M4 space.")
+    b.add ("Pluck", "Shard Pluck", "A glassy, glitchy granular pluck: the sampled glass hit broken into short grains that scatter in pitch and across the stereo field, over a soft glassy tone. Hard notes throw out more grains; the mod wheel scatters them wider in pitch. M1 scatter, M2 grain size, M3 length, M4 space.")
         .grain (A, "Glass Hit", 0.05f, 0.04f, 35.0f, 1.0f).cloud (A, 0.4f, 0.05f, 0.0f, 0.9f)
         .wave (B, "Glass", 0.3f, 0.45f)
         .mod (M::Velocity, oscParam (A, OscP::GrnDensity), 0.25f)
@@ -385,7 +385,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "experimental", "glassy", "glitchy", "wide", "granular", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Tremble Pluck", "A soft pluck that trembles as it rings: a round tone between a triangle and a saw, with a triangle an octave up, whose loudness flutters quickly, fading in just after the strike. Hard notes open the filter; the mod wheel deepens the tremble; aftertouch speeds it up. M1 depth, M2 speed, M3 tone, M4 echo.")
+    b.add ("Pluck", "Tremble Pluck", "A soft, warm pluck with a quick tremolo that fades in just after the strike, a round tone between triangle and saw, for lo-fi and R&B melodies. Hard notes open the filter; the mod wheel deepens the tremble; aftertouch speeds it up. M1 depth, M2 speed, M3 tone, M4 echo.")
         .wave (A, "Tri to Saw", 0.4f)
         .wave (B, "Triangle", 0.0f, 0.3f).tune (B, 1)
         .lfoHz (0, LfoShape::sine(), 10.0f, LfoMode::Trigger).lfoFade (0, 0.06f, 0.2f)
@@ -401,9 +401,9 @@ void addStruckBells (Bank& b)
         .macro (1, "SPEED").mod (M::Macro2, lfoRate (0), rateX2)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
-        .tags ({ "lo-fi", "soft", "warm", "plucky", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "lo-fi", "r&b", "soft", "warm", "plucky", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pluck", "Crest Pluck", "A pluck from the cnoidal wave: at the strike each cycle is a sharp crest between flat troughs, bright and reedy, and it relaxes toward a smooth sine as it fades. Hard notes start sharper; the mod wheel keeps the crests sharp. M1 crest, M2 relax, M3 tone, M4 room.")
+    b.add ("Pluck", "Crest Pluck", "A cnoidal pluck that strikes bright, sharp and nasal, then relaxes into a smooth sine as it fades, for melodic riffs and arps. Hard notes start sharper; the mod wheel keeps the crests sharp. M1 crest, M2 relax, M3 tone, M4 room.")
         .wave (A, "Cnoidal", 0.2f).phase (A, 0.0f, 0.0f)
         .env (1, 0.0f, 0.4f, 0.0f, 0.3f).mod (M::Env2, pos (A), 0.6f)
         .mod (M::Velocity, pos (A), 0.2f)
@@ -417,7 +417,7 @@ void addStruckBells (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "bright", "digital", "plucky", "cnoidal", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Overtone Pluck", "A pluck whose overtones sing out one after another: a comb of harmonics sweeps up through a saw as it rings, so single overtones stand out in turn, over a plain sine. Hard notes start further along; the mod wheel slows the sweep. M1 start, M2 body, M3 length, M4 echo.")
+    b.add ("Pluck", "Overtone Pluck", "A hollow, evolving pluck whose overtones sing out one after another as a comb of harmonics sweeps up through a saw, over a plain sine. Hard notes start further along; the mod wheel slows the sweep. M1 start, M2 body, M3 length, M4 echo.")
         .wave (A, "Harmonic Comb", 0.0f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.35f)
         .env (1, 0.7f, 0.5f, 1.0f, 0.5f).mod (M::Env2, pos (A), 0.6f)
@@ -432,7 +432,7 @@ void addStruckBells (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "experimental", "evolving", "hollow", "plucky", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Tin Pluck", "A thin, tinny metallic pluck: a sine frequency-modulated by a partner at an uneven ratio, so the strike clangs and quickly settles into a plain tone. Hard notes clang longer; the mod wheel shifts the ratio. M1 clang, M2 ratio, M3 length, M4 room.")
+    b.add ("Pluck", "Tin Pluck", "A thin, tinny, metallic FM pluck: a sine modulated at an uneven ratio, so the strike clangs and quickly settles into a plain tone. Hard notes clang longer; the mod wheel shifts the ratio. M1 clang, M2 ratio, M3 length, M4 room.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 9, 14.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.0f)
@@ -446,9 +446,9 @@ void addStruckBells (Bank& b)
         .macro (1, "RATIO").mod (M::Macro2, pitch (B), st (7.0f))
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "metallic", "thin", "digital", "plucky", "fm", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "metallic", "thin", "digital", "plucky", "short", "fm", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Muted Tap", "A soft, muffled tap: a rounded, dull pluck that dies away quickly, with a faint sine an octave up for shape. Hard notes open it up; the mod wheel lets the notes ring longer. M1 tone, M2 length, M3 shine, M4 room.")
+    b.add ("Pluck", "Muted Tap", "A soft, warm, muffled tap: a rounded, dull pluck that dies away quickly, with a faint sine an octave up, for lo-fi hip-hop and R&B melodies. Hard notes open it up; the mod wheel lets the notes ring longer. M1 tone, M2 length, M3 shine, M4 room.")
         .sample (A, "Felt Piano", 0.9f)
         .wave (B, "Sine", 0.0f, 0.12f).tune (B, 1)
         .filter (0, FT::LP12, 1400.0f, 0.1f, 0.0f, 0.5f)
@@ -460,7 +460,7 @@ void addStruckBells (Bank& b)
         .macro (1, "LENGTH").mod (M::Macro2, envP (0, EnvP::Decay), 0.3f)
         .macro (2, "SHINE").mod (M::Macro3, level (B), 0.2f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "lo-fi", "soft", "warm", "short", "plucky", "sample", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "lo-fi", "soft", "warm", "short", "plucky", "hip-hop", "r&b", "sample", "wavetable", "velocity", "mod-wheel" });
 }
 
 } // namespace cnoidal::bank

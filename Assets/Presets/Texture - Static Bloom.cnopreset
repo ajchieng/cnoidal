@@ -3,7 +3,7 @@
   "name": "Static Bloom",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Static between stations opening into a tone: digital noise and a crushed wave through a band filter that sweeps slowly up and back down, lightly bit-crushed. Hard notes open it further; the mod wheel lets the tone through the static. M1 sweep, M2 crush, M3 tone, M4 space.",
+  "notes": "A gritty, glitchy radio-static texture that opens into a tone: digital noise and a bit-crushed wave through a slowly sweeping band filter, for transitions and experimental intros. Hard notes open it further; the mod wheel lets the tone through the static. M1 sweep, M2 crush, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -11,6 +11,7 @@
     "noisy",
     "digital",
     "glitchy",
+    "gritty",
     "wavetable",
     "velocity",
     "mod-wheel"

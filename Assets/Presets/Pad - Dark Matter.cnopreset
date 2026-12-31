@@ -3,7 +3,16 @@
   "name": "Dark Matter",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A low, brooding pad with brown noise in it. M1 opens it, M2 noise, M3 space.",
+  "notes": "A low, dark, brooding pad with brown noise in it, for horror, drones and dark ambient. M1 opens it, M2 noise, M3 space.",
+  "tags": [
+    "ambient",
+    "cinematic",
+    "dark",
+    "deep",
+    "noisy",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -7.1,
     "master_tune": 0.0,

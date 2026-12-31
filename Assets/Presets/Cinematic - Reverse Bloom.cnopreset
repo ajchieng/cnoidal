@@ -3,12 +3,13 @@
   "name": "Reverse Bloom",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A swell that sucks in toward the beat: a reversed wash and the bell sample played backwards rise together over about three seconds. Hard notes bring in more of the bell; the mod wheel opens the filter. M1 bell, M2 tone, M3 release, M4 space.",
+  "notes": "A bright reverse swell that sucks in toward the beat: a reversed wash and the backwards bell sample rising over about three seconds, for transitions, build-ups and intros. Hard notes bring in more of the bell; the mod wheel opens the filter. M1 bell, M2 tone, M3 release, M4 space.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
     "ambient",
     "evolving",
+    "bright",
     "sample",
     "velocity",
     "mod-wheel"

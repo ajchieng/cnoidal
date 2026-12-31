@@ -3,12 +3,14 @@
   "name": "Airlock",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "An airlock cycling: a heavy low thunk, then a long hiss of air escaping that swells and fades away. Hard notes hiss brighter; the mod wheel makes the hiss longer. M1 hiss, M2 thunk, M3 tone, M4 space.",
+  "notes": "A sci-fi airlock: a heavy low thunk, then a long, bright hiss of escaping air that swells and fades away, for transitions and sci-fi scenes. Hard notes hiss brighter; the mod wheel makes the hiss longer. M1 hiss, M2 thunk, M3 tone, M4 space.",
   "pack": "Cinema",
   "tags": [
     "experimental",
     "noisy",
     "punchy",
+    "airy",
+    "cinematic",
     "wavetable",
     "velocity",
     "mod-wheel"

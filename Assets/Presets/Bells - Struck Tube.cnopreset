@@ -3,13 +3,14 @@
   "name": "Struck Tube",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A metal tube struck with a hard mallet: a short click rings in a tuned comb that keeps only the odd harmonics, so it sounds hollow, with a soft sine beside it for the note. Hard notes strike brighter; the mod wheel damps the tube. M1 damp, M2 mallet, M3 body, M4 room.",
+  "notes": "A bright, hollow struck metal tube: a hard mallet click rings in a comb of odd harmonics over a soft sine, for percussive melodies and experimental beats. Hard notes strike brighter; the mod wheel damps the tube. M1 damp, M2 mallet, M3 body, M4 room.",
   "pack": "Struck & Bells",
   "tags": [
     "metallic",
     "hollow",
     "percussive",
     "organic",
+    "bright",
     "wavetable",
     "velocity",
     "mod-wheel"

@@ -3,12 +3,15 @@
   "name": "Pixel Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A chiptune pluck that steps down from a bright 4-bit wave as it decays, over a soft triangle; hard notes add more of the triangle's bite. The mod wheel adds vibrato. M1 bits, M2 decay, M3 echo.",
+  "notes": "A bright, short, retro chiptune pluck that steps down from a 4-bit wave as it decays, over a soft triangle; hard notes add more of the triangle's bite. The mod wheel adds vibrato. M1 bits, M2 decay, M3 echo.",
   "pack": "Core II",
   "tags": [
     "chiptune",
     "plucky",
     "digital",
+    "bright",
+    "short",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel"

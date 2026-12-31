@@ -3,7 +3,17 @@
   "name": "Chord Pulse",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: the whole chord stabs in eighths. M1 cutoff, M2 length, M3 echo, M4 space.",
+  "notes": "A pulsing chord arp that stabs the whole held chord in eighths, for driving house and synthwave. M1 cutoff, M2 length, M3 echo, M4 space.",
+  "tags": [
+    "house",
+    "synthwave",
+    "punchy",
+    "rhythmic",
+    "short",
+    "wavetable",
+    "arp",
+    "unison"
+  ],
   "params": {
     "master_volume": -0.5,
     "master_tune": 0.0,

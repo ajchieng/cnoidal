@@ -3,11 +3,12 @@
   "name": "Reversed Chord",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A chord that plays as if reversed, for the bar before a drop: it swells up from nothing, faster and faster, opening as it comes, and cuts off dead at the top, with only a little room. Hold the chord for about a second. Hard notes swell brighter; the mod wheel stretches the swell. M1 swell, M2 tone, M3 space, M4 crackle.",
+  "notes": "A warm chord swell that sounds reversed, rising from nothing and cutting off dead at the top, for the bar before a hip-hop or R&B drop. Hold the chord for about a second. Hard notes swell brighter; the mod wheel stretches the swell. M1 swell, M2 tone, M3 space, M4 crackle.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
     "experimental",
+    "r&b",
     "warm",
     "wavetable",
     "velocity",

@@ -3,15 +3,18 @@
   "name": "Octave Rectifier",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A bass from the rectifier table: the wave folded up on itself so its octave rings out over the note, hollow and buzzy. Hard notes rectify further; the mod wheel and aftertouch push it. M1 rectify, M2 darker, M3 sub.",
+  "notes": "A hollow, buzzy bass whose octave rings out over the note, the wave folded up on itself. Hard notes rectify further; the mod wheel and aftertouch push it. M1 rectify, M2 darker, M3 sub.",
   "pack": "Low End",
   "tags": [
     "digital",
     "gritty",
+    "hollow",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 4.7,

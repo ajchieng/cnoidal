@@ -3,17 +3,17 @@
   "name": "Pressure Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "An MPE lead: each finger bends its own pitch, sliding up the key opens the filter, and pressing harder bends the wave and brings in vibrato. On an ordinary keyboard, aftertouch presses and the mod wheel opens it. M1 bend, M2 drive, M3 echo.",
+  "notes": "A warm MPE saw lead: each finger bends its own pitch, sliding up the key opens the filter, and pressing harder bends the wave and adds vibrato. On an ordinary keyboard, aftertouch presses and the mod wheel opens it. M1 bend, M2 drive, M3 echo.",
   "pack": "Core II",
   "tags": [
+    "warm",
     "mpe",
     "aftertouch",
     "mod-wheel",
     "velocity",
     "warp",
     "unison",
-    "wavetable",
-    "warm"
+    "wavetable"
   ],
   "params": {
     "master_volume": -1.1,

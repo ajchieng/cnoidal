@@ -147,10 +147,10 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
-Thirty-six sounds, 33 of them in Core, no longer promise a real instrument they are not made
+Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,
-vibraphone, flute, clarinet or guitar. They have new names, notes and macro labels, and most have a new
+vibraphone, flute, clarinet, guitar, celesta, gamelan, steel pan or theremin. They have new names, notes and macro labels, and most have a new
 category, so Keys, Strings and Brass now hold only sounds made from a sample of their
 instrument (Music Box, Tape Music Box, Analog Strings, Brass Section). They play as before.
 Eight were levelled again, because a sound is levelled by how its category is played: Singing
@@ -169,8 +169,9 @@ loads unchanged and keeps the name it was saved under.
   Nervous Tremolo, Cinema Strings Scoring Stage and Silk Strings Silk Drift. Pizzicato is the
   Pluck Quick Pick and Solo Bow the Lead Singing Line.
 - In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Pulsing
-  Mallet, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck and String
-  Theory Fading Partials. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
+  Mallet, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck, String
+  Theory Fading Partials, Celesta Lullaby Bell, Gamelan Bronze Clang, Steel Pan Tropic Ping and
+  Theremin Sci-Fi Glide. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
   Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
 
 Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
@@ -183,6 +184,11 @@ unless it is marked. The audition page plays the four as chords, and holds one n
 chord, for the mod wheel sweep of every other effect and cinematic sound. Measured, not yet
 listened to.
 
+- Every sound's notes now begin with what it is, in the words a musician would ask for it in:
+  its character and the music it suits. Every sound but the five templates is tagged, Core
+  included, and the bank checks that each engine and expression tag is true of its sound. Six
+  tags join the list: the genres `r&b`, `trap` and `drill`, `dry` (little or no reverb or delay),
+  `glide` (a glide of 60 ms or more) and `mono`. The browser's search and ASK go by these words.
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
   and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
   are made for MPE, where none were.

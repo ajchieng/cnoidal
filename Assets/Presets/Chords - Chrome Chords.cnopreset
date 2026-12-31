@@ -3,12 +3,14 @@
   "name": "Chrome Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Digital synthwave chords: a bright FM attack that rings off into a soft body of octave sines, in a chorus. Hard notes ring brighter; the mod wheel keeps the shine in the held chord. M1 shine, M2 body, M3 length, M4 space.",
+  "notes": "Glassy, shiny digital FM chords: a bright attack ringing off into a soft body of octave sines, in a chorus, for synthwave, city pop and R&B. Hard notes ring brighter; the mod wheel keeps the shine in the held chord. M1 shine, M2 body, M3 length, M4 space.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",
     "glassy",
     "digital",
+    "pop",
+    "r&b",
     "wavetable",
     "velocity",
     "mod-wheel"

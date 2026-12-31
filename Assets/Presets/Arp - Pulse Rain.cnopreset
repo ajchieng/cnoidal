@@ -3,7 +3,16 @@
   "name": "Pulse Rain",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: short pulses fall down three octaves into a long ping-pong echo. M1 pulse width, M2 length, M3 echo, M4 space.",
+  "notes": "Short, bright pulses falling like rain: hold a chord and they drop three octaves into a long ping-pong echo. M1 pulse width, M2 length, M3 echo, M4 space.",
+  "tags": [
+    "synthwave",
+    "ambient",
+    "bright",
+    "wide",
+    "plucky",
+    "wavetable",
+    "arp"
+  ],
   "params": {
     "master_volume": 8.9,
     "master_tune": 0.0,

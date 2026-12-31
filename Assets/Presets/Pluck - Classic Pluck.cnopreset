@@ -3,7 +3,15 @@
   "name": "Classic Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "The all-purpose synth pluck. Play harder for a brighter attack. M1 cutoff, M2 decay, M3 echo, M4 space.",
+  "notes": "The all-purpose synth pluck, clean and bright for house, pop and trance riffs. Play harder for a brighter attack. M1 cutoff, M2 decay, M3 echo, M4 space.",
+  "tags": [
+    "house",
+    "pop",
+    "clean",
+    "plucky",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 1.6,
     "master_tune": 0.0,

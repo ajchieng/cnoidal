@@ -3,14 +3,19 @@
   "name": "Hard Kick",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled kick clipped hard, short and loud, for drill and hard trap. Every key plays the same drum. Hard hits are driven harder. M1 drive, M2 length, M3 tone, M4 room.",
+  "notes": "A hard, punchy, aggressive kick clipped short and loud, for drill, hard trap and aggressive hip-hop. Every key plays the same drum. Hard hits are driven harder. M1 drive, M2 length, M3 tone, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "punchy",
     "aggressive",
     "hip-hop",
+    "trap",
+    "drill",
+    "short",
+    "dry",
     "sample",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 1.4,

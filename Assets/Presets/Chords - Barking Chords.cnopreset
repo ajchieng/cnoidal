@@ -3,7 +3,16 @@
   "name": "Barking Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Warm, round chords that bark when you dig in, with a slow stereo tremolo. M1 bark, M2 tremolo, M3 chorus, M4 room.",
+  "notes": "Warm, round, mellow chords that bark when you dig in, with a slow stereo tremolo, for neo-soul, R&B and lo-fi. M1 bark, M2 tremolo, M3 chorus, M4 room.",
+  "tags": [
+    "hip-hop",
+    "lo-fi",
+    "r&b",
+    "warm",
+    "vintage",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 0.4,
     "master_tune": 0.0,

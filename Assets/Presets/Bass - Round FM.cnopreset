@@ -3,14 +3,18 @@
   "name": "Round FM",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A round FM bass from the octave table: the modulator an octave up gives a woody body with a soft knock. Hard notes knock harder; the mod wheel adds body. M1 body, M2 knock length, M3 shorter.",
+  "notes": "A round, woody FM bass with a soft knock, for funk, house and R&B. Hard notes knock harder; the mod wheel adds body. M1 body, M2 knock length, M3 shorter.",
   "pack": "Low End",
   "tags": [
     "warm",
     "digital",
+    "dry",
+    "house",
+    "r&b",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 8.800000000000001,

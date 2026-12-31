@@ -3,7 +3,17 @@
   "name": "Cowbell",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "Two detuned squares through a band-pass: the drum-machine cowbell. M1 decay, M2 tone, M3 drive.",
+  "notes": "A clanky, bright drum-machine cowbell made from two detuned squares, for trap, electro and Miami bass. M1 decay, M2 tone, M3 drive.",
+  "tags": [
+    "hip-hop",
+    "electro",
+    "trap",
+    "metallic",
+    "percussive",
+    "short",
+    "dry",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 7.2,
     "master_tune": 0.0,

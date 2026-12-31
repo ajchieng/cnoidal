@@ -3,7 +3,16 @@
   "name": "Random Garden",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold one or two keys: S1 picks notes of a pentatonic scale in random order, and some steps rest; glassy and generative. M1 rests, M2 echo, M3 space.",
+  "notes": "A glassy, generative pattern that picks pentatonic notes at random with rests between; hold one or two keys and let it play. M1 rests, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "experimental",
+    "evolving",
+    "glassy",
+    "wavetable",
+    "sample",
+    "sequencer"
+  ],
   "params": {
     "master_volume": 0.1,
     "master_tune": 0.0,
