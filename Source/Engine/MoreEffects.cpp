@@ -635,13 +635,9 @@ void VowelFx::tune (const float* v) noexcept
         formant (at, k, hz, db);
         hz *= shift;
         gain[k] = dbToGain (db);
-        const float w = kTwoPiF * clamp (hz, 40.0f, sr * 0.45f) / sr;
-        const float alpha = std::sin (w) / (2.0f * q);
-        const float a0 = 1.0f / (1.0f + alpha);
-        Biquad& b = band[0][k];
-        b.b0 = alpha * a0; b.b1 = 0.0f; b.b2 = -alpha * a0;
-        b.a1 = -2.0f * std::cos (w) * a0; b.a2 = (1.0f - alpha) * a0;
-        band[1][k].copyCoefs (b);
+        // (state-variable band-passes: retuned like this under a fast LFO, biquads ran away)
+        band[0][k].setBandpass (clamp (hz, 40.0f, sr * 0.45f), q, sr);
+        band[1][k].copyCoefs (band[0][k]);
     }
 }
 

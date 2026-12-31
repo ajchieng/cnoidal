@@ -1910,6 +1910,105 @@ void newEffectsGlide()
     }
 }
 
+// Vowel's formants and the EQ's mid band, retuned at every tick by a square LFO: they follow it
+// and stay about as loud as they are held still. (As direct-form biquads they pumped energy into
+// themselves: Vowel at RES 100 % ran up to the output guard, which silenced the note, and the EQ
+// ran away to infinity at 22.05 kHz.)
+void filtersUnderFastModulation()
+{
+    // One effect at `rate`, playing noise, with the setting `id` switched between lo and hi by a
+    // square wave at `hz` (0: held at lo): its loudest sample after the first tenth of a second.
+    const auto loudest = [] (double rate, int fx, int id, float lo, float hi, double hz, ParamValues v)
+    {
+        FxChain chain;
+        chain.prepare (rate);
+        FxRack rack = FxRack::empty();
+        rack.slot[rack.count++] = (uint8_t) fx;
+        v[fxOnParam (fx)] = 1.0f;
+        const FxContext context;
+        std::mt19937 rng (5);
+        std::uniform_real_distribution<float> noise (-0.3f, 0.3f);
+        float l[kControlBlock], r[kControlBlock], peak = 0.0f;
+        double phase = 0.0;
+        for (long done = 0; done < (long) (rate * 1.5); done += kControlBlock)
+        {
+            v[id] = hz > 0.0 && std::fmod (phase, 1.0) >= 0.5 ? hi : lo;
+            phase += hz * kControlBlock / rate;
+            for (int i = 0; i < kControlBlock; ++i) { l[i] = noise (rng); r[i] = noise (rng); }
+            chain.process (l, r, kControlBlock, v.v, rack, context, kControlBlock);
+            for (int i = 0; i < kControlBlock; ++i)
+            {
+                if (! std::isfinite (l[i]) || ! std::isfinite (r[i])) return std::numeric_limits<float>::infinity();
+                if (done > (long) (rate * 0.1)) peak = std::max ({ peak, std::abs (l[i]), std::abs (r[i]) });
+            }
+        }
+        return peak;
+    };
+    const auto check = [&] (const char* what, double rate, int fx, int id, float lo, float hi, const ParamValues& v, float allowedDb)
+    {
+        const float still = std::max (loudest (rate, fx, id, lo, lo, 0.0, v), loudest (rate, fx, id, hi, hi, 0.0, v));
+        float worst = 0.0f;
+        double at = 0.0;
+        for (const double hz : { 23.0, 44.0, 56.0, 65.0, 79.0, 85.0, 100.0 })
+            if (const float p = loudest (rate, fx, id, lo, hi, hz, v); ! (p <= worst)) { worst = p; at = hz; }
+        expect (std::isfinite (worst) && worst <= still * std::pow (10.0f, allowedDb / 20.0f),
+                "a filter effect swept by a square LFO stays about as loud as held still",
+                std::string (what) + " at " + num (rate) + " Hz: " + num (20.0 * std::log10 (worst / still)) + " dB over held still, at a "
+                    + num (at) + " Hz square (" + num (allowedDb) + " allowed)");
+    };
+
+    for (const double rate : { 22050.0, 48000.0, 96000.0 })
+    {
+        ParamValues vowel;
+        vowel[pid::VowelRes] = 1.0f;
+        vowel[pid::VowelVowel] = 2.0f;                              // (I: its formants are the farthest apart)
+        check ("Vowel, SHIFT -12 <-> +12, RES 100 %", rate, Fx::Vowel, pid::VowelShift, -12.0f, 12.0f, vowel, 6.0f);
+
+        // Near the top of a 22.05 kHz rate the mid band is so wide (in the filter's own terms) that
+        // what it held at 10 kHz rings on for a moment at 100 Hz: up to 15 dB over held still,
+        // dying away within some 25 ms. Elsewhere it is within 2 dB.
+        for (const float q : { 1.0f, 10.0f })
+        {
+            ParamValues eq;
+            eq[pid::EqMidQ] = q;
+            eq[pid::EqMidGain] = 18.0f;
+            check (q < 2.0f ? "EQ, MID FREQ 100 Hz <-> 10 kHz, Q 1, +18 dB" : "EQ, MID FREQ 100 Hz <-> 10 kHz, Q 10, +18 dB",
+                   rate, Fx::Eq, pid::EqMidFreq, 100.0f, 10000.0f, eq, rate < 30000.0 ? 18.0f : 6.0f);
+        }
+    }
+
+    // ... and through the whole engine: a square LFO at 100 Hz on Vowel's SHIFT, at RES 100 %, under
+    // a held note, never reaches the output guard (it used to, within half a second, and the guard
+    // silenced the note)
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (resources());
+        ParamValues p;
+        p[fxOnParam (Fx::Vowel)] = 1.0f;
+        p[pid::VowelRes] = 1.0f;
+        p[pid::VowelVowel] = 2.0f;
+        p[lfoParam (0, LfoP::Sync)] = 0.0f;
+        p[lfoParam (0, LfoP::Rate)] = 100.0f;
+        p[lfoParam (0, LfoP::Mode)] = 0.0f;                        // (free)
+        e->params() = p;
+        LfoShapes shapes;
+        shapes.shape[0] = LfoShape::square();
+        e->setLfoShapes (shapes);
+        ModMatrix m;
+        m.add (ModSrc::Lfo1, pid::VowelShift, 0.5f, true);
+        e->setModMatrix (m);
+        FxRack rack = FxRack::empty();
+        rack.slot[rack.count++] = (uint8_t) Fx::Vowel;
+        e->setFxRack (rack);
+        e->reset();
+        const Audio a = render (*e, { on (0, 48) }, 4 * 48000);
+        expect (a.finite() && e->display().guardTrips.load() == 0 && a.peak (24000) > 0.01f && a.peak (24000) < 0.5f,
+                "Vowel's SHIFT on a 100 Hz square LFO, RES 100 %: the held note plays on, and the output guard is never reached",
+                "guard trips " + num (e->display().guardTrips.load()) + ", peak " + num (20.0 * std::log10 (a.peak (24000) + 1.0e-9)) + " dBFS");
+    }
+}
+
 // The effects that came with the rack, played by the engine: what they take from it.
 void newEffectsInTheEngine()
 {
@@ -2199,6 +2298,7 @@ int main (int argc, char** argv)
     rack();
     newEffects();
     newEffectsGlide();
+    filtersUnderFastModulation();
     newEffectsInTheEngine();
     reverb();
     randomPatches (quick ? 40 : 250);
