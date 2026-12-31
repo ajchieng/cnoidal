@@ -780,12 +780,126 @@ void FxViz::paintSpectral (juce::Graphics& g, juce::Rectangle<float> a, juce::Co
 }
 
 // =============================================================================================
+FocusItem::FocusItem()
+{
+    setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (false);
+    setInterceptsMouseClicks (false, false);
+}
+
+void FocusItem::paint (juce::Graphics& g)
+{
+    if (hasKeyboardFocus (false))
+    {
+        g.setColour (col::buoy);
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 2.0f, 1.5f);
+    }
+}
+
+bool FocusItem::keyPressed (const juce::KeyPress& key)
+{
+    if (! key.getModifiers().isAnyModifierKeyDown()
+         && (key.isKeyCode (juce::KeyPress::returnKey) || key.isKeyCode (juce::KeyPress::spaceKey)))
+    {
+        if (onPress) onPress();
+        return true;
+    }
+    return onKey != nullptr && onKey (key);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> FocusItem::createAccessibilityHandler()
+{
+    // a button: what it is and where, as things are now, in its title (a button's "On" or "Off"
+    // would read as the effect's switch), and in its help what a press does
+    struct Item final : public juce::AccessibilityHandler
+    {
+        explicit Item (FocusItem& i) : juce::AccessibilityHandler (i, juce::AccessibilityRole::button, actionsOf (i)), item (i) {}
+
+        static juce::AccessibilityActions actionsOf (FocusItem& i)
+        {
+            auto actions = juce::AccessibilityActions().addAction (juce::AccessibilityActionType::press, [&i] { if (i.onPress) i.onPress(); });
+            if (i.onMenu)
+                actions.addAction (juce::AccessibilityActionType::showMenu, [&i] { if (i.onMenu) i.onMenu(); });
+            return actions;
+        }
+
+        juce::String getTitle() const override     { return item.title ? item.title() : item.getTitle(); }
+        juce::String getHelp() const override      { return item.help ? item.help() : item.getHelpText(); }
+
+        FocusItem& item;
+    };
+    return std::make_unique<Item> (*this);
+}
+
+void FocusItem::stateChanged()
+{
+    if (isShowing())
+        if (auto* handler = getAccessibilityHandler())
+            handler->notifyAccessibilityEvent (juce::AccessibilityEvent::titleChanged);
+}
+
+namespace
+{
+    // The keyboard goes from item to item as usual, but a click on a row of the rack or on the
+    // pool (on a fader, say) does not hand it to the row's or the pool's item, as JUCE would to
+    // the first child that takes it: it goes on to the page, as a click on any control does, so
+    // that an open value box closes and keys meant for the host reach it.
+    struct ClicksPassItemsBy final : public juce::KeyboardFocusTraverser
+    {
+        juce::Component* getDefaultComponent (juce::Component*) override   { return nullptr; }
+    };
+}
+
+// =============================================================================================
 FxStrip::FxStrip (UiContext& c, int effect)
     : fx (effect), ctx (c), power (c, cno::fxOnParam (effect), {}, Toggle::Style::Power)
 {
     using namespace cno;
+
+    // the slot, from the keyboard and to a screen reader
+    handle.title = [this]
+    {
+        return "Slot " + juce::String (position + 1) + ": " + juce::String (cno::fxName (fx)) + (power.isOn() ? "" : ", switched off")
+             + (selected ? ", selected" : "");
+    };
+    handle.help = []
+    {
+        return juce::String ("Press to select the slot, so that an effect picked from the pool takes its place. "
+                             "Option-Up and Option-Down move the effect, Delete takes it out of the rack.");
+    };
+    handle.onPress = [this] { if (onSelect) onSelect (fx); };
+    handle.onKey = [this] (const juce::KeyPress& key)
+    {
+        const auto mods = key.getModifiers();
+        const bool up = key.isKeyCode (juce::KeyPress::upKey), down = key.isKeyCode (juce::KeyPress::downKey);
+        if ((up || down) && mods.isAltDown() && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isShiftDown())
+        {
+            if (onMove) onMove (fx, up ? -1 : 1);
+            return true;
+        }
+        if (mods.isAnyModifierKeyDown())
+            return false;
+        if (up || down)
+        {
+            if (onStep) onStep (fx, up ? -1 : 1);
+            return true;
+        }
+        if (key.isKeyCode (juce::KeyPress::deleteKey) || key.isKeyCode (juce::KeyPress::backspaceKey))
+        {
+            if (onRemove) onRemove (fx);
+            return true;
+        }
+        return false;
+    };
+    handle.onMenu = [this]                      // what a right-click on the row offers: copy and paste
+    {
+        moduleMenu (ctx, *this, CnoidalProcessor::Module::Fx, fx, juce::SystemClipboard::getTextFromClipboard())
+            .showMenuAsync (menuOptions (&handle));
+    };
+    addAndMakeVisible (handle);
+
     addAndMakeVisible (power);
-    power.onValueChange = [this] { repaint(); };
+    power.onValueChange = [this] { repaint(); handle.stateChanged(); };
 
     // shorter names where the full one would crowd the value, as on the chart
     const auto shortLabel = [] (int id) -> juce::String
@@ -954,6 +1068,17 @@ FxStrip::FxStrip (UiContext& c, int effect)
     else
         viz = std::make_unique<FxViz> (c, fx);
     addAndMakeVisible (*viz);
+
+    // a screen reader goes through the row as it reads: the slot, its switch, its type, the
+    // controls from left to right, the picture (and not by height, which put the switch after the faders)
+    int order = 0;
+    handle.setExplicitFocusOrder (++order);
+    power.setExplicitFocusOrder (++order);
+    if (type != nullptr)  type->setExplicitFocusOrder (++order);
+    if (under != nullptr) under->setExplicitFocusOrder (++order);
+    for (auto& slot : slots)
+        slot.comp->setExplicitFocusOrder (++order);
+    viz->setExplicitFocusOrder (++order);
 }
 
 void FxStrip::updateSyncControls()
@@ -968,6 +1093,7 @@ void FxStrip::updateSyncControls()
 void FxStrip::resized()
 {
     const int h = getHeight();
+    handle.setBounds (42, 3, kFaderLeft - 50, h - 7);          // around the number, the name and the type
     power.setBounds (kDotX - 8, h / 2 - 8, 16, 16);
     if (type != nullptr)
     {
@@ -979,6 +1105,11 @@ void FxStrip::resized()
     for (auto& slot : slots)
         slot.comp->setBounds (kFaderLeft + slot.column * kFaderStep, (h - Fader::kLineHeight) / 2, kFaderWidth, Fader::kLineHeight);
     viz->setBounds (getWidth() - 24 - 140, 9, 140, h - 18);
+}
+
+std::unique_ptr<juce::ComponentTraverser> FxStrip::createKeyboardFocusTraverser()
+{
+    return std::make_unique<ClicksPassItemsBy>();
 }
 
 bool FxStrip::inGrip (juce::Point<int> p) const
@@ -1070,6 +1201,30 @@ void FxStrip::mouseUp (const juce::MouseEvent& e)
 FxPool::FxPool()
 {
     setRepaintsOnMouseActivity (false);
+    for (int fx = 0; fx < cno::Fx::Count; ++fx)
+    {
+        auto item = std::make_unique<FocusItem>();
+        item->title = [this, fx]
+        {
+            const int at = rack.indexOf (fx);
+            return juce::String (cno::fxName (fx)) + (at >= 0 ? ", in slot " + juce::String (at + 1) : juce::String());
+        };
+        item->help = [this, fx] { return pickWords (fx) + ". " + cno::fxKindName (cno::fxKind (fx)) + ": " + cno::fxBlurb (fx); };
+        item->onPress = [this, fx] { if (onPick) onPick (fx); };
+        item->onKey = [this, fx] (const juce::KeyPress& key)
+        {
+            if (key.getModifiers().isAnyModifierKeyDown())
+                return false;
+            const int dx = key.isKeyCode (juce::KeyPress::leftKey) ? -1 : (key.isKeyCode (juce::KeyPress::rightKey) ? 1 : 0);
+            const int dy = key.isKeyCode (juce::KeyPress::upKey) ? -1 : (key.isKeyCode (juce::KeyPress::downKey) ? 1 : 0);
+            if (dx == 0 && dy == 0)
+                return false;
+            step (fx, dx, dy);
+            return true;
+        };
+        addAndMakeVisible (*item);
+        items.push_back (std::move (item));
+    }
 }
 
 void FxPool::show (const cno::FxRack& r, int selectedSlot)
@@ -1079,6 +1234,56 @@ void FxPool::show (const cno::FxRack& r, int selectedSlot)
     rack = r;
     slot = selectedSlot;
     repaint();
+    for (auto& item : items)
+        item->stateChanged();
+}
+
+juce::String FxPool::pickWords (int fx) const
+{
+    const juce::String slotName = "slot " + juce::String (slot + 1);
+    if (rack.contains (fx))
+        return "Press to select slot " + juce::String (rack.indexOf (fx) + 1);
+    if (slot < rack.count)
+        return "Press to put it in " + slotName + " in place of " + cno::fxName (rack.slot[slot]);
+    if (rack.count < cno::kRackSlots)
+        return "Press to add it to the rack, in " + slotName;
+    return "The rack is full";
+}
+
+void FxPool::step (int fx, int dx, int dy)
+{
+    // up and down: the next effect in its kind's column; left and right: the nearest effect in
+    // the next column that way
+    const auto from = chip[fx];
+    int best = -1, bestScore = std::numeric_limits<int>::max();
+    for (int other = 0; other < cno::Fx::Count; ++other)
+    {
+        const auto r = chip[other];
+        if (other == fx || r.isEmpty())
+            continue;
+        int score = 0;
+        if (dy != 0)
+        {
+            const int d = (r.getY() - from.getY()) * dy;
+            if (r.getX() != from.getX() || d <= 0)
+                continue;
+            score = d;
+        }
+        else
+        {
+            const int d = (r.getX() - from.getX()) * dx;
+            if (d <= 0)
+                continue;
+            score = d * 1000 + std::abs (r.getY() - from.getY());
+        }
+        if (score < bestScore)
+        {
+            best = other;
+            bestScore = score;
+        }
+    }
+    if (best >= 0)
+        items[(size_t) best]->grabKeyboardFocus();
 }
 
 void FxPool::resized()
@@ -1091,7 +1296,7 @@ void FxPool::resized()
 
     const int gap = 10, chipH = 15, top = 20;          // (six to a column must fit under the rack)
     const int w = (getWidth() - gap * (kinds - 1)) / juce::jmax (1, kinds);
-    int column = 0;
+    int column = 0, order = 0;
     for (int k = 0; k < cno::FxKind::Count; ++k)
     {
         kindArea[k] = {};
@@ -1101,8 +1306,17 @@ void FxPool::resized()
         int row = 0;
         for (int fx = 0; fx < cno::Fx::Count; ++fx)
             if (cno::fxKind (fx) == k)
+            {
                 chip[fx] = { x, top + row++ * (chipH + 2), w, chipH };
+                items[(size_t) fx]->setBounds (chip[fx]);
+                items[(size_t) fx]->setExplicitFocusOrder (++order);    // a kind's effects together, as they are drawn
+            }
     }
+}
+
+std::unique_ptr<juce::ComponentTraverser> FxPool::createKeyboardFocusTraverser()
+{
+    return std::make_unique<ClicksPassItemsBy>();
 }
 
 int FxPool::effectAt (juce::Point<int> p) const
@@ -1182,12 +1396,48 @@ FxPage::FxPage (UiContext& c)
         auto* strip = strips.add (new FxStrip (c, fx));
         strip->onDrag = [this] (int effect, int y) { dragStrip (effect, y); };
         strip->onSelect = [this] (int effect) { select (rack.indexOf (effect)); };
+        strip->onMove = [this] (int effect, int delta)
+        {
+            select (rack.indexOf (effect), false);
+            moveSelected (delta);
+        };
+        strip->onRemove = [this] (int effect)
+        {
+            const int slot = rack.indexOf (effect);
+            select (slot, false);
+            removeSelected();
+            focusSlot (slot);                           // the effect that took its place, or the open slot
+        };
+        strip->onStep = [this] (int effect, int delta) { focusSlot (rack.indexOf (effect) + delta); };
         addChildComponent (strip);
     }
+
+    // the first open slot: selected, it takes the next effect picked from the pool
+    addItem.title = [this]
+    {
+        return "Slot " + juce::String (rack.count + 1) + ": empty, add an effect" + (selected == rack.count ? ", selected" : "");
+    };
+    addItem.help = [] { return juce::String ("Press to select the slot, then pick an effect from the pool to add it here."); };
+    addItem.onPress = [this] { select (rack.count); };
+    addItem.onKey = [this] (const juce::KeyPress& key)
+    {
+        if (key.getModifiers().isAnyModifierKeyDown() || ! key.isKeyCode (juce::KeyPress::upKey))
+            return false;
+        focusSlot (rack.count - 1);
+        return true;
+    };
+    addChildComponent (addItem);
+
     addAndMakeVisible (pool);
     pool.onPick = [this] (int fx) { pick (fx); };
     addAndMakeVisible (remove);
     remove.onClick = [this] { removeSelected(); };
+    moveUp.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (10.0f, 10.0f), 2, colour, 1.5f); };
+    moveDown.drawIcon = [] (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour colour) { icon::chevron (g, a.withSizeKeepingCentre (10.0f, 10.0f), 3, colour, 1.5f); };
+    moveUp.onClick = [this] { moveSelected (-1); };
+    moveDown.onClick = [this] { moveSelected (1); };
+    addChildComponent (moveUp);
+    addChildComponent (moveDown);
     rack = c.patch().fxRack;
     showSelected();
     ctx.addListener (this);
@@ -1272,6 +1522,8 @@ void FxPage::resized()
     modBar.setBounds (24, 4, getWidth() - 48, 20);
     const int panelTop = rowsBottom() + 12;
     remove.setBounds (24, getHeight() - 30, 80, 20);
+    moveUp.setBounds (112, getHeight() - 30, 24, 20);
+    moveDown.setBounds (140, getHeight() - 30, 24, 20);
     if (bigViz != nullptr)
         bigViz->setBounds (296, panelTop + 18, 260, juce::jmax (40, getHeight() - panelTop - 30));
     pool.setBounds (580, panelTop + 18, getWidth() - 24 - 580, juce::jmax (40, getHeight() - panelTop - 22));
@@ -1304,6 +1556,11 @@ void FxPage::layout (bool animate)
             strip->setBounds (target);
         }
     }
+    const bool open = rack.count < cno::kRackSlots;
+    addItem.setVisible (open);
+    if (open)
+        addItem.setBounds (42, kRowsTop + rack.count * FxStrip::kHeight + 3, FxStrip::kFaderLeft - 50, FxStrip::kHeight - 7);
+    addItem.stateChanged();
     repaint();
 }
 
@@ -1315,7 +1572,7 @@ void FxPage::mouseDown (const juce::MouseEvent& e)
         select (rack.count);
 }
 
-void FxPage::select (int slot)
+void FxPage::select (int slot, bool say)
 {
     slot = juce::jlimit (0, juce::jmin ((int) rack.count, cno::kRackSlots - 1), slot);
     if (slot == selected)
@@ -1323,6 +1580,22 @@ void FxPage::select (int slot)
     selected = slot;
     showSelected();
     repaint();
+    if (say)
+        tell ("Slot " + juce::String (slot + 1) + " selected: "
+              + (slot < rack.count ? juce::String (cno::fxName (rack.slot[slot])) : juce::String ("empty, pick an effect to add")));
+}
+
+void FxPage::focusSlot (int slot)
+{
+    if (juce::isPositiveAndBelow (slot, (int) rack.count))
+        strips[rack.slot[slot]]->focusHandle();
+    else if (slot == rack.count && addItem.isVisible())
+        addItem.grabKeyboardFocus();
+}
+
+void FxPage::tell (const juce::String& what)
+{
+    juce::AccessibilityHandler::postAnnouncement (what, juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
 void FxPage::showSelected()
@@ -1343,11 +1616,23 @@ void FxPage::showSelected()
         if (bigViz != nullptr)
             addAndMakeVisible (*bigViz);
     }
+    const juce::String name = fx >= 0 ? juce::String (cno::fxName (fx)) : juce::String();
     remove.setVisible (fx >= 0);
-    remove.setTooltip (fx >= 0 ? "Take " + juce::String (cno::fxName (fx)) + " out of the rack" : juce::String());
+    remove.setTooltip (fx >= 0 ? "Take " + name + " out of the rack" : juce::String());
+    remove.setTitle (fx >= 0 ? "Remove " + name : juce::String());
+    // one slot earlier or later: what a drag does, for those who would rather not drag
+    moveUp.setVisible (fx >= 0);
+    moveDown.setVisible (fx >= 0);
+    moveUp.setEnabled (fx >= 0 && selected > 0);
+    moveDown.setEnabled (fx >= 0 && selected < rack.count - 1);
+    moveUp.setTooltip (fx >= 0 ? "Move " + name + " one slot up: earlier in the signal" : juce::String());
+    moveDown.setTooltip (fx >= 0 ? "Move " + name + " one slot down: later in the signal" : juce::String());
+    moveUp.setTitle (fx >= 0 ? "Move " + name + " up" : juce::String ("Move up"));
+    moveDown.setTitle (fx >= 0 ? "Move " + name + " down" : juce::String ("Move down"));
     pool.show (rack, selected);
     for (auto* strip : strips)
         strip->setSelected (rack.indexOf (strip->fx) == selected);
+    addItem.stateChanged();
     if (getWidth() > 0) resized();
 }
 
@@ -1359,21 +1644,26 @@ void FxPage::pick (int fx)
         return;
     }
     cno::FxRack next = rack;
-    juce::String edit;
+    juce::String edit, said;
+    const juce::String slotName = "slot " + juce::String (selected + 1);
     if (selected < rack.count)
     {
         edit = "Swap " + juce::String (cno::fxName (rack.slot[selected])) + " for " + cno::fxName (fx);
+        said = juce::String (cno::fxName (fx)) + " in " + slotName + ", in place of " + cno::fxName (rack.slot[selected]);
         next.slot[selected] = (uint8_t) fx;
     }
     else if (rack.count < cno::kRackSlots)
     {
         edit = "Add " + juce::String (cno::fxName (fx));
+        said = juce::String (cno::fxName (fx)) + " added in " + slotName;
         next.slot[next.count++] = (uint8_t) fx;
     }
     else
         return;
+    ctx.proc.endUndoGroup();                    // (a key pressed again soon after is a step of its own too)
     ctx.proc.setFxRack (next, edit);
-    patchChanged();
+    showRack (next);
+    tell (said);
 }
 
 void FxPage::removeSelected()
@@ -1381,18 +1671,47 @@ void FxPage::removeSelected()
     if (selected >= rack.count)
         return;
     cno::FxRack next = rack;
-    const juce::String edit = "Remove " + juce::String (cno::fxName (rack.slot[selected]));
+    const juce::String name = cno::fxName (rack.slot[selected]);
     std::copy (next.slot + selected + 1, next.slot + next.count, next.slot + selected);
     next.slot[--next.count] = 0;
-    ctx.proc.setFxRack (next, edit);
-    patchChanged();
+    ctx.proc.endUndoGroup();
+    ctx.proc.setFxRack (next, "Remove " + name);
+    showRack (next);
+    tell (name + " taken out of the rack");
+}
+
+// A rack this page has just made, shown at once: the copy of the patch the page reads is brought
+// up to date a moment later, and the keyboard may need to go to a slot of the new rack now.
+// The selected slot stays where it is.
+void FxPage::showRack (const cno::FxRack& next)
+{
+    rack = next;
+    showSelected();
+    layout (false);
 }
 
 void FxPage::dragStrip (int fx, int y)
 {
+    if (y < kRowsTop - FxStrip::kHeight)
+        return;
+    moveEffect (fx, juce::jlimit (0, juce::jmax (0, rack.count - 1), (y - kRowsTop) / FxStrip::kHeight));
+}
+
+void FxPage::moveSelected (int delta)
+{
+    const int target = selected + delta;
+    if (selected >= rack.count || ! juce::isPositiveAndBelow (target, (int) rack.count))
+        return;
+    const int fx = rack.slot[selected];
+    ctx.proc.endUndoGroup();
+    moveEffect (fx, target);
+    tell (juce::String (cno::fxName (fx)) + " moved to slot " + juce::String (target + 1));
+}
+
+void FxPage::moveEffect (int fx, int target)
+{
     const int from = rack.indexOf (fx);
-    const int target = juce::jlimit (0, juce::jmax (0, rack.count - 1), (y - kRowsTop) / FxStrip::kHeight);
-    if (from < 0 || from == target || y < kRowsTop - FxStrip::kHeight)
+    if (from < 0 || from == target || ! juce::isPositiveAndBelow (target, (int) rack.count))
         return;
 
     cno::FxRack next = rack;

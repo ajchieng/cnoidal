@@ -50,8 +50,31 @@ private:
     std::vector<float> wave;
 };
 
+// A part of a hand-drawn control that the keyboard and a screen reader can reach. It takes the
+// keyboard focus (shown as an orange frame around it) and is a button to a screen reader; it draws
+// nothing else and takes no clicks, which the control around it draws and handles. Return or Space
+// presses it, as a screen reader's press does; the other keys go to onKey.
+class FocusItem : public juce::Component
+{
+public:
+    FocusItem();
+    void paint (juce::Graphics&) override;
+    void focusGained (FocusChangeType) override     { repaint(); }
+    void focusLost (FocusChangeType) override       { repaint(); }
+    bool keyPressed (const juce::KeyPress&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    void stateChanged();                            // what title() or help() say has changed
+
+    std::function<void()> onPress;
+    std::function<bool (const juce::KeyPress&)> onKey;  // true if the key was used
+    std::function<void()> onMenu;                   // a screen reader's "show menu" (set it before the item is shown)
+    std::function<juce::String()> title, help;      // what a screen reader reads, as things are now
+};
+
 // One effect of the rack: its dot on the route line, number, name and type, faders, picture.
-// Drag the number or the name to move it up or down the rack; click it to pick its slot.
+// Drag the number or the name to move it up or down the rack; click it to pick its slot. From the
+// keyboard its number and name are one item (see FocusItem): Return selects the slot, Up and Down
+// go to the slot above or below, Alt-Up and Alt-Down move the effect, Delete takes it out.
 class FxStrip : public juce::Component
 {
 public:
@@ -64,13 +87,19 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override;    // a click passes the slot's item by
 
-    void setPosition (int index)            { if (index != position) { position = index; repaint(); } }
-    void setSelected (bool s)               { if (s != selected) { selected = s; repaint(); } }
+    void setPosition (int index)            { if (index != position) { position = index; repaint(); handle.stateChanged(); } }
+    void setSelected (bool s)               { if (s != selected) { selected = s; repaint(); handle.stateChanged(); } }
+    void focusHandle()                      { handle.grabKeyboardFocus(); }
+    bool handleHasFocus() const             { return handle.hasKeyboardFocus (false); }
 
     const int fx;
     std::function<void (int fx, int yInParent)> onDrag;
     std::function<void (int fx)> onSelect;
+    std::function<void (int fx, int delta)> onMove;     // up (-1) or down (+1) the rack, from the keyboard
+    std::function<void (int fx)> onRemove;
+    std::function<void (int fx, int delta)> onStep;     // the keyboard goes to the slot above (-1) or below (+1)
 
     static constexpr int kHeight = 53, kDotX = 33, kFaderLeft = 238, kFaderWidth = 97, kFaderStep = 109;
 
@@ -91,6 +120,7 @@ private:
     void updateSyncControls();             // a synced time shows its division, a free one its time
 
     UiContext& ctx;
+    FocusItem handle;                       // the number and the name, for the keyboard and a screen reader
     Toggle power;
     std::vector<Slot> slots;
     std::unique_ptr<ChoiceBox> type;        // under the name, for an effect that has kinds
@@ -105,7 +135,8 @@ private:
 };
 
 // Every effect there is, by kind. The ones in the rack are lit; a click on one of the others puts
-// it into the selected slot, a click on a lit one selects its slot.
+// it into the selected slot, a click on a lit one selects its slot. From the keyboard each effect is
+// an item of its own (see FocusItem): Return does what a click does, the arrows move about the pool.
 class FxPool : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -115,13 +146,18 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    std::unique_ptr<juce::ComponentTraverser> createKeyboardFocusTraverser() override;    // a click passes the items by
 
     void show (const cno::FxRack& rack, int selectedSlot);
     std::function<void (int fx)> onPick;
+    FocusItem& item (int fx)                { return *items[(size_t) fx]; }
 
 private:
     int effectAt (juce::Point<int>) const;
+    juce::String pickWords (int fx) const;          // what picking it would do
+    void step (int fx, int dx, int dy);             // the keyboard to the next effect that way
 
+    std::vector<std::unique_ptr<FocusItem>> items;  // by effect
     juce::Rectangle<int> chip[cno::Fx::Count];
     juce::Rectangle<int> kindArea[cno::FxKind::Count];
     cno::FxRack rack;
@@ -143,17 +179,24 @@ private:
     void patchChanged() override;
     void layout (bool animate);
     void dragStrip (int fx, int y);
-    void select (int slot);
+    void moveEffect (int fx, int target);   // to that slot, the others closing up behind it
+    void moveSelected (int delta);
+    void select (int slot, bool say = true);    // say: a screen reader is told
     void pick (int fx);
     void removeSelected();
+    void showRack (const cno::FxRack&);     // one this page made: at once, before the patch it reads catches up
     void showSelected();                    // the picture and words of the selected slot
+    void focusSlot (int slot);              // the keyboard to that slot's item (the open slot's past the last effect)
+    void tell (const juce::String& what);   // a screen reader says what a press of a key or a button did
     int  rowsBottom() const noexcept { return kRowsTop + cno::kRackSlots * FxStrip::kHeight; }
 
     UiContext& ctx;
     ModBar modBar;
     juce::OwnedArray<FxStrip> strips;       // indexed by effect; only those in the rack are shown
+    FocusItem addItem;                      // the first open slot ("+ ADD EFFECT"), for the keyboard and a screen reader
     FxPool pool;
     FlatButton remove { "REMOVE" };
+    FlatButton moveUp, moveDown;            // the selected effect one slot earlier or later
     std::unique_ptr<juce::Component> bigViz;
     int bigVizFx = -1;
     cno::FxRack rack;

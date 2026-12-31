@@ -281,7 +281,8 @@ or drop a file onto the oscillator's picture. Cnoidal reads:
 
 An imported wavetable is stored inside the preset, so a preset that uses it works on any
 computer. When you import through the list, a copy of the file is also kept in your Wavetables
-folder, so it is in the list next time.
+folder, so it is in the list next time. A file over 32 MB, or one that does not read as a
+wavetable, is refused with a message, and no copy of it is kept.
 
 ### The wavetable editor
 
@@ -610,7 +611,8 @@ host's tempo.
 
 The EFFECTS page shows the rack: eight slots, each empty or holding one effect, as rows on one
 line. Sound runs through them from top to bottom. The dot on the line switches an effect on
-(filled orange) and off (hollow); **drag a row by its number or name to change the order.**
+(filled orange) and off (hollow); **drag a row by its number or name to change the order**, or
+select it and press the up or down arrow beside REMOVE.
 Effect faders can be modulated like any other, using the code bar at the top of the page. The
 effects are shared by all notes, so sources that belong to a single note (envelopes, velocity)
 are taken from the most recent note.
@@ -621,6 +623,17 @@ the rack are outlined, with their slot number. Click another effect to **swap** 
 selected slot (it comes in switched on, and the one it replaces fades out), click an empty slot
 ("+ ADD EFFECT") and then an effect to **add** it, or press **REMOVE** to empty the slot. Each
 effect can be in the rack once. Swaps, additions, removals and moves are each one undo step.
+
+**From the keyboard, or with a screen reader such as VoiceOver.** Each slot, the empty slot
+("+ ADD EFFECT") and each effect in the pool can be reached with Tab, or with the screen reader's
+own keys; the one that has the keyboard is outlined in orange. Return or Space does what a click
+does: on a slot or the empty slot it selects it, and on an effect in the pool it swaps that
+effect into the selected slot, adds it there, or selects its slot if it is in the rack already.
+Up and Down go from slot to slot, and the arrow keys move about the pool. On a slot,
+Option-Up and Option-Down move its effect up or down the rack, and Delete takes it out. A screen
+reader reads a slot as its number and its effect, and an effect in the pool with where it is in
+the rack and what pressing it would do, and says what each change did. An effect's controls
+are in its row once it is in the rack, so to reach those of one that is not, add it first.
 
 Each effect keeps its own settings whether it is in the rack or not, so taking one out and
 putting it back finds it as it was, and automation in a host always reaches the same effect. An

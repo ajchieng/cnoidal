@@ -4869,6 +4869,241 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
         host.run (4);
     }
 
+    // ---- the effects rack from the keyboard and to a screen reader: every slot and every effect
+    // of the pool is an item that takes the keyboard and is a button with a name; Return, the
+    // arrows, Option-arrows and Delete add, choose, move and remove effects; MOVE UP and DOWN do
+    // what a drag does; and the controls of every effect can be reached by putting it in the rack.
+    if (wanted ("fx-rack-keys"))
+    {
+        const cno::FxRack before = proc.patch().fxRack;
+        cno::FxRack start = cno::FxRack::empty();
+        for (int fx : { cno::Fx::Distortion, cno::Fx::Chorus, cno::Fx::Delay })
+            start.slot[start.count++] = (uint8_t) fx;
+        proc.setFxRack (start, "Test rack");
+        host.run (2);
+
+        UiDriver d (host);
+        d.cnoidal().showTab (1);
+        d.settle();
+
+        const auto said = [] (juce::Component& c, bool help = false)
+        {
+            const auto h = c.createAccessibilityHandler();
+            return h == nullptr ? juce::String() : (help ? h->getHelp() : h->getTitle());
+        };
+        const auto items = [&]
+        {
+            std::vector<FocusItem*> found;
+            eachVisible (d.root(), [&] (juce::Component& c) { if (auto* f = dynamic_cast<FocusItem*> (&c)) found.push_back (f); });
+            return found;
+        };
+        const auto slotItem = [&] (int slot) -> FocusItem*         // "Slot 2: Chorus", "Slot 4: empty, ..."
+        {
+            for (auto* f : items())
+                if (said (*f).startsWith ("Slot " + juce::String (slot + 1) + ":"))
+                    return f;
+            return nullptr;
+        };
+        const auto poolItem = [&] (int fx) -> FocusItem*            // "Delay", "Delay, in slot 3"
+        {
+            for (auto* f : items())
+                if (said (*f).upToFirstOccurrenceOf (",", false, false) == cno::fxName (fx))
+                    return f;
+            return nullptr;
+        };
+        const auto rackText = [&]
+        {
+            juce::StringArray names;
+            const auto& r = proc.patch().fxRack;
+            for (int i = 0; i < r.count; ++i)
+                names.add (cno::fxName (r.slot[i]));
+            return names.joinIntoString (", ");
+        };
+        const auto focused = [&]
+        {
+            for (auto* f : items())
+                if (f->hasKeyboardFocus (false))
+                    return said (*f);
+            return juce::String ("nothing");
+        };
+
+        // what a keyboard and a screen reader find: three slots, the open one, the 24 effects
+        {
+            int bad = 0;
+            juce::String firstBad;
+            const auto all = items();
+            for (auto* f : all)
+            {
+                const auto h = static_cast<juce::Component&> (*f).createAccessibilityHandler();
+                const bool ok = h != nullptr && h->getRole() == juce::AccessibilityRole::button && h->getTitle().isNotEmpty()
+                             && h->getHelp().isNotEmpty() && h->getActions().contains (juce::AccessibilityActionType::press)
+                             && f->getWantsKeyboardFocus() && f->getWidth() > 0 && f->getHeight() > 0;
+                if (! ok && bad++ == 0)
+                    firstBad = h != nullptr ? h->getTitle() : juce::String ("one with no handler");
+            }
+            expect ((int) all.size() == 3 + 1 + cno::Fx::Count && bad == 0,
+                    "fx-rack-keys: each slot, the open slot and each of the 24 effects of the pool is a named button that takes the keyboard ("
+                        + juce::String ((int) all.size()) + " items, " + juce::String (bad) + " not" + (bad > 0 ? ": " + firstBad : juce::String()) + ")");
+            auto* chorus = slotItem (1);
+            expect (chorus != nullptr && said (*chorus).startsWith ("Slot 2: Chorus") && slotItem (3) != nullptr && said (*slotItem (3)).contains ("empty"),
+                    "fx-rack-keys: a slot is read with its number and effect, the open one as empty (" + (chorus != nullptr ? said (*chorus) : juce::String ("none")) + ")");
+            auto* delay = poolItem (cno::Fx::Delay);
+            auto* reverb = poolItem (cno::Fx::Reverb);
+            expect (delay != nullptr && said (*delay) == "Delay, in slot 3" && reverb != nullptr && said (*reverb) == "Reverb",
+                    "fx-rack-keys: an effect of the pool says whether it is in the rack, and where");
+            const auto menu = chorus != nullptr ? static_cast<juce::Component&> (*chorus).createAccessibilityHandler() : nullptr;
+            expect (menu != nullptr && menu->getActions().contains (juce::AccessibilityActionType::showMenu),
+                    "fx-rack-keys: a slot offers its menu (copy and paste) to a screen reader");
+        }
+
+        // Down goes down the slots and on to the open one, Up comes back
+        if (auto* first = slotItem (0))
+        {
+            first->grabKeyboardFocus();
+            d.settle();
+            d.press (juce::KeyPress (juce::KeyPress::downKey));
+            expect (focused().startsWith ("Slot 2: Chorus"), "fx-rack-keys: Down goes to the next slot (" + focused() + ")");
+            d.press (juce::KeyPress (juce::KeyPress::downKey));
+            d.press (juce::KeyPress (juce::KeyPress::downKey));
+            expect (focused().startsWith ("Slot 4: empty"), "fx-rack-keys: and past the last effect to the open slot (" + focused() + ")");
+            d.press (juce::KeyPress (juce::KeyPress::upKey));
+            expect (focused().startsWith ("Slot 3: Delay"), "fx-rack-keys: Up comes back (" + focused() + ")");
+        }
+        else
+            expect (false, "fx-rack-keys: the first slot is there to start from");
+
+        // Return on the open slot selects it, and Return on an effect of the pool adds it there
+        if (auto* open = slotItem (3))
+        {
+            open->grabKeyboardFocus();
+            d.settle();
+            d.press (juce::KeyPress (juce::KeyPress::returnKey));
+            expect (said (*open).endsWith ("selected"), "fx-rack-keys: Return selects the open slot (" + said (*open) + ")");
+        }
+        if (auto* reverb = poolItem (cno::Fx::Reverb))
+        {
+            expect (said (*reverb, true).contains ("add it to the rack, in slot 4"), "fx-rack-keys: the pool says what a press would do (" + said (*reverb, true) + ")");
+            reverb->grabKeyboardFocus();
+            d.settle();
+            d.press (juce::KeyPress (juce::KeyPress::returnKey));
+            expect (rackText() == "Distortion, Chorus, Delay, Reverb", "fx-rack-keys: and Return on Reverb in the pool adds it there (" + rackText() + ")");
+            expect (reverb->hasKeyboardFocus (false), "fx-rack-keys: the keyboard stays on the effect picked");
+            d.press (juce::KeyPress (juce::KeyPress::upKey));
+            expect (focused().startsWith ("Delay"), "fx-rack-keys: Up in the pool goes to the effect above in its column (" + focused() + ")");
+            d.press (juce::KeyPress (juce::KeyPress::leftKey));
+            expect (focused() != "nothing" && ! focused().startsWith ("Delay"), "fx-rack-keys: Left to the column beside it (" + focused() + ")");
+
+            // a click on a fader still gives the keyboard to the page, not to an item near it
+            if (auto* drive = controlFor (d.root(), cno::pid::DistDrive))
+            {
+                d.click (d.at (*drive, 0.5f, 0.7f));
+                expect (dynamic_cast<FxPage*> (juce::Component::getCurrentlyFocusedComponent()) != nullptr,
+                        "fx-rack-keys: a click on a fader in the rack gives the keyboard to the page, as before (" + focused() + ")");
+            }
+            else
+                expect (false, "fx-rack-keys: Distortion's DRIVE is on the page");
+            if (auto* first = slotItem (0))
+            {
+                first->grabKeyboardFocus();
+                d.settle();
+                d.press (juce::KeyPress (juce::KeyPress::tabKey));
+                expect (focused().startsWith ("Slot 2:"), "fx-rack-keys: Tab goes from slot to slot (" + focused() + ")");
+            }
+            if (auto* open = slotItem (4))
+            {
+                open->grabKeyboardFocus();
+                d.settle();
+                d.press (juce::KeyPress (juce::KeyPress::tabKey));
+                expect (focused() == "Distortion, in slot 1", "fx-rack-keys: and from the open slot on to the pool, its first effect first (" + focused() + ")");
+            }
+        }
+        else
+            expect (false, "fx-rack-keys: Reverb is in the pool");
+
+        // Option-Up and Option-Down move an effect, Delete takes it out
+        if (auto* reverbSlot = slotItem (3))
+        {
+            reverbSlot->grabKeyboardFocus();
+            d.settle();
+            d.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
+            d.settle (200);                                         // (the rows slide into place)
+            expect (rackText() == "Distortion, Chorus, Reverb, Delay" && reverbSlot->hasKeyboardFocus (false)
+                     && said (*reverbSlot).startsWith ("Slot 3: Reverb"),
+                    "fx-rack-keys: Option-Up moves the effect up a slot, and the keyboard goes with it (" + rackText() + "; " + focused() + ")");
+            d.press (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::altModifier, 0));
+            d.press (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::altModifier, 0));
+            d.settle (200);
+            expect (rackText() == "Distortion, Chorus, Delay, Reverb", "fx-rack-keys: Option-Down moves it down, and no further than the last (" + rackText() + ")");
+            d.press (juce::KeyPress (juce::KeyPress::deleteKey));
+            expect (rackText() == "Distortion, Chorus, Delay" && focused().startsWith ("Slot 4: empty"),
+                    "fx-rack-keys: Delete takes it out, and the keyboard goes to the slot that is now there (" + rackText() + "; " + focused() + ")");
+            proc.undo();
+            host.run (2);
+            d.settle();
+            expect (rackText() == "Distortion, Chorus, Delay, Reverb", "fx-rack-keys: each is a step of undo (" + rackText() + ")");
+        }
+
+        // MOVE UP and MOVE DOWN, under the rack, do it for the selected slot
+        if (auto* chorus = slotItem (1))
+        {
+            static_cast<juce::Component&> (*chorus).createAccessibilityHandler()->getActions().invoke (juce::AccessibilityActionType::press);
+            d.settle();
+            juce::Button *up = nullptr, *down = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* b = dynamic_cast<juce::Button*> (&c))
+                {
+                    if (b->getTitle() == "Move Chorus up")   up = b;
+                    if (b->getTitle() == "Move Chorus down") down = b;
+                }
+            });
+            expect (up != nullptr && down != nullptr && up->isEnabled() && down->isEnabled(),
+                    "fx-rack-keys: a screen reader's press selects a slot, and the arrows under the rack are named for its effect");
+            if (up != nullptr && down != nullptr)
+            {
+                d.click (d.at (*down));
+                d.settle (200);
+                expect (rackText() == "Distortion, Delay, Chorus, Reverb", "fx-rack-keys: the down arrow moves it a slot down (" + rackText() + ")");
+                d.click (d.at (*up));
+                d.click (d.at (*up));
+                d.settle (200);
+                expect (rackText() == "Chorus, Distortion, Delay, Reverb" && ! up->isEnabled(),
+                        "fx-rack-keys: the up arrow moves it up, and is off in the first slot (" + rackText() + ")");
+            }
+        }
+
+        // every effect's controls can be reached: a screen reader's press on it in the pool puts it
+        // in the selected slot, and its switch and controls are then there to be read and set
+        {
+            juce::StringArray unreachable;
+            for (int fx = 0; fx < cno::Fx::Count; ++fx)
+            {
+                if (auto* first = slotItem (0))
+                    static_cast<juce::Component&> (*first).createAccessibilityHandler()->getActions().invoke (juce::AccessibilityActionType::press);
+                d.settle (20);
+                auto* item = poolItem (fx);
+                if (item != nullptr)
+                    static_cast<juce::Component&> (*item).createAccessibilityHandler()->getActions().invoke (juce::AccessibilityActionType::press);
+                d.settle (20);
+                auto* power = controlFor (d.root(), cno::fxOnParam (fx));
+                int controls = 0;                           // (a synced time shows its division, not its time)
+                for (int id = cno::fxOnParam (fx) + 1; id < cno::fxOnParam (fx) + cno::fxParamCount (fx); ++id)
+                    if (auto* c = controlFor (d.root(), id); c != nullptr && c->isShowing() && c->createAccessibilityHandler() != nullptr)
+                        ++controls;
+                const bool ok = item != nullptr && proc.patch().fxRack.contains (fx) && power != nullptr && power->isShowing()
+                             && controls >= juce::jmin (2, cno::fxParamCount (fx) - 1);
+                if (! ok)
+                    unreachable.add (cno::fxName (fx));
+            }
+            expect (unreachable.isEmpty(), "fx-rack-keys: the controls of every effect can be reached from the pool ("
+                                               + (unreachable.isEmpty() ? juce::String ("all 24") : "not: " + unreachable.joinIntoString (", ")) + ")");
+        }
+
+        d.close();
+        proc.setFxRack (before, "Test rack");
+        host.run (2);
+    }
+
     return ran;
 }
 

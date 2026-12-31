@@ -2468,6 +2468,125 @@ void specialFiles()
    #endif
 }
 
+// Import wavetable... in the window. The file used to be copied into the Wavetables folder first,
+// on the message thread, whatever it was: a file of gigabytes stopped the host while it copied, a
+// pipe with a wave file's name stopped it for good, and a file that was then refused stayed in the
+// folder, offered in the list and failing each time. Now it is checked and read first, on a thread
+// of its own, and only a file that was taken is kept.
+void wavetableImport()
+{
+    Rig rig;
+    const juce::File outside = runTemp().getChildFile ("Wavetable import");
+    outside.createDirectory();
+    const juce::File folder = Library::wavetableDir();
+    folder.deleteRecursively();
+    const auto listed = [&]                                     // hidden files too (a copy on its way)
+    {
+        juce::StringArray names;
+        for (const auto& f : folder.findChildFiles (juce::File::findFilesAndDirectories, false))
+            names.add (f.getFileName());
+        names.sort (true);
+        return names.joinIntoString (", ");
+    };
+    const auto msSince = [] (double start) { return juce::Time::getMillisecondCounterHiRes() - start; };
+
+    // a table from outside the folder: taken, and kept there as it was
+    const juce::File good = outside.getChildFile ("Eight Cycles.wav");
+    writeWav (good, 48000u, 1, 16, 8u * 2048u * 2u, 8 * 2048 * 2);
+    auto imported = Library::instance().importTableFile (good);
+    expect (imported.table != nullptr && imported.table->numFrames() == 8 && imported.error.isEmpty(),
+            "a file of eight 2048-sample cycles is taken as a wavetable of eight frames: " + imported.error);
+    expect (imported.kept == folder.getChildFile ("Eight Cycles.wav") && imported.kept.hasIdenticalContentTo (good) && listed() == "Eight Cycles.wav",
+            "and a copy is kept in the Wavetables folder, with nothing else there: " + listed());
+    imported = Library::instance().importTableFile (good);
+    expect (imported.table != nullptr && imported.kept == juce::File() && listed() == "Eight Cycles.wav",
+            "the same file again is taken, and not copied a second time: " + listed());
+
+    // refused at once, each with a reason, and nothing left in the folder
+    const juce::File junk = outside.getChildFile ("Not Audio.wav");
+    junk.replaceWithText ("this is not audio");
+    const juce::File huge = outside.getChildFile ("Huge.wav");
+    writeWav (huge, 48000u, 1, 16, 8u * 2048u * 2u, 8 * 2048 * 2);
+    {
+        juce::FileOutputStream out (huge);                      // (a file with a hole: no time or disk to write it)
+        out.setPosition (Library::kMaxTableFileBytes);
+        out.writeByte (0);
+    }
+    const juce::File directory = outside.getChildFile ("Folder.wav");
+    directory.createDirectory();
+    for (const juce::File& f : { junk, huge, directory, outside.getChildFile ("Missing.wav") })
+    {
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        imported = Library::instance().importTableFile (f);
+        const double ms = msSince (start);
+        expect (imported.table == nullptr && imported.error.isNotEmpty() && imported.kept == juce::File() && listed() == "Eight Cycles.wav"
+                 && ms < test::timeLimit (500.0),
+                f.getFileName() + " is refused at once, and leaves nothing in the folder: " + imported.error + " (" + juce::String (ms, 0) + " ms)");
+        if (f == huge)
+            expect (huge.getSize() > Library::kMaxTableFileBytes && imported.error.contains ("too large"),
+                    "one over " + juce::String (Library::kMaxTableFileBytes / (1024 * 1024)) + " MB is refused for its size, before it is read");
+    }
+
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    {
+        // a pipe nobody writes to, with a wave file's name: let go after two seconds (opened for
+        // writing and closed) if the import waits on it, so that a wait fails the check and does
+        // not hang the run
+        const juce::File pipe = outside.getChildFile ("Pipe.wav");
+        ::mkfifo (pipe.getFullPathName().toRawUTF8(), 0600);
+        std::atomic<bool> done { false };
+        std::thread watchdog ([&]
+        {
+            for (int waited = 0; waited < 2000 && ! done.load(); waited += 10)
+                juce::Thread::sleep (10);
+            while (! done.load())
+            {
+                const int handle = ::open (pipe.getFullPathName().toRawUTF8(), O_WRONLY | O_NONBLOCK);
+                if (handle >= 0)
+                    ::close (handle);
+                juce::Thread::sleep (10);
+            }
+        });
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        imported = Library::instance().importTableFile (pipe);
+        const double ms = msSince (start);
+        done.store (true);
+        watchdog.join();
+        expect (imported.table == nullptr && imported.error.isNotEmpty() && listed() == "Eight Cycles.wav" && ms < test::timeLimit (1000.0),
+                "a pipe with a wave file's name is refused at once, and nothing of it is kept: " + imported.error + " (" + juce::String (ms, 0) + " ms)");
+        pipe.deleteFile();
+    }
+   #endif
+
+    // as the window imports: on another thread, the oscillator getting the table once it is read
+    folder.deleteRecursively();
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const auto importSoon = [&] (const juce::File& f, double& askedMs)
+    {
+        juce::String result = "(not yet)";
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        rig.proc.importWavetableSoon (0, f, [&result] (const juce::String& error) { result = error; });
+        askedMs = msSince (start);
+        for (int waited = 0; waited < 10000 && result == "(not yet)"; waited += 10)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        return result;
+    };
+    double asked = 0.0;
+    juce::String result = importSoon (good, asked);
+    expect (result.isEmpty() && asked < test::timeLimit (20.0) && rig.proc.patch().osc[0].table == "user:Eight Cycles"
+             && listed() == "Eight Cycles.wav",
+            "a wavetable imported from the window is read and kept on another thread (the window waited " + juce::String (asked, 1)
+                + " ms), and the oscillator plays it: " + rig.proc.patch().osc[0].table + "; " + result);
+    expect (rig.proc.undoName() == "Osc A Wavetable" && rig.proc.undo() && rig.proc.patch().osc[0].table != "user:Eight Cycles",
+            "and it is one step of undo (" + rig.proc.undoName() + ")");
+    result = importSoon (huge, asked);
+    expect (result.contains ("too large") && rig.proc.patch().osc[0].table != "user:Eight Cycles" && listed() == "Eight Cycles.wav",
+            "a file the window imports that is refused says why, and changes nothing: " + result);
+
+    folder.deleteRecursively();
+    outside.deleteRecursively();
+}
+
 // The preset folder is read one category folder deep and no further: two links that loop back
 // (a -> ., b -> .) used to make the scan walk an ever-growing tree; a preset deeper down is not listed.
 void presetScanStaysShallow()
@@ -2915,6 +3034,7 @@ const Case cases[] = {
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
     { "special-files",         specialFiles,           nullptr },
+    { "wavetable-import",      wavetableImport,        nullptr },
     { "sample-paths",          samplePaths,            nullptr },
     { "preset-loading",        presetLoading,          nullptr },
     { "effects-rack",          effectsRack,            nullptr },
