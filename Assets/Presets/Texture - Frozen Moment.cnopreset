@@ -462,7 +462,12 @@
     {
       "src": "macro1",
       "dst": "oscA_pos",
-      "amt": 0.5
+      "amt": 0.1
+    },
+    {
+      "src": "macro1",
+      "dst": "oscA_level",
+      "amt": 0.2
     },
     {
       "src": "macro2",

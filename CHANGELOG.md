@@ -211,6 +211,38 @@ listened to.
   "glassy bell" begun from Golden Chime came out holding its level instead of fading. In the
   other, "fade in over two seconds", the model planned a slower attack and changed nothing.
 
+Seventeen sounds had a control that did nothing, or that faded the sound away. Each now does
+what its notes say. Until it is touched, each sound plays as before; Singing Wind is the one
+exception, and gains the octave band its notes promise. Measured, not yet listened to.
+
+- Gated Strobe, Stutter Pluck, Choir Gate, Euclid Bass, Ghost Notes, Loose Pulse and Talking
+  Steps: the macro that turns up the sequencer's glide did nothing, and so did the mod wheel in
+  the first two. The sequencer glides only into steps marked to slide, and these patterns marked
+  none. Every step now slides, at a glide of 0, so the pattern plays as before and the macro or
+  wheel softens it. `seqSlidesAll` in the bank's builder does this.
+- Humming Ring, Rubbed Glass and Vaulted Voices: aftertouch raised the amp level, which was
+  already at full. The level now starts at 75 %, 80 % and 80 %, so full pressure brings it up
+  about 5, 4 and 4 dB. Levelled again, they are as loud as before at rest. Held Breath had the
+  same dead route beside the one that opens it under pressure; that route is gone.
+- Whisper Run: M2 BREATH raised a noise level that was already at full. The noise now starts at
+  half, and BREATH is saved at full, so the sound is as before at rest; turned to 0, it is 7.6 dB
+  quieter with less breath.
+- Sleeping Giant and Singing Wind: velocity raised a level already at full. That level now starts
+  at 80 %, so hard notes are louder than soft ones by 6.6 and 7.8 dB, where both were 5.5.
+- Singing Wind: its second band, an octave up, got no signal, so M3 UPPER and the part of M1 and
+  of aftertouch that tunes that band did nothing. A tenth of the wind now goes to it (the wind is
+  about 14 dB louder up there), which adds the octave over the note's own band. Levelled again,
+  it sits at the bank's level.
+- Grain Sparks: M1 SPARKS also raised a level already at full. That part is gone, and SPARKS
+  turns the sine under the grains further down, to 0.1 of its level instead of 0.3.
+- Backward Steps: M2 SWELL and the mod wheel stretched each note's swell past the note itself,
+  so the arpeggio faded out: 15 dB down at a quarter turn, 41 dB at full. SWELL now runs from a
+  20 ms attack to the 0.2 s swell the sound had, and is saved at full, so the sound is as
+  before; turned down, it plays plainer steps. The wheel stretches the swell a little further:
+  6.5 dB softer at full, at 120 bpm.
+- Frozen Moment: M1 POSITION slid the grains into the faded end of the sample, 33 dB down at
+  full. It now moves them a fifth as far and raises their level as it goes: 5.4 dB down at full.
+
 The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
 thirteen new ones.
 
