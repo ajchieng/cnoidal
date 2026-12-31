@@ -1,0 +1,104 @@
+# ASK listening round 2, part A: 70 requests to tune on (docs/ask-plan.md; CnoidalTool ask-bench).
+#
+# The second listening round is 200 requests in three files:
+#   round2-tune-a.txt   70, listened to first; fixes are made from what is heard
+#   round2-tune-b.txt   70, listened to after those fixes; more fixes from what is heard
+#   round2-locked.txt   60, never tuned on; listened to last, blind, old ASK against new
+# About half of the lines are follow-up changes ("> darker"), since changes are where ASK misses
+# most, and about two thirds are hip-hop and R&B sounds, the music the synth is meant for. A few
+# ask for a real instrument (electric piano, guitar, upright bass, a kick): hear those for whether
+# ASK names the sound honestly and makes something that fits, not for whether it is that instrument.
+#
+# Run as held-out requests:
+#   CnoidalTool ask-bench run <out> --only held-out --held-out Tests/ask-bench/round2-tune-a.txt --seeds 1
+#   CnoidalTool ask-bench listen <page> <out>
+#
+# Same format as held-out.txt: one request per line, > for a change to the sound before, and after
+# the | only what can be measured and is plainly asked for (Tests/ai-expectations.txt lists the
+# words). Bass, Drums, Lead, Pluck, Bells, Keys and Chords are held 1 s; pads, textures, vocals
+# and FX 4 s. Written by Claude, the coding assistant, on 31 December 2026. Keep the file fixed
+# once a run has used it.
+
+# Basses
+trap sub that glides between notes | attack<30 held>-10 tuned
+> let it ring out longer
+> add some grit so it shows up on phone speakers
+drill bass with long slides | attack<30 tuned
+> darker | darker
+> slide even more between notes
+deep sub for slow r&b, smooth and round | attack<40 tuned
+> a little more warmth and harmonics
+> shorter, so it stops when i let go | tail<0.2
+amapiano log drum bass | attack<20 held<-12 tuned
+> more knock in the attack
+> rounder, less clicky
+g-funk synth bass, rubbery and fat | tuned
+> make it bounce more
+boom bap bass, dusty and short | attack<30 held<-12 tail<0.5
+> more low end
+
+# Pads and chords
+warm pure pad for an r&b ballad, not buzzy | held>-8 tuned
+> less reverb, keep it close | shorter
+> slower fade in | slower
+pad like the one on frank ocean's nikes | held>-8
+dusty lofi chords with vinyl crackle
+> more wobble, like an old tape
+> less muddy
+neo soul chords, warm and a little detuned
+> brighter | brighter
+> add some chorus | on:chorus_on
+pluggnb chords, lush and glossy | attack<60
+> more reverb, really wash it out | longer
+> take out some of the high end | darker
+
+# Leads and plucks
+breathy lead that slides into notes | tuned
+> more glide
+> add vibrato you can actually hear
+g-funk whistle lead, high and whiny | attack<60 tuned
+> more portamento
+glassy bell pluck for a pluggnb melody | attack<20 held<-12
+> let the notes ring out longer
+> less reverb | shorter
+dark chime for a drill beat | attack<20
+> more metallic
+short muted pluck, almost percussive | attack<15 held<-24 tail<0.4
+> a bit longer
+rage lead, bright and distorted | attack<40 held>-8 on:dist_on
+> wider
+> less harsh | darker
+
+# Vocals, drums and texture
+soft choir aah for a hook | held>-8
+> darker and more distant | darker
+vocal chop that sounds like a pitched up voice
+trap hi hat, tight and crisp | attack<10 held<-24 tail<0.3
+> a little more open
+clap with a short room | attack<15 held<-18 tail<1
+> more room | longer
+rimshot for a slow jam | attack<10 held<-24
+vinyl crackle bed to put under a beat | held>-6
+> quieter crackle, more hiss
+reversed cymbal swell going into a drop | attack>500
+
+# Real instrument asked for
+electric piano for neo soul | tuned
+> warmer | darker
+
+# Other music
+techno stab with a long delay tail | attack<20 on:delay_on
+> shorter delay tail | shorter
+ambient drone that slowly changes | held>-8
+> more movement
+> darker | darker
+acid bassline that squelches | attack<30 tuned
+> more resonance
+> more distortion | on:dist_on
+sci fi door opening
+coin pickup sound for a game | attack<15 tail<1
+trailer boom with a long tail | attack<30
+
+# Mood
+something that sounds like 2am
+> lonelier

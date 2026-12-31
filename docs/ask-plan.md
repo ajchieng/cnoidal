@@ -1,8 +1,11 @@
 # Plan: making ASK better, and when to train a model for it
 
-Status: a plan, written 2026-12-30. Step 1, the bench, is built on `claude/ask-harness` (cut from
-`claude/presets-1000`), and its first two-seed run is scored; see "Step 1 as built" and "The
-first real run" at the end. Steps 2 to 5 are not started, and each needs its own go-ahead.
+Status: a plan, written 2026-12-30. Step 1, the bench, is built and its first two-seed run is
+scored; see "Step 1 as built" and "The first real run" at the end. It is in `main` with the rest of
+1.2.0, and so is the speed work this plan left out (the model's read of the reference saved to
+disk, the starting sound loaded at once, shorter replies). Step 2 is started with its smallest
+fixes; see "Step 2, the smallest fixes" at the end. The rest of step 2 and steps 3 to 5 are not
+started, and each needs its own go-ahead.
 
 ## The short version
 

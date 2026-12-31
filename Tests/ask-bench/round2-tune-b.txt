@@ -1,0 +1,91 @@
+# ASK listening round 2, part B: 70 requests to tune on, listened to after the fixes made from
+# part A. See round2-tune-a.txt for how the round works and how to run it.
+#
+#   CnoidalTool ask-bench run <out> --only held-out --held-out Tests/ask-bench/round2-tune-b.txt --seeds 1
+#
+# Written by Claude, the coding assistant, on 31 December 2026. Keep the file fixed once a run has
+# used it.
+
+# Basses
+sliding sub for a uk drill beat, tight start | attack<20 tuned
+> longer slides
+> cleaner, no distortion | off:dist_on
+punchy 808 that hits hard on small speakers
+> more body
+> even more
+jersey club bass, short and bouncy | attack<30 held<-12
+> add a bit of distortion | on:dist_on
+mellow sine bass for jazz rap | tuned
+> a little brighter | brighter
+detroit style bass, dark and distorted | on:dist_on
+> more low end, less fizz | darker
+phonk bass, distorted and booming | on:dist_on
+> let it ring longer
+
+# Pads and chords
+airy r&b pad with a lot of high end | held>-8
+> darker | darker
+> narrower, less wide
+pad that sounds like a memory, soft and washed out | held>-8
+> make it swell in slower | slower
+> less washed out, more defined | shorter
+detuned chords for a lofi beat, slightly out of tune
+> more out of tune
+> warmer | darker
+smooth 90s r&b synth pad | held>-8
+> brighter | brighter
+glassy chords for an r&b hook | attack<40
+> add a long delay | on:delay_on
+> shorter release | shorter
+dreamy chords with tremolo
+> faster tremolo
+warm synth like the intro of smino's amphetamine
+> less buzzy
+
+# Leads, plucks and bells
+soft sine lead for an r&b outro | attack<80 tuned
+> add a little vibrato
+> bend up into each note
+plugg lead, bright and simple | attack<30 tuned
+> more reverb | longer
+> a bit more lofi
+twinkly bell for a pluggnb beat | attack<20
+> ring out much longer
+> less bright | darker
+dark music box sound for a drill beat | attack<20
+> more reverb | longer
+whiny portamento lead for west coast | tuned
+> less vibrato
+
+# Vocals, drums and FX
+dark huge choir for a drill intro | held>-8
+> less reverb | shorter
+talkbox style lead
+> more vowel movement
+open hat for trap with a short tail | attack<10 tail<1
+snare with a tight room for boom bap | attack<15 tail<1.5
+> dustier
+tape stop effect
+riser that builds for four seconds | attack>1500
+> darker riser | darker
+radio static texture | held>-6
+
+# Real instruments asked for
+guitar-like pluck for a sad trap beat | attack<20
+> softer attack
+trap kick that hits hard | attack<15 held<-12
+> longer boom
+
+# Other music
+short house chord stab | attack<20 held<-12
+> add delay | on:delay_on
+minimal techno blip | attack<15 held<-18
+cinematic low drone for a thriller | held>-8
+> more tension, add movement
+underwater texture
+> darker | darker
+
+# Mood
+a sound for a car commercial, sleek
+something warm and nostalgic
+> make it sound older

@@ -104,6 +104,114 @@ namespace
 
     juce::String jsonText (const juce::String& text)                       { return juce::JSON::toString (juce::var (text)); }
 
+    // ---- route depths in musical units ------------------------------------------------------
+    // A route's depth is kept as a fraction of its destination's whole range, added where the
+    // knob stands in the 0-to-1 space it turns through. On a setting spaced in octaves (a cutoff,
+    // a rate: any frequency on an exponential scale) or in semitones or cents (a pitch), that
+    // fraction is the same musical interval wherever the setting stands, so the model writes and
+    // reads the interval ("2 oct", "0.3 st", "10 cents") instead of doing the arithmetic. Every
+    // other destination keeps the fraction.
+    enum class Depth { Fraction, Octaves, Semitones, Cents };
+
+    Depth depthUnit (const ParamInfo& p)
+    {
+        if (p.type != PType::Float) return Depth::Fraction;
+        if (p.map == cno::PMap::Exp && p.unit == PUnit::Hz && p.min > 0.0f) return Depth::Octaves;
+        if (p.map == cno::PMap::Linear && p.unit == PUnit::Semis)          return Depth::Semitones;
+        if (p.map == cno::PMap::Linear && p.unit == PUnit::Cents)          return Depth::Cents;
+        return Depth::Fraction;
+    }
+
+    // How many of its unit the destination's whole range spans.
+    double unitsPerRange (const ParamInfo& p)
+    {
+        switch (depthUnit (p))
+        {
+            case Depth::Octaves:   return std::log2 ((double) p.max / (double) p.min);
+            case Depth::Semitones:
+            case Depth::Cents:     return (double) p.max - (double) p.min;
+            case Depth::Fraction:  break;
+        }
+        return 1.0;
+    }
+
+    const char* depthUnitText (Depth d)
+    {
+        switch (d)
+        {
+            case Depth::Octaves:   return " oct";
+            case Depth::Semitones: return " st";
+            case Depth::Cents:     return " cents";
+            case Depth::Fraction:  break;
+        }
+        return "";
+    }
+
+    // A depth as the model reads it: "1.8 oct", "-0.25 st", "12.5 cents", rounded to what can be
+    // heard (and to no more decimals than a reply may write).
+    juce::String depthText (const ParamInfo& p, double amount)
+    {
+        const Depth d = depthUnit (p);
+        const double units = amount * unitsPerRange (p);
+        juce::String s (units, d == Depth::Octaves ? 3 : (d == Depth::Semitones ? 2 : 1));
+        if (s.containsChar ('.'))
+        {
+            while (s.endsWithChar ('0')) s = s.dropLastCharacters (1);
+            if (s.endsWithChar ('.'))    s = s.dropLastCharacters (1);
+        }
+        return (s == "-0" ? juce::String ("0") : s) + depthUnitText (d);
+    }
+
+    // A route's depth from a reply, as the fraction it is kept as. A number is that fraction
+    // already. Text is a number and a unit, and any destination spaced in octaves, semitones or
+    // cents takes any of the three (1 oct is 12 st is 1200 cents). False, with the reason, for
+    // text that is neither, or a unit on a destination that takes a fraction.
+    bool depthFrom (const juce::var& v, const ParamInfo& dest, double& amount, juce::String& why)
+    {
+        if (! v.isString())
+        {
+            amount = numberFrom (v, 0.0, -1.0, 1.0);
+            return true;
+        }
+        const juce::String text = v.toString().trim();
+        const juce::String number = text.initialSectionContainingOnly ("+-0123456789.");
+        const juce::String unit = text.substring (number.length()).trim().toLowerCase();
+        const double value = number.getDoubleValue();
+        if (number.isEmpty() || ! number.containsAnyOf ("0123456789") || ! std::isfinite (value))
+        {
+            why = "a route to " + juce::String (dest.id) + " has no depth Cnoidal can read (\"" + text + "\")";
+            return false;
+        }
+        if (unit.isEmpty())
+        {
+            amount = juce::jlimit (-1.0, 1.0, value);
+            return true;
+        }
+
+        double semitones = 0.0;
+        if (juce::StringArray { "oct", "octave", "octaves" }.contains (unit))                          semitones = value * 12.0;
+        else if (juce::StringArray { "st", "semi", "semis", "semitone", "semitones" }.contains (unit)) semitones = value;
+        else if (juce::StringArray { "cents", "cent", "ct" }.contains (unit))                          semitones = value / 100.0;
+        else
+        {
+            why = "a route to " + juce::String (dest.id) + " has a depth in a unit Cnoidal does not know (\"" + text + "\")";
+            return false;
+        }
+
+        double native = 0.0;
+        switch (depthUnit (dest))
+        {
+            case Depth::Octaves:   native = semitones / 12.0; break;
+            case Depth::Semitones: native = semitones; break;
+            case Depth::Cents:     native = semitones * 100.0; break;
+            case Depth::Fraction:
+                why = "a route to " + juce::String (dest.id) + " takes its depth as a fraction of the range, not \"" + text + "\"";
+                return false;
+        }
+        amount = juce::jlimit (-1.0, 1.0, native / unitsPerRange (dest));
+        return true;
+    }
+
     juce::String valueText (const ParamInfo& p, float v)
     {
         switch (p.type)
@@ -540,15 +648,30 @@ juce::String referenceText()
     {
         juce::StringArray sources;
         for (int s = cno::ModSrc::None + 1; s < cno::ModSrc::Count; ++s) if (isOfferedSource (s)) sources.add (cno::modSourceId (s));
+        // which destinations take their depth in which unit, by the names they are listed under above
+        juce::StringArray inUnit[4];
+        for (const auto& p : table)
+        {
+            if (! isOffered (p.id) || ! p.isModulatable()) continue;
+            const auto* family = familyOf (p.id);
+            const juce::String shown = family == nullptr ? juce::String (p.id)
+                                                         : juce::String (family->placeholder) + juce::String (p.id.substr (family->prefixes.front().size()));
+            inUnit[(int) depthUnit (p)].addIfNotAlreadyThere (shown);
+        }
+
         t << "\nMODULATION ROUTES\n"
              "A route lets a source move a setting marked ~. Sources: " << sources.joinIntoString (", ") << ".\n"
-             "\"amt\" runs from -1 to 1. It is a fraction of the destination's WHOLE range, added to where the setting stands:\n"
-             "- a cutoff covers about 10 octaves, so amt 0.1 is one octave and 0.3 is three;\n"
-             "- osc?_coarse covers 96 semitones, so a semitone is 0.0104 and an octave 0.125;\n"
-             "- osc?_fine covers 200 cents, so 10 cents is 0.05;\n"
-             "- for settings that run 0 to 1 (levels, positions, mixes) amt is the change itself.\n"
-             "\"bi\": true makes the route swing both ways around the setting: use it for LFO vibrato, pan and position wobble. "
-             "Without it the route pushes one way from the setting.\n"
+             "\"amt\" is how far the route moves the setting from where it stands. How it is written depends on the destination:\n"
+             "- in octaves, as text: \"amt\": \"2 oct\". Each octave doubles the frequency, so \"2 oct\" takes a cutoff at 400 Hz to "
+             "1600. For " << inUnit[(int) Depth::Octaves].joinIntoString (", ") << ".\n"
+             "- in semitones, as text: \"amt\": \"0.3 st\", or in octaves, \"-2 oct\". For " << inUnit[(int) Depth::Semitones].joinIntoString (", ") << ".\n"
+             "- in cents, as text: \"amt\": \"10 cents\". For " << inUnit[(int) Depth::Cents].joinIntoString (", ") << ".\n"
+             "- every other destination: a number from -1 to 1, a fraction of the setting's whole range. For settings that run 0 to 1 "
+             "(levels, positions, mixes) it is the change itself.\n"
+             "A minus sign turns a route round: \"-2 oct\" closes a filter that \"2 oct\" opens. The routes of the current sound are "
+             "shown in the same units.\n"
+             "\"bi\": true makes the route swing both ways around the setting, by amt each way: use it for LFO vibrato, pan and position "
+             "wobble. Without it the route pushes one way from the setting.\n"
              "\"via\" names a second source that scales the first: lfo1 via modwheel is vibrato brought in with the wheel.\n"
              "LFO shapes: " << lfoShapeNames().joinIntoString (", ") << ". An LFO in \"One Shot\" mode with the decay shape is an extra envelope.\n"
              "MACROS are the knobs the player turns. Give a sound two to four of them: route macro1..macro4 to the "
@@ -564,6 +687,9 @@ juce::String referenceText()
          "- plucked, struck, percussive, short, stab: env1_attack 0.001, env1_sustain 0, env1_decay 0.1 to 0.5 (that is the "
          "length of the note), env1_release no longer than the decay. A bell or a piano is the same with a long decay (1.5 to 6) "
          "and a release to match: it rings out by itself, it does not hold.\n"
+         "- such a sound has died away while the key is still down, so env1_release alone changes nothing anyone hears. Asked "
+         "for a longer release, a longer tail or more ring, make env1_decay at least twice as long and env1_release with it; asked "
+         "for a shorter one, shorten both.\n"
          "- held (organ, lead, strings, brass, pad, drone): env1_sustain 0.7 to 1.\n"
          "- soft, slow, swelling, fading in: env1_attack is the fade-in time: 0.03 to 0.1 soft, 0.3 to 1.5 a pad, more a swell. "
          "Keep env1_atk_curve at 0 unless asked: negative values rise early.\n"
@@ -577,19 +703,19 @@ juce::String referenceText()
          "octave or more (double or half), and every route that moves the cutoff counts as well.\n"
          "- a note that starts bright and closes (pluck, bass) is an envelope with sustain 0 routed to flt1_cutoff. One that "
          "opens (brass, a swell, \"opens slowly\") is the same route from an envelope with a slow attack and a high sustain. "
-         "The route adds octaves to the cutoff: amt 0.1 is one, 0.2 two (400 Hz becomes 1600), 0.3 three. Two or three octaves "
-         "is a clear sweep. Set the cutoff where the sound should be at its darkest and choose amt so that its brightest point is "
-         "still what was asked for: a warm or dark sound should not open past about 2000 Hz.\n"
+         "The route's amt is in octaves: \"2 oct\" takes 400 Hz to 1600. Two to four octaves is a clear sweep; under one is "
+         "hardly heard. Set the cutoff where the sound should be at its darkest and choose the octaves so that its brightest point "
+         "is still what was asked for: a warm or dark sound should not open past about 2000 Hz.\n"
          "- flt?_res above 0.5 rings at the cutoff: squelchy, acid, nasal, whistling.\n"
          "Thickness and width: osc?_uni_voices 3 to 7 with osc?_uni_detune 0.1 to 0.3 (fat, wide, lush, supersaw); a second "
          "oscillator an octave down, or the sub, for weight; chorus for a soft ensemble.\n"
          "Movement:\n"
-         "- vibrato: an LFO at 5 to 6 Hz to osc?_coarse, amt 0.002 to 0.005, bi true. Tremolo: an LFO to amp_level. Wobble or "
-         "wah: an LFO to flt1_cutoff, amt 0.1 to 0.3, bi true.\n"
+         "- vibrato: an LFO at 5 to 6 Hz to osc?_coarse, amt \"0.2 st\" to \"0.5 st\", bi true; \"0.8 st\" is wide. Tremolo: an "
+         "LFO to amp_level. Wobble or wah: an LFO to flt1_cutoff, amt \"1 oct\" to \"3 oct\", bi true.\n"
          "- slow, evolving, drifting: lfo?_sync false and lfo?_rate 0.05 to 0.3, routed to a cutoff, a wavetable position "
          "(osc?_pos) or a pan.\n"
          "- a pitch that drops or zaps (kick, tom, laser): an envelope with sustain 0 routed to osc?_coarse. A decay of 0.03 to "
-         "0.08 with amt 0.2 to 0.4 is the thump of a kick; a decay of 0.15 to 0.5 is a laser.\n"
+         "0.08 with amt \"2 oct\" to \"3 oct\" is the thump of a kick; a decay of 0.15 to 0.5 is a laser.\n"
          "Character:\n"
          "- warm, analogue: saw or square through a low-pass near 1000 Hz, a little detune, a little flt?_drive. Cold, glassy, "
          "digital: FM or Digital tables, bright, no drive.\n"
@@ -598,8 +724,29 @@ juce::String referenceText()
          "little noise, env1_attack 0.04 to 0.1 and a vibrato that arrives late (lfo?_fade).\n"
          "- an organ starts at once and holds at full level: env1_attack under 0.01, env1_sustain 1, a short env1_release, no "
          "envelope on the filter. A church or cathedral organ rings on in its reverb.\n"
-         "- aggressive, dirty, gritty, screaming: dist_on true with dist_drive 0.6 to 0.9, and resonance.\n"
+         "- aggressive, dirty, gritty, screaming: dist_on true with dist_drive 0.7 to 1, and resonance.\n"
          "- a drum or an effect that should not follow the keys: osc?_keytrack false.\n";
+
+    // Sizes for the changes people ask for most, because the listening of 30 December found
+    // ASK's changes too small to hear: reverb, release, vibrato, bend and distortion barely moved.
+    t << "\nCHANGES THAT ARE HEARD\n"
+         "A change the musician asks for has to be heard at once by someone who is not listening for it. Small steps are not: "
+         "a tail cut from 5.9 to 3.7 seconds, a brightness that rose by a third and a moderate drive all went unnoticed. So a "
+         "change at least doubles or halves what makes it, and \"much\", \"a lot\" or \"lots of\" go further:\n"
+         "- more or less reverb, delay or space: double or halve reverb_mix and reverb_decay together (delay_mix and delay_fb for "
+         "the delay). \"No reverb\", \"dry\" or \"close\": reverb_on false. Space for a sound that has none: reverb_on true with "
+         "reverb_mix 0.3 or more.\n"
+         "- a longer or shorter release, tail or fade-out: at least double or halve env1_release, and the reverb or the delay "
+         "with it when they make most of the tail.\n"
+         "- more or less vibrato, wobble, movement or bend: at least double or halve the depth of the route that makes it, or add "
+         "one. A vibrato that is clearly heard is \"0.4 st\" to \"0.8 st\", a wobble \"2 oct\" or more.\n"
+         "- more distortion, grit, drive or dirt: dist_on true, dist_drive up by 0.25 or more (0.85 to 1 for \"lots\" or "
+         "\"heavy\") and dist_mix 1. If it is already high, choose a harsher dist_type (Wavefold, Rectify, Hard Clip) and add "
+         "flt?_drive as well. Less: halve dist_drive, or switch it off.\n"
+         "- wider: osc?_uni_voices 4 or more with osc?_uni_width 1, chorus_on true, or hyper_on true with hyper_dimension 0.5 "
+         "or more. Narrower or mono: the reverse.\n"
+         "- brighter or darker: a cutoff moved by an octave or more, or a brighter or darker wave.\n"
+         "- a softer or a harder start: env1_attack at least three times as long, or a third as long.\n";
 
     t << "\nHOW TO REPLY\n"
          "Reply with one JSON object and nothing else, with these keys in this order:\n"
@@ -611,7 +758,8 @@ juce::String referenceText()
          "pads and other sustained kinds. 0 holds (organ, pad, lead, strings, brass); -6 to -15 fades slowly (piano, bell); "
          "-30 has died away under the finger (pluck, drum).\n"
          "  tail_s: how long it rings after the key is let go, echoes and reverb included. Under 0.3 is tight and dry, 0.5 to 2 "
-         "natural, 3 and more a wash.\n"
+         "natural, 3 and more a wash. Asked for a longer or shorter tail, release or reverb, aim at least twice or at most half "
+         "the current figure.\n"
          "  bright: how bright it should be against the current sound, one of " << quotedList (brightnessSteps()) << ". The current "
          "sound's bright_hz is the centre of its spectrum. \"brighter\" and \"darker\" are a clear step (that figure moves by a "
          "fifth, up to threefold); \"much\" is a large one (it at least doubles or halves).\n"
@@ -622,16 +770,22 @@ juce::String referenceText()
          "opens with the envelope, longer reverb.\" The musician reads it, and waits for every word.\n"
          "\"name\", \"category\", \"notes\": always for a new sound. For a change to an existing sound leave all three out, unless "
          "the change is large enough that the name or the notes no longer fit; then give all three.\n"
-         "  name: a short name for the sound, two or three words.\n"
-         "  category: one of " << soundCategories().joinIntoString (", ") << ".\n"
-         "  notes: one short sentence for the player, then what each macro does, for example \"A soft pad that swells. M1 "
-         "cutoff, M2 space.\"\n"
+         "  name: a short name for the sound, two or three words, that says what it sounds like. This is a synth sound: never name "
+         "it after a real instrument it imitates (piano, cello, flute, horn, organ, kick and the like) unless an oscillator plays "
+         "a factory sample of that instrument, and never after a maker, a model or a drum machine (808, Juno, Rhodes). A name "
+         "that promises an instrument disappoints. A cello-like line can be \"Lone Lament\", a brass-like swell \"Sync Swell\".\n"
+         "  category: one of " << soundCategories().joinIntoString (", ") << ". Keys, Strings and Brass only for a sound built "
+         "on a factory sample of that instrument (the Keys samples, Organ Hall, Analog Strings, Brass Ensemble). Anything else "
+         "goes under what it does: a piano-like sound is a Pluck or Chords, a cello-like one a Lead, a horn-like swell Chords.\n"
+         "  notes: one short sentence for the player on what the sound is like, never calling it an instrument it is not, then "
+         "what each macro does, for example \"A soft pad that swells. M1 cutoff, M2 space.\"\n"
          "\"set\": only the settings you are changing, as \"id\": value. Everything you leave out stays as it is.\n"
          "\"tables\": optional, the wavetable of an oscillator, for example {\"A\": \"Analog Saw\"}.\n"
          "\"samples\": optional, the sample of a Sample or Granular oscillator, for example {\"B\": \"Choir Aah\"}.\n"
          "\"lfo_shapes\": optional, for example {\"1\": \"sine\"}.\n"
-         "\"mod\": optional, routes to add or change, each {\"src\": ..., \"dst\": ..., \"amt\": ...} with optional \"bi\" and \"via\". "
-         "A route with amt 0 removes the route between that source and destination. Routes you do not mention stay.\n"
+         "\"mod\": optional, routes to add or change, each {\"src\": ..., \"dst\": ..., \"amt\": ...} with optional \"bi\" and \"via\", "
+         "amt in the unit MODULATION ROUTES gives its destination. A route with amt 0 removes the route between that source and "
+         "destination. Routes you do not mention stay.\n"
          "\"macros\": optional macro names, for example {\"1\": \"CUTOFF\", \"2\": \"SPACE\"}.\n"
          "After you reply, the sound is played and measured. If it misses the aim you are told by how much and asked to put it right.\n"
          "A whole reply to a small change, here \"darker\" asked of a pad whose filter stands at 1800 Hz:\n"
@@ -685,13 +839,15 @@ juce::String replyGrammar (bool named)
         return it->second;
     };
 
+    // a route's depth follows its destination: a fraction, or an interval with its unit
+    static const char* const depthRules[] = { "amtnum", "amtoct", "amtst", "amtcents" };
     Trie settings, destinations;
     for (const auto& p : table)
     {
         if (! isOffered (p.id)) continue;
         settings.add (p.id, "\"\\\":\" ws " + valueRule (p));
         if (p.isModulatable())
-            destinations.add (p.id, "\"\\\"\"");
+            destinations.add (p.id, "\"\\\"\" " + juce::String (depthRules[(int) depthUnit (p)]));
     }
 
     Trie tables, samples;
@@ -726,8 +882,13 @@ juce::String replyGrammar (bool named)
       << "table ::= \"\\\"\" [ABC] \"\\\":\" ws \"\\\"\" " << tables.expr() << "\n"
       << "sample ::= \"\\\"\" [ABC] \"\\\":\" ws \"\\\"\" " << samples.expr() << "\n"
       << "shape ::= \"\\\"\" [1-4] \"\\\":\" ws (" << alternatives (shapes) << ")\n"
-      << "route ::= \"{\" ws " << key ("src") << "src \",\" ws " << key ("dst") << "\"\\\"\" " << destinations.expr() << " \",\" ws " << key ("amt") << "num"
+      << "route ::= \"{\" ws " << key ("src") << "src \",\" ws " << key ("dst") << "\"\\\"\" dst"
       << " (\",\" ws " << key ("bi") << "bool)? (\",\" ws " << key ("via") << "src)? ws \"}\"\n"
+      << "dst ::= " << destinations.expr() << "\n"
+      << "amtnum ::= \",\" ws " << key ("amt") << "num\n"
+      << "amtoct ::= \",\" ws " << key ("amt") << literal ("\"") << " num " << literal (" oct\"") << "\n"
+      << "amtst ::= \",\" ws " << key ("amt") << literal ("\"") << " num " << literal (" ") << " (" << literal ("st") << " | " << literal ("oct") << ") " << literal ("\"") << "\n"
+      << "amtcents ::= \",\" ws " << key ("amt") << literal ("\"") << " num " << literal (" cents\"") << "\n"
       << "macro ::= \"\\\"\" [1-4] \"\\\":\" ws str\n"
       << "category ::= " << alternatives (categories) << "\n"
       << "src ::= " << alternatives (sources) << "\n"
@@ -870,6 +1031,17 @@ juce::String describe (const Sound& sound)
     if (auto* settings = difference["set"].getDynamicObject())
         for (const auto& p : cno::paramTable())
             if (! isOffered (p.id)) settings->removeProperty (juce::Identifier (p.id));
+
+    // route depths in the units a reply writes them in
+    for (int i = 0; i < sound.patch.matrix.count; ++i)
+        if (auto* routes = difference["mod"].getArray(); routes != nullptr && i < routes->size())
+        {
+            const auto& c = sound.patch.matrix.c[i];
+            auto* route = routes->getReference (i).getDynamicObject();
+            const auto& dest = cno::paramInfo (c.dest);
+            if (route != nullptr && route->getProperty ("dst").toString() == juce::String (dest.id) && depthUnit (dest) != Depth::Fraction)
+                route->setProperty ("amt", depthText (dest, c.amount));
+        }
 
     t << "difference from a blank sound: " << juce::JSON::toString (difference, true) << "\n";
     return t;
@@ -1111,12 +1283,27 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                     report.dropped.add ("a route from " + src + " to " + dst + " is not possible");
                     continue;
                 }
-                const double amount = numberFrom (m.getProperty ("amt", 0.0), 0.0, -1.0, 1.0);
+                const auto& destInfo = table[(size_t) dest];
+                double amount = 0.0;
+                juce::String why;
+                if (! depthFrom (m.getProperty ("amt", 0.0), destInfo, amount, why))
+                {
+                    report.dropped.add (why);
+                    continue;
+                }
 
                 int existing = -1;
                 for (int i = 0; i < list->size(); ++i)
                     if (list->getReference (i).getProperty ("src", "").toString() == src && list->getReference (i).getProperty ("dst", "").toString() == dst)
                         existing = i;
+
+                // a route repeated in the rounded units it was shown in keeps the depth it had
+                if (existing >= 0 && m.getProperty ("amt", {}).isString() && depthUnit (destInfo) != Depth::Fraction)
+                {
+                    const double had = numberFrom (list->getReference (existing).getProperty ("amt", 0.0), 0.0, -1.0, 1.0);
+                    if (depthText (destInfo, had) == depthText (destInfo, amount))
+                        amount = had;
+                }
 
                 if (amount == 0.0)
                 {
