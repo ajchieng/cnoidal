@@ -9,6 +9,7 @@
 #pragma once
 
 #include "ModelClient.h"
+#include "Synonyms.h"
 #include "SoundSpec.h"
 
 #include <optional>
@@ -101,11 +102,21 @@ public:
     juce::String warmUpText() const;
 
     // The factory sounds a new request is offered to start from: the kShortlist that share the
-    // most words with it (in name, category, tags, notes and pack), the rest of the places taken
-    // by one sound of each category in turn, and Init. The whole bank would make every request
-    // tens of thousands of words long.
+    // most words with it (in name, category, tags, notes and pack), directly or through the
+    // synonym table at half weight, the rest of the places taken by one sound of each category in
+    // turn, and Init. The whole bank would make every request tens of thousands of words long.
     std::vector<const CatalogEntry*> shortlist (const juce::String& request) const;
     static constexpr int kShortlist = 30;
+
+    // The same list with why each sound is on it (CnoidalTool shortlist --why, ask-bench retrieval).
+    struct Listed
+    {
+        const CatalogEntry* entry = nullptr;
+        int words = 0;                  // its score from the request's own words
+        int synonyms = 0;               // and from the words the synonym table reaches; both 0: it only fills a place
+        juce::StringArray why;          // where each was found, as "pad: category +6, notes +2" or "mellow -> warm: tags +2"
+    };
+    std::vector<Listed> listed (const juce::String& request) const;
 
     // One request. With no sound yet it first picks a factory sound to start from, and `started`,
     // when given, is told that sound as soon as it is chosen, before any changes are written (so
@@ -145,6 +156,10 @@ public:
     // its words and hand it back unchanged.
     juce::StringArray leaveOut;
 
+    // What people type mapped to the bank's words (Assets/Assist/synonyms.txt). nullptr: the
+    // request's own words only (CnoidalTool ask-bench retrieval --no-synonyms).
+    const SynonymTable* synonyms = &SynonymTable::factory();
+
 private:
     struct Step { Sound sound; Heard heard; juce::StringArray requests; };
 
@@ -153,6 +168,7 @@ private:
 
     ModelClient& model;
     std::vector<CatalogEntry> factory;
+    juce::StringArray categoryWords;                                     // the bank's categories as matchWords reads them
     Listener listen;
     juce::String system, grammar, changeGrammar;        // the reply to a new sound, and to a change to one
 
