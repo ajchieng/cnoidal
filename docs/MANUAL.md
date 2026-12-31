@@ -887,9 +887,9 @@ swell in a kind the bank plays in short notes, such as chords, is also played he
 on the louder of the two). One of
 those rules is about names: a synth sound is not named, described or filed (Keys, Strings,
 Brass) as a real instrument such as a piano, a cello or a horn unless it plays a factory sample
-of that instrument ("keys" asks for a piano or an organ, "strings" for the string ensemble), and
-never after a maker or a model. Ask for a piano and you get a struck,
-piano-like sound with a name of its own. A sound
+of that instrument ("keys" asks for an organ, "strings" for the string ensemble), and never after
+a maker or a model. No factory sample counts as a piano (Felt Piano does not sound like one), so
+ask for a piano and you get a struck, piano-like sound with a name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still
 wrong". A sound that is still silent after that, or cannot be played at all, is not loaded:

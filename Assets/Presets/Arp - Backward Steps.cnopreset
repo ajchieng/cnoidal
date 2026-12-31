@@ -16,7 +16,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 11.6,
+    "master_volume": 11.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -34,7 +34,7 @@
     "mpe_bend": 48,
     "filter_routing": 1.0,
     "macro1": 0.0,
-    "macro2": 0.0,
+    "macro2": 1.0,
     "macro3": 0.0,
     "macro4": 0.0,
     "macro5": 0.0,
@@ -275,7 +275,7 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.2,
+    "env1_attack": 0.02,
     "env1_hold": 0.0,
     "env1_decay": 0.1,
     "env1_sustain": 1.0,
@@ -465,7 +465,7 @@
     {
       "src": "modwheel",
       "dst": "env1_attack",
-      "amt": 0.15
+      "amt": 0.02
     },
     {
       "src": "macro1",
@@ -475,7 +475,7 @@
     {
       "src": "macro2",
       "dst": "env1_attack",
-      "amt": 0.15
+      "amt": 0.1384
     },
     {
       "src": "macro3",

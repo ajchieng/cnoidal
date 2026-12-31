@@ -1,21 +1,21 @@
 {
   "cnoidal": 1,
-  "name": "Soft Mallet",
+  "name": "Regal Chords",
   "author": "Cnoidal",
-  "category": "Pluck",
-  "notes": "A warm sampled marimba with a soft triangle underneath, round and woody for tropical house and gentle patterns. M1 tone, M2 tremolo, M3 room.",
+  "category": "Chords",
+  "notes": "Bright, buzzing, regal chords whose tone opens with each note, for fanfares, anthems and big intros. Play harder for more brilliance. M1 brilliance, M2 hall.",
   "tags": [
-    "house",
-    "warm",
-    "plucky",
-    "organic",
-    "percussive",
+    "cinematic",
+    "pop",
+    "bright",
+    "wide",
     "velocity",
+    "mod-wheel",
     "wavetable",
-    "sample"
+    "unison"
   ],
   "params": {
-    "master_volume": 3.9,
+    "master_volume": -0.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -113,8 +113,8 @@
     "delay_highcut": 8000.0,
     "delay_mix": 0.3,
     "reverb_on": true,
-    "reverb_size": 0.6,
-    "reverb_decay": 2.2,
+    "reverb_size": 0.7,
+    "reverb_decay": 2.4,
     "reverb_predelay": 10.0,
     "reverb_damp": 0.5,
     "reverb_lowcut": 100.0,
@@ -143,28 +143,28 @@
     "hyper_dimension": 0.0,
     "hyper_mix": 0.4,
     "oscA_on": true,
-    "oscA_type": "Sample",
+    "oscA_type": "Wavetable",
     "oscA_level": 0.8,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
     "oscA_fine": 0.0,
     "oscA_coarse": 0.0,
-    "oscA_pos": 0.0,
+    "oscA_pos": 0.3,
     "oscA_warp_mode": "Off",
     "oscA_warp": 0.0,
     "oscA_xmod_mode": "Off",
     "oscA_xmod_src": "Osc B",
     "oscA_xmod": 0.0,
-    "oscA_uni_voices": 1,
-    "oscA_uni_detune": 0.25,
+    "oscA_uni_voices": 2,
+    "oscA_uni_detune": 0.14,
     "oscA_uni_blend": 0.7,
     "oscA_uni_width": 0.9,
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
     "oscA_keytrack": true,
-    "oscA_smp_loop": "One Shot",
+    "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,
     "oscA_smp_loop_end": 1.0,
     "oscA_smp_xfade": 0.1,
@@ -181,13 +181,13 @@
     "oscA_direct": false,
     "oscB_on": true,
     "oscB_type": "Wavetable",
-    "oscB_level": 0.5,
+    "oscB_level": 0.6,
     "oscB_pan": 0.0,
-    "oscB_octave": 0,
+    "oscB_octave": -1,
     "oscB_semi": 0,
     "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
-    "oscB_pos": 0.25,
+    "oscB_pos": 0.3,
     "oscB_warp_mode": "Off",
     "oscB_warp": 0.0,
     "oscB_xmod_mode": "Off",
@@ -253,13 +253,13 @@
     "oscC_grn_width": 0.5,
     "oscC_grn_reverse": 0.0,
     "oscC_direct": false,
-    "flt1_on": true,
-    "flt1_type": "LP 12",
-    "flt1_cutoff": 3000.0,
-    "flt1_res": 0.1,
+    "flt1_on": false,
+    "flt1_type": "LP 24",
+    "flt1_cutoff": 2000.0,
+    "flt1_res": 0.15,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
-    "flt1_keytrack": 0.5,
+    "flt1_keytrack": 0.0,
     "flt1_mix": 1.0,
     "flt1_level": 0.0,
     "flt1_pan": 0.0,
@@ -274,19 +274,19 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.001,
+    "env1_attack": 0.03,
     "env1_hold": 0.0,
-    "env1_decay": 0.9,
-    "env1_sustain": 0.0,
-    "env1_release": 0.5,
+    "env1_decay": 0.3,
+    "env1_sustain": 0.95,
+    "env1_release": 0.2,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
     "env1_rel_curve": -0.45,
     "env2_delay": 0.0,
-    "env2_attack": 0.001,
+    "env2_attack": 0.05,
     "env2_hold": 0.0,
     "env2_decay": 0.4,
-    "env2_sustain": 0.0,
+    "env2_sustain": 0.6,
     "env2_release": 0.25,
     "env2_atk_curve": 0.0,
     "env2_dec_curve": -0.45,
@@ -310,10 +310,10 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": false,
-    "lfo1_rate": 4.5,
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
-    "lfo1_mode": "Free",
+    "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
     "lfo1_delay": 0.0,
     "lfo1_fade": 0.0,
@@ -337,8 +337,8 @@
     "lfo3_fade": 0.0,
     "lfo3_smooth": 0.0,
     "lfo4_type": "Shape",
-    "lfo4_sync": true,
-    "lfo4_rate": 2.0,
+    "lfo4_sync": false,
+    "lfo4_rate": 5.2,
     "lfo4_div": "1/4",
     "lfo4_mode": "Trigger",
     "lfo4_phase": 0.0,
@@ -457,28 +457,102 @@
   },
   "mod": [
     {
-      "src": "velocity",
-      "dst": "flt1_cutoff",
-      "amt": 0.1505145
+      "src": "env2",
+      "dst": "oscA_pos",
+      "amt": 0.45
     },
     {
-      "src": "lfo1",
-      "dst": "amp_level",
-      "amt": -0.35,
-      "via": "macro2"
+      "src": "env2",
+      "dst": "oscB_pos",
+      "amt": 0.35
+    },
+    {
+      "src": "velocity",
+      "dst": "oscA_pos",
+      "amt": 0.2
     },
     {
       "src": "macro1",
-      "dst": "flt1_cutoff",
-      "amt": 0.200686
+      "dst": "oscA_pos",
+      "amt": 0.25
     },
     {
-      "src": "macro3",
+      "src": "macro1",
+      "dst": "oscB_pos",
+      "amt": 0.25
+    },
+    {
+      "src": "macro2",
       "dst": "reverb_mix",
       "amt": 0.4
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscA_fine",
+      "amt": 0.08,
+      "bi": true,
+      "via": "modwheel"
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscB_fine",
+      "amt": 0.08,
+      "bi": true,
+      "via": "modwheel"
     }
   ],
   "lfo": [
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
     [
       [
         0.0,
@@ -503,57 +577,6 @@
       [
         1.0,
         0.5,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
         0.0
       ]
     ]
@@ -583,11 +606,11 @@
   ],
   "osc": [
     {
-      "table": "factory:Basic Shapes",
-      "sample": "factory:Marimba"
+      "table": "factory:Brass",
+      "sample": "factory:Analog Strings"
     },
     {
-      "table": "factory:Basic Shapes",
+      "table": "factory:Brass",
       "sample": "factory:Analog Strings"
     },
     {
@@ -596,9 +619,9 @@
     }
   ],
   "macros": [
-    "TONE",
-    "TREMOLO",
-    "ROOM",
+    "BRILLIANCE",
+    "HALL",
+    "MACRO 3",
     "MACRO 4",
     "MACRO 5",
     "MACRO 6",

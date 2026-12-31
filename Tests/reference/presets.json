@@ -461,7 +461,7 @@
       "partial": 329.74,
       "lead": 5.63
     },
-    "Bass / Finger Bass": {
+    "Bass / Soul Pluck Bass": {
       "level": -11.2,
       "peak": -0.3,
       "speak": 1.04,
@@ -3181,7 +3181,7 @@
       "partial": 329.7,
       "lead": 0.91
     },
-    "Pad / Dusk Ensemble": {
+    "Pad / Dusk Wash": {
       "level": -23.09,
       "peak": -8.36,
       "speak": 613.96,
@@ -3781,7 +3781,7 @@
       "partial": 260.99,
       "lead": 0.4
     },
-    "Pad / PWM Ensemble": {
+    "Pad / PWM Drift": {
       "level": -20.07,
       "peak": -6.54,
       "speak": 392.75,
@@ -3921,7 +3921,7 @@
       "partial": 260.99,
       "lead": 1.04
     },
-    "Pad / Seventies Ensemble": {
+    "Pad / Seventies Pad": {
       "level": -21.13,
       "peak": -7.72,
       "speak": 134.06,
@@ -4901,7 +4901,7 @@
       "partial": 261.63,
       "lead": 2.12
     },
-    "Pluck / Nylon": {
+    "Pluck / Bossa Pluck": {
       "level": -25.03,
       "peak": -2.7,
       "speak": 1.35,
@@ -5101,7 +5101,7 @@
       "partial": 261.82,
       "lead": 2.2
     },
-    "Pluck / Soft Mallet": {
+    "Pluck / Soft Wood Pluck": {
       "level": -25.82,
       "peak": -5.0,
       "speak": 0.81,
@@ -5641,7 +5641,7 @@
       "partial": 195.97,
       "lead": 0.09
     },
-    "Chords / Fanfare": {
+    "Chords / Regal Chords": {
       "level": -17.4,
       "peak": -5.74,
       "speak": 30.02,
@@ -6521,7 +6521,7 @@
       "partial": 2615.77,
       "lead": 2.57
     },
-    "Bells / Mallet Roll": {
+    "Bells / Rolling Wood": {
       "level": -23.6,
       "peak": -7.17,
       "speak": 0.92,
@@ -6581,7 +6581,7 @@
       "partial": 196.52,
       "lead": 3.5
     },
-    "Bells / Pulsing Mallet": {
+    "Bells / Lounge Pulse": {
       "level": -20.97,
       "peak": -7.41,
       "speak": 3.1,
@@ -6781,7 +6781,7 @@
       "partial": 524.75,
       "lead": 2.02
     },
-    "Bells / Tubular": {
+    "Bells / Tower Bell": {
       "level": -23.49,
       "peak": -7.22,
       "speak": 0.56,
@@ -6821,7 +6821,7 @@
       "partial": 392.48,
       "lead": 1.51
     },
-    "Bells / Wood Mallets": {
+    "Bells / Wood Bars": {
       "level": -25.88,
       "peak": -4.79,
       "speak": 0.81,
@@ -6882,24 +6882,24 @@
       "lead": 2.36
     },
     "Arp / Backward Steps": {
-      "level": -20.86,
-      "peak": -9.49,
-      "speak": 184.58,
-      "tail": -14.29,
+      "level": -20.83,
+      "peak": -9.5,
+      "speak": 180.23,
+      "tail": -14.36,
       "bands": [
-        -38.35,
-        -1.37,
-        -5.97,
-        -18.5,
-        -26.58,
-        -34.26,
-        -44.77,
-        -61.77
+        -38.86,
+        -1.35,
+        -6.02,
+        -18.49,
+        -26.56,
+        -34.23,
+        -44.74,
+        -61.74
       ],
       "balance": -0.12,
-      "side": -6.84,
-      "partial": 197.63,
-      "lead": 7.82
+      "side": -6.8,
+      "partial": 197.62,
+      "lead": 8.2
     },
     "Arp / Bubble Random": {
       "level": -20.14,
@@ -8362,42 +8362,42 @@
       "lead": 0.39
     },
     "Texture / Singing Wind": {
-      "level": -26.57,
-      "peak": -11.6,
-      "speak": 409.35,
-      "tail": -6.8,
+      "level": -25.44,
+      "peak": -9.26,
+      "speak": 602.54,
+      "tail": -6.39,
       "bands": [
-        -47.51,
-        -16.95,
-        -1.55,
-        -5.85,
-        -17.2,
-        -31.55,
-        -50.02,
-        -65.84
+        -47.95,
+        -18.07,
+        -2.77,
+        -3.77,
+        -14.48,
+        -30.21,
+        -49.43,
+        -65.36
       ],
-      "balance": -0.06,
-      "side": 1.09,
+      "balance": -0.03,
+      "side": 0.71,
       "partial": 330.92,
-      "lead": 5.03
+      "lead": 5.34
     },
     "Texture / Sleeping Giant": {
-      "level": -38.5,
-      "peak": -13.38,
-      "speak": 409.54,
-      "tail": 13.24,
+      "level": -38.18,
+      "peak": -13.4,
+      "speak": 409.56,
+      "tail": 12.95,
       "bands": [
-        -39.4,
-        -16.0,
-        -5.61,
-        -5.52,
-        -4.5,
-        -12.47,
-        -20.91,
-        -38.75
+        -39.55,
+        -15.52,
+        -5.43,
+        -5.54,
+        -4.64,
+        -12.61,
+        -21.05,
+        -38.9
       ],
-      "balance": -0.94,
-      "side": -1.75,
+      "balance": -1.06,
+      "side": -1.91,
       "partial": 261.49,
       "lead": 6.04
     },
@@ -9602,8 +9602,8 @@
       "lead": 0.91
     },
     "Vocal / Vaulted Voices": {
-      "level": -24.0,
-      "peak": -8.48,
+      "level": -23.97,
+      "peak": -8.46,
       "speak": 760.52,
       "tail": 2.5,
       "bands": [

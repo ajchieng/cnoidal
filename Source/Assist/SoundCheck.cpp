@@ -177,15 +177,16 @@ namespace
 {
     // A real instrument named in a word, and the factory sample that would make the word true
     // (part of its name, "*Keys" for any sample of that kind, or several of these with | between).
-    // nullptr: no sample does. The keys a sound is called are a keyboard instrument's, a piano or an
-    // organ, not any sample filed under Keys (a kalimba, a glass hit); one plucked string can be the
+    // nullptr: no sample does. No sample is a piano: Felt Piano does not sound like one (see
+    // vouchesForNothing). The keys a sound is called are a keyboard instrument's, so an organ's,
+    // not any sample filed under Keys (a kalimba, a glass hit); one plucked string can be the
     // plucked string's, but strings, the ensemble, only the string ensemble's.
     struct Promise { const char* word; const char* sample; };
 
     const std::vector<Promise>& promises()
     {
         static const std::vector<Promise> list {
-            { "piano", "Piano" }, { "keys", "Piano|Organ" }, { "ep", nullptr }, { "organ", "Organ" }, { "harpsichord", nullptr },
+            { "piano", nullptr }, { "keys", "Organ" }, { "ep", nullptr }, { "organ", "Organ" }, { "harpsichord", nullptr },
             { "clav", nullptr }, { "celesta", nullptr }, { "vibraphone", nullptr }, { "xylophone", nullptr }, { "glockenspiel", nullptr },
             { "marimba", "Marimba" }, { "kalimba", "Kalimba" }, { "accordion", nullptr }, { "harmonica", nullptr },
             { "guitar", nullptr }, { "banjo", nullptr }, { "sitar", nullptr }, { "ukulele", nullptr }, { "harp", nullptr },
@@ -197,7 +198,14 @@ namespace
         return list;
     }
 
-    // The factory samples the oscillators that are switched on play.
+    // Factory samples that make no name or category true, though their own names promise an
+    // instrument: listened to, Felt Piano did not sound like a felt piano (31 December 2026).
+    bool vouchesForNothing (const cno::FactorySampleInfo& sample)
+    {
+        return juce::String (sample.name) == "Felt Piano";
+    }
+
+    // The factory samples the oscillators that are switched on play, that can make a name true.
     std::vector<const cno::FactorySampleInfo*> samplesPlaying (const Patch& patch, const cno::ParamValues& values)
     {
         std::vector<const cno::FactorySampleInfo*> playing;
@@ -208,7 +216,7 @@ namespace
             if (values[cno::oscParam (o, cno::OscP::On)] < 0.5f || type == cno::OscType::Wavetable || ! reference.startsWith ("factory:")
                 || values[cno::oscParam (o, cno::OscP::Level)] < 0.05f)                 // (turned down: not heard, as one that only drives FM)
                 continue;
-            if (const int index = cno::findFactorySample (reference.substring (8).toStdString()); index >= 0)
+            if (const int index = cno::findFactorySample (reference.substring (8).toStdString()); index >= 0 && ! vouchesForNothing (cno::factorySampleInfo (index)))
                 playing.push_back (&cno::factorySampleInfo (index));
         }
         return playing;
@@ -293,8 +301,8 @@ juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& valu
     {
         static const std::map<juce::String, const char*> categories { { "Keys", "*Keys" }, { "Strings", "Analog Strings" }, { "Brass", "Brass" } };
         const auto it = categories.find (patch.category);
-        const bool organOrPiano = patch.category == "Keys" && (plays (playing, "Organ") || plays (playing, "Piano"));
-        if (it != categories.end() && ! plays (playing, it->second) && ! organOrPiano)
+        const bool organ = patch.category == "Keys" && plays (playing, "Organ");
+        if (it != categories.end() && ! plays (playing, it->second) && ! organ)
             problems.add ("the category " + patch.category + " is for a sound built on a sample of that instrument, which this synth sound is "
                           "not: file it under what it does (Pluck, Chords, Lead, Pad or another)");
     }

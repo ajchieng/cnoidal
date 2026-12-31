@@ -154,25 +154,31 @@ vibraphone, flute, clarinet, guitar, celesta, gamelan, steel pan or theremin. Th
 category, so Keys, Strings and Brass now hold only sounds made from a sample of their
 instrument (Music Box, Tape Music Box, Analog Strings, Brass Section). They play as before.
 Eight were levelled again, because a sound is levelled by how its category is played: Singing
-Line 1.4 dB, Fanfare 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
+Line 1.4 dB, Regal Chords 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
 and Quick Pick 0.5 and Brittle Pluck 1.1 dB quieter. A project or preset saved with one of them
-loads unchanged and keeps the name it was saved under.
+loads unchanged and keeps the name it was saved under. Eight more lose a word that hints at an
+instrument, whatever they are made from: no factory name uses tine, mallet, nylon, finger,
+fanfare, tubular or ensemble, and the bank refuses one that does.
 
 - Keys to Chords: Tine Piano is now Barking Chords, FM Tines Glassy FM, Reed Keys Driven
   Tremolo, Digital Keys Digital Glint, Drawbar Organ Spinning Chords, House Organ House Knock,
   Chapel Pipes Chapel Air and Dream Keys Dream Chords. Keys to Pluck: Funk Clav is Funk Quack
   and Harpsichord Brittle Pluck.
-- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab and
-  Fanfare keep their names. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
+- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab keeps its
+  name and Fanfare is Regal Chords. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
   Distance.
-- Strings to Pad: Ensemble Strings is Seventies Ensemble, Slow Bow Late Vibrato, Tremolo Strings
+- Strings to Pad: Ensemble Strings is Seventies Pad, Slow Bow Late Vibrato, Tremolo Strings
   Nervous Tremolo, Cinema Strings Scoring Stage and Silk Strings Silk Drift. Pizzicato is the
   Pluck Quick Pick and Solo Bow the Lead Singing Line.
-- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Pulsing
-  Mallet, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck, String
+- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Lounge
+  Pulse, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck, String
   Theory Fading Partials, Celesta Lullaby Bell, Gamelan Bronze Clang, Steel Pan Tropic Ping and
   Theremin Sci-Fi Glide. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
   Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
+- For a word in the name: Finger Bass is Soul Pluck Bass, Mallet Roll Rolling Wood, Wood
+  Mallets Wood Bars, Tubular Tower Bell, Soft Mallet Soft Wood Pluck, Nylon Bossa Pluck, Dusk
+  Ensemble Dusk Wash and PWM Ensemble PWM Drift. Their notes and the macros of Wood Bars and
+  Seventies Pad no longer speak of mallets, nylon or an ensemble where that hints at an instrument.
 
 Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
 are levelled on one note, so Reversed Chord and Tape Stop Drop (Hip-Hop & R&B) and Rising Choir
@@ -210,6 +216,38 @@ listened to.
   34 in the two runs before (one run, and runs differ). One miss started from a new sound: a
   "glassy bell" begun from Golden Chime came out holding its level instead of fading. In the
   other, "fade in over two seconds", the model planned a slower attack and changed nothing.
+
+Seventeen sounds had a control that did nothing, or that faded the sound away. Each now does
+what its notes say. Until it is touched, each sound plays as before; Singing Wind is the one
+exception, and gains the octave band its notes promise. Measured, not yet listened to.
+
+- Gated Strobe, Stutter Pluck, Choir Gate, Euclid Bass, Ghost Notes, Loose Pulse and Talking
+  Steps: the macro that turns up the sequencer's glide did nothing, and so did the mod wheel in
+  the first two. The sequencer glides only into steps marked to slide, and these patterns marked
+  none. Every step now slides, at a glide of 0, so the pattern plays as before and the macro or
+  wheel softens it. `seqSlidesAll` in the bank's builder does this.
+- Humming Ring, Rubbed Glass and Vaulted Voices: aftertouch raised the amp level, which was
+  already at full. The level now starts at 75 %, 80 % and 80 %, so full pressure brings it up
+  about 5, 4 and 4 dB. Levelled again, they are as loud as before at rest. Held Breath had the
+  same dead route beside the one that opens it under pressure; that route is gone.
+- Whisper Run: M2 BREATH raised a noise level that was already at full. The noise now starts at
+  half, and BREATH is saved at full, so the sound is as before at rest; turned to 0, it is 7.6 dB
+  quieter with less breath.
+- Sleeping Giant and Singing Wind: velocity raised a level already at full. That level now starts
+  at 80 %, so hard notes are louder than soft ones by 6.6 and 7.8 dB, where both were 5.5.
+- Singing Wind: its second band, an octave up, got no signal, so M3 UPPER and the part of M1 and
+  of aftertouch that tunes that band did nothing. A tenth of the wind now goes to it (the wind is
+  about 14 dB louder up there), which adds the octave over the note's own band. Levelled again,
+  it sits at the bank's level.
+- Grain Sparks: M1 SPARKS also raised a level already at full. That part is gone, and SPARKS
+  turns the sine under the grains further down, to 0.1 of its level instead of 0.3.
+- Backward Steps: M2 SWELL and the mod wheel stretched each note's swell past the note itself,
+  so the arpeggio faded out: 15 dB down at a quarter turn, 41 dB at full. SWELL now runs from a
+  20 ms attack to the 0.2 s swell the sound had, and is saved at full, so the sound is as
+  before; turned down, it plays plainer steps. The wheel stretches the swell a little further:
+  6.5 dB softer at full, at 120 bpm.
+- Frozen Moment: M1 POSITION slid the grains into the faded end of the sample, 33 dB down at
+  full. It now moves them a fifth as far and raises their level as it goes: 5.4 dB down at full.
 
 The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
 thirteen new ones.
@@ -353,12 +391,20 @@ first run was listened to).
   or a tail meant to be clearly longer or shorter that went less than half the way.
 - A name, category or notes that promise a real instrument (piano, cello, horn, kick, the
   categories Keys, Strings and Brass) go back to the model unless an oscillator plays a factory
-  sample of that instrument, by the preset style guide's rule; so do a maker's or a model's name
+  sample of that instrument, by the preset style guide's rule (the Felt Piano sample does not
+  count: it does not sound like a piano); so do a maker's or a model's name
   (808, Juno, Rhodes), from the same list the factory bank is held to, which now lives in
   `Source/Plugin/NameRules.h`. A change to a sound is held only to the name it gives, not to the
   one it already had.
 - Checked by `assist-check`: the unit each destination's grammar takes, each unit's depth, the
   units refused, the octaves the model is shown and a route repeated in them, and the names.
+- On the bench against 1.2.0's own bank (60 lines of each list, two seeds), new sounds came 4 s
+  sooner (40 s) and changes 2 s sooner (11 s); replies named after an instrument went from 44 to
+  15, each of those 15 on a sample of it; the round trip ranked the right sound a little nearer
+  (median 77 against 87, within the spread); held-out expectations met went from 24 to 23 of 27
+  in each seed. Fewer round-trip answers were filed in the bank's own category (68% against
+  79%), all of it from three wavetable sounds that bank still filed as Brass or Keys, which the
+  bank has since been refiled to match.
 
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
@@ -419,7 +465,7 @@ The synth is now called Cnoidal. It was called Soliton before.
   itself.
 
 Five factory presets have new names, so that none is named after another company's
-instrument: Solina is now Seventies Ensemble, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
+instrument: Solina is now Seventies Pad, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
 808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
 saved with one of them loads unchanged and keeps the name it was saved under.
 
@@ -636,7 +682,7 @@ were fixed. Your own presets and saved projects are not changed.
   in mono. The octave-down layers of Rave Drive, Stadium Saws, Dark Matter, Evolving Tables,
   Scoring Stage, Late Vibrato, Wind Tunnel and Monks are narrower for the same reason, as is Dark
   Matter's brown noise.
-- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
+- Fat Mini, Rubber Band, Hollow Body, Soul Pluck Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
   and Driven Tremolo start every note at the same point of the wave, so each note hits the same way.
   Before, their oscillators started at random points and the attack changed from note to note.
   The other basses already worked this way.

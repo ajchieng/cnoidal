@@ -470,13 +470,8 @@
     },
     {
       "src": "macro1",
-      "dst": "oscA_level",
-      "amt": 0.2
-    },
-    {
-      "src": "macro1",
       "dst": "oscB_level",
-      "amt": -0.3
+      "amt": -0.5
     },
     {
       "src": "macro2",

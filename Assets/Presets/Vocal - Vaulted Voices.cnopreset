@@ -17,7 +17,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 7.3,
+    "master_volume": 11.199999999999999,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -27,7 +27,7 @@
     "bend_up": 2,
     "bend_down": 2,
     "vel_sens": 0.5,
-    "amp_level": 1.0,
+    "amp_level": 0.8,
     "voice_pan": 0.0,
     "limiter_on": true,
     "oversample": "2x",
@@ -471,7 +471,7 @@
     {
       "src": "aftertouch",
       "dst": "amp_level",
-      "amt": 0.25
+      "amt": 0.2
     },
     {
       "src": "macro1",

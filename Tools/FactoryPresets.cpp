@@ -89,6 +89,8 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 
     if (const juce::String word = bank::deniedWordIn (patch.name + " " + patch.notes); word.isNotEmpty())
         problems.add ("names a maker, model or artist (\"" + word + "\")");
+    if (const juce::String word = cnoidal::refusedNameWordIn (patch.name); word.isNotEmpty())
+        problems.add ("has \"" + word + "\" in its name, which hints at an instrument (Plugin/NameRules.h)");
 
     // ---- tags: any tag a sound carries is from the list and true of it, in a pack or not
     for (const auto& tag : patch.tags)
