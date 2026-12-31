@@ -863,7 +863,11 @@ oscillator A, its notes, and what the answer measured as:
 | LEVEL | Loudness and peaks, after the level was set |
 
 Before an answer reaches the synth, Cnoidal holds it to the rules the factory sounds follow,
-plays it silently and measures it, and sets its level to match the factory sounds. A sound
+plays it silently and measures it, and sets its level to match the factory sounds. One of
+those rules is about names: a synth sound is not named, described or filed (Keys, Strings,
+Brass) as a real instrument such as a piano, a cello or a horn unless it plays a factory sample
+of that instrument, and never after a maker or a model. Ask for a piano and you get a struck,
+piano-like sound with a name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still
 wrong". A sound that is still silent after that, or cannot be played at all, is not loaded:
@@ -874,7 +878,9 @@ it starts, whether it holds or dies away under the key, how long it rings, and w
 should be brighter or darker than the sound it began from. Cnoidal measures the result against
 that. A clear miss (a "short" sound that still rings for three seconds because the reverb
 stayed on, a "brighter" that did not get brighter) goes back to the model once, with the
-figures. If the second answer still misses, it is kept and the miss is listed under "Off its
+figures, and so does a change too small to hear: brighter or darker by less than a third of
+an octave, or a tail meant to be clearly longer or shorter that has gone less than half the
+way there. If the second answer still misses, it is kept and the miss is listed under "Off its
 aim", so you can see what to ask for next. This catches what can be measured. It does not
 judge character: whether a sound is warm, hollow or aggressive enough is still yours to hear.
 

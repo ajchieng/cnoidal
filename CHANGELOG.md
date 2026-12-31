@@ -213,6 +213,10 @@ its instructions or the factory bank can be shown to help or not. Nothing in the
   sounds again, into a new folder, and `report` warns when two runs were scored differently.
 - Requests to the model can carry a seed, and ASK can be told to leave factory sounds out of its
   starting points; the plug-in uses neither.
+- `ask-bench run` uses the model's server that START or `scripts/ai-server.sh` began, with its
+  key, as `ask` does. It had been given a record folder of its own, like the commands that never
+  ask the model, and looked for the server on a port nothing listened on; any command that asks
+  the model and is given such a folder now says so.
 - Checked without a model by the test `ask-bench`.
 
 ASK gets to a sound sooner.
@@ -241,6 +245,33 @@ ASK gets to a sound sooner.
   both times; the runs differ more by how many repairs they needed than by the wording), and
   neither did the aims missed (1 and 2) or the repairs (9 and 10). Thirty unseeded requests cannot
   show a small difference either way: the scoring harness is the place for that.
+
+ASK makes changes you can hear, writes modulation in musical units, and no longer names a synth
+sound after a real instrument (`docs/ask-plan.md`, step 2, the smallest fixes, after the bench's
+first run was listened to).
+
+- A route's depth is written in octaves into a cutoff, a frequency or a rate ("2 oct" takes
+  400 Hz to 1600), in semitones or octaves into a pitch ("0.3 st", "-2 oct") and in cents into
+  a fine tuning, instead of a fraction of the setting's whole range that the model had to work
+  out ("a semitone is 0.0104"). The grammar asks for the unit each destination takes, the
+  current sound's routes are shown to the model the same way, and a route repeated as it was
+  shown keeps its exact depth. Every other destination keeps the fraction, and a reply written
+  with fractions still reads as before.
+- The reference has a section on changes that are heard: more or less reverb, delay, release,
+  vibrato, movement and distortion at least double or halve what makes them, with sizes for each.
+  A pluck's "longer release" lengthens its decay, since the note has died before the key is let
+  go. An aim for a longer or shorter tail is at least twice or half the one before.
+- A change too small to hear goes back to the model once, like any other miss: brighter or darker
+  by less than a third of an octave (two thirds for "much"), the sizes the bench holds results to,
+  or a tail meant to be clearly longer or shorter that went less than half the way.
+- A name, category or notes that promise a real instrument (piano, cello, horn, kick, the
+  categories Keys, Strings and Brass) go back to the model unless an oscillator plays a factory
+  sample of that instrument, by the preset style guide's rule; so do a maker's or a model's name
+  (808, Juno, Rhodes), from the same list the factory bank is held to, which now lives in
+  `Source/Plugin/NameRules.h`. A change to a sound is held only to the name it gives, not to the
+  one it already had.
+- Checked by `assist-check`: the unit each destination's grammar takes, each unit's depth, the
+  units refused, the octaves the model is shown and a route repeated in them, and the names.
 
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
