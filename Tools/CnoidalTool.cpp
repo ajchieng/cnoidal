@@ -294,6 +294,17 @@ juce::String option (const juce::StringArray& args, const juce::String& name, co
     return i >= 0 && i + 1 < args.size() ? args[i + 1] : fallback;
 }
 
+// The commands that use the model's real server. Every other command is given a record folder of
+// its own and a port nothing listens on (see scratchUserFolder), where no server is ever found.
+bool asksModel (const juce::StringArray& args)
+{
+    return juce::StringArray { "ask", "chat", "ask-batch", "ask-score", "assist-live" }.contains (args[0])
+        || (args[0] == "ask-bench" && args[1] == "run");
+}
+
+// Set when this command was given a record folder of its own (it is not one of asksModel's).
+bool givenScratchRunFolder = false;
+
 bool writeAudio (juce::AudioFormat& format, const juce::File& file, const std::vector<float>& l, const std::vector<float>& r)
 {
     file.deleteFile();
@@ -332,18 +343,18 @@ namespace prepared
     const char* const pad =
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
-        "\"notes\": \"Warm strings that open over two seconds. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"notes\": \"A warm pad that opens over two seconds. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
         "\"set\": {\"env1_attack\": 2.0, \"env1_release\": 2.2, \"flt2_cutoff\": 1600.0, \"reverb_decay\": 4.5, \"reverb_mix\": 0.3, \"oscB_level\": 0.55, \"env2_attack\": 2.5}, "
         "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.35}]}";
     const char* const brighter =
         "{\"plan\": \"Raised the filter and the wave position for more top end, and let the envelope open it further.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
-        "\"notes\": \"Warm strings that open over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"notes\": \"A warm pad that opens over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
         "\"set\": {\"flt2_cutoff\": 3200.0, \"oscA_pos\": 0.72, \"eq_on\": true, \"eq_high_gain\": 3.0}, "
         "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.5}]}";
     const char* const longerTail =
         "{\"plan\": \"Lengthened the release and the hall.\", \"name\": \"Slow Harbour\", \"category\": \"Pad\", "
-        "\"notes\": \"Warm strings that open over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"notes\": \"A warm pad that opens over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
         "\"set\": {\"env1_release\": 3.5, \"reverb_decay\": 6.0}}";
 }
 
@@ -6155,6 +6166,9 @@ struct Studio
         // the server scripts/ai-server.sh or START began, on its port and with its key
         if (option (args, "--server").isEmpty())
         {
+            if (givenScratchRunFolder)
+                std::cout << "(CnoidalTool " << args[0] << " was given a record folder of its own, where no model's server is found: "
+                             "add it to asksModel in Tools/CnoidalTool.cpp, or give --server.)" << std::endl;
             assist::ModelServer server;
             const auto status = server.check();
             if (status.port > 0)
@@ -7037,6 +7051,15 @@ int assistCheck (const juce::StringArray& args)
     const auto catalog = factoryCatalog (host.proc);
     expect (catalog.size() > 100, "the factory sounds load as starting points");
 
+    // The commands that ask the model find its real server; the rest get a record folder of their own.
+    // (`ask-bench run` was given one, and looked for the model on a port nothing listens on.)
+    expect (asksModel ({ "ask", "a warm pad" }) && asksModel ({ "chat" }) && asksModel ({ "ask-batch", "list.txt", "out" })
+             && asksModel ({ "assist-live" }) && asksModel ({ "ask-bench", "run", "out", "--seeds", "1,2" }),
+            "the commands that ask the model use its real server, ask-bench run among them");
+    expect (! asksModel ({ "ask-bench", "report", "a", "b" }) && ! asksModel ({ "ask-bench", "check" }) && ! asksModel ({ "ask-bench" })
+             && ! asksModel ({ "snapshot", "out.png" }) && ! asksModel ({ "assist-check" }) && ! asksModel ({ "assist-server" }),
+            "the other commands, and the rest of ask-bench, get a record folder of their own");
+
     // ---- loudness(): the K-weighting of ITU-R BS.1770, the loudest 400 ms, short and broken input
     {
         const auto tone = [] (double hz, double seconds, float left, float right)
@@ -7131,18 +7154,40 @@ int assistCheck (const juce::StringArray& args)
         expect (! admits ("\"flt3_cutoff\":<num>") && ! admits ("\"flt1_cutof\":<num>") && ! admits ("\"flt1_cutoffs\":<num>") && ! admits ("\"\":<num>"),
                 "a setting that does not exist is not admitted");
 
-        // modulation destinations: exactly the settings that can be modulated
-        const juce::String dstPart = routeRule.fromFirstOccurrenceOf ("\"\\\"dst\\\":\" ws \"\\\"\" ", false, false).upToFirstOccurrenceOf (" \",\" ws \"\\\"amt\\\":\"", false, false);
+        // modulation destinations: exactly the settings that can be modulated, each with its depth
+        // in the unit it is spaced in: octaves for a frequency on an exponential scale, semitones or
+        // cents for a pitch, and a fraction of the range for everything else
+        const juce::String dstPart = grammarRule (grammar, "dst");
         GrammarReader dstReader (dstPart);
         const GrammarExpr destination = dstReader.alt();
-        int wrongDestinations = 0;
+        int wrongDestinations = 0, wrongDepths = 0;
+        std::set<juce::String> depthsUsed;
         for (const auto& p : table)
         {
-            const juce::String text = juce::String (p.id) + "\"";
-            const bool admitted = reads (destination, text, 0, [&text] (int end) { return end == text.length(); });
-            if (admitted != (p.isModulatable() && ! hidden.contains (juce::String (p.id)))) ++wrongDestinations;
+            const bool isFloat = p.type == cno::PType::Float;
+            const char* depth = "amtnum";
+            if (isFloat && p.map == cno::PMap::Exp && p.unit == cno::PUnit::Hz)               depth = "amtoct";
+            else if (isFloat && p.map == cno::PMap::Linear && p.unit == cno::PUnit::Semis)    depth = "amtst";
+            else if (isFloat && p.map == cno::PMap::Linear && p.unit == cno::PUnit::Cents)    depth = "amtcents";
+            bool admittedAtAll = false;
+            for (const char* rule : { "amtnum", "amtoct", "amtst", "amtcents" })
+            {
+                const juce::String text = juce::String (p.id) + "\"<" + rule + ">";
+                if (! reads (destination, text, 0, [&text] (int end) { return end == text.length(); })) continue;
+                admittedAtAll = true;
+                depthsUsed.insert (rule);
+                if (juce::String (rule) != depth) ++wrongDepths;
+            }
+            if (admittedAtAll != (p.isModulatable() && ! hidden.contains (juce::String (p.id)))) ++wrongDestinations;
         }
         expect (dstPart.isNotEmpty() && wrongDestinations == 0, "a route may go to exactly the settings that can be modulated");
+        expect (wrongDepths == 0 && depthsUsed.size() == 4, "each with its depth in its own unit (" + juce::String (wrongDepths) + " not, "
+                                                                 + juce::String ((int) depthsUsed.size()) + " of the 4 units in use)");
+        expect (routeRule.contains (" dst ") && grammarRule (grammar, "amtnum").endsWith (" num")
+                    && grammarRule (grammar, "amtoct").contains ("\"\\\"\" num \" oct\\\"\"")
+                    && grammarRule (grammar, "amtst").contains ("\"\\\"\" num \" \" (\"st\" | \"oct\") \"\\\"\"")
+                    && grammarRule (grammar, "amtcents").contains ("\"\\\"\" num \" cents\\\"\""),
+                "a depth is a fraction, or text: \"2 oct\", \"0.3 st\" or \"-2 oct\", \"10 cents\"");
     }
 
     // ---- the reference mentions every offered setting, and the hidden ones not as settings
@@ -7200,7 +7245,85 @@ int assistCheck (const juce::StringArray& args)
             expect (applied && list.size() == 1 && list[0].kind == assist::Change::Kind::Route && list[0].source == cno::ModSrc::Env2
                         && list[0].before == "0.18062" && list[0].after == "0.25",
                     "a repeated route with a rounded depth is not a change, a deeper one is (" + juce::String ((int) list.size()) + " listed" + (error.isNotEmpty() ? ", " + error : juce::String()) + ")");
+
+            // shown to the model in octaves, and repeated in those rounded octaves it keeps its depth exactly
+            const juce::String shown = assist::describe (*warm);
+            expect (shown.contains ("\"1.8 oct\"") && shown.contains ("\"0.4 oct\"") && ! shown.contains ("0.18062"),
+                    "a route into a cutoff is shown to the model in octaves (" + shown.fromFirstOccurrenceOf ("\"mod\"", true, false).substring (0, 160) + ")");
+            assist::Sound repeated = *warm;
+            assist::ApplyReport again;
+            expect (assist::applyReply ("{\"mod\": [{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": \"1.8 oct\"}]}", repeated, again, error)
+                        && assist::differences (*warm, repeated).empty() && again.dropped.isEmpty(),
+                    "and a route repeated as it was shown keeps the depth it had");
         }
+    }
+
+    // ---- route depths in musical units: octaves into a frequency, semitones or octaves into a
+    //      pitch, cents into a fine tuning, a fraction into everything else
+    {
+        assist::Sound sound;
+        assist::ApplyReport report;
+        juce::String error;
+        const bool applied = assist::applyReply ("{\"mod\": [{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": \"2 oct\"}, "
+                                                 "{\"src\": \"lfo1\", \"dst\": \"oscA_coarse\", \"amt\": \"0.5 st\", \"bi\": true}, "
+                                                 "{\"src\": \"env3\", \"dst\": \"oscA_fine\", \"amt\": \"-10 cents\"}, "
+                                                 "{\"src\": \"env4\", \"dst\": \"oscB_coarse\", \"amt\": \"-2 oct\"}, "
+                                                 "{\"src\": \"lfo2\", \"dst\": \"flt2_cutoff\", \"amt\": \"1200 cents\"}, "
+                                                 "{\"src\": \"lfo3\", \"dst\": \"amp_level\", \"amt\": 0.25}]}", sound, report, error);
+        const auto depthOf = [&sound] (const char* src, const char* dst)
+        {
+            const int i = sound.patch.matrix.find (cno::modSourceFromId (src), cno::findParam (dst));
+            return i >= 0 ? sound.patch.matrix.c[i].amount : -9.0f;
+        };
+        const auto& cutoff = cno::paramInfo (cno::findParam ("flt1_cutoff"));
+        const float opened = cutoff.toValue (cutoff.toNorm (400.0f) + depthOf ("env2", "flt1_cutoff"));
+        expect (applied && report.dropped.isEmpty() && std::abs (opened - 1600.0f) < 1.0f,
+                "\"2 oct\" into a cutoff takes 400 Hz to 1600 (" + juce::String (opened, 1) + " Hz" + (report.dropped.isEmpty() ? juce::String() : ", " + report.dropped.joinIntoString ("; ")) + ")");
+        expect (near (depthOf ("lfo1", "oscA_coarse"), 0.5f / 96.0f, 1.0e-6f) && near (depthOf ("env3", "oscA_fine"), -10.0f / 200.0f, 1.0e-6f)
+                    && near (depthOf ("env4", "oscB_coarse"), -24.0f / 96.0f, 1.0e-6f) && near (depthOf ("lfo2", "flt2_cutoff"), depthOf ("env2", "flt1_cutoff") / 2.0f, 1.0e-6f)
+                    && near (depthOf ("lfo3", "amp_level"), 0.25f, 1.0e-6f),
+                "semitones, octaves and cents into a pitch, cents into a cutoff, and a fraction elsewhere, are each the depth they say");
+
+        assist::Sound other;
+        assist::ApplyReport refused;
+        assist::applyReply ("{\"mod\": [{\"src\": \"lfo1\", \"dst\": \"reverb_mix\", \"amt\": \"2 oct\"}, {\"src\": \"lfo1\", \"dst\": \"flt1_cutoff\", \"amt\": \"3 bananas\"}, "
+                            "{\"src\": \"lfo2\", \"dst\": \"flt1_cutoff\", \"amt\": \"oct\"}, {\"src\": \"lfo3\", \"dst\": \"flt1_cutoff\", \"amt\": \"0 oct\"}]}", other, refused, error);
+        expect (refused.dropped.size() == 3 && other.patch.matrix.count == 0,
+                "a unit on a setting that takes a fraction, a unit nobody knows and a unit with no number are refused, and \"0 oct\" adds nothing ("
+                    + refused.dropped.joinIntoString ("; ") + ")");
+    }
+
+    // ---- a name, category or notes that promise a real instrument, or use a maker's or a model's
+    //      name, are sent back; one built on a factory sample of the instrument may say so
+    {
+        assist::Sound s;
+        s.patch.name = "Grand Piano"; s.patch.category = "Keys"; s.patch.notes = "A warm piano for ballads.";
+        expect (assist::nameProblems (s.patch, s.values).size() == 3, "a synth sound called a piano, filed under Keys and described as one is three problems");
+        s.patch.name = "Trap 808 Kick"; s.patch.category = "Drums"; s.patch.notes = "A deep thump.";
+        const auto drum = assist::nameProblems (s.patch, s.values);
+        expect (drum.size() == 1 && drum[0].contains ("\"808\""), "a drum machine's name is one, before the instrument (" + drum.joinIntoString ("; ") + ")");
+        s.patch.name = "Soft Horns";
+        expect (assist::nameProblems (s.patch, s.values).size() == 1, "a plural counts as the instrument");
+        s.patch.name = "Soft Hammer"; s.patch.category = "Pluck"; s.patch.notes = "Struck and warm, in any key.";
+        expect (assist::nameProblems (s.patch, s.values).isEmpty(), "a name that says what the sound does, and a key that is not keys, are fine ("
+                                                                        + assist::nameProblems (s.patch, s.values).joinIntoString ("; ") + ")");
+
+        assist::Sound sampled = s;
+        sampled.values[cno::oscParam (0, cno::OscP::On)] = 1.0f;
+        sampled.values[cno::oscParam (0, cno::OscP::Type)] = (float) cno::OscType::Sample;
+        sampled.patch.osc[0].sample = "factory:Felt Piano";
+        sampled.patch.name = "Felt Piano Glow"; sampled.patch.category = "Keys"; sampled.patch.notes = "Felt piano with a long tail.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "a sound that plays the factory piano may be called a piano and filed under Keys ("
+                                                                                    + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
+        sampled.values[cno::oscParam (0, cno::OscP::On)] = 0.0f;
+        expect (assist::nameProblems (sampled.patch, sampled.values).size() == 3, "but not once that oscillator is off");
+
+        assist::Sound kept = s;
+        kept.patch.name = "Grand Piano"; kept.patch.category = "Keys";
+        assist::Sound changedOnly = kept;
+        changedOnly.patch.notes = "Struck and warm, now darker.";
+        expect (assist::nameProblems (changedOnly.patch, changedOnly.values, &kept.patch).isEmpty(),
+                "a change to a sound is not held to account for the name and category it already had");
     }
 
     // ---- the step sequencers are kept from the model: no routes from them, no settings of theirs, no sounds that use them
@@ -7496,7 +7619,7 @@ int assistCheck (const juce::StringArray& args)
             const auto reply = [] (const char* settings, double tail = 0.2)
             {
                 return "{\"aim\": {\"attack_ms\": 5, \"held_db\": 0, \"tail_s\": " + juce::String (tail, 2) + ", \"bright\": \"as it is\"}, "
-                       "\"plan\": \"Shorter.\", \"name\": \"Init\", \"category\": \"Keys\", \"notes\": \"A test.\", \"set\": {" + settings + "}}";
+                       "\"plan\": \"Shorter.\", \"name\": \"Init\", \"category\": \"Pluck\", \"notes\": \"A test.\", \"set\": {" + settings + "}}";
             };
 
             assist::ScriptedClient script;
@@ -10810,8 +10933,7 @@ static juce::File scratchUserFolder (juce::StringArray& args)
                                   .getChildFile ("CnoidalTool-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
     const auto unset = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}).isEmpty(); };
     const bool userFolder = ! real && given.isEmpty();
-    const bool asksModel = juce::StringArray { "ask", "chat", "ask-batch", "ask-score", "assist-live" }.contains (args[0]);
-    const bool runFolder = ! real && ! asksModel && (test || unset ("CNOIDAL_AI_RUN_DIR"));
+    const bool runFolder = ! real && ! asksModel (args) && (test || unset ("CNOIDAL_AI_RUN_DIR"));
     if (! userFolder && ! runFolder)
         return {};
     if (! folder.createDirectory())
@@ -10827,6 +10949,7 @@ static juce::File scratchUserFolder (juce::StringArray& args)
     if (runFolder)
     {
         setEnvironment ("CNOIDAL_AI_RUN_DIR", folder.getChildFile ("Run").getFullPathName());
+        givenScratchRunFolder = true;
         if (test || unset ("CNOIDAL_AI_PORT"))
         {
             juce::StreamingSocket probe;                            // a port that was free a moment ago
