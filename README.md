@@ -296,16 +296,19 @@ keeps what it did. Then:
 ```bash
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench report <run> [<another run>]
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench listen <new folder> <run> [<another run>]
-./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench tally <listening folder> <ratings.json>
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench tally <listening folder> <ratings.json> [--csv <table.csv>]
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench rescore <run> <new folder>
 ```
 
 `report` gives a run's scores, or two runs side by side with whether they differ by more than
 their own seeds do. `listen` writes a page that plays the held-out sounds of one or two runs in
-a shuffled order with nothing to say which run made which, each rated 1 to 5; `tally` reads the
-ratings it saves. A change asked for ("brighter", "less reverb", a pad that opens) counts only
-when it is big enough to hear: a third of an octave in brightness, twice or half the tail, an
-octave as a held note opens. When the scoring changes, `rescore` plays an older run's saved
+a shuffled order with nothing to say which run made which, each rated 1 to 5, with reasons to
+tick when a sound falls short (too subtle, wrong setting changed, lacks body, wrong kind of sound
+and others) and a note. `tally` reads the ratings it saves and counts the reasons at each rating,
+new sounds and changes apart; `--csv` also writes a row per sound with its verdict beside what
+the run measured of it. A change asked for ("brighter", "less reverb", a pad that opens) counts
+only when it is big enough to hear: a third of an octave in brightness, twice or half the tail,
+an octave as a held note opens. When the scoring changes, `rescore` plays an older run's saved
 sounds again and scores them as it now would, into a new folder, so that the two runs can be
 compared; `report` warns when two runs were scored differently. The held-out file must not be
 read while changing ASK, or it stops being held out. `ctest` checks the bench without a model (`ask-bench check`).
