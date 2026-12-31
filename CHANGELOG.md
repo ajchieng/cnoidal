@@ -284,6 +284,13 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
   play, by the rule ASK's sounds keep.
 - `quality` reports all of this for the whole bank, or for preset files outside it. `pre-plan`
   writes and checks the list of shipped sounds.
+- A new sample, **Tape Loop** (Pads, on C3; 56 samples in all), the first of the plan's new
+  material: a held note on just under two seconds of worn tape. It wows and flutters by about
+  12 cents, saturates, loses its top to the head and sits on hiss 24 dB down, and once a loop the
+  splice dips the level and ticks. It loops with no seam. No sound uses it yet.
+- `material` holds every factory sample made after the plan 4 dB apart from every other sample,
+  by the bands `similar` hears sounds by. The samples from before it are listed in
+  `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).
 - Checked by the tests `presets-quality` (each check catches a sound built to miss it and passes
   one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
   `docs/design-preset-tuning.md` and `docs/design-new-material.md`.

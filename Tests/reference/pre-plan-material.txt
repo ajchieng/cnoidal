@@ -1,0 +1,58 @@
+# The factory samples that predate docs/presets-500-plan.md, one "sample/<name>" a line. `CnoidalTool
+# material` holds every other factory sample to the plan's distinctness rule (docs/design-new-material.md):
+# it keeps 4 dB from every other sample. A sample renamed later is renamed here by hand, or the test fails.
+sample/Analog Strings
+sample/Warm Pad
+sample/Glass Pad
+sample/Shimmer
+sample/Organ Hall
+sample/Brass Ensemble
+sample/Hollow Reed
+sample/Bowed Metal
+sample/Deep Drone
+sample/Choir Aah
+sample/Choir Ooh
+sample/Vocal Mist
+sample/Choir Eeh
+sample/Choir Ehh
+sample/Choir Ohh
+sample/Bass Choir
+sample/Breath
+sample/Whisper
+sample/Air
+sample/Wind
+sample/Ocean
+sample/Rain
+sample/Vinyl
+sample/Fire
+sample/Wind Gusts
+sample/Bubbles
+sample/Night Insects
+sample/Tension Bed
+sample/Impact
+sample/Sub Drop
+sample/Riser
+sample/Reverse Swell
+sample/Metal Scrape
+sample/Braam
+sample/Felt Piano
+sample/Bell
+sample/Music Box
+sample/Kalimba
+sample/Marimba
+sample/Glass Hit
+sample/Plucked String
+sample/Kick
+sample/Kick Punch
+sample/Sub Boom
+sample/Snare
+sample/Snare Crack
+sample/Clap
+sample/Closed Hat
+sample/Open Hat
+sample/Crash
+sample/Tom Low
+sample/Tom High
+sample/Rim
+sample/Shaker
+sample/Cowbell

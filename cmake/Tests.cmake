@@ -150,6 +150,10 @@ add_test(NAME presets-similar COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> 
 add_test(NAME presets-quality  COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> quality-check)
 add_test(NAME presets-pre-plan COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> pre-plan)
 list(APPEND CNOIDAL_BANK_TESTS presets-reference presets-coverage presets-similar presets-quality presets-pre-plan)
+# Every factory sample made after the plan keeps 4 dB from every other factory sample, by the bands
+# `similar` hears sounds by (docs/design-new-material.md); the older ones are listed in
+# Tests/reference/pre-plan-material.txt.
+add_test(NAME material-apart COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> material)
 set_tests_properties(engine ${CNOIDAL_BANK_TESTS} PROPERTIES TIMEOUT 900)
 
 # The user's own presets (save, list, step, import, session). Runs in a scratch folder inside the

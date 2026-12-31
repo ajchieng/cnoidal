@@ -340,7 +340,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 55 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 56 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name

@@ -1,7 +1,12 @@
 # Design note: about 10 new wavetables and 10 new samples, made in code
 
-Written 2026-12-31 for decision 5 of `docs/presets-500-plan.md`. Nothing here is built yet.
-Read it, strike or swap any line, then say "build it".
+Written 2026-12-31 for decision 5 of `docs/presets-500-plan.md`, which the owner approved. Each
+table and sample is built just before the pack that first needs it.
+
+**Built so far:** Tape Loop (2027-01-01, for pack 1). The check is `CnoidalTool material`
+(test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
+keeps 4 dB from every other factory sample. Tables are not measured by it yet; the first new
+table (Rubber, pack 4) brings their half of the check.
 
 ## Rules for the material
 
@@ -42,7 +47,7 @@ Read it, strike or swap any line, then say "build it".
 | Bird Chirps | Several FM chirp calls with random contours, one-shot set, cut for grains | 20 Songbird, Dawn Chorus |
 | Frog and Insect | A croak (pulsed formant) and a stridulating click train | 20 Creatures |
 | Rubber Squeak | A squeak made by a stick-slip model (bowed friction at a slow pressure sweep) | 4; 14; 19 Latex Snap |
-| Tape Loop | Two seconds of drifting, saturated tone with wow, a splice click and hiss, made to loop | 1 Slowed Down; 10 Tape Workshop |
+| Tape Loop (built) | Two seconds of drifting, saturated tone with wow, a splice click and hiss, made to loop. As built: C3 (Pads), 1.96 s, wow and flutter about ±12 cents, hiss 24 dB down, the splice at 62 % of the loop | 1 Slowed Down; 10 Tape Workshop |
 | Engine | A playable engine: firing pulses at a rate the key sets, through a resonant exhaust | 20 machines |
 | Modem | Telephone and modem tones, handshake chirps and a data hiss, one-shots | 20; 11 Microsound |
 | Body Hits | Chest and thigh slaps and a snap, from filtered noise bursts over a low thump | 18 Body & Voice drums |

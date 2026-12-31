@@ -9650,6 +9650,106 @@ int prePlan (const juce::StringArray& args)
     return missing == 0 && ! quality::prePlanNames().empty() ? 0 : 1;
 }
 
+// New factory samples (docs/design-new-material.md): each one made after the plan has to sound at
+// least kNoveltyDb apart from every other factory sample, by the same 24 bands and distance that
+// `similar` hears sounds by, taken over the whole sample as it plays at its root note. The samples
+// that predate the plan are listed in Tests/reference/pre-plan-material.txt and only reported.
+// --as-new <name> holds a listed one to the rule as well, to see the check fail; --all lists the
+// older ones' nearest too; --bands prints a new one's bands beside its nearest's. Fails, too, when
+// the list is empty or names a sample that is gone.
+juce::File prePlanMaterialFile() { return juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Tests/reference/pre-plan-material.txt"); }
+
+Heard24 sampleSpectrum (const cno::SampleData& s)
+{
+    constexpr int size = 4096;
+    double power[Heard24::kBands] {};
+    std::vector<std::complex<float>> buffer ((size_t) size);
+    for (int start = 0; start == 0 || start + size <= s.numFrames; start += size)        // (one frame, padded, if shorter)
+        for (int c = 0; c < s.numChannels; ++c)
+        {
+            const float* x = s.data (c);
+            for (int i = 0; i < size; ++i)
+                buffer[(size_t) i] = { (start + i < s.numFrames ? x[start + i] : 0.0f) * (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size)), 0.0f };
+            cno::fft (buffer.data(), size, false);
+            for (int k = 1; k < size / 2; ++k)
+            {
+                const double hz = (double) k * s.sampleRate / (double) size;
+                if (hz < 40.0 || hz >= 16000.0) continue;
+                power[juce::jlimit (0, Heard24::kBands - 1, (int) (std::log2 (hz / 40.0) / std::log2 (400.0) * Heard24::kBands))] += std::norm (buffer[(size_t) k]);
+            }
+        }
+    Heard24 h;
+    double loudest = 1.0e-30;
+    for (double p : power) loudest = juce::jmax (loudest, p);
+    for (int b = 0; b < Heard24::kBands; ++b)
+        h.band[b] = (float) juce::jmax (-60.0, 10.0 * std::log10 (juce::jmax (power[b], 1.0e-30) / loudest));
+    return h;
+}
+
+int material (const juce::StringArray& args)
+{
+    std::set<juce::String> old;
+    for (const auto& line : juce::StringArray::fromLines (prePlanMaterialFile().loadFileAsString()))
+        if (const juce::String t = line.trim(); t.startsWith ("sample/"))
+            old.insert (t.fromFirstOccurrenceOf ("sample/", false, false));
+    const juce::String asNew = option (args, "--as-new");
+
+    const int n = cno::numFactorySamples();
+    std::vector<juce::String> names;
+    std::vector<Heard24> heard;
+    for (int i = 0; i < n; ++i)
+    {
+        names.push_back (cno::factorySampleInfo (i).name);
+        const auto sample = cno::buildFactorySample (i);
+        heard.push_back (sample != nullptr ? sampleSpectrum (*sample) : Heard24 {});
+    }
+
+    int problems = 0;
+    for (const auto& o : old)
+        if (std::find (names.begin(), names.end(), o) == names.end())
+        {
+            ++problems;
+            std::cout << "FAIL " << o << " is listed in " << prePlanMaterialFile().getFileName() << " and is not a factory sample" << std::endl;
+        }
+    if (old.empty())
+    {
+        ++problems;
+        std::cout << "FAIL " << prePlanMaterialFile().getFullPathName() << " lists no samples, so every one would count as new" << std::endl;
+    }
+
+    double closestOld = 1.0e9;
+    juce::String closestOldPair;
+    for (int i = 0; i < n; ++i)
+    {
+        const bool isNew = old.count (names[(size_t) i]) == 0 || names[(size_t) i] == asNew;
+        int nearest = -1;
+        double distance = 1.0e9;
+        for (int j = 0; j < n; ++j)
+            if (j != i)
+                if (const double d = spectrumDistance (heard[(size_t) i], heard[(size_t) j]); d < distance) { distance = d; nearest = j; }
+        if (nearest < 0) continue;
+        if (! isNew && old.count (names[(size_t) nearest]) > 0 && distance < closestOld)
+        {
+            closestOld = distance;
+            closestOldPair = names[(size_t) i] + " and " + names[(size_t) nearest];
+        }
+        if (! isNew && ! args.contains ("--all"))
+            continue;
+        const bool fails = isNew && distance < kNoveltyDb;
+        problems += fails ? 1 : 0;
+        std::cout << (fails ? "FAIL " : (isNew ? "ok   " : "     ")) << names[(size_t) i] << (isNew ? " (new)" : "") << ": nearest "
+                  << names[(size_t) nearest] << ", " << juce::String (distance, 2) << " dB apart"
+                  << (fails ? " (under " + juce::String (kNoveltyDb, 1) + " dB)" : juce::String()) << std::endl;
+        if (isNew && args.contains ("--bands"))              // where the two differ, to steer the new one
+            for (int b = 0; b < Heard24::kBands; ++b)
+                std::cout << "       " << juce::String (juce::roundToInt (40.0 * std::pow (400.0, (double) b / Heard24::kBands))).paddedLeft (' ', 6) << " Hz  "
+                          << juce::String (heard[(size_t) i].band[b], 1).paddedLeft (' ', 6) << juce::String (heard[(size_t) nearest].band[b], 1).paddedLeft (' ', 7) << " dB" << std::endl;
+    }
+    std::cout << n << " factory samples, " << n - (int) old.size() << " made after the plan; the closest two from before it are "
+              << closestOldPair << ", " << juce::String (closestOld, 2) << " dB apart. A new one keeps " << kNoveltyDb << " dB from every other." << std::endl;
+    return problems == 0 ? 0 : 1;
+}
+
 // The solid and polished checks (BankQuality.h) over the factory bank as a report: each sound's
 // numbers and misses, then each category's counts and spreads. The shipped sounds are only
 // reported here, never held to the limits. --pack / --category narrow it; --files <folder> adds the
@@ -12359,6 +12459,7 @@ static int run (const juce::StringArray& args)
     if (command == "similar")      return similar (args);
     if (command == "novelty")      return novelty (args);
     if (command == "pre-plan")     return prePlan (args);
+    if (command == "material")     return material (args);
     if (command == "quality")      return qualityReport (args);
     if (command == "quality-check") return qualityChecks (args);
     if (command == "audition-page") return auditionPage (args);
@@ -12368,7 +12469,7 @@ static int run (const juce::StringArray& args)
     if (command == "assist-live")  return assistLive (args);
     if (command == "assist-server") return assistServerTests (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|bank|check|state|user|edits|ui|processor|repeat|fingerprint|survey|similar|novelty|pre-plan|quality|quality-check|icon|ask|chat|ask-batch|ask-score|ask-bench|assist-check|assist-server|assist-show|assist-live ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|bank|check|state|user|edits|ui|processor|repeat|fingerprint|survey|similar|novelty|pre-plan|material|quality|quality-check|icon|ask|chat|ask-batch|ask-score|ask-bench|assist-check|assist-server|assist-show|assist-live ..." << std::endl;
     return 2;
 }
 
