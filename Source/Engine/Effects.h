@@ -347,6 +347,39 @@ struct Biquad
     void setHighShelf (float freq, float gainDb, float sr) noexcept;
 };
 
+// A state-variable filter integrated by the trapezoidal rule (A. Simper's linear trapezoidal
+// SVF), in double. Held still, it answers as the Biquad of the same name and settings does, but
+// for rounding. Its state is that of two integrators, which keeps its meaning when the settings
+// move, so a filter retuned every few samples (by a square LFO, say) does not pump energy into
+// itself as a direct-form biquad does: Vowel's formants and the EQ's mid band, both biquads, ran
+// away to infinity that way.
+struct Svf
+{
+    double a1 = 1.0, a2 = 0.0, a3 = 0.0;    // from the frequency and the damping
+    double m0 = 1.0, m1 = 0.0, m2 = 0.0;    // how much of the input, the band and the low pass make the output
+    double ic1 = 0.0, ic2 = 0.0;
+
+    void reset() noexcept { ic1 = ic2 = 0.0; }
+    float tick (float x) noexcept
+    {
+        const double v0 = x, v3 = v0 - ic2;
+        const double v1 = a1 * ic1 + a2 * v3;
+        const double v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0 * v1 - ic1;
+        ic2 = 2.0 * v2 - ic2;
+        return (float) (m0 * v0 + m1 * v1 + m2 * v2);
+    }
+    void copyCoefs (const Svf& o) noexcept { a1 = o.a1; a2 = o.a2; a3 = o.a3; m0 = o.m0; m1 = o.m1; m2 = o.m2; }
+
+    void setBandpass (float freq, float q, float sr) noexcept;              // 0 dB at the centre
+    void setPeak (float freq, float q, float gainDb, float sr) noexcept;
+    void setLowShelf (float freq, float gainDb, float sr) noexcept;
+    void setHighShelf (float freq, float gainDb, float sr) noexcept;
+
+private:
+    void tune (double g, double k) noexcept;    // g = tan (pi f / rate), k = 1 / q
+};
+
 // ---------------------------------------------------------------------------------------------
 class DistortionFx
 {
@@ -487,7 +520,7 @@ public:
     void process (float* l, float* r, int n, const float* v) noexcept;
 private:
     float sr = 48000.0f;
-    Biquad band[2][3];
+    Svf band[2][3];
 };
 
 class FilterFx
@@ -690,7 +723,7 @@ private:
     void tune (const float* v) noexcept;
     float sr = 48000.0f, env = 0.0f, makeup = 1.0f;
     double lfo = 0.0;
-    Biquad band[2][3];
+    Svf band[2][3];
     float gain[3] {};
     int stepLeft = 0;
     FxRamp mix;

@@ -96,6 +96,53 @@ void Biquad::setHighShelf (float freq, float gainDb, float sr) noexcept
 }
 
 // ---------------------------------------------------------------------------------------------
+// State-variable filter (trapezoidal). Each response is the bilinear transform of the cookbook's
+// analogue one, warped at the same frequency, so it matches the Biquad above; the shelves have
+// its slope of 1, a q of 1 / sqrt 2.
+// ---------------------------------------------------------------------------------------------
+namespace
+{
+    double warped (float freq, float sr) noexcept { return std::tan (kPi * (double) clamp (freq, 10.0f, sr * 0.49f) / (double) sr); }
+    constexpr double kShelfK = 1.41421356237309505;
+}
+
+void Svf::tune (double g, double k) noexcept
+{
+    a1 = 1.0 / (1.0 + g * (g + k));
+    a2 = g * a1;
+    a3 = g * a2;
+}
+
+void Svf::setBandpass (float freq, float q, float sr) noexcept
+{
+    const double k = 1.0 / std::max ((double) q, 0.05);
+    tune (warped (freq, sr), k);
+    m0 = 0.0; m1 = k; m2 = 0.0;
+}
+
+void Svf::setPeak (float freq, float q, float gainDb, float sr) noexcept
+{
+    const double A = std::pow (10.0, (double) gainDb / 40.0);
+    const double k = 1.0 / (std::max ((double) q, 0.05) * A);
+    tune (warped (freq, sr), k);
+    m0 = 1.0; m1 = k * (A * A - 1.0); m2 = 0.0;
+}
+
+void Svf::setLowShelf (float freq, float gainDb, float sr) noexcept
+{
+    const double A = std::pow (10.0, (double) gainDb / 40.0);
+    tune (warped (freq, sr) / std::sqrt (A), kShelfK);
+    m0 = 1.0; m1 = kShelfK * (A - 1.0); m2 = A * A - 1.0;
+}
+
+void Svf::setHighShelf (float freq, float gainDb, float sr) noexcept
+{
+    const double A = std::pow (10.0, (double) gainDb / 40.0);
+    tune (warped (freq, sr) * std::sqrt (A), kShelfK);
+    m0 = A * A; m1 = kShelfK * (1.0 - A) * A; m2 = 1.0 - A * A;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Distortion - nine shapers. The analogue-style ones run 2x oversampled; the dry signal is mixed
 // in at the oversampled rate so dry and wet stay phase-aligned at any mix setting.
 // ---------------------------------------------------------------------------------------------
@@ -859,7 +906,8 @@ void ReverbFx::process (float* l, float* r, int n, const float* v) noexcept
 }
 
 // ---------------------------------------------------------------------------------------------
-// EQ - low shelf, parametric mid, high shelf.
+// EQ - low shelf, parametric mid, high shelf. State-variable filters, so that the mid band can be
+// swept by a fast LFO (as biquads, it ran away).
 // ---------------------------------------------------------------------------------------------
 void EqFx::reset() noexcept
 {
