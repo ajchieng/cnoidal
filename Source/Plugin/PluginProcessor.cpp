@@ -649,11 +649,46 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 void CnoidalProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     keysToAudio.read (keysToAudio.getNumReady());               // clicked notes are not played while bypassed
+
+    // The engine keeps the pedal, the bend and the wheel through its reset (the player's hands have
+    // not moved), so what they do while it is bypassed is passed on to it, and nothing else: a
+    // pedal let go here would sustain every note after the bypass, and a bend let go bend them.
+    int numEvents = 0;
+    for (const auto meta : midi)
+    {
+        if (meta.numBytes > 3 || numEvents >= kMaxEvents)
+            continue;
+        const auto msg = meta.getMessage();
+        const bool wheel = msg.isController() && msg.getControllerNumber() == 1 && ControllerMap::shared().paramFor (1) < 0;   // (not one learned for a parameter)
+        if (! (msg.isPitchWheel() || wheel || msg.isSustainPedalOn() || msg.isSustainPedalOff()))
+            continue;
+        auto& e = events[(size_t) numEvents++];
+        e = {};
+        e.channel = (uint8_t) juce::jlimit (0, 15, msg.getChannel() - 1);
+        if (msg.isPitchWheel())
+        {
+            const int w = msg.getPitchWheelValue() - 8192;
+            e.type = cno::Event::PitchBend;
+            e.value = w >= 0 ? (float) w / 8191.0f : (float) w / 8192.0f;
+        }
+        else
+        {
+            e.type = cno::Event::Controller;
+            e.number = (uint8_t) msg.getControllerNumber();
+            e.value = (float) msg.getControllerValue() / 127.0f;
+        }
+    }
     midi.clear();
     buffer.clear();
     // Nothing is left over when the bypass ends: no hanging note, and no delay or reverb tail from
     // before it either (the engine does not run in between, so its echoes would wait there).
     synth->requestReset();
+    if (numEvents > 0)
+    {
+        cno::Transport still;
+        still.bpm = hostTempoSeen ? lastBpm : (double) ownTempo.load (std::memory_order_relaxed);
+        synth->process (scratch.data(), scratch.data() + scratchSize, 0, events.data(), numEvents, still);
+    }
     cpuLoad.store (0.0f, std::memory_order_relaxed);
 }
 

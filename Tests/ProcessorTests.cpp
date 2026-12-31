@@ -2863,6 +2863,40 @@ void bypassClearsTails()
     expect (playing > 1.0e-3f && back >= 0.0f && back < 3.0e-3f, "after a bypass that began mid-note the old reverb tail is gone (peak " + juce::String (back) + ")");
 }
 
+// The sustain pedal across a bypass: held down when the bypass begins, it still sustains the notes
+// after it (the engine's reset keeps it, as the player's foot has not moved); let go while the
+// bypass lasts, it no longer does (what it does meanwhile still reaches the engine).
+void bypassFollowsPedal()
+{
+    for (const bool letGo : { false, true })
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        rig.proc.setValue (cno::envParam (0, cno::EnvP::Release), 0.01f);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+        rig.block (midi);
+        for (int b = 0; b < 10; ++b)
+        {
+            juce::MidiBuffer during;
+            if (letGo && b == 5) during.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 3);
+            rig.buffer.clear();
+            rig.proc.processBlockBypassed (rig.buffer, during);
+        }
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+        const float playing = juce::jmax (rig.block (midi), rig.run (10));
+        midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        rig.block (midi);
+        rig.run (200);                                                          // two seconds
+        const float after = rig.run (5);
+        if (letGo)
+            expect (playing > 1.0e-3f && after < 1.0e-4f, "a pedal let go during a bypass no longer sustains the notes after it (level " + juce::String (after) + ")");
+        else
+            expect (playing > 1.0e-3f && after > 0.3f * playing, "a pedal held down through a bypass still sustains the notes after it (level " + juce::String (after)
+                        + " two seconds after the key came up, against " + juce::String (playing) + ")");
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // An effect switched on from outside the rack (by the host's automation, a learned controller)
 // joins the rack where the usual order puts it, if there is room. In 1.2 every effect was always
@@ -3641,6 +3675,7 @@ const Case cases[] = {
     { "editor-saved-size",     editorOpensAtSavedSize, nullptr },
     { "lying-wav-headers",     lyingWavHeaders,        nullptr },
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
+    { "bypass-follows-pedal",  bypassFollowsPedal,     nullptr },
     { "controllers-and-automation", controllersAndAutomation, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
