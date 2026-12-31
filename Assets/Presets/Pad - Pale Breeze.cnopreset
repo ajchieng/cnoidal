@@ -1,11 +1,11 @@
 {
   "cnoidal": 1,
-  "name": "Frozen Piano",
+  "name": "Pale Breeze",
   "author": "Cnoidal",
-  "category": "Texture",
-  "notes": "One moment of a piano note, held still and smeared into a pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.",
+  "category": "Pad",
+  "notes": "A hollow, breathy pad with a soft, pure tone an octave above. Vibrato fades in. M1 upper tone, M2 tone, M3 space.",
   "params": {
-    "master_volume": 9.300000000000001,
+    "master_volume": 4.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -74,12 +74,12 @@
     "mb_mid": 0.0,
     "mb_high": 0.0,
     "mb_out": 0.0,
-    "chorus_on": false,
+    "chorus_on": true,
     "chorus_rate": 0.6,
     "chorus_depth": 0.5,
     "chorus_delay": 8.0,
     "chorus_fb": 0.1,
-    "chorus_mix": 0.5,
+    "chorus_mix": 0.25,
     "flanger_on": false,
     "flanger_rate": 0.25,
     "flanger_depth": 0.6,
@@ -103,14 +103,14 @@
     "delay_highcut": 8000.0,
     "delay_mix": 0.3,
     "reverb_on": true,
-    "reverb_size": 0.95,
-    "reverb_decay": 9.0,
+    "reverb_size": 0.6,
+    "reverb_decay": 3.0,
     "reverb_predelay": 10.0,
-    "reverb_damp": 0.4,
+    "reverb_damp": 0.5,
     "reverb_lowcut": 100.0,
     "reverb_highcut": 12000.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.5,
+    "reverb_mix": 0.3,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -133,14 +133,14 @@
     "hyper_dimension": 0.0,
     "hyper_mix": 0.4,
     "oscA_on": true,
-    "oscA_type": "Granular",
+    "oscA_type": "Sample",
     "oscA_level": 0.8,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
     "oscA_fine": 0.0,
     "oscA_coarse": 0.0,
-    "oscA_pos": 0.08,
+    "oscA_pos": 0.0,
     "oscA_warp_mode": "Off",
     "oscA_warp": 0.0,
     "oscA_xmod_mode": "Off",
@@ -154,30 +154,30 @@
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
     "oscA_keytrack": true,
-    "oscA_smp_loop": "One Shot",
+    "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,
     "oscA_smp_loop_end": 1.0,
     "oscA_smp_xfade": 0.1,
     "oscA_smp_reverse": false,
-    "oscA_smp_root": 60,
-    "oscA_grn_size": 0.35,
-    "oscA_grn_density": 22.0,
-    "oscA_grn_spray": 0.12,
+    "oscA_smp_root": 48,
+    "oscA_grn_size": 0.12,
+    "oscA_grn_density": 25.0,
+    "oscA_grn_spray": 0.1,
     "oscA_grn_pitch_rand": 0.0,
-    "oscA_grn_speed": 0.02,
+    "oscA_grn_speed": 0.0,
     "oscA_grn_shape": 0.5,
-    "oscA_grn_width": 0.9,
+    "oscA_grn_width": 0.5,
     "oscA_grn_reverse": 0.0,
     "oscA_direct": false,
-    "oscB_on": false,
+    "oscB_on": true,
     "oscB_type": "Wavetable",
-    "oscB_level": 0.8,
+    "oscB_level": 0.45,
     "oscB_pan": 0.0,
-    "oscB_octave": 0,
+    "oscB_octave": 1,
     "oscB_semi": 0,
     "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
-    "oscB_pos": 0.0,
+    "oscB_pos": 0.5,
     "oscB_warp_mode": "Off",
     "oscB_warp": 0.0,
     "oscB_xmod_mode": "Off",
@@ -243,10 +243,10 @@
     "oscC_grn_width": 0.5,
     "oscC_grn_reverse": 0.0,
     "oscC_direct": false,
-    "flt1_on": false,
-    "flt1_type": "LP 24",
-    "flt1_cutoff": 2000.0,
-    "flt1_res": 0.15,
+    "flt1_on": true,
+    "flt1_type": "LP 12",
+    "flt1_cutoff": 3000.0,
+    "flt1_res": 0.1,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
     "flt1_keytrack": 0.0,
@@ -264,11 +264,11 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.5,
+    "env1_attack": 0.4,
     "env1_hold": 0.0,
     "env1_decay": 1.0,
     "env1_sustain": 1.0,
-    "env1_release": 4.0,
+    "env1_release": 1.4,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
     "env1_rel_curve": -0.45,
@@ -300,10 +300,10 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": false,
-    "lfo1_rate": 0.05,
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
-    "lfo1_mode": "Free",
+    "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
     "lfo1_delay": 0.0,
     "lfo1_fade": 0.0,
@@ -318,13 +318,13 @@
     "lfo2_fade": 0.0,
     "lfo2_smooth": 0.0,
     "lfo3_type": "Shape",
-    "lfo3_sync": true,
-    "lfo3_rate": 2.0,
+    "lfo3_sync": false,
+    "lfo3_rate": 4.6,
     "lfo3_div": "1/4",
     "lfo3_mode": "Trigger",
     "lfo3_phase": 0.0,
-    "lfo3_delay": 0.0,
-    "lfo3_fade": 0.0,
+    "lfo3_delay": 0.8,
+    "lfo3_fade": 1.0,
     "lfo3_smooth": 0.0,
     "lfo4_type": "Shape",
     "lfo4_sync": true,
@@ -447,33 +447,68 @@
   },
   "mod": [
     {
-      "src": "lfo1",
-      "dst": "oscA_pos",
-      "amt": 0.04,
-      "bi": true
-    },
-    {
       "src": "macro1",
-      "dst": "oscA_pos",
-      "amt": 0.5
+      "dst": "oscB_level",
+      "amt": 0.35
     },
     {
       "src": "macro2",
-      "dst": "oscA_grn_size",
-      "amt": 0.25
+      "dst": "flt1_cutoff",
+      "amt": 0.200686
     },
     {
       "src": "macro3",
-      "dst": "oscA_grn_spray",
-      "amt": 0.5
+      "dst": "reverb_mix",
+      "amt": 0.4
     },
     {
-      "src": "macro4",
-      "dst": "reverb_decay",
-      "amt": 0.2
+      "src": "lfo3",
+      "dst": "oscA_fine",
+      "amt": 0.03,
+      "bi": true
+    },
+    {
+      "src": "lfo3",
+      "dst": "oscB_fine",
+      "amt": 0.03,
+      "bi": true
     }
   ],
   "lfo": [
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
     [
       [
         0.0,
@@ -498,40 +533,6 @@
       [
         1.0,
         0.5,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
         0.0
       ]
     ],
@@ -579,10 +580,10 @@
   "osc": [
     {
       "table": "factory:Basic Shapes",
-      "sample": "factory:Felt Piano"
+      "sample": "factory:Hollow Reed"
     },
     {
-      "table": "factory:Basic Shapes",
+      "table": "factory:Flute",
       "sample": "factory:Analog Strings"
     },
     {
@@ -591,10 +592,10 @@
     }
   ],
   "macros": [
-    "POSITION",
-    "SIZE",
-    "SCATTER",
+    "UPPER",
+    "TONE",
     "SPACE",
+    "MACRO 4",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

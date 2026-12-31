@@ -120,11 +120,13 @@ saved project loads as before.
   pack Core. A preset can carry a pack and tags; neither is written when empty, so existing
   presets and projects are unchanged byte for byte.
 - The plug-in carries the factory bank as one compressed file of about 300 KB, read when the
-  preset list is first needed, in place of a file per preset (5.9 MB for the 511 sounds). The browser's drawings
+  preset list is first needed, in place of a file per preset (5.9 MB for the 510 sounds). The browser's drawings
   of each sound's wave come with it, so nothing has to be worked out when the browser opens.
 - ASK no longer reads the whole factory bank in the fixed part of every request. For a new
   sound it is offered the 30 factory sounds that share the most words with the request, plus
-  Init. The fixed part it reads once after START is about 4,000 tokens shorter, and no longer
+  Init. A word a musician uses for a category counts for it: "piano" and "organ" for Keys,
+  "violin" for Strings, "kick" for Drums, "mallet" for Bells, "stab" for Chords (until
+  2026-12-31 these words matched no category, though they were meant to). The fixed part it reads once after START is about 4,000 tokens shorter, and no longer
   grows with the bank (it would have reached about 30,000). A new sound no longer keeps the pack
   and tags of the factory sound it began as, and can be filed under the new categories Chords
   and Cinematic.
@@ -138,10 +140,38 @@ saved project loads as before.
   they are for; the browser's packs and search with a scripted mouse; ASK's shortlist with
   scripted replies. ASK has not been tried with the real model since.
 
-353 new factory sounds, 511 in all, in twelve new packs: Core II, Low End, Club & Heavy,
+353 new factory sounds, 510 in all, in twelve new packs: Core II, Low End, Club & Heavy,
 Euphoria & Neon, Dust, Struck & Bells, Ambient, Cinema, Motion & Arps, Hip-Hop & R&B, Leads &
-Expressive and Drums & Lab. The 158 sounds before them are unchanged and form the pack Core.
-The manual's Presets section says what each pack holds.
+Expressive and Drums & Lab. Of the 158 sounds before them, 157 form the pack Core. The Keys
+sound Felt Piano is gone: listened to, it did not sound like a felt piano. The Felt Piano sample
+stays, and so do the sounds made from it. The manual's Presets section says what each pack
+holds.
+
+Thirty-six sounds, 33 of them in Core, no longer promise a real instrument they are not made
+from. Each was a synth patch, or made from a sample that does not sound like the instrument,
+named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,
+vibraphone, flute, clarinet or guitar. They have new names, notes and macro labels, and most have a new
+category, so Keys, Strings and Brass now hold only sounds made from a sample of their
+instrument (Music Box, Tape Music Box, Analog Strings, Brass Section). They play as before.
+Eight were levelled again, because a sound is levelled by how its category is played: Singing
+Line 1.4 dB, Fanfare 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
+and Quick Pick 0.5 and Brittle Pluck 1.1 dB quieter. A project or preset saved with one of them
+loads unchanged and keeps the name it was saved under.
+
+- Keys to Chords: Tine Piano is now Barking Chords, FM Tines Glassy FM, Reed Keys Driven
+  Tremolo, Digital Keys Digital Glint, Drawbar Organ Spinning Chords, House Organ House Knock,
+  Chapel Pipes Chapel Air and Dream Keys Dream Chords. Keys to Pluck: Funk Clav is Funk Quack
+  and Harpsichord Brittle Pluck.
+- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab and
+  Fanfare keep their names. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
+  Distance.
+- Strings to Pad: Ensemble Strings is Seventies Ensemble, Slow Bow Late Vibrato, Tremolo Strings
+  Nervous Tremolo, Cinema Strings Scoring Stage and Silk Strings Silk Drift. Pizzicato is the
+  Pluck Quick Pick and Solo Bow the Lead Singing Line.
+- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Pulsing
+  Mallet, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck and String
+  Theory Fading Partials. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
+  Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
 
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
   and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
@@ -299,7 +329,7 @@ The synth is now called Cnoidal. It was called Soliton before.
   itself.
 
 Five factory presets have new names, so that none is named after another company's
-instrument: Solina is now Ensemble Strings, Clavinet is Funk Clav, 808 Long is Boom Bass, Kick
+instrument: Solina is now Seventies Ensemble, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
 808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
 saved with one of them loads unchanged and keeps the name it was saved under.
 
@@ -411,7 +441,7 @@ in any part of the spectrum that matters.
   and 4x (white noise 3 dB quieter at 2x and 6 dB at 4x, brown noise's corner moving from
   164 Hz up to 609 Hz), so changing QUALITY or the project's sample rate changed the balance of
   any sound with noise in it. Each type keeps the level it had at 2x, the default, and pink,
-  brown, blue and crackle get back the colour they were designed with. Karplus String, Clap,
+  brown, blue and crackle get back the colour they were designed with. Comb Pluck, Clap,
   Snare Tight, Hat Closed, Hat Open, Radio Static, Noise Sweep, Downlifter and Impact change.
 - An envelope or LFO on a wavetable's POSITION now sweeps smoothly through the frames; it used to
   move in steps, with a jump at each new frame. Moving AM or RM depth no longer makes zipper
@@ -446,7 +476,7 @@ in any part of the spectrum that matters.
   longer builds a table on the audio thread.
 - The factory presets these changes moved are levelled again, as the whole bank is: Acid Arp
   is 1.3 dB louder (the steps in its wavetable sweep made peaks that held it down), Hat Closed
-  1.5 dB, Hat Open 1.1, Karplus String 0.9 and Radio Static 0.6 dB louder, Clap 1.9 dB and Snare
+  1.5 dB, Hat Open 1.1, Comb Pluck 0.9 and Radio Static 0.6 dB louder, Clap 1.9 dB and Snare
   Tight 0.8 dB quieter, and Gamelan, Riser, Laser Zap and Noise Sweep move by 0.3 dB or less.
 - Sounds with noise, and samples and wavetables near a switch point, need a little more
   processing: the whole factory bank takes about 2% longer to render.
@@ -510,14 +540,14 @@ were fixed. Your own presets and saved projects are not changed.
   Crash 3.6 dB and Ice Bells 3.3 dB quieter; Kick Boom 3.8 dB and Fat Mini 2.1 dB louder. Crash
   used to sound about 9 dB louder than Kick Boom, and now about 2 dB. Sounds made on the ASK
   page are levelled the same way.
-- Karplus String plays one string instead of two: its pluck is the same burst of noise on both
+- Comb Pluck plays one string instead of two: its pluck is the same burst of noise on both
   sides. It sounded hollow in mono, because the two strings partly cancelled.
 - Dirt Saw, Reese Engine and Wobble Bass keep their unison narrower, so their low end holds up
-  in mono. The octave-down layers of Rave Drive, Big 80s Brass, Dark Matter, Evolving Tables,
-  Cinema Strings, Slow Bow, Wind Tunnel and Monks are narrower for the same reason, as is Dark
+  in mono. The octave-down layers of Rave Drive, Stadium Saws, Dark Matter, Evolving Tables,
+  Scoring Stage, Late Vibrato, Wind Tunnel and Monks are narrower for the same reason, as is Dark
   Matter's brown noise.
-- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, FM Tines
-  and Reed Keys start every note at the same point of the wave, so each note hits the same way.
+- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
+  and Driven Tremolo start every note at the same point of the wave, so each note hits the same way.
   Before, their oscillators started at random points and the attack changed from note to note.
   The other basses already worked this way.
 
@@ -543,7 +573,7 @@ The reverb is rebuilt. Presets and saved projects that use it will sound somewha
   less; the largest moves are Granular Cloud 2.2 dB louder and Whistler 1.9 dB quieter.
 
 Fixes from a third read of the whole code (2026-12-29). Five factory presets were levelled again:
-Digi Pluck 0.7 dB quieter, Laser Zap 0.5 dB louder, Liquid 0.2 dB louder, Tine Piano and Acid
+Digi Pluck 0.7 dB quieter, Laser Zap 0.5 dB louder, Liquid 0.2 dB louder, Barking Chords and Acid
 Arp 0.1 dB quieter. Broken Gate's M1 now smooths the gate; it did nothing. Other factory sounds
 measure as before, within 0.2 dB.
 

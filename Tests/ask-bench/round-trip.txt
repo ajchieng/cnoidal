@@ -54,23 +54,23 @@ Cluster Chime | clangy chime hits that shimmer as they ring
 FM Bell | A clear FM bell: bright when struck, pure as it rings.
 FM Bell | clean bright bell
 FM Bell | a pure, clear bell that's bright on the hit and mellows as it rings
-Vibes | A vibraphone with its motor running.
-Vibes | vibraphone with tremolo
-Vibes | jazzy vibes with that wobbling motor sound
+Pulsing Mallet | A vibraphone with its motor running.
+Pulsing Mallet | vibraphone with tremolo
+Pulsing Mallet | jazzy vibes with that wobbling motor sound
 
 # Brass
-Soft Horns | Warm, distant horns with a slow breath of an attack.
-Soft Horns | mellow horns, slow attack
-Soft Horns | soft, far-away horn section that breathes in
+Warm Distance | Warm, distant horns with a slow breath of an attack.
+Warm Distance | mellow horns, slow attack
+Warm Distance | soft, far-away horn section that breathes in
 Brass Section | A sampled brass ensemble reinforced with a brass wavetable.
 Brass Section | big brass section
 Brass Section | full brass ensemble for stabs and swells
 Fanfare | Bright trumpets whose tone opens with each note.
 Fanfare | bright trumpet fanfare
 Fanfare | heroic trumpets that brighten as each note starts
-Poly Brass | The classic analogue synth brass.
-Poly Brass | 80s analog synth brass
-Poly Brass | old-school poly synth brass, warm and punchy
+Poly Punch | The classic analogue synth brass.
+Poly Punch | 80s analog synth brass
+Poly Punch | old-school poly synth brass, warm and punchy
 
 # Chords
 Supersaw Stab | A trance chord stab of seven detuned saws, punchy at the front and wide behind.
@@ -123,18 +123,18 @@ Underwater | bubbly underwater effect
 Underwater | rising bubbles like coming up to the surface of water
 
 # Keys
-FM Tines | The glassy digital electric piano of the eighties.
-FM Tines | glassy 80s electric piano
-FM Tines | bright digital e-piano for ballads
-Chapel Pipes | A pipe organ of soft flue pipes with a little chiff when you play hard.
-Chapel Pipes | soft church organ
-Chapel Pipes | gentle pipe organ with a breathy attack
-Tine Piano | An electric piano that barks when you dig in.
-Tine Piano | electric piano that growls when you play hard
-Tine Piano | warm tine e-piano with some bark
-Funk Clav | A funky, nasal clav.
-Funk Clav | funky clavinet for a groove
-Funk Clav | nasal plucky keys for funk riffs
+Glassy FM | The glassy digital electric piano of the eighties.
+Glassy FM | glassy 80s electric piano
+Glassy FM | bright digital e-piano for ballads
+Chapel Air | A pipe organ of soft flue pipes with a little chiff when you play hard.
+Chapel Air | soft church organ
+Chapel Air | gentle pipe organ with a breathy attack
+Barking Chords | An electric piano that barks when you dig in.
+Barking Chords | electric piano that growls when you play hard
+Barking Chords | warm tine e-piano with some bark
+Funk Quack | A funky, nasal clav.
+Funk Quack | funky clavinet for a groove
+Funk Quack | nasal plucky keys for funk riffs
 
 # Lead
 Sync Sweep | A hard-sync lead that sweeps down as each note sounds.
@@ -146,9 +146,9 @@ Overtone Lead | droning voice with a whistling overtone on top
 Soft Pulse | A mellow, rounded square lead that also plays chords.
 Soft Pulse | mellow square lead
 Soft Pulse | soft round square wave lead, not harsh
-Reed Lead | A woody lead of clarinet and double-reed tones with breath in it.
-Reed Lead | breathy clarinet-like lead
-Reed Lead | woodwind-ish reedy lead for melodies
+Woody Lead | A woody lead of clarinet and double-reed tones with breath in it.
+Woody Lead | breathy clarinet-like lead
+Woody Lead | woodwind-ish reedy lead for melodies
 
 # Pad
 Bloom Pad | Odd harmonics bloom on the left and even ones on the right, through two filters set halfway between serial and parallel.
@@ -193,23 +193,23 @@ Sample Hold Filter | random sample and hold filter
 Sample Hold Filter | bleepy random resonant filter steps, old sci-fi computer style
 
 # Strings
-Ensemble Strings | Saws through a thick triple chorus: the seventies string ensemble.
-Ensemble Strings | 70s string ensemble
-Ensemble Strings | lush chorused string machine
-Silk Strings | A slow, dark ensemble of sampled strings and pulse waves whose widths drift, thinned by a high-pass ladder; it fades in and lingers.
-Silk Strings | slow dark strings that fade in
-Silk Strings | soft string ensemble with a slow attack and long release
+Seventies Ensemble | Saws through a thick triple chorus: the seventies string ensemble.
+Seventies Ensemble | 70s string ensemble
+Seventies Ensemble | lush chorused string machine
+Silk Drift | A slow, dark ensemble of sampled strings and pulse waves whose widths drift, thinned by a high-pass ladder; it fades in and lingers.
+Silk Drift | slow dark strings that fade in
+Silk Drift | soft string ensemble with a slow attack and long release
 Analog Strings | A sampled string machine with its ensemble chorus.
 Analog Strings | vintage string machine
 Analog Strings | retro string synth for chord pads
-Cinema Strings | A full section over three octaves in a scoring stage.
-Cinema Strings | big orchestral strings
-Cinema Strings | full film score string section
+Scoring Stage | A full section over three octaves in a scoring stage.
+Scoring Stage | big orchestral strings
+Scoring Stage | full film score string section
 
 # Texture
-Frozen Piano | One moment of a piano note, held still and smeared into a pad.
-Frozen Piano | frozen piano texture
-Frozen Piano | a piano note stretched into an endless pad
+Frozen Moment | One moment of a piano note, held still and smeared into a pad.
+Frozen Moment | frozen piano texture
+Frozen Moment | a piano note stretched into an endless pad
 Abyss | A very low drone that shifts slowly, for tension that never resolves.
 Abyss | deep dark drone
 Abyss | low rumbling drone that slowly changes, very tense

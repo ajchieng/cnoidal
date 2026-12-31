@@ -728,14 +728,14 @@ and whose tags say techno. Clicking a preset loads it at once so you can play it
 CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
-**The factory sounds.** 511 sounds in 13 packs. Every sound outside Core also carries tags: its
+**The factory sounds.** 510 sounds in 13 packs. Every sound outside Core also carries tags: its
 genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
 the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
 lists those sounds.
 
 | Pack | Sounds | What is in it |
 | --- | --- | --- |
-| Core | 158 | The first sounds, in every category |
+| Core | 157 | The first sounds, in every category |
 | Core II | 46 | More of every category |
 | Low End | 47 | Subs, booms, analog mono and FM basses, a bass sequence |
 | Club & Heavy | 19 | House, techno and garage chords, drum and bass and dubstep leads, growling basses |

@@ -19,7 +19,7 @@ void addSynthSounds (Bank& b)
         .filter (0, FT::LP24, 400.0f, 0.15f)
         .macro (0, "CUTOFF", 0.6f).mod (M::Macro1, cut (0), oct (5.5f));
 
-    b.add ("Templates", "Basic Sampler", "A sampled piano with nothing added. Pick another sample from the menu above the display.")
+    b.add ("Templates", "Basic Sampler", "One sample with nothing added. Pick another from the menu above the display.")
         .sample (A, "Felt Piano")
         .env (0, 0.001f, 1.5f, 1.0f, 0.35f);
 
@@ -192,7 +192,7 @@ void addSynthSounds (Bank& b)
         .macro (0, "PULSE").mod (M::Macro1, pos (A), 0.5f)
         .macro (1, "CRUSH").mod (M::Macro2, pid::DistMix, 0.8f);
 
-    b.add ("Bass", "Garage Donk", "A short, hollow FM organ bass. M1 makes the knock harder, M2 lengthens it.")
+    b.add ("Bass", "Garage Donk", "A short, hollow FM bass with a knock. M1 makes the knock harder, M2 lengthens it.")
         .wave (A, "FM 2-1", 0.12f).phase (A, 0.0f, 0.0f)
         .sub (SubShape::Sine, 0, 0.6f)
         .env (1, 0.001f, 0.14f, 0.0f, 0.1f).mod (M::Env2, pos (A), 0.4f)
@@ -387,7 +387,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "SPACE").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .autoVibrato (25.0f, 5.6f, 0.15f, 0.5f).wheelVibrato (30.0f, 6.0f);
 
-    b.add ("Lead", "Shredder", "A high-gain lead in the spirit of a distorted guitar. M1 gain, M2 tone, M3 echo. Mod wheel adds wide vibrato.")
+    b.add ("Lead", "Shredder", "A high-gain, screaming lead. M1 gain, M2 tone, M3 echo. Mod wheel adds wide vibrato.")
         .wave (A, "Resonant Saw", 0.62f)
         .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, 0, 0, -9.0f)
         .filter (0, FT::LP24, 2600.0f, 0.2f, 0.5f, 0.5f)
@@ -428,7 +428,7 @@ void addSynthSounds (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayFb, 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Pluck", "String Theory", "A wavetable pluck whose overtones die away like a real string. M1 damps it, M2 chorus, M3 space.")
+    b.add ("Pluck", "Fading Partials", "A wavetable pluck whose overtones die away one after another. M1 damps it, M2 chorus, M3 space.")
         .wave (A, "Pluck Decay", 0.85f).phase (A, 0.0f, 0.0f)
         .env (1, 0.0f, 0.9f, 0.0f, 0.5f).envShape (1, 0.0f, -0.5f, -0.45f).mod (M::Env2, pos (A), -0.85f)
         .env (0, 0.001f, 1.6f, 0.0f, 0.5f)
@@ -511,7 +511,7 @@ void addSynthSounds (Bank& b)
         .macro (0, "CRUSH").mod (M::Macro1, pos (A), 0.5f)
         .macro (1, "ECHO").mod (M::Macro2, pid::DelayFb, 0.3f);
 
-    b.add ("Pluck", "Karplus String", "A physically modelled string: a burst of noise ringing in a tuned comb filter. M1 damps the string, M2 changes the pick, M3 room.")
+    b.add ("Pluck", "Comb Pluck", "A burst of noise ringing in a tuned comb filter, the way physical models pluck. M1 damps it, M2 colours the burst, M3 room.")
         .off (A)
         .noise (NoiseType::White, 0.0f, -0.3f, false, 0.0f)                         // one burst for both sides, so the string is not two strings
         .env (1, 0.0f, 0.012f, 0.0f, 0.012f).envShape (1, 0.0f, 0.0f, 0.0f).modUni (M::Env2, pid::NoiseLevel, 1.0f)
@@ -522,13 +522,13 @@ void addSynthSounds (Bank& b)
         .voices (10)
         .reverb (0.18f, 1.8f)
         .macro (0, "DAMP").mod (M::Macro1, morphOf (0), 0.5f)
-        .macro (1, "PICK").mod (M::Macro2, pid::NoiseColor, -0.7f)
+        .macro (1, "BURST").mod (M::Macro2, pid::NoiseColor, -0.7f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
     // =========================================================================================
     // Keys
     // =========================================================================================
-    b.add ("Keys", "Tine Piano", "An electric piano that barks when you dig in. M1 bark, M2 tremolo, M3 chorus, M4 room.")
+    b.add ("Chords", "Barking Chords", "Warm, round chords that bark when you dig in, with a slow stereo tremolo. M1 bark, M2 tremolo, M3 chorus, M4 room.")
         .wave (A, "Electric Piano", 0.25f).phase (A, 0.0f, 0.0f)
         .env (1, 0.001f, 0.5f, 0.0f, 0.3f).mod (M::Env2, pos (A), 0.3f)
         .mod (M::Velocity, pos (A), 0.3f)
@@ -541,7 +541,7 @@ void addSynthSounds (Bank& b)
         .macro (2, "CHORUS", 0.5f).mod (M::Macro3, pid::ChorusMix, 0.6f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "FM Tines", "The glassy digital electric piano of the eighties. Play harder for more tine. M1 tine, M2 chorus, M3 room.")
+    b.add ("Chords", "Glassy FM", "Glassy FM chords in the eighties manner: a sine bent by another far above it, so each chord starts with a bright shine. Play harder for more shine. M1 shine, M2 chorus, M3 room.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 3, 9, 69.0f).phase (B, 0.0f, 0.0f)
         .wave (C, "FM 1-1", 0.1f, 0.6f).phase (C, 0.0f, 0.0f)
@@ -551,34 +551,23 @@ void addSynthSounds (Bank& b)
         .env (0, 0.001f, 3.0f, 0.0f, 0.4f)
         .velocity (0.65f)
         .chorus (0.35f, 0.45f, 0.4f).reverb (0.18f, 1.8f)
-        .macro (0, "TINE").mod (M::Macro1, xmodOf (A), 0.15f)
+        .macro (0, "SHINE").mod (M::Macro1, xmodOf (A), 0.15f)
         .macro (1, "CHORUS").mod (M::Macro2, pid::ChorusMix, 0.4f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "Felt Piano", "A soft, close felt piano that opens up when you play harder. M1 tone, M2 tape wobble, M3 space.")
-        .sample (A, "Felt Piano")
-        .filter (0, FT::LP12, 2200.0f, 0.05f, 0.0f, 0.6f)
-        .mod (M::Velocity, cut (0), oct (2.0f))
-        .env (0, 0.001f, 4.0f, 0.0f, 0.45f)
-        .velocity (0.75f)
-        .chorus (0.0f, 0.35f, 0.6f, 12.0f).reverb (0.24f, 2.4f, 0.55f, 0.6f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), oct (2.0f))
-        .macro (1, "TAPE").mod (M::Macro2, pid::ChorusMix, 0.45f)
-        .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
-
-    b.add ("Keys", "Drawbar Organ", "A tonewheel organ with a percussive third harmonic. M1 switches the rotary speaker to fast, M2 pulls out more drawbars, M3 percussion, M4 drive.")
+    b.add ("Chords", "Spinning Chords", "Steady, buzzing chords with a percussive click on the third harmonic and a chorus that spins like a rotating speaker. M1 spins it fast, M2 adds upper harmonics, M3 click, M4 drive.")
         .wave (A, "Organ", 0.4f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 7)
         .env (1, 0.0f, 0.18f, 0.0f, 0.1f).modUni (M::Env2, level (B), 0.7f, M::Macro3)
         .env (0, 0.003f, 0.1f, 1.0f, 0.05f)
         .velocity (0.0f)
         .dist (DistType::Tube, 0.15f, 0.5f).chorus (0.5f, 0.8f, 0.35f, 6.0f).reverb (0.14f, 1.4f)
-        .macro (0, "ROTARY").mod (M::Macro1, pid::ChorusRate, 0.337f)
-        .macro (1, "DRAWBARS").mod (M::Macro2, pos (A), 0.5f)
-        .macro (2, "PERC", 0.6f)
+        .macro (0, "SPIN").mod (M::Macro1, pid::ChorusRate, 0.337f)
+        .macro (1, "UPPER").mod (M::Macro2, pos (A), 0.5f)
+        .macro (2, "CLICK", 0.6f)
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.5f);
 
-    b.add ("Keys", "Funk Clav", "A funky, nasal clav. Play harder for more quack. M1 wah, M2 phaser, M3 mute.")
+    b.add ("Pluck", "Funk Quack", "A funky, nasal pulse through a band-pass, for riffs and comping. Play harder for more quack. M1 wah, M2 phaser, M3 mute.")
         .wave (A, "Pulse Width", 0.7f).phase (A, 0.0f, 0.0f)
         .filter (0, FT::BP12, 900.0f, 0.3f, 0.3f, 0.7f)
         .env (1, 0.001f, 0.25f, 0.1f, 0.1f).mod (M::Env2, cut (0), oct (2.2f))
@@ -597,7 +586,7 @@ void addSynthSounds (Bank& b)
         .macro (0, "ECHO").mod (M::Macro1, pid::DelayMix, 0.3f)
         .macro (1, "SPACE").mod (M::Macro2, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "Reed Keys", "A reed electric piano with its tremolo switched on. M1 tremolo depth, M2 bite, M3 drive, M4 room.")
+    b.add ("Chords", "Driven Tremolo", "Nasal, driven chords with a fast tremolo switched on. Play harder for more bite. M1 tremolo depth, M2 bite, M3 drive, M4 room.")
         .wave (A, "Reed", 0.35f).phase (A, 0.0f, 0.0f)
         .wave (B, "Electric Piano", 0.3f, 0.6f).phase (B, 0.0f, 0.0f)
         .env (1, 0.001f, 0.35f, 0.0f, 0.2f).mod (M::Env2, pos (B), 0.35f)
@@ -613,7 +602,7 @@ void addSynthSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "Digital Keys", "A bright digital piano with a glassy bell on the attack. M1 bell, M2 chorus, M3 space.")
+    b.add ("Chords", "Digital Glint", "Bright digital chords with a glassy ping on the attack. M1 ping, M2 chorus, M3 space.")
         .wave (A, "FM 1-1", 0.08f)
         .wave (B, "Glass", 0.3f, 0.0f).tune (B, 1)
         .env (1, 0.001f, 0.4f, 0.0f, 0.3f).mod (M::Env2, pos (A), 0.2f)
@@ -622,11 +611,11 @@ void addSynthSounds (Bank& b)
         .env (0, 0.001f, 2.5f, 0.2f, 0.5f)
         .velocity (0.65f)
         .chorus (0.45f, 0.4f, 0.5f).reverb (0.22f, 2.2f)
-        .macro (0, "BELL").mod (M::Macro1, level (B), 0.3f)
+        .macro (0, "PING").mod (M::Macro1, level (B), 0.3f)
         .macro (1, "CHORUS").mod (M::Macro2, pid::ChorusDepth, 0.4f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "Dream Keys", "A felt piano with a warm pad that swells in underneath held notes. M1 pad level, M2 echo, M3 space.")
+    b.add ("Chords", "Dream Chords", "Soft struck chords with a warm pad that swells in underneath held notes. M1 pad level, M2 echo, M3 space.")
         .sample (A, "Felt Piano")
         .sample (B, "Warm Pad", 0.0f)
         .env (1, 1.5f, 1.0f, 1.0f, 1.5f).modUni (M::Env2, level (B), 0.55f)
@@ -636,7 +625,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "ECHO").mod (M::Macro2, pid::DelayMix, 0.3f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "Harpsichord", "A bright plucked keyboard that ignores how hard you play, like the real thing. M1 adds the upper register, M2 room.")
+    b.add ("Pluck", "Brittle Pluck", "A bright, brittle pluck that ignores how hard you play, with a thin pulse an octave up. M1 brings up the octave, M2 room.")
         .wave (A, "Pluck Decay", 0.5f).phase (A, 0.0f, 0.0f)
         .wave (B, "Pulse Width", 0.85f, 0.4f).tune (B, 1)
         .env (1, 0.0f, 1.2f, 0.0f, 0.3f).mod (M::Env2, pos (A), -0.45f)
@@ -644,10 +633,10 @@ void addSynthSounds (Bank& b)
         .env (0, 0.001f, 1.8f, 0.0f, 0.12f)
         .velocity (0.1f)
         .reverb (0.2f, 1.8f)
-        .macro (0, "REGISTER").mod (M::Macro1, level (B), 0.4f)
+        .macro (0, "OCTAVE").mod (M::Macro1, level (B), 0.4f)
         .macro (1, "ROOM").mod (M::Macro2, pid::ReverbMix, 0.4f);
 
-    b.add ("Keys", "House Organ", "The percussive organ of classic house records. M1 knock, M2 drawbars, M3 room.")
+    b.add ("Chords", "House Knock", "The percussive chord sound of classic house: a hollow, steady tone with a quick FM knock on every chord. M1 knock, M2 more harmonics, M3 room.")
         .wave (A, "Organ", 0.3f).phase (A, 0.0f, 0.0f)
         .wave (B, "FM 2-1", 0.15f, 0.5f).phase (B, 0.0f, 0.0f)
         .env (1, 0.001f, 0.12f, 0.0f, 0.1f).mod (M::Env2, pos (B), 0.3f)
@@ -656,13 +645,13 @@ void addSynthSounds (Bank& b)
         .velocity (0.25f)
         .comp (-16.0f, 4.0f, 2.0f).reverb (0.12f, 1.0f, 0.35f)
         .macro (0, "KNOCK").mod (M::Macro1, pos (B), 0.3f)
-        .macro (1, "DRAWBARS").mod (M::Macro2, pos (A), 0.5f)
+        .macro (1, "HARMONICS").mod (M::Macro2, pos (A), 0.5f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
     // =========================================================================================
     // Brass
     // =========================================================================================
-    b.add ("Brass", "Poly Brass", "The classic analogue synth brass. Aftertouch and velocity brighten it. M1 bright, M2 slower attack, M3 chorus, M4 room.")
+    b.add ("Chords", "Poly Punch", "Two analogue saws whose filter snaps open on every chord: the classic polysynth stab. Aftertouch and velocity brighten it. M1 bright, M2 slower attack, M3 chorus, M4 room.")
         .wave (A, "Analog Saw", 0.95f)
         .wave (B, "Analog Saw", 0.95f, 0.75f).tune (B, 0, 0, 9.0f)
         .filter (0, FT::LP24, 420.0f, 0.12f, 0.15f, 0.45f)
@@ -688,7 +677,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "ROOM").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .wheelVibrato (16.0f, 5.2f);
 
-    b.add ("Brass", "Soft Horns", "Warm, distant horns with a slow breath of an attack. M1 bright, M2 hall.")
+    b.add ("Pad", "Warm Distance", "A warm, distant tone with a slow breath of an attack and a late vibrato. M1 bright, M2 hall.")
         .wave (A, "Brass", 0.18f)
         .wave (B, "Flute", 0.4f, 0.4f)
         .filter (0, FT::LP12, 900.0f, 0.08f, 0.0f, 0.5f)
@@ -699,7 +688,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "HALL").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .autoVibrato (7.0f, 4.8f, 0.6f, 0.8f);
 
-    b.add ("Brass", "Power Stab", "A short, punchy brass stab for chords. M1 bright, M2 longer, M3 room.")
+    b.add ("Chords", "Power Stab", "A short, punchy chord stab: unison saws behind a filter that snaps open. M1 bright, M2 longer, M3 room.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 4, 0.25f)
         .wave (B, "Brass", 0.7f, 0.7f)
         .filter (0, FT::LP24, 500.0f, 0.15f, 0.3f, 0.4f)
@@ -710,7 +699,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "LENGTH").mod (M::Macro2, envP (1, EnvP::Decay), 0.25f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Brass", "Fanfare", "Bright trumpets whose tone opens with each note. Play harder for more brilliance. M1 brilliance, M2 hall.")
+    b.add ("Chords", "Fanfare", "Bright, buzzing chords whose tone opens with each note, for a fanfare. Play harder for more brilliance. M1 brilliance, M2 hall.")
         .wave (A, "Brass", 0.3f).unison (A, 2, 0.14f)
         .wave (B, "Brass", 0.3f, 0.6f).tune (B, -1)
         .env (1, 0.05f, 0.4f, 0.6f, 0.25f).mod (M::Env2, pos (A), 0.45f).mod (M::Env2, pos (B), 0.35f)
@@ -721,7 +710,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "HALL").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .wheelVibrato (16.0f, 5.2f);
 
-    b.add ("Brass", "Swell Brass", "Brass that grows from nothing into a wall. Hold the chord. M1 swell time, M2 bright, M3 hall.")
+    b.add ("Pad", "Growing Wall", "Saws that grow from nothing into a wall as the filter opens. Hold the chord. M1 swell time, M2 bright, M3 hall.")
         .wave (A, "Analog Saw", 0.9f).unison (A, 3, 0.2f)
         .wave (B, "Brass", 0.4f, 0.6f)
         .filter (0, FT::LP24, 260.0f, 0.1f, 0.2f, 0.4f)
@@ -732,7 +721,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "BRIGHT").mod (M::Macro2, cut (0), oct (1.5f))
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Brass", "Big 80s Brass", "Wide, chorused stadium brass. M1 bright, M2 chorus, M3 echo, M4 room.")
+    b.add ("Chords", "Stadium Saws", "Wide, chorused saws whose filter opens on every chord, with a short echo. M1 bright, M2 chorus, M3 echo, M4 room.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.24f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, -1).unison (B, 2, 0.2f, 0.7f, 0.3f)
         .filter (0, FT::LadderLP24, 600.0f, 0.15f, 0.3f, 0.4f)

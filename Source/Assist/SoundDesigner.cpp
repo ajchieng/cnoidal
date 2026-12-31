@@ -183,6 +183,14 @@ namespace
 std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& request) const
 {
     const juce::StringArray asked = matchWords (request);
+    // The category each asked word names, in the form a category's name is matched in ("keys" is
+    // matched as "key"), so that "piano" finds Keys and "kick" Drums.
+    juce::StringArray said;
+    for (const auto& w : asked)
+    {
+        const auto words = matchWords (categoryFor (w));
+        said.add (words.isEmpty() ? w : words[0]);
+    }
     std::vector<std::pair<int, size_t>> scored;           // score, place in the bank
     for (size_t i = 0; i < factory.size(); ++i)
     {
@@ -195,10 +203,11 @@ std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& r
         for (const auto& t : e.tags)
             tags.addArray (matchWords (t.replaceCharacter ('-', ' ') + " " + t.removeCharacters ("-")));
         int score = 0;
-        for (const auto& w : asked)
+        for (int k = 0; k < asked.size(); ++k)
         {
+            const auto& w = asked[k];
             if (name.contains (w))                                                              score += 4;
-            if (category.contains (w) || category.contains (categoryFor (w)))                   score += 3;
+            if (category.contains (w) || category.contains (said[k]))                           score += 3;
             if (tags.contains (w))                                                              score += 2;
             if (notes.contains (w))                                                             score += 1;
             if (pack.contains (w))                                                              score += 1;

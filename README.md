@@ -45,7 +45,7 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
   compressor, stereo, tremolo, rotary, tape, lo-fi, transient, frequency shifter, pitch shifter,
   vowel, grains, stutter, resonator and spectral. Master limiter.
 - **MPE**, poly aftertouch, mono and legato modes with glide, 1x / 2x / 4x oversampling.
-- **511 factory presets** in 17 categories and 13 packs, tagged, with a browser that searches
+- **510 factory presets** in 17 categories and 13 packs, tagged, with a browser that searches
   names, tags and notes.
 - **Microtuning** from Scala scales and keyboard mappings, with seven scales built in.
 - **A/B compare** of two sounds, and **copy and paste** of any oscillator, filter, envelope,
