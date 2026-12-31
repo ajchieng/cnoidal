@@ -482,7 +482,7 @@ void addSpaceSounds (Bank& b)
         .lfoHz (0, LfoShape::sine(), 0.05f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.04f)
         .env (0, 0.5f, 1.0f, 1.0f, 4.0f)
         .reverb (0.5f, 9.0f, 0.95f, 0.4f)
-        .macro (0, "POSITION").mod (M::Macro1, pos (A), 0.5f)
+        .macro (0, "POSITION").mod (M::Macro1, pos (A), 0.1f).mod (M::Macro1, level (A), 0.2f)   // within the sounding part, louder as it fades
         .macro (1, "SIZE").mod (M::Macro2, oscParam (A, OscP::GrnSize), 0.25f)
         .macro (2, "SCATTER").mod (M::Macro3, oscParam (A, OscP::GrnSpray), 0.5f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbDecay, 0.2f)

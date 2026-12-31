@@ -221,7 +221,6 @@ void addAmbient (Bank& b)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::BP12, 600.0f, 0.3f, 0.0f, 0.3f)
         .mod (M::Aftertouch, cut (0), oct (2.0f))
-        .modUni (M::Aftertouch, pid::AmpLevel, 0.3f)
         .mod (M::Slide, pos (A), 0.5f)
         .mod (M::ModWheel, pos (A), 0.5f)
         .mod (M::Velocity, cut (0), oct (0.6f))
@@ -315,7 +314,7 @@ void addAmbient (Bank& b)
         .tags ({ "ambient", "organic", "evolving", "cinematic", "sample", "velocity", "mod-wheel", "aftertouch" });
 
     b.add ("Texture", "Singing Wind", "An airy, eerie wind texture that whistles in tune, like wind across an open bottle: gusts through narrow band filters tuned to the note and its octave. Hard notes whistle louder; aftertouch narrows the bands to a purer whistle; the mod wheel lets more raw wind through. M1 whistle, M2 wind, M3 upper, M4 space.")
-        .sample (A, "Wind", 1.0f).fixedPitch (A)
+        .sample (A, "Wind", 0.8f).fixedPitch (A).toFilter2 (A, 0.1f)   // a tenth to the octave band (the wind is ~14 dB louder there); room for velocity
         .sample (B, "Wind Gusts", 0.15f).fixedPitch (B).direct (B)
         .filter (0, FT::BP24, 261.63f, 0.85f, 0.0f, 1.0f)
         .filter (1, FT::BP24, 523.25f, 0.85f, 0.0f, 1.0f)
@@ -394,7 +393,7 @@ void addAmbient (Bank& b)
         .tags ({ "ambient", "cinematic", "eerie", "metallic", "long", "granular", "velocity", "mod-wheel", "aftertouch" });
 
     b.add ("Texture", "Sleeping Giant", "A dark, wide, slow breathing texture of something huge asleep, with a faint hum at the note slowly opening and closing, for film score and eerie intros. Hard notes breathe louder; the mod wheel opens the hum. M1 hum, M2 breath, M3 tone, M4 space.")
-        .sample (A, "Breath", 1.0f).fixedPitch (A)
+        .sample (A, "Breath", 0.8f).fixedPitch (A)                      // room for velocity to raise it
         .wave (B, "Hum to Ah", 0.2f, 0.25f)
         .lfoHz (0, LfoShape::sine(), 0.2f, LfoMode::Trigger).modBi (M::Lfo1, pos (B), 0.2f)
         .mod (M::ModWheel, pos (B), 0.4f)
@@ -468,7 +467,7 @@ void addAmbient (Bank& b)
         .sample (B, "Choir Aah", 0.35f)
         .mod (M::Velocity, level (B), 0.25f)
         .mod (M::ModWheel, pid::ReverbSize, 0.3f)
-        .modUni (M::Aftertouch, pid::AmpLevel, 0.25f)
+        .amp (0.8f).modUni (M::Aftertouch, pid::AmpLevel, 0.2f)        // room for pressure to swell it
         .filter (0, FT::LP12, 2500.0f, 0.05f, 0.0f, 0.3f)
         .env (0, 1.0f, 2.0f, 0.9f, 3.5f)
         .reverb (0.55f, 8.0f, 0.95f, 0.6f)

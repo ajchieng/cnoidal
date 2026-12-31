@@ -216,6 +216,14 @@ struct Sound
         return q (index, SeqP::Glide, glide);
     }
 
+    // every step slides: the sequencer glides only into steps marked as slides, so a route to its
+    // GLIDE does nothing on a pattern without them. With glide 0 the pattern plays as before.
+    Sound& seqSlidesAll (int index, float glide = 0.0f)
+    {
+        for (int i = 0; i < kMaxSeqSteps; ++i) p.patch.lfos.seq[index].slide[i] = true;
+        return q (index, SeqP::Glide, glide);
+    }
+
     Sound& seqOrder (int index, int dir)        { return q (index, SeqP::Dir, (float) dir); }
     Sound& seqSwing (int index, float amount)   { return q (index, SeqP::Swing, amount); }
 

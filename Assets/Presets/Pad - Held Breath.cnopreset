@@ -465,11 +465,6 @@
       "amt": 0.200686
     },
     {
-      "src": "aftertouch",
-      "dst": "amp_level",
-      "amt": 0.3
-    },
-    {
       "src": "slide",
       "dst": "oscA_pos",
       "amt": 0.5

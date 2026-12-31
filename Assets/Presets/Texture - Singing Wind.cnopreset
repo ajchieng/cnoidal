@@ -16,7 +16,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 7.3,
+    "master_volume": 8.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -145,7 +145,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Sample",
-    "oscA_level": 1.0,
+    "oscA_level": 0.8,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -163,7 +163,7 @@
     "oscA_uni_width": 0.9,
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
-    "oscA_filter_bal": 0.0,
+    "oscA_filter_bal": 0.1,
     "oscA_keytrack": false,
     "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,
