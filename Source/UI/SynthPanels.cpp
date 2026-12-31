@@ -563,7 +563,7 @@ void OscPanel::showSourceMenu()
         {
             if (ctx.patch().userTables.count (file.getFileNameWithoutExtension()) > 0)
                 continue;
-            user.addItem (file.getFileNameWithoutExtension(), [self, file] { if (self != nullptr) self->report (self->ctx.proc.importWavetable (self->osc, file)); });
+            user.addItem (file.getFileNameWithoutExtension(), [self, file] { if (self != nullptr) self->importTableFile (file); });
         }
         else
         {

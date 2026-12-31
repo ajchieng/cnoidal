@@ -31,9 +31,23 @@ inline bool isPlainFile (const juce::File& file)
    #endif
 }
 
+// A link is written through, to the file it points to: a preset kept in a synced folder and
+// linked into the presets folder, a settings file linked from somewhere else. (The new file used to
+// take the link's place, so the save said it had worked, the file the link pointed to kept the old
+// text, and the link was gone.) The temporary file is made beside that file, so the last step is a
+// rename within its folder. A chain of more than eight links is not followed to its end, and not
+// written.
 inline bool replaceFileSafely (const juce::File& target, const void* data, size_t size)
 {
-    juce::TemporaryFile temp (target, juce::TemporaryFile::useHiddenFile);
+    juce::File file = target;
+    for (int hops = 0; file.isSymbolicLink(); ++hops)
+    {
+        if (hops == 8)
+            return false;
+        file = file.getLinkedTarget();
+    }
+
+    juce::TemporaryFile temp (file, juce::TemporaryFile::useHiddenFile);
     {
         juce::FileOutputStream out (temp.getFile());
         if (! out.openedOk())

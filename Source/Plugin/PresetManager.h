@@ -58,8 +58,9 @@ public:
     }
     static juce::String legalName (const juce::String& name);
     // A category and name as the folder and the file already in the user folder spell them, where
-    // they differ only in capitals: macOS and Windows take "Pads" to be the folder "pads", and the
-    // list names a preset after the folder it is in.
+    // they differ only in capitals or in how an accent is spelled: macOS and Windows take "Pads" to
+    // be the folder "pads" (and macOS an accented letter in either of Unicode's spellings to be
+    // the same), and the list names a preset after the folder it is in, as it lists it.
     static void matchSpelling (juce::String& name, juce::String& category);
 
     static constexpr int kMaxUserPresets = 5000;                // a folder with more is read this far

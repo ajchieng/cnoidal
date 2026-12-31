@@ -7,6 +7,7 @@
 #include "SafeFile.h"
 
 #include <cmath>
+#include <vector>
 
 namespace cnoidal
 {
@@ -41,24 +42,43 @@ inline int intFrom (const juce::var& v, int fallback, int lowest, int highest)
 // "[],[],..." in arrays that double as they grow: a project chunk of 62 KB, unpacked to 62 MB of
 // that, took 2 GB. Everything the plug-in did not write itself is therefore read through
 // parseJson, which looks at the length, the depth and the number of values first.
+//
+// It also counts the names in objects ("name": value). JUCE looks each new one up among those the
+// object already holds, one by one, and puts every name it has not seen into one sorted list for
+// the whole process: both take time that grows with the square of the count. A preset of 2.6 MB
+// that was nothing but 198,000 made-up names among the parameters took 26 seconds to read, with
+// the host stopped, though it was within every other limit.
 constexpr int kMaxJsonDepth = 64;                                   // a patch goes five levels deep
 constexpr int kMaxJsonValues = 200000;                              // a patch has about 600
+constexpr int kMaxJsonObjectMembers = 4096;                         // in one object: a patch's parameters are about 440
+constexpr int kMaxJsonMembers = 16384;                              // in all of them: a preset has about 500, a session with A and B about 1,100
+
+struct JsonLimits
+{
+    int depth = kMaxJsonDepth;
+    int values = kMaxJsonValues;
+    int objectMembers = kMaxJsonObjectMembers;
+    int members = kMaxJsonMembers;
+};
 
 constexpr size_t kMaxStateBytes    = 16u * 1024u * 1024u;           // a project's state, unpacked
 constexpr size_t kMaxPresetBytes   = 8u * 1024u * 1024u;            // a preset file (three full wavetables come to about 5 MB)
 constexpr size_t kMaxSettingsBytes = 4u * 1024u * 1024u;            // the settings file
 constexpr size_t kMaxReplyBytes    = 1024u * 1024u;                 // anything the model server sends
 
-// Whether the text can be read: nothing in it nested more than `maxDepth` deep, and no more than
-// about `maxValues` values (every opening bracket and every comma is counted). Strings are skipped
-// the way JUCE's reader skips them (either kind of quote, a backslash takes the next character
-// with it), so brackets in a name do not count and the two cannot disagree about where a string
-// ends before the reader has given up on the text anyway.
-enum class JsonShape { fine, tooDeep, tooMany };
+// Whether the text can be read: nothing in it nested more than `limits.depth` deep, no more than
+// about `limits.values` values (every opening bracket and every comma is counted), and no more
+// than `limits.objectMembers` names in any one object nor `limits.members` in all of them (every
+// colon is counted: JUCE takes one only after a name). Strings are skipped the way JUCE's reader
+// skips them (either kind of quote, a backslash takes the next character with it), so brackets in
+// a name do not count and the two cannot disagree about where a string ends before the reader has
+// given up on the text anyway.
+enum class JsonShape { fine, tooDeep, tooMany, tooManyNames };
 
-inline JsonShape jsonShape (const juce::String& text, int maxDepth = kMaxJsonDepth, int maxValues = kMaxJsonValues) noexcept
+inline JsonShape jsonShape (const juce::String& text, const JsonLimits& limits = {})
 {
-    int depth = 0, values = 0;
+    int depth = 0, values = 0, members = 0;
+    std::vector<int> membersAt ((size_t) juce::jmax (0, limits.depth) + 1, 0);      // of the object open at each depth
     for (auto p = text.getCharPointer();;)
     {
         const juce::juce_wchar c = p.getAndAdvance();
@@ -77,31 +97,38 @@ inline JsonShape jsonShape (const juce::String& text, int maxDepth = kMaxJsonDep
         }
         else if (c == '[' || c == '{')
         {
-            if (++depth > maxDepth)
+            if (++depth > limits.depth)
                 return JsonShape::tooDeep;
-            if (++values > maxValues)
+            if (++values > limits.values)
                 return JsonShape::tooMany;
+            membersAt[(size_t) depth] = 0;
         }
         else if (c == ',')
         {
-            if (++values > maxValues)
+            if (++values > limits.values)
                 return JsonShape::tooMany;
+        }
+        else if (c == ':')
+        {
+            if (++membersAt[(size_t) depth] > limits.objectMembers || ++members > limits.members)
+                return JsonShape::tooManyNames;
         }
         else if ((c == ']' || c == '}') && depth > 0)
             --depth;
     }
 }
 
-inline juce::Result parseJson (const juce::String& text, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
+inline juce::Result parseJson (const juce::String& text, juce::var& result, size_t maxBytes, const JsonLimits& limits = {})
 {
     result = juce::var();
     if (text.getNumBytesAsUTF8() > maxBytes)
         return juce::Result::fail ("The text is too long.");
-    switch (jsonShape (text, maxDepth))
+    switch (jsonShape (text, limits))
     {
-        case JsonShape::tooDeep: return juce::Result::fail ("The text is nested too deeply.");
-        case JsonShape::tooMany: return juce::Result::fail ("The text holds too many values.");
-        case JsonShape::fine:    break;
+        case JsonShape::tooDeep:      return juce::Result::fail ("The text is nested too deeply.");
+        case JsonShape::tooMany:      return juce::Result::fail ("The text holds too many values.");
+        case JsonShape::tooManyNames: return juce::Result::fail ("The text holds too many names.");
+        case JsonShape::fine:         break;
     }
     return juce::JSON::parse (text, result);
 }
@@ -127,13 +154,13 @@ inline juce::Result readTextFile (const juce::File& file, juce::String& text, si
 }
 
 // A file is measured before it is read at all.
-inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, size_t maxBytes, int maxDepth = kMaxJsonDepth)
+inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, size_t maxBytes, const JsonLimits& limits = {})
 {
     result = juce::var();
     juce::String text;
     if (const juce::Result read = readTextFile (file, text, maxBytes); read.failed())
         return read;
-    return parseJson (text, result, maxBytes, maxDepth);
+    return parseJson (text, result, maxBytes, limits);
 }
 
 // Text from a stream that says nothing true about its length (packed data, a reply from a

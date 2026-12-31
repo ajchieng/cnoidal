@@ -13,13 +13,17 @@
 #include "Assist/SoundSpec.h"
 #include "Engine/WavetableFactory.h"
 #include "Plugin/Controllers.h"
+#include "Plugin/FactoryBank.h"
 #include "Plugin/Library.h"
 #include "Plugin/PluginProcessor.h"
 #include "Plugin/SafeJson.h"
 #include "Plugin/Settings.h"
+#include "UI/Displays.h"
 #include "UI/Theme.h"
 #include "TestTime.h"
 
+#include <clocale>
+#include <cstring>
 #include <functional>
 #include <thread>
 #include <iostream>
@@ -2994,6 +2998,625 @@ void switchedOnJoinsRack()
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Text within every limit on length, depth and values, but holding a great many names in its
+// objects: JUCE's reader takes time that grows with the square of their number (it looks each one
+// up among those the object holds, and keeps every new one in one sorted list for the process).
+// A preset of 2.6 MB of made-up parameter names took 26 seconds, with the host stopped; the same
+// as a project took as long on the host's loading thread, and as clipboard text on every
+// right-click of a module. Each is now refused before JUCE reads it.
+void namesInJson()
+{
+    const auto msSince = [] (double start) { return juce::Time::getMillisecondCounterHiRes() - start; };
+    const auto quickly = [&] (const juce::String& what, const std::function<void()>& work)
+    {
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        work();
+        const double ms = msSince (start);
+        expect (ms < test::timeLimit (1000.0), what + " is dealt with at once (" + juce::String (ms, 0) + " ms)");
+    };
+    // `count` names "k0", "k1" ... (or counting down), as the members of one object
+    const auto names = [] (int count, bool down, int from = 0)
+    {
+        juce::MemoryOutputStream out;
+        for (int i = 0; i < count; ++i)
+            out << (i > 0 ? "," : "") << "\"k" << (down ? from + count - 1 - i : from + i) << "\":0";
+        return out.toString();
+    };
+
+    // ---- the reader itself
+    juce::var v;
+    // the most that is read, every name new and counting down (the slowest order for JUCE's list;
+    // first, while that list holds no names from the checks below)
+    {
+        juce::String most = "[";
+        const int objects = kMaxJsonMembers / kMaxJsonObjectMembers;
+        for (int o = 0; o < objects; ++o)
+            most << (o > 0 ? "," : "") << "{" << names (kMaxJsonObjectMembers, true, 900000 - (o + 1) * kMaxJsonObjectMembers) << "}";
+        most << "]";
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        const bool read = parseJson (most, v, kMaxPresetBytes).wasOk();
+        const double ms = msSince (start);
+        std::cout << "  (" << kMaxJsonMembers << " new names, counting down, read in " << juce::String (ms, 0) << " ms)" << std::endl;
+        expect (read && ms < test::timeLimit (3000.0), "the most names that are read, each new, are read in a moment ("
+                    + juce::String (ms, 0) + " ms)");
+    }
+
+    expect (parseJson ("{" + names (kMaxJsonObjectMembers, false) + "}", v, kMaxPresetBytes).wasOk()
+             && v.getDynamicObject() != nullptr && v.getDynamicObject()->getProperties().size() == kMaxJsonObjectMembers,
+            juce::String (kMaxJsonObjectMembers) + " names in one object are read");
+    expect (parseJson ("{" + names (kMaxJsonObjectMembers + 1, false) + "}", v, kMaxPresetBytes).failed(), "one more is refused");
+    {
+        juce::String within = "[", beyond;
+        const int per = 4000, objects = kMaxJsonMembers / per;
+        for (int o = 0; o < objects; ++o)
+            within << (o > 0 ? "," : "") << "{" << names (per, false, o * per) << "}";
+        beyond = within + ",{" + names (per, false, objects * per) + "}]";
+        within << "]";
+        expect (parseJson (within, v, kMaxPresetBytes).wasOk(), juce::String (objects * per) + " names in all are read");
+        expect (parseJson (beyond, v, kMaxPresetBytes).failed(), juce::String ((objects + 1) * per) + " are refused");
+    }
+    expect (parseJson ("{\"name\":\"" + juce::String::repeatedString ("\"a\":1,", 10000).replace ("\"", "'") + "\"}", v, kMaxPresetBytes).wasOk(),
+            "colons inside a name are not names");
+
+    // ---- a preset stuffed with 198,000 names among its parameters, and the same as a project,
+    // as a preset found in the list, and as a clip
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int knob = cno::pid::MasterVolume;
+    const float low = cno::paramInfo (knob).toValue (0.2f), high = cno::paramInfo (knob).toValue (0.8f);
+    rig.proc.setValue (knob, low);
+    const juce::String plain = juce::JSON::toString (rig.proc.stateToVar (false), true);
+    const int params = plain.indexOf ("\"params\"");
+    const int open = plain.indexOfChar (params, '{');
+    expect (params > 0 && open > params, "(a preset has its parameters in an object)");
+    const juce::String stuffed = plain.substring (0, open + 1) + names (198000, false) + "," + plain.substring (open + 1);
+    expect (stuffed.getNumBytesAsUTF8() < kMaxPresetBytes && jsonShape (stuffed, { kMaxJsonDepth, kMaxJsonValues, 1 << 30, 1 << 30 }) == JsonShape::fine,
+            "(the stuffed preset, " + juce::String ((int) stuffed.getNumBytesAsUTF8() / 1024) + " KB, is within every other limit)");
+    const auto isAt = [&rig] (float value) { return std::abs (rig.proc.value (knob) - value) < 1.0e-4f; };
+
+    const juce::File folder = Library::presetDir().getChildFile ("Stuffed");
+    folder.createDirectory();
+    const juce::File file = folder.getChildFile ("Many Names" + PresetManager::fileExtension());
+    file.replaceWithText (stuffed);
+    rig.proc.setValue (knob, high);
+    juce::String error;
+    quickly ("a preset file of 198,000 names", [&] { error = rig.proc.loadPresetFile (file); });
+    expect (error.isNotEmpty() && isAt (high), "... and it is refused with a message (" + error + ")");
+
+    PresetInfo info;
+    info.name = "Many Names";
+    info.category = "Stuffed";
+    info.factory = false;
+    info.file = file;
+    juce::var loaded;
+    quickly ("the same preset clicked in the list", [&] { error.clear(); loaded = rig.proc.presets.load (info, error); });
+    expect (loaded.isVoid() && error.isNotEmpty(), "... and the list refuses it (" + error + ")");
+
+    juce::MemoryBlock saved;
+    rig.proc.getStateInformation (saved);
+    juce::MemoryOutputStream packed;
+    packed.write (saved.getData(), 8);                                  // (the plug-in's own header, then the text packed)
+    {
+        juce::GZIPCompressorOutputStream zip (packed, 6);
+        zip.write (stuffed.toRawUTF8(), stuffed.getNumBytesAsUTF8());
+    }
+    packed.flush();
+    rig.proc.setValue (knob, high);
+    quickly ("a project of the same (" + juce::String ((int) packed.getDataSize() / 1024) + " KB packed)",
+             [&] { rig.proc.setStateInformation (packed.getData(), (int) packed.getDataSize()); });
+    expect (isAt (high), "... and it is refused: nothing in the synth changes");
+
+    // a web page can put such text on the clipboard, and every right-click of a module reads it
+    {
+        using M = CnoidalProcessor::Module;
+        const juce::String clip = rig.proc.copyModule (M::Filter, 0);
+        const juce::String stuffedClip = "{" + names (198000, false) + "," + clip.trimStart().substring (1);
+        M kind = M::Osc;
+        int index = -1;
+        bool read = true;
+        quickly ("a clip of 198,000 names, at a right-click", [&] { read = CnoidalProcessor::readModuleClip (stuffedClip, kind, index); });
+        expect (! read, "... and it is not taken for a module");
+        const int steps = rig.proc.historyVersion();
+        quickly ("the same clip, pasted", [&] { error = rig.proc.pasteModule (M::Filter, 1, stuffedClip); });
+        expect (error.isNotEmpty() && rig.proc.historyVersion() == steps, "... and pasting it is refused (" + error + ")");
+    }
+
+    // 16,000 small objects of ten names each, every name new and counting down: JUCE's list of
+    // names alone took seconds
+    {
+        juce::MemoryOutputStream out;
+        out << "{\"cnoidal\":1,\"x\":[";
+        for (int o = 0; o < 16000; ++o)
+        {
+            out << (o > 0 ? ",{" : "{");
+            for (int k = 0; k < 10; ++k)
+                out << (k > 0 ? "," : "") << "\"n" << (999999 - o * 10 - k) << "\":0";
+            out << "}";
+        }
+        out << "]}";
+        const juce::String many = out.toString();
+        expect (jsonShape (many, { kMaxJsonDepth, kMaxJsonValues, 1 << 30, 1 << 30 }) == JsonShape::fine,
+                "(160,000 names in small objects are within every other limit)");
+        rig.proc.setValue (knob, high);
+        quickly ("a state of 160,000 new names in small objects", [&] { rig.proc.setStateInformation (many.toRawUTF8(), (int) many.getNumBytesAsUTF8()); });
+        expect (isAt (high), "... and it is refused");
+    }
+    expect (rig.play().isEmpty(), "the synth plays on after them");
+    folder.deleteRecursively();
+    rig.proc.presets.rescan();
+}
+
+// The factory bank's index is read through the same reader and holds ten names for every preset:
+// it has limits of its own, so that a bank of thousands of presets does not come up empty.
+void factoryBankRoom()
+{
+    Rig rig;
+    int factory = 0;
+    for (const auto& p : rig.proc.presets.presets())
+        factory += p.factory ? 1 : 0;
+    expect (factory >= 500, "the factory bank opens with all its presets (" + juce::String (factory) + ")");
+
+    std::vector<std::pair<FactoryBank::Entry, juce::var>> presets;
+    const int count = 4000;                                             // eight times the bank there is
+    for (int i = 0; i < count; ++i)
+    {
+        FactoryBank::Entry e;
+        e.name = "Sound " + juce::String (i);
+        e.category = "Pad";
+        e.pack = "Test";
+        e.author = "Test";
+        e.notes = "A test sound.";
+        e.tags = { "warm", "wide" };
+        e.shape.assign ((size_t) FactoryBank::kShapePoints, 0.5f);
+        juce::var data = object();
+        data.getDynamicObject()->setProperty ("name", e.name);
+        presets.emplace_back (std::move (e), data);
+    }
+    const juce::MemoryBlock bytes = FactoryBank::write (presets);
+    FactoryBank bank;
+    const bool opened = bank.open (bytes.getData(), bytes.getSize());
+    expect (opened && bank.size() == count && bank.entry (count - 1).name == "Sound " + juce::String (count - 1)
+             && bank.text (count - 1).contains ("Sound " + juce::String (count - 1)),
+            "a bank of " + juce::String (count) + " presets (" + juce::String (count * 10) + " names in its index) opens with all of them ("
+                + juce::String (bank.size()) + ")");
+}
+
+// "Import wavetable..." reads the file on another thread and puts the table in afterwards: it went
+// into whatever sound was there by then. Now it goes in only if the sound, and the oscillator's
+// table, are still those it was asked for; otherwise the user is told, and the copy is kept.
+void wavetableImportLate()
+{
+    Rig rig;
+    const juce::File outside = runTemp().getChildFile ("Late import");
+    outside.createDirectory();
+    const juce::File folder = Library::wavetableDir();
+    folder.deleteRecursively();
+    const juce::File good = outside.getChildFile ("Late Table.wav"), second = outside.getChildFile ("Second Table.wav");
+    writeWav (good, 48000u, 1, 16, 8u * 2048u * 2u, 8 * 2048 * 2);
+    writeWav (second, 48000u, 1, 16, 4u * 2048u * 2u, 4 * 2048 * 2);
+
+    const auto table = [&rig] { return rig.proc.patch().osc[0].table; };
+    const auto wait = [] (const juce::String& result)
+    {
+        for (int waited = 0; waited < 10000 && result == "(not yet)"; waited += 10)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    };
+    const juce::String factoryTable = "factory:" + juce::String (cno::factoryTableInfo (1).name);
+
+    struct Change { const char* what; std::function<void()> make; };
+    juce::MemoryBlock state;
+    const Change changes[] = {
+        { "another table picked for the oscillator", [&] { rig.proc.setOscTable (0, factoryTable); } },
+        { "a preset loaded",                         [&] { rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {})); } },
+        { "a switch to B",                           [&] { rig.proc.switchCompare(); } },
+        { "New sound",                               [&] { rig.proc.initPatch(); } },
+        { "a state the host restored",               [&] { rig.proc.setStateInformation (state.getData(), (int) state.getSize()); } },
+    };
+    for (const auto& change : changes)
+    {
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        if (rig.proc.compareSlot() != 0)
+            rig.proc.switchCompare();
+        rig.proc.getStateInformation (state);
+        juce::String result = "(not yet)";
+        rig.proc.importWavetableSoon (0, good, [&result] (const juce::String& error) { result = error; });
+        change.make();                                                  // (before the read is back: it comes on the message thread)
+        const juce::String expected = table();
+        const int side = rig.proc.compareSlot();
+        wait (result);
+        expect (table() == expected && table() != "user:Late Table" && rig.proc.compareSlot() == side,
+                juce::String ("an import asked for before ") + change.what + " is not put in after it (osc A plays " + table() + ")");
+        expect (result.contains ("changed") && result.contains ("Source > User") && folder.getChildFile ("Late Table.wav").existsAsFile(),
+                "... the user is told so, and the file is kept in the Wavetables folder: " + result);
+        if (rig.proc.compareSlot() != 0)
+        {
+            rig.proc.switchCompare();
+            expect (table() != "user:Late Table", "... nor put into side A (osc A plays " + table() + ")");
+        }
+    }
+
+    // two imports into the same oscillator, one after the other: the second is the one put in
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::String first = "(not yet)", then = "(not yet)";
+    rig.proc.importWavetableSoon (0, good, [&first] (const juce::String& error) { first = error; });
+    rig.proc.importWavetableSoon (0, second, [&then] (const juce::String& error) { then = error; });
+    wait (first);
+    wait (then);
+    expect (first.isEmpty() && then.isEmpty() && table() == "user:Second Table",
+            "of two imports into one oscillator asked for one after the other, the second is put in (" + table() + "; " + first + "; " + then + ")");
+
+    // and with nothing changed meanwhile, the import is put in
+    juce::String result = "(not yet)";
+    rig.proc.importWavetableSoon (0, good, [&result] (const juce::String& error) { result = error; });
+    wait (result);
+    expect (result.isEmpty() && table() == "user:Late Table", "with nothing changed meanwhile, the import is put in (" + table() + "; " + result + ")");
+
+    folder.deleteRecursively();
+    outside.deleteRecursively();
+}
+
+// A wavetable file dropped on an oscillator (and one picked under Source > User) went another way
+// from Import wavetable...: read and built on the message thread, with no limit on its size, and
+// not kept in the Wavetables folder. Now it goes the same way.
+void wavetableDrop()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    for (int o = 0; o < cno::kNumOscs; ++o)
+        rig.proc.setValue (cno::oscParam (o, cno::OscP::Type), (float) cno::OscType::Wavetable);
+    const juce::File outside = runTemp().getChildFile ("Dropped");
+    outside.createDirectory();
+    const juce::File folder = Library::wavetableDir();
+    folder.deleteRecursively();
+    const juce::File good = outside.getChildFile ("Dropped Table.wav"), huge = outside.getChildFile ("Dropped Huge.wav"),
+                     marker = outside.getChildFile ("Marker.wav");
+    writeWav (good, 48000u, 1, 16, 8u * 2048u * 2u, 8 * 2048 * 2);
+    writeWav (marker, 48000u, 1, 16, 2u * 2048u * 2u, 2 * 2048 * 2);
+    writeWav (huge, 48000u, 1, 16, 8u * 2048u * 2u, 8 * 2048 * 2);
+    {
+        juce::FileOutputStream out (huge);                              // (a file with a hole: no time or disk to write it)
+        out.setPosition (Library::kMaxTableFileBytes + 8 * 1024 * 1024);
+        out.writeByte (0);
+    }
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor (rig.proc.createEditor());
+    std::function<OscDisplay* (juce::Component&)> findDisplay = [&] (juce::Component& c) -> OscDisplay*
+    {
+        if (auto* d = dynamic_cast<OscDisplay*> (&c)) return d;
+        for (auto* child : c.getChildren())
+            if (auto* d = findDisplay (*child)) return d;
+        return nullptr;
+    };
+    OscDisplay* display = editor != nullptr ? findDisplay (*editor) : nullptr;
+    expect (display != nullptr, "(the window has an oscillator's picture)");
+    if (display == nullptr)
+        return;
+    const auto playing = [&rig] (const juce::String& reference)
+    {
+        const Patch p = rig.proc.patch();
+        int n = 0;
+        for (int o = 0; o < cno::kNumOscs; ++o) n += p.osc[o].table == reference ? 1 : 0;
+        return n;
+    };
+    const auto settle = [&] (const juce::String& reference)
+    {
+        for (int waited = 0; waited < 10000 && playing (reference) == 0; waited += 10)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    };
+
+    display->filesDropped ({ good.getFullPathName() }, 10, 10);
+    expect (playing ("user:Dropped Table") == 0, "a dropped wavetable is not read on the message thread: the drop returns before the table is in");
+    settle ("user:Dropped Table");
+    expect (playing ("user:Dropped Table") == 1 && folder.getChildFile ("Dropped Table.wav").hasIdenticalContentTo (good),
+            "it is put in a moment later, and kept in the Wavetables folder, as an imported one is");
+
+    // one over the limit, then one to mark when the first has been dealt with (one thread does both, in turn)
+    juce::String done = "(not yet)";
+    display->filesDropped ({ huge.getFullPathName() }, 10, 10);
+    rig.proc.importWavetableSoon (cno::kNumOscs - 1, marker, [&done] (const juce::String& error) { done = error; });
+    for (int waited = 0; waited < 10000 && done == "(not yet)"; waited += 10)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    expect (done.isEmpty() && playing ("user:Dropped Huge") == 0 && ! folder.getChildFile ("Dropped Huge.wav").exists(),
+            "a dropped file over " + juce::String (Library::kMaxTableFileBytes / (1024 * 1024)) + " MB is refused, as Import refuses it, and not kept");
+
+    editor.reset();
+    folder.deleteRecursively();
+    outside.deleteRecursively();
+}
+
+// A learned controller that moves while the message thread is passing its previous value on to
+// the parameter: the audio thread took that write for automation and let go of the newer value,
+// and the older one played until the next tick (33 ms; a learned filter type or wave stepped back).
+// The window is the host's own answer to the start of the controller's gesture, which is when the
+// second value comes here.
+void controllerWriteBack()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    juce::uint32 now = 1000;
+    rig.proc.setClockForTests ([&now] { return now; });
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 24;
+    juce::MidiBuffer midi;
+    const auto send = [&] (int value)
+    {
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, value), 0);
+        rig.block (midi);
+    };
+    const auto settle = [&]                                             // everything passed on, and the gesture closed
+    {
+        rig.proc.serviceControllers();
+        now += 1000;
+        rig.proc.serviceControllers();
+        rig.run (1);
+    };
+    const auto heard = [&] { return rig.proc.engine().params().v[id]; };
+    const auto at = [&] (int value) { return cno::paramInfo (id).toValue ((float) value / 127.0f); };
+    const auto automate = [&] (float value) { rig.proc.param (id).setValueNotifyingHost (rig.proc.param (id).convertTo0to1 (value)); };
+
+    rig.proc.learnController (id);
+    send (64);
+    rig.proc.serviceControllers();
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+    send (64);
+    settle();
+
+    // the host, told that the controller's gesture begins, takes long enough for a block to run,
+    // and the controller moves again in it
+    struct SlowHost : public juce::AudioProcessorListener
+    {
+        std::function<void()> duringBegin;
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+        void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override
+        {
+            if (auto f = std::exchange (duringBegin, {})) f();
+        }
+    } host;
+    const auto moveTwice = [&] (int first, int second)
+    {
+        rig.proc.addListener (&host);
+        send (first);                                                   // passed on at the next tick ...
+        host.duringBegin = [&send, second] { send (second); };          // ... during which the controller moves again
+        rig.proc.serviceControllers();
+        rig.proc.removeListener (&host);
+        host.duringBegin = {};
+    };
+
+    moveTwice (40, 100);
+    rig.run (1);
+    expect (std::abs (heard() - at (100)) < 1.0f, "a controller value that comes while the one before it is being passed on is heard, not the one before ("
+                + juce::String (heard(), 1) + " Hz; the controller's last value is " + juce::String (at (100), 1) + ", the one before "
+                + juce::String (at (40), 1) + ")");
+    rig.proc.serviceControllers();
+    rig.run (1);
+    expect (std::abs (heard() - at (100)) < 1.0f && std::abs (rig.proc.value (id) - at (100)) < 1.0f, "and after the next tick it is the parameter's value");
+    settle();
+
+    // the hold still gives way to automation: with nothing passed on since the controller moved
+    // (an offline render), and when what was passed on has since been moved by automation
+    send (20);
+    const float low = cno::paramInfo (id).toValue (0.6f), lower = cno::paramInfo (id).toValue (0.3f);
+    automate (low);
+    rig.run (1);
+    expect (std::abs (heard() - low) < 1.0f, "automation that moves a parameter a controller holds is heard (" + juce::String (heard(), 1)
+                + " Hz, automation says " + juce::String (low, 1) + ")");
+    settle();
+    moveTwice (40, 100);
+    automate (lower);
+    rig.run (1);
+    expect (std::abs (heard() - lower) < 1.0f, "so is automation right after an earlier value was passed on (" + juce::String (heard(), 1)
+                + " Hz, automation says " + juce::String (lower, 1) + ")");
+    settle();
+    rig.proc.setClockForTests ({});
+    ControllerMap::shared().forget (id);
+}
+
+// Saving over a file that is a link (a preset kept in a synced folder and linked into the presets
+// folder, a settings file linked from elsewhere) replaced the link with a plain file: the save
+// said it had worked, the file it pointed to kept the old text, and the link was gone.
+void linkedFilesWrittenThrough()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    const juce::File root = runTemp().getChildFile ("Links");
+    const juce::File synced = root.getChildFile ("Synced"), here = root.getChildFile ("Here");
+    synced.createDirectory();
+    here.createDirectory();
+    const juce::File real = synced.getChildFile ("Mine.txt"), link = here.getChildFile ("Mine.txt"), second = here.getChildFile ("Link to link.txt");
+    real.replaceWithText ("old");
+    ::symlink ("../Synced/Mine.txt", link.getFullPathName().toRawUTF8());          // relative
+    ::symlink (link.getFullPathName().toRawUTF8(), second.getFullPathName().toRawUTF8());    // to the first link, by its full path
+    const auto names = [] (const juce::File& dir)
+    {
+        juce::StringArray n;
+        for (const auto& f : dir.findChildFiles (juce::File::findFiles, false, "*", juce::File::FollowSymlinks::no))
+            n.add (f.getFileName());
+        n.sort (true);
+        return n.joinIntoString (", ");
+    };
+
+    expect (replaceFileSafely (link, juce::String ("new")) && link.isSymbolicLink() && real.loadFileAsString() == "new",
+            "a file written through a link stays a link, and the file it points to gets the new text (it holds \"" + real.loadFileAsString() + "\")");
+    expect (replaceFileSafely (second, juce::String ("newer")) && second.isSymbolicLink() && link.isSymbolicLink() && real.loadFileAsString() == "newer",
+            "so does one written through a link to a link");
+    expect (names (synced) == "Mine.txt" && names (here) == "Link to link.txt, Mine.txt", "and nothing else is left in either folder: " + names (synced) + " | " + names (here));
+
+    const juce::File a = here.getChildFile ("a.txt"), b = here.getChildFile ("b.txt");
+    ::symlink ("b.txt", a.getFullPathName().toRawUTF8());
+    ::symlink ("a.txt", b.getFullPathName().toRawUTF8());
+    expect (! replaceFileSafely (a, juce::String ("loop")) && a.isSymbolicLink() && b.isSymbolicLink(), "two links that point at each other are not written");
+
+    // a user preset that is a link: saved over, the preset it points to is the one saved
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File category = Library::presetDir().getChildFile ("Linked");
+    category.createDirectory();
+    const juce::File kept = synced.getChildFile ("Kept Sound" + PresetManager::fileExtension()), linked = category.getChildFile ("Kept Sound" + PresetManager::fileExtension());
+    kept.replaceWithText (juce::JSON::toString (rig.proc.stateToVar (false), true));
+    ::symlink (kept.getFullPathName().toRawUTF8(), linked.getFullPathName().toRawUTF8());
+    rig.proc.setValue (cno::pid::MasterVolume, cno::paramInfo (cno::pid::MasterVolume).toValue (0.3f));
+    const juce::String error = rig.proc.saveUserPreset ("Kept Sound", "Linked", "");
+    juce::var saved;
+    const bool read = parseJsonFile (kept, saved, kMaxPresetBytes).wasOk();
+    expect (error.isEmpty() && linked.isSymbolicLink() && read
+             && std::abs ((float) (double) saved["params"]["master_volume"] - cno::paramInfo (cno::pid::MasterVolume).toValue (0.3f)) < 0.01f,
+            "a user preset that is a link, saved over, stays a link and the preset it points to is saved (" + error + ")");
+    category.deleteRecursively();
+    rig.proc.presets.rescan();
+    root.deleteRecursively();
+   #endif
+}
+
+// macOS finds a folder by either of Unicode's spellings of an accented letter (one character, or
+// the letter with the accent after it), and JUCE lists every name there in the first. A sound
+// saved with a category or a name typed or pasted in the second went into that folder, or over
+// that file, and was then not found as the preset it was saved as: the browser lost its place.
+void accentSpellings()
+{
+    const juce::String composed = juce::String::fromUTF8 ("Ambi\xc3\xa9nce"), decomposed = juce::String::fromUTF8 ("Ambie\xcc\x81nce");
+    const juce::String cafe = juce::String::fromUTF8 ("Caf\xc3\xa9"), cafeApart = juce::String::fromUTF8 ("Cafe\xcc\x81");
+    const juce::File root = Library::presetDir();
+    const juce::File folder = root.getChildFile (composed);
+    folder.createDirectory();
+    if (! root.getChildFile (decomposed).isDirectory())
+    {
+        std::cout << "  (this file system keeps the two spellings apart: nothing to check)" << std::endl;
+        folder.deleteRecursively();
+        return;
+    }
+
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::String text = juce::JSON::toString (rig.proc.stateToVar (false), true);
+    folder.getChildFile (cafe + PresetManager::fileExtension()).replaceWithText (text);
+    rig.proc.presets.rescan();
+
+    juce::String error = rig.proc.saveUserPreset ("Night Air", decomposed, "");
+    int at = rig.proc.currentPresetIndex();
+    expect (error.isEmpty() && at >= 0 && rig.proc.presets.presets()[at].name == "Night Air",
+            "a sound saved with its category's accent spelled the other way is found as the preset it was saved as (" + error + ")");
+
+    error = rig.proc.saveUserPreset (cafeApart, decomposed, "");
+    at = rig.proc.currentPresetIndex();
+    expect (error.isEmpty() && at >= 0 && rig.proc.presets.presets()[at].file.getParentDirectory() == folder,
+            "so is one saved over a preset whose name is spelled the other way (" + error + ")");
+    expect (rig.proc.presets.indexOf (cafeApart, decomposed, true) >= 0 && rig.proc.presets.indexOf (cafe, composed, true) >= 0,
+            "and the list finds it by either spelling");
+    folder.deleteRecursively();
+    rig.proc.presets.rescan();
+}
+
+// A host that sets a C locale where the decimal mark is a comma (GTK and Qt programs on Linux do):
+// values were shown as "2,50 kHz", which then read back as 20 Hz, and a value box left as it was
+// said "is not a value" on Return.
+void commaLocale()
+{
+    const char* was = std::setlocale (LC_NUMERIC, nullptr);
+    const std::string before = was != nullptr ? was : "C";
+    const char* got = nullptr;
+    for (const char* name : { "de_DE.UTF-8", "de_DE.utf8", "de_DE", "German_Germany.1252", "de-DE" })
+        if ((got = std::setlocale (LC_NUMERIC, name)) != nullptr)
+            break;
+    char half[16];
+    std::snprintf (half, sizeof (half), "%.1f", 0.5);
+    if (got == nullptr || std::strchr (half, ',') == nullptr)
+    {
+        std::cout << "  (no locale with a decimal comma here: nothing to check)" << std::endl;
+        std::setlocale (LC_NUMERIC, before.c_str());
+        return;
+    }
+    const std::string commaLocaleName = got;                           // (setlocale's own text changes with the next call)
+
+    // every value is shown, and read back, as it is with the C locale
+    const auto everyValue = []
+    {
+        std::vector<std::pair<std::string, float>> out;
+        for (int id = 0; id < cno::kNumParams; ++id)
+        {
+            const auto& info = cno::paramInfo (id);
+            if (info.type == cno::PType::Float || info.type == cno::PType::Int)
+                for (const float norm : { 0.0f, 0.13f, 0.5f, 0.77f, 1.0f })
+                {
+                    const std::string shown = info.format (info.toValue (norm));
+                    float back = -12345.0f;
+                    if (! info.parse (shown, back, true))
+                        back = -12345.0f;
+                    out.emplace_back (shown, back);
+                }
+        }
+        return out;
+    };
+    const auto comma = everyValue();
+    std::setlocale (LC_NUMERIC, "C");
+    const auto plain = everyValue();
+    std::setlocale (LC_NUMERIC, commaLocaleName.c_str());
+    int wrong = 0;
+    juce::String first;
+    for (size_t i = 0; i < plain.size() && i < comma.size(); ++i)
+        if (comma[i].first != plain[i].first || ! juce::exactlyEqual (comma[i].second, plain[i].second) || juce::exactlyEqual (comma[i].second, -12345.0f))
+            if (wrong++ == 0)
+                first = "\"" + juce::String (comma[i].first) + "\" read back as " + juce::String (comma[i].second) + ", with the C locale \""
+                      + juce::String (plain[i].first) + "\" and " + juce::String (plain[i].second);
+    expect (plain.size() == comma.size() && wrong == 0, "with a comma locale, every value is shown and typed back as with the C locale ("
+                + juce::String (wrong) + " not; " + first + ")");
+
+    Rig rig;
+    auto& cutoff = rig.proc.param (cno::filterParam (0, cno::FltP::Cutoff));
+    const float norm = cutoff.convertTo0to1 (2500.0f);
+    const juce::String text = cutoff.getText (norm, 64);
+    const float back = cutoff.convertFrom0to1 (cutoff.getValueForText (text));
+    expect (text == "2.50 kHz" && std::abs (back - 2500.0f) < 1.0f, "the host is given \"" + text + "\" for 2500 Hz, and it reads back as " + juce::String (back));
+    for (const char* typed : { "2.5k", "2,5k", "1.5 kHz", "1,5 kHz" })
+    {
+        float v = 0.0f;
+        const bool ok = cno::paramInfo (cno::filterParam (0, cno::FltP::Cutoff)).parse (typed, v, true);
+        expect (ok && (std::abs (v - 2500.0f) < 1.0f || std::abs (v - 1500.0f) < 1.0f), juce::String ("\"") + typed + "\" is typed in (" + juce::String (v) + ")");
+    }
+    std::setlocale (LC_NUMERIC, before.c_str());
+}
+
+// VST3 hosts are given the parameters in the order of the processor's tree of groups, flattened
+// (what JUCE's VST3 wrapper lists), not in the table's order: it already differs at indexes 3 to
+// 13. A host that lists them, or keeps them, by that index would find them moved if one went to
+// another group or a new one were put in among them; the table's own frozen order (EngineTests)
+// does not see that. So that order is frozen here: the ids of the parameters of the releases
+// that have shipped, in the order the hosts get them, hashed, and every later one after them.
+void vst3ParameterOrder()
+{
+    CnoidalProcessor proc;
+    const auto& list = proc.getParameters();
+    constexpr int kShipped = 2;                                         // the releases that have shipped (ParamInfo::since)
+    uint64_t hash = 0xcbf29ce484222325ull;
+    int shipped = 0, known = 0, index = 0, firstLater = -1, laterBefore = -1;
+    for (auto* p : list)
+    {
+        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
+        const int id = ranged != nullptr ? cno::findParam (ranged->getParameterID().toStdString()) : -1;
+        if (id >= 0)
+        {
+            ++known;
+            if (cno::paramInfo (id).since <= kShipped)
+            {
+                ++shipped;
+                if (firstLater >= 0 && laterBefore < 0) laterBefore = index;
+                for (const char c : cno::paramInfo (id).id + "\n")
+                    hash = (hash ^ (uint64_t) (unsigned char) c) * 0x100000001b3ull;
+            }
+            else if (firstLater < 0)
+                firstLater = index;
+        }
+        ++index;
+    }
+    char hex[32];
+    std::snprintf (hex, sizeof (hex), "%016llx", (unsigned long long) hash);
+    expect (list.size() == cno::kNumParams && known == cno::kNumParams, "every parameter is given to the host once (" + juce::String (list.size()) + ")");
+    expect (shipped == 439 && hash == 0xf85508ded16e2479ull, "the parameters of the releases that have shipped keep the order VST3 hosts get them in ("
+                + juce::String (shipped) + " of them, " + juce::String (hex) + ")");
+    expect (laterBefore < 0, "a parameter added since comes after all of them (one comes before index " + juce::String (laterBefore) + ")");
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -3044,6 +3667,15 @@ const Case cases[] = {
     { "preset-loading",        presetLoading,          nullptr },
     { "effects-rack",          effectsRack,            nullptr },
     { "effects-switched-on",   switchedOnJoinsRack,    nullptr },
+    { "json-names",            namesInJson,            nullptr },
+    { "factory-bank-room",     factoryBankRoom,        nullptr },
+    { "wavetable-import-late", wavetableImportLate,    nullptr },
+    { "wavetable-drop",        wavetableDrop,          nullptr },
+    { "controller-write-back", controllerWriteBack,    nullptr },
+    { "linked-files",          linkedFilesWrittenThrough, nullptr },
+    { "accent-spellings",      accentSpellings,        nullptr },
+    { "comma-locale",          commaLocale,            nullptr },
+    { "vst3-parameter-order",  vst3ParameterOrder,     nullptr },
 };
 } // namespace
 
