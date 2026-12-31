@@ -1,5 +1,6 @@
 // Factory pack "Core II": the pilot of the second thousand sounds, one or more of every category
-// but Brass (its synth imitations of real instruments were dropped or renamed after listening).
+// but Keys, Strings and Brass (its synth imitations of real instruments were dropped or renamed
+// after listening, and on 2026-12-31 the last two were renamed and refiled).
 // It is written to the rules of docs/preset-style-guide.md, and it plays the parts of the engine
 // the first bank left unheard: the Cnoidal and Chip tables and the new instrument tables, the
 // drum, cinematic and voice samples, every warp mode, the filter types and the routings no sound
@@ -13,20 +14,19 @@
 //              (techno: a square bent lopsided by an envelope), Mirror Reese (drum and bass:
 //              mirrored saws, sine folded)
 //   Lead       8-Bit Hero (a console pulse lead), Pressure Lead (MPE: slide, pressure and bend
-//              per finger), Reed Lead (clarinet and double reed, vibrato under the fingers),
+//              per finger), Woody Lead (clarinet and double-reed tables, vibrato under the fingers),
 //              Soliton Lead (a leaning cnoidal wave, softly synced), Overtone Lead (a throat
 //              singer whose overtone the mod wheel steers), Lone Lament (a slow, low solo line)
 //   Pad        Cnoidal Tide (two cnoidal tables in parallel filters), Prime Air (prime and
 //              Fibonacci partials), Bloom Pad (odd and even blooms between two filters), Phaser
 //              Dawn (saws through the phaser filter), Breathing Glass (MPE: glass that swells
-//              under each finger)
-//   Keys       Chapel Pipes (a pipe organ with a chiff and a mixture stop)
+//              under each finger), Silk Drift (a sampled pad and pulse waves, thinned by a
+//              high-pass ladder)
 //   Pluck      Pixel Pluck (a 4-bit pluck), Hollow Pluck (noise in a negative comb: a plucked
 //              tube), Rubber Pluck (FM with a bend in the attack), Barking Bend (a struck synth
 //              tone that bends when played hard)
 //   Bells      Steel Pan, Wood Mallets (sampled bars over a mallet table), Cluster Chime (metal
 //              clusters, amplitude-modulated)
-//   Strings    Silk Strings (sampled strings and pulse waves, thinned by a high-pass ladder)
 //   Arp        Fall and Rise (Down / Up), Cartridge Run (an 8-bit run in thirty-seconds),
 //              Collision Arp (soliton collisions that follow the keys)
 //   Sequence   Choir Gate (a choir chopped by S1), Quantize Walk (S1 steps the quantize warp),
@@ -37,7 +37,8 @@
 //   Vocal      Hum Open (a hum the mod wheel opens to "ah"), Breath Choir (a choir with breath
 //              and whispers)
 //   Chords     Deep Stab (dub techno), Neon Chords (synthwave pulse chords), Supersaw Stab,
-//              Sync Swell (octave saws with a synced bite and a swelling filter)
+//              Sync Swell (octave saws with a synced bite and a swelling filter), Chapel Air
+//              (pipe organ tables with a breath at the start and an octave layer)
 //   Cinematic  Braam Wall (braam, bass choir and an impact), Dread Bed (a tension bed with
 //              metal in grains)
 #include "../PresetBuilder.h"
@@ -188,7 +189,7 @@ void addCoreII (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.35f)
         .tags ({ "mpe", "aftertouch", "mod-wheel", "velocity", "warp", "unison", "wavetable", "warm" });
 
-    b.add ("Lead", "Reed Lead", "A woody lead of clarinet and double-reed tones with breath in it. Aftertouch and the mod wheel both add vibrato; play hard for a brighter reed. M1 reed, M2 breath, M3 room.")
+    b.add ("Lead", "Woody Lead", "A woody, hollow lead with breath in it. Aftertouch and the mod wheel both add vibrato; play hard for a brighter, buzzier tone. M1 buzz, M2 breath, M3 room.")
         .wave (A, "Clarinet", 0.3f).phase (A, 0.0f, 0.0f)
         .wave (B, "Double Reed", 0.3f, 0.4f).tune (B, 0, 0, 4.0f)
         .noise (NoiseType::Pink, 0.08f, 0.3f)
@@ -200,7 +201,7 @@ void addCoreII (Bank& b)
         .env (0, 0.04f, 0.3f, 0.9f, 0.15f)
         .mono (0.06f)
         .reverb (0.2f, 1.8f, 0.5f)
-        .macro (0, "REED").mod (M::Macro1, pos (A), 0.5f).mod (M::Macro1, pos (B), 0.4f)
+        .macro (0, "BUZZ").mod (M::Macro1, pos (A), 0.5f).mod (M::Macro1, pos (B), 0.4f)
         .macro (1, "BREATH").mod (M::Macro2, pid::NoiseLevel, 0.3f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.35f)
         .tags ({ "organic", "warm", "wavetable", "aftertouch", "mod-wheel", "velocity" });
@@ -342,7 +343,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Keys
     // =========================================================================================
-    b.add ("Keys", "Chapel Pipes", "A pipe organ of soft flue pipes with a little chiff when you play hard. Aftertouch opens the swell box; the mod wheel pulls out a mixture stop an octave up. M1 mixture, M2 reed stop, M3 hall.")
+    b.add ("Chords", "Chapel Air", "Soft, hollow chords in a long hall, with a little breath at the start when you play hard. Aftertouch opens the filter; the mod wheel adds a layer an octave up. M1 octave layer, M2 nasal layer, M3 hall.")
         .wave (A, "Pipe Organ", 0.2f).phase (A, 0.0f, 1.0f)
         .wave (B, "Pipe Organ", 0.7f, 0.0f).tune (B, 1)
         .wave (C, "Reed", 0.3f, 0.0f)
@@ -354,8 +355,8 @@ void addCoreII (Bank& b)
         .env (0, 0.03f, 0.1f, 1.0f, 0.25f)
         .velocity (0.2f)
         .reverb (0.35f, 4.0f, 0.8f)
-        .macro (0, "MIXTURE").mod (M::Macro1, level (B), 0.4f)
-        .macro (1, "REED").mod (M::Macro2, level (C), 0.5f)
+        .macro (0, "OCTAVE").mod (M::Macro1, level (B), 0.4f)
+        .macro (1, "NASAL").mod (M::Macro2, level (C), 0.5f)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbDecay, 0.2f)
         .tags ({ "vintage", "organic", "wavetable", "aftertouch", "mod-wheel", "velocity" });
 
@@ -465,7 +466,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Strings
     // =========================================================================================
-    b.add ("Strings", "Silk Strings", "A slow, dark ensemble of sampled strings and pulse waves whose widths drift, thinned by a high-pass ladder; it fades in and lingers. The mod wheel brings up the pulse section; hard notes are brighter. M1 brightness, M2 drift speed, M3 thin, M4 hall.")
+    b.add ("Pad", "Silk Drift", "A slow, dark ensemble of a sampled analog pad and pulse waves whose widths drift, thinned by a high-pass ladder; it fades in and lingers. The mod wheel brings up the pulses; hard notes are brighter. M1 brightness, M2 drift speed, M3 thin, M4 hall.")
         .sample (A, "Analog Strings", 0.7f)
         .wave (B, "Square", 0.0f, 0.35f).warp (B, WarpMode::Pwm, 0.3f).unison (B, 3, 0.2f, 0.7f, 0.9f)
         .lfoHz (0, LfoShape::triangle(), 0.3f, LfoMode::Free).mod (M::Lfo1, warpOf (B), 0.25f)

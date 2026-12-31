@@ -3,7 +3,7 @@
   "name": "Basic Sampler",
   "author": "Cnoidal",
   "category": "Templates",
-  "notes": "A sampled piano with nothing added. Pick another sample from the menu above the display.",
+  "notes": "One sample with nothing added. Pick another from the menu above the display.",
   "params": {
     "master_volume": 2.8,
     "master_tune": 0.0,

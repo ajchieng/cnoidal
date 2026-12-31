@@ -89,7 +89,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.4f)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f);
 
-    b.add ("Arp", "Dream Sequence", "Hold a chord: soft electric-piano notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.")
+    b.add ("Arp", "Dream Sequence", "Hold a chord: soft, round notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.")
         .wave (A, "Electric Piano", 0.2f)
         .wave (B, "Sine", 0.0f, 0.4f).tune (B, 1)
         .sample (C, "Warm Pad", 0.35f)

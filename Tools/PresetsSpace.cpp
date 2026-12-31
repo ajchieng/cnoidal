@@ -144,26 +144,26 @@ void addSpaceSounds (Bank& b)
         .macro (2, "WIDTH").mod (M::Macro3, pid::HyperDimension, 0.5f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Pad", "Wood Wind", "A hollow reed ensemble with a flute an octave above. Vibrato fades in. M1 flute, M2 tone, M3 space.")
+    b.add ("Pad", "Pale Breeze", "A hollow, breathy pad with a soft, pure tone an octave above. Vibrato fades in. M1 upper tone, M2 tone, M3 space.")
         .sample (A, "Hollow Reed")
         .wave (B, "Flute", 0.5f, 0.45f).tune (B, 1)
         .filter (0, FT::LP12, 3000.0f, 0.1f)
         .env (0, 0.4f, 1.0f, 1.0f, 1.4f)
         .chorus (0.25f).reverb (0.3f, 3.0f)
-        .macro (0, "FLUTE").mod (M::Macro1, level (B), 0.35f)
+        .macro (0, "UPPER").mod (M::Macro1, level (B), 0.35f)
         .macro (1, "TONE").mod (M::Macro2, cut (0), oct (2.0f))
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .autoVibrato (6.0f, 4.6f, 0.8f, 1.0f);
 
-    b.add ("Pad", "Cathedral Organ", "A pipe organ heard from the back of the nave. M1 mixtures, M2 pedal, M3 space.")
+    b.add ("Pad", "Stone Nave", "A huge held chord heard from the back of a stone nave. M1 upper layer, M2 low layer an octave down, M3 space.")
         .sample (A, "Organ Hall")
         .wave (B, "Organ", 0.75f, 0.3f)
         .wave (C, "Organ", 0.2f, 0.4f).tune (C, -1)
         .env (0, 0.15f, 1.0f, 1.0f, 1.2f)
         .velocity (0.1f)
         .reverb (0.42f, 6.0f, 0.95f, 0.4f)
-        .macro (0, "MIXTURES").mod (M::Macro1, level (B), 0.45f)
-        .macro (1, "PEDAL").mod (M::Macro2, level (C), 0.4f)
+        .macro (0, "UPPER").mod (M::Macro1, level (B), 0.45f)
+        .macro (1, "LOW").mod (M::Macro2, level (C), 0.4f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
     b.add ("Pad", "Dusty Memory", "A lo-fi pad on worn tape, with crackle. M1 wobble, M2 crackle, M3 tone, M4 space.")
@@ -232,7 +232,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "ENSEMBLE").mod (M::Macro3, pid::ChorusDepth, 0.4f)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Strings", "Ensemble Strings", "Saws through a thick triple chorus: the seventies string ensemble. M1 tone, M2 ensemble, M3 phaser, M4 hall.")
+    b.add ("Pad", "Seventies Ensemble", "Saws through a thick triple chorus: the lush ensemble sound of the seventies. M1 tone, M2 ensemble, M3 phaser, M4 hall.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.2f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, 1).unison (B, 3, 0.2f)
         .filter (0, FT::HP12, 220.0f, 0.05f).filter (1, FT::LP12, 3800.0f, 0.08f)
@@ -244,19 +244,19 @@ void addSpaceSounds (Bank& b)
         .macro (2, "PHASER").mod (M::Macro3, pid::PhaserMix, 0.5f)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Strings", "Slow Bow", "A string section that eases into each chord, with vibrato arriving late. M1 slower bow, M2 tone, M3 hall.")
+    b.add ("Pad", "Late Vibrato", "A soft, buzzing chord that eases in, with vibrato arriving late. M1 slower attack, M2 tone, M3 hall.")
         .wave (A, "Strings", 0.4f).unison (A, 4, 0.2f, 0.8f, 1.0f)
         .wave (B, "Strings", 0.6f, 0.6f).tune (B, -1).unison (B, 2, 0.15f, 0.7f, 0.3f)
         .filter (0, FT::LP12, 2600.0f, 0.05f, 0.0f, 0.4f)
         .env (1, 1.2f, 1.5f, 0.7f, 1.0f).mod (M::Env2, cut (0), oct (1.0f))
         .env (0, 0.9f, 1.0f, 1.0f, 1.2f)
         .reverb (0.3f, 3.0f, 0.75f)
-        .macro (0, "BOW").mod (M::Macro1, envP (0, EnvP::Attack), 0.2f)
+        .macro (0, "ATTACK").mod (M::Macro1, envP (0, EnvP::Attack), 0.2f)
         .macro (1, "TONE").mod (M::Macro2, cut (0), oct (1.5f)).mod (M::Macro2, pos (A), 0.4f)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .autoVibrato (7.0f, 5.2f, 0.7f, 1.2f);
 
-    b.add ("Strings", "Pizzicato", "Short plucked strings. Play harder for a brighter pluck. M1 length, M2 tone, M3 hall.")
+    b.add ("Pluck", "Quick Pick", "Short, dark plucks in a hall. Play harder for a brighter pluck. M1 length, M2 tone, M3 hall.")
         .wave (A, "Strings", 0.5f)
         .wave (B, "Pluck Decay", 0.3f, 0.6f)
         .filter (0, FT::LP12, 900.0f, 0.1f, 0.0f, 0.5f)
@@ -268,7 +268,7 @@ void addSpaceSounds (Bank& b)
         .macro (1, "TONE").mod (M::Macro2, cut (0), oct (2.0f))
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Strings", "Cinema Strings", "A full section over three octaves in a scoring stage. The mod wheel adds brightness for swells. M1 high strings, M2 low strings, M3 hall.")
+    b.add ("Pad", "Scoring Stage", "A full, wide chord over three octaves in a large hall. The mod wheel adds brightness for swells. M1 upper octave, M2 lower octave, M3 hall.")
         .sample (A, "Analog Strings")
         .wave (B, "Strings", 0.5f, 0.55f).tune (B, 1).unison (B, 4, 0.22f, 0.8f, 1.0f)
         .wave (C, "Strings", 0.3f, 0.5f).tune (C, -1).unison (C, 2, 0.15f, 0.7f, 0.3f)
@@ -281,7 +281,7 @@ void addSpaceSounds (Bank& b)
         .macro (1, "LOWS").mod (M::Macro2, level (C), 0.35f)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Strings", "Tremolo Strings", "Strings played with a fast, nervous bow. M1 tremolo depth, M2 tremolo speed, M3 hall.")
+    b.add ("Pad", "Nervous Tremolo", "A held chord shivering with a fast, nervous tremolo. M1 tremolo depth, M2 tremolo speed, M3 hall.")
         .wave (A, "Strings", 0.55f).unison (A, 4, 0.2f)
         .sample (B, "Analog Strings", 0.6f)
         .lfoHz (0, LfoShape::triangle(), 11.0f, LfoMode::Trigger).lfoSmooth (0, 0.05f)
@@ -293,7 +293,7 @@ void addSpaceSounds (Bank& b)
         .macro (1, "SPEED").mod (M::Macro2, lfoRate (0), rateX2)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Strings", "Solo Bow", "A single bowed string for melodies. Overlap notes to slide; vibrato fades in. M1 tone, M2 bow noise, M3 hall.")
+    b.add ("Lead", "Singing Line", "A single singing line for melodies, with a rasp of noise in it. Overlap notes to slide; vibrato fades in. M1 tone, M2 noise, M3 hall.")
         .wave (A, "Strings", 0.6f)
         .noise (NoiseType::Pink, 0.08f, 0.4f)
         .filter (0, FT::LP12, 3000.0f, 0.1f, 0.0f, 0.5f)
@@ -302,7 +302,7 @@ void addSpaceSounds (Bank& b)
         .mono (0.07f)
         .reverb (0.28f, 2.6f)
         .macro (0, "TONE").mod (M::Macro1, cut (0), oct (1.5f)).mod (M::Macro1, pos (A), 0.3f)
-        .macro (1, "BOW NOISE").mod (M::Macro2, pid::NoiseLevel, 0.3f)
+        .macro (1, "NOISE").mod (M::Macro2, pid::NoiseLevel, 0.3f)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .autoVibrato (16.0f, 5.6f, 0.3f, 0.6f).wheelVibrato (25.0f);
 
@@ -374,14 +374,14 @@ void addSpaceSounds (Bank& b)
         .macro (1, "BRONZE").mod (M::Macro2, pos (A), -0.5f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Bells", "Vibes", "A vibraphone with its motor running. Play harder for more ring. M1 motor depth, M2 motor speed, M3 room.")
+    b.add ("Bells", "Pulsing Mallet", "A soft, round mallet tone with a pulsing tremolo. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.")
         .wave (A, "Sine")
         .wave (B, "Glass", 0.0f, 0.4f)
         .mod (M::Velocity, level (B), 0.3f)
         .env (0, 0.001f, 3.0f, 0.0f, 1.2f)
         .lfoHz (0, LfoShape::sine(), 5.0f, LfoMode::Free).modUni (M::Lfo1, pid::AmpLevel, -0.4f, M::Macro1)
         .reverb (0.24f, 2.4f)
-        .macro (0, "MOTOR", 0.6f)
+        .macro (0, "PULSE", 0.6f)
         .macro (1, "SPEED").mod (M::Macro2, lfoRate (0), rateX2)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
@@ -418,7 +418,7 @@ void addSpaceSounds (Bank& b)
         .macro (1, "DRONE").mod (M::Macro2, level (B), 0.4f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Texture", "Rain Room", "Rain on the window and a piano dissolving into grains. M1 rain, M2 grains, M3 echo, M4 space.")
+    b.add ("Texture", "Rain Room", "Rain on the window and a struck note dissolving into grains. M1 rain, M2 grains, M3 echo, M4 space.")
         .sample (A, "Rain", 0.7f).fixedPitch (A)
         .grain (B, "Felt Piano", 0.15f, 0.3f, 6.0f, 0.7f).cloud (B, 0.3f, 0.0f, 0.0f, 1.0f)
         .env (0, 0.8f, 1.0f, 1.0f, 3.0f)
@@ -440,7 +440,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "HUM").mod (M::Macro3, level (B), 0.4f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Texture", "Frozen Piano", "One moment of a piano note, held still and smeared into a pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.")
+    b.add ("Texture", "Frozen Moment", "One moment of a struck note, held still and smeared into a pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.")
         .grain (A, "Felt Piano", 0.08f, 0.35f, 22.0f).cloud (A, 0.12f, 0.0f, 0.02f, 0.9f)
         .lfoHz (0, LfoShape::sine(), 0.05f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.04f)
         .env (0, 0.5f, 1.0f, 1.0f, 4.0f)
@@ -504,7 +504,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayFb, 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
-    b.add ("Texture", "Old Radio", "An organ playing on a worn record, heard through a small speaker. M1 warble, M2 crackle, M3 fidelity.")
+    b.add ("Texture", "Old Radio", "A buzzing chord playing on a worn record, heard through a small speaker. M1 warble, M2 crackle, M3 fidelity.")
         .sample (A, "Vinyl").fixedPitch (A)
         .wave (B, "Organ", 0.5f, 0.5f)
         .lfoHz (0, LfoShape::sine(), 0.5f, LfoMode::Free).mod (M::Lfo1, fine (B), ct (24.0f), M::Macro1)

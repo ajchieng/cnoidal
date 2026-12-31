@@ -3,7 +3,7 @@
   "name": "Dream Sequence",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: soft electric-piano notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.",
+  "notes": "Hold a chord: soft, round notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.",
   "params": {
     "master_volume": 6.9,
     "master_tune": 0.0,

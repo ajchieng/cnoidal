@@ -3,7 +3,7 @@
   "name": "Garage Donk",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A short, hollow FM organ bass. M1 makes the knock harder, M2 lengthens it.",
+  "notes": "A short, hollow FM bass with a knock. M1 makes the knock harder, M2 lengthens it.",
   "params": {
     "master_volume": 5.6,
     "master_tune": 0.0,
