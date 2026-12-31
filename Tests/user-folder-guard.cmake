@@ -1,3 +1,6 @@
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # The tests save, rename and delete presets, samples and settings (`processor` deletes whole
 # folders of them), so they never run in a user folder that holds anything: CNOIDAL_USER_DIR may be
 # exported by someone who keeps their library on another disk. Nor in the real folder, nor when

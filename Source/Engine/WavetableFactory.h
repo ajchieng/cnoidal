@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the built-in wavetable library.
 // Every factory table is generated from maths at load time (additive spectra, filtered
 // classics, FM, formants ...), so the plug-in ships without any audio files and every table

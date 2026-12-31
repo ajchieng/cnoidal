@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - reading values the plug-in did not write itself: a preset or project from somewhere
 // else, a settings file edited by hand, a reply from the model.
 #pragma once

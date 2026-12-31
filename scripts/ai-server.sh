@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Starts, stops or checks the language model that the text-to-sound prototype talks to
 # (CnoidalTool ask, chat and ask-batch). Development only: nothing here ships.
 #

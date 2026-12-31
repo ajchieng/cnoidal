@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - shared constants and small math helpers.
 // The engine is plain C++20 with no framework dependency so it can be unit-tested and
 // rendered offline without a plug-in host.

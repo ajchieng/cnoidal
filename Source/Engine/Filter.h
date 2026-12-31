@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the multi-mode stereo filter used per voice and in the effects rack.
 //   - zero-delay-feedback state-variable filters (12 / 24 dB, morphing)
 //   - a non-linear transistor-ladder model with pole mixing

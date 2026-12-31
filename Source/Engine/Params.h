@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the parameter model.
 // One table describes every parameter: its stable string id (used by hosts and presets), range,
 // mapping curve, display unit and whether it can be automated / modulated. The plug-in layer,

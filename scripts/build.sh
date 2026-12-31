@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Configures and builds every format, then runs the tests.
 #
 #   scripts/build.sh                 native build in ./build

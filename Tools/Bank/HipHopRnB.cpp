@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Hip-Hop & R&B": sounds found in modern hip-hop and R&B, started at the user's
 // request (2026-12-30) after they found the earlier packs too cinematic and dance-focused. It is
 // written to docs/preset-style-guide.md: every sound answers velocity and the mod wheel, and none

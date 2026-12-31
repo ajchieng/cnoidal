@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - one text-to-sound conversation, kept by one instance of the synth.
 //
 // A request takes the better part of a minute, so none of it happens on the message thread or

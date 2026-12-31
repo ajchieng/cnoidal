@@ -8,7 +8,8 @@
 #   macOS, no ASK  the plug-in formats built with -DCNOIDAL_ASSIST=OFF, then loaded in a small CLAP
 #                  host (clap-smoke) and checked by pluginval on the VST3, so the build without the
 #                  ASK page keeps compiling and working
-#   sanitizers     scripts/sanitize.sh with the address and the thread sanitizer
+#   sanitizers     scripts/sanitize.sh with the address sanitizer (every test) and the thread
+#                  sanitizer (the tests where threads meet)
 #   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Both pass,
 #                  but Cnoidal has not been used in a host on either, so a failure there is shown
 #                  but does not fail the run. Cnoidal does not claim to support either until
@@ -32,9 +33,10 @@ on:
 permissions:
   contents: read
 
-# One run per branch or pull request at a time: a newer push stops the older run.
+# One run per pull request or branch at a time: a newer push stops the older run. A pull request
+# goes by its number, not its branch's name, which two forks can share (patch-1, main).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -157,7 +159,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [address, thread]
+        include:
+          - kind: address
+          # The thread sanitizer runs about ten times slower, and with the whole suite the job was
+          # stopped at its 180 minutes after 6 of 27 tests. A race needs two threads, so it runs
+          # the tests where the audio thread, the message thread and the plug-in's own threads
+          # meet: the processor's damaged input and host clock (processor), undo and MIDI learn
+          # (edits), the editor (ui), the user's presets (presets-user) and talking to the model's
+          # server (assist-server), with their -clean steps. Left out: the engine's tests (one
+          # thread), the bank's (half an hour and more each) and assist (40 minutes and more).
+          # The address sanitizer runs every test.
+          - kind: thread
+            tests: '^(processor|edits|ui|presets-user|assist-server)$'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
@@ -168,7 +181,9 @@ jobs:
         run: scripts/bootstrap.sh
 
       - name: Build and test
-        run: scripts/sanitize.sh ${{ matrix.kind }}
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: scripts/sanitize.sh ${{ matrix.kind }} ${TESTS:+-R "$TESTS" --no-tests=error}
 
   other:
     strategy:

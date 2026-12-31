@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - playing a sound offline and measuring what comes out.
 //
 // The factory bank is levelled and surveyed by playing every preset the way its category usually

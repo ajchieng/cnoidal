@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the language model as a program of its own.
 //
 // Text to sound talks to a llama.cpp server on this computer. The server is not part of the

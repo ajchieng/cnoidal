@@ -123,7 +123,8 @@ by this hint, so a parameter added later with the same hint can scramble saved a
   correct because nothing has shipped. The change is the mechanism.
 - `Tests/param-manifest.txt`: one frozen line per parameter (id, since, type, range, size of
   its option list). A test fails if an existing line changes, or if a new parameter does not
-  carry a higher `since`.
+  carry a higher `since`. (This file was never made; `parameterOrder` in
+  `Tests/EngineTests.cpp` checks the order and the `since` of the parameters instead.)
 - Correct the comment in `createLayout` that says the order may change freely.
 
 **Step 7. Read the session version and keep what cannot be read**

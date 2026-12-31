@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - one synthesiser voice: three oscillators, sub and noise into two filters,
 // shaped by four envelopes and four LFOs through the modulation matrix.
 #pragma once

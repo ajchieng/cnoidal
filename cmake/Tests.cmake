@@ -1,3 +1,6 @@
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Development tools and tests. None of this ships.
 
 # CnoidalTool: renders the editor to PNG, renders presets to WAV, writes and checks the factory bank.
@@ -31,6 +34,9 @@ target_compile_definitions(CnoidalTool PRIVATE
     CNOIDAL_PRODUCT_NAME="${CNOIDAL_PRODUCT_NAME}"
     CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}"
     CNOIDAL_SOURCE_URL="${CNOIDAL_SOURCE_URL}"
+    # JUCE's own checks (jassert), which a Release build leaves out: here a failed one writes
+    # "JUCE Assertion failure in <file>:<line>" and the test goes on (scripts/sanitize.sh counts them)
+    JUCE_LOG_ASSERTIONS=1
     # whether the CLAP format, and so its licences, are in this build (the test in Licences.cmake)
     CNOIDAL_HAS_CLAP=$<TARGET_EXISTS:Cnoidal_CLAP>)
 target_link_libraries(CnoidalTool

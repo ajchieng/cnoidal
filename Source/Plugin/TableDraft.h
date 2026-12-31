@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - a wavetable while it is being edited: plain frames that can be drawn on, reshaped
 // and reordered, turned into a playable table and written out as a file. No user interface in
 // here; the wavetable editor (Source/UI) is the front of it.

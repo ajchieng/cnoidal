@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Leads & Expressive": mono and gliding leads and a few plucks made to be played,
 // most of them for an MPE controller. It is written to docs/preset-style-guide.md and leans toward
 // modern hip-hop and R&B, as the user asked: pure and breathy tones, whines that slide, vocal chops,
