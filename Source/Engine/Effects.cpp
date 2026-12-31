@@ -106,8 +106,9 @@ namespace
     constexpr double kShelfK = 1.41421356237309505;
 }
 
-void Svf::tune (double g, double k) noexcept
+void Svf::tune (double g, double damping) noexcept
 {
+    damp (damping);
     a1 = 1.0 / (1.0 + g * (g + k));
     a2 = g * a1;
     a3 = g * a2;
@@ -115,17 +116,17 @@ void Svf::tune (double g, double k) noexcept
 
 void Svf::setBandpass (float freq, float q, float sr) noexcept
 {
-    const double k = 1.0 / std::max ((double) q, 0.05);
-    tune (warped (freq, sr), k);
-    m0 = 0.0; m1 = k; m2 = 0.0;
+    const double damping = 1.0 / std::max ((double) q, 0.05);
+    tune (warped (freq, sr), damping);
+    m0 = 0.0; m1 = damping; m2 = 0.0;
 }
 
 void Svf::setPeak (float freq, float q, float gainDb, float sr) noexcept
 {
     const double A = std::pow (10.0, (double) gainDb / 40.0);
-    const double k = 1.0 / (std::max ((double) q, 0.05) * A);
-    tune (warped (freq, sr), k);
-    m0 = 1.0; m1 = k * (A * A - 1.0); m2 = 0.0;
+    const double damping = 1.0 / (std::max ((double) q, 0.05) * A);
+    tune (warped (freq, sr), damping);
+    m0 = 1.0; m1 = damping * (A * A - 1.0); m2 = 0.0;
 }
 
 void Svf::setLowShelf (float freq, float gainDb, float sr) noexcept
@@ -404,17 +405,36 @@ void MultibandFx::process (float* l, float* r, int n, const float* v) noexcept
 
 // ---------------------------------------------------------------------------------------------
 // Chorus - three modulated taps per channel.
+//
+// The chorus works above 150 Hz, and the bass passes as it is, as most choruses keep it: the sound
+// is split by a Linkwitz-Riley crossover (24 dB an octave, its halves in phase, so they add up to
+// the whole at every frequency), and only the upper half goes into the lines and the mix. Low down
+// the sweep is small against the period, so the three taps' movements cancel in their sum: they
+// added up to one still copy, DELAY late, which cut a deep notch against the dry sound that the LFO
+// never moved (23 dB at 62.5 Hz at the default 8 ms, the fundamental of B1 to C2, and 7 dB a third
+// either side).
 // ---------------------------------------------------------------------------------------------
+namespace
+{
+    constexpr double kChorusSplitHz = 150.0;
+}
+
 void ChorusFx::prepare (float sampleRate)
 {
     sr = sampleRate;
     for (auto& d : line) d.resize ((int) (sr * 0.045f));
+    for (auto& side : split)
+        for (int half = 0; half < 2; ++half)
+            for (auto& s : side[half]) s.butterworth (kChorusSplitHz, sr, half == 1);
     reset();
 }
 
 void ChorusFx::reset() noexcept
 {
     for (auto& d : line) d.forget();
+    for (auto& side : split)
+        for (auto& half : side)
+            for (auto& s : half) s.reset();
     phase = 0.0;
     fresh = true;
 }
@@ -449,8 +469,10 @@ void ChorusFx::process (float* l, float* r, int n, const float* v, int ramp) noe
             const float t0 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base))));
             const float t1 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.3333333f))));
             const float t2 = line[c].readCubic (std::max (2.0f, d + dep * sin01 (wrap01 (base + 0.6666667f))));
-            line[c].write (in + fb * t0);
-            ch[c][i] = in * dryG + (t0 + t1 + t2) * wetG;
+            const float low = (float) split[c][0][1].tick (split[c][0][0].tick ((double) in));
+            const float high = (float) split[c][1][1].tick (split[c][1][0].tick ((double) in));
+            line[c].write (high + fb * t0);
+            ch[c][i] = low + high * dryG + (t0 + t1 + t2) * wetG;
         }
         ph += inc;
         if (ph >= 1.0) ph -= 1.0;
@@ -475,14 +497,15 @@ void FlangerFx::reset() noexcept
 {
     for (auto& d : line) d.forget();
     phase = 0.0;
+    depth.fresh = offset.fresh = true;
 }
 
-void FlangerFx::process (float* l, float* r, int n, const float* v) noexcept
+void FlangerFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
 {
     const double inc = (double) v[pid::FlangerRate] / (double) sr;
-    const float depth = clamp01 (v[pid::FlangerDepth]) * 2.5f;
     const float fb = clamp (v[pid::FlangerFb], -0.95f, 0.95f);
-    const float offset = clamp01 (v[pid::FlangerStereo]) * 0.5f;
+    depth.begin (clamp01 (v[pid::FlangerDepth]) * 2.5f, ramp, n);
+    offset.begin (clamp01 (v[pid::FlangerStereo]) * 0.5f, ramp, n);
     float dryG, wetG;
     equalPowerMix (v[pid::FlangerMix], dryG, wetG);
     const float base = 0.0015f * sr;
@@ -494,10 +517,11 @@ void FlangerFx::process (float* l, float* r, int n, const float* v) noexcept
 
     for (int i = 0; i < n; ++i)
     {
+        const float dep = depth.next(), off = offset.next();
         for (int c = 0; c < 2; ++c)
         {
-            const float lfo = sin01 (wrap01 ((float) ph + offset * (float) c));
-            const float d = clamp (base * std::exp2 (depth * lfo), 2.0f, maxDelay);
+            const float lfo = sin01 (wrap01 ((float) ph + off * (float) c));
+            const float d = clamp (base * std::exp2 (dep * lfo), 2.0f, maxDelay);
             const float tap = line[c].readCubic (d);
             const float in = ch[c][i];
             line[c].write (in * inGain + fb * tap);
@@ -507,6 +531,7 @@ void FlangerFx::process (float* l, float* r, int n, const float* v) noexcept
         if (ph >= 1.0) ph -= 1.0;
     }
     phase = ph;
+    depth.end (ramp, n); offset.end (ramp, n);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -615,13 +640,13 @@ void DelayFx::reset() noexcept
 void DelayFx::process (float* l, float* r, int n, const float* v, double bpm) noexcept
 {
     const int mode = clampi ((int) std::lround (v[pid::DelayMode]), 0, DelayMode::Count - 1);
-    const float samples = (float) (timeSeconds (v, bpm) * (double) sr);
-    const float maxDelay = (float) line[0].capacity() - 2.0f;
-    const float target[2] = { clamp (std::round (samples), 1.0f, maxDelay),
-                              clamp (std::round (samples * (mode == DelayMode::Wide ? 0.75f : 1.0f)), 1.0f, maxDelay) };
+    const double samples = timeSeconds (v, bpm) * (double) sr;
+    const double maxDelay = (double) line[0].capacity() - 2.0;
+    const double target[2] = { std::clamp (std::round (samples), 1.0, maxDelay),
+                               std::clamp (std::round (samples * (mode == DelayMode::Wide ? 0.75 : 1.0)), 1.0, maxDelay) };
     if (fresh) { time[0] = target[0]; time[1] = target[1]; fresh = false; }
 
-    const float glide = 1.0f - timeCoef (0.08f, sr);
+    const double glide = 1.0 - std::exp (-1.0 / (0.08 * (double) sr));
     const float fb = clamp01 (v[pid::DelayFb]);
     const float lpC = onePoleCoef (v[pid::DelayHighCut], sr), hpC = onePoleCoef (v[pid::DelayLowCut], sr);
     float dryG, wetG;
@@ -634,10 +659,10 @@ void DelayFx::process (float* l, float* r, int n, const float* v, double bpm) no
         float y[2];
         for (int c = 0; c < 2; ++c)
         {
-            const float diff = target[c] - time[c];
-            time[c] = std::abs (diff) < 0.002f ? target[c] : time[c] + diff * glide;
+            const double diff = target[c] - time[c];
+            time[c] = std::abs (diff) < 0.002 ? target[c] : time[c] + diff * glide;
 
-            float t = line[c].readLinear (time[c] - 1.0f);
+            float t = line[c].readLinear ((float) (time[c] - 1.0));
             lpState[c] += lpC * (t - lpState[c]); t = lpState[c];
             hpState[c] += hpC * (t - hpState[c]); t -= hpState[c];
             y[c] = t;
@@ -965,7 +990,19 @@ void FilterFx::process (float* l, float* r, int n, const float* v, int ramp) noe
 // ---------------------------------------------------------------------------------------------
 // Hyper / Dimension - a unison simulator (up to seven slowly sweeping micro-delays, each one a
 // small constant pitch shift) followed by a dual-delay stereo widener.
+//
+// Where the voices' delays sweep far apart against the period, they add in power; where they
+// move together (at DETUNE 0, and in the bass at any DETUNE) they add in amplitude, up to 9 dB
+// louder with seven of them. Taken in power throughout, as it once was, DETUNE 0 came out 7 to 9 dB
+// up and the bass 5.5 dB up at the default DETUNE. So the wet is split where the voices part (about
+// 0.7 / the sweep's width in seconds, where delays spread over the sweep stop adding up in step),
+// and each side is taken as it adds up.
 // ---------------------------------------------------------------------------------------------
+namespace
+{
+    constexpr float kHyperParting = 0.7f;
+}
+
 void HyperFx::prepare (float sampleRate)
 {
     sr = sampleRate;
@@ -978,9 +1015,12 @@ void HyperFx::reset() noexcept
     for (auto& d : line) d.forget();
     for (int k = 0; k < 7; ++k) phase[k] = (double) wrap01 (0.137f + 0.381966f * (float) k);
     dimPhase = 0.0f;
+    for (auto& s : scale) s.fresh = true;
+    speed.fresh = together.fresh = apart.fresh = true;
+    low[0] = low[1] = 0.0f;
 }
 
-void HyperFx::process (float* l, float* r, int n, const float* v) noexcept
+void HyperFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
 {
     const int voices = clampi ((int) std::lround (v[pid::HyperVoices]), 1, 7);
     const float rateHz = 0.1f * std::pow (40.0f, clamp01 (v[pid::HyperRate]));
@@ -991,18 +1031,25 @@ void HyperFx::process (float* l, float* r, int n, const float* v) noexcept
     const float dim = clamp01 (v[pid::HyperDimension]);
     const float dryG = 1.0f - 0.4f * mix;
 
-    float gl[7], gr[7], scale[7], sumSq = 0.0f;
-    double inc[7];
+    float gl[7] {}, gr[7] {}, sum = 0.0f, sumSq = 0.0f;
     for (int k = 0; k < voices; ++k)
     {
         const float pan = voices == 1 ? 0.0f : 2.0f * (float) k / (float) (voices - 1) - 1.0f;
         gl[k] = std::min (1.0f, 1.0f - pan);
         gr[k] = std::min (1.0f, 1.0f + pan);
+        sum += gl[k];
         sumSq += gl[k] * gl[k];
-        inc[k] = (double) (rateHz * (1.0f + 0.13f * (float) k)) / (double) sr;
-        scale[k] = swing / (1.0f + 0.13f * (float) k) * (0.55f + 0.45f * (float) (k + 1) / (float) voices);
     }
-    const float wetG = mix / std::sqrt (std::max (sumSq, 1.0f));
+    // (every voice's sweep, and its pace, glides to where it is set by the end of the tick:
+    // stepped, they moved where the voice is read, a zipper under any movement of DETUNE or RATE)
+    speed.begin (rateHz / sr, ramp, n);
+    for (int k = 0; k < 7; ++k)
+        scale[k].begin (swing / (1.0f + 0.13f * (float) k) * (0.55f + 0.45f * (float) (k + 1) / (float) voices), ramp, n);
+    together.begin (mix / std::max (sum, 1.0f), ramp, n);
+    apart.begin (mix / std::sqrt (std::max (sumSq, 1.0f)), ramp, n);
+    const float parting = kHyperParting * sr / std::max (swing, 1.0e-3f);         // Hz
+    const float lowCoef = parting > 0.25f * sr ? 1.0f : onePoleCoef (parting, sr);
+    const bool wet = together.cur > 0.0f || together.target > 0.0f;
     const float dimInc = 0.35f / sr;
     const float dimBase = 0.008f * sr, dimSwing = 0.0025f * sr, dimG = dim * 0.7f;
 
@@ -1012,21 +1059,27 @@ void HyperFx::process (float* l, float* r, int n, const float* v) noexcept
         line[0].write (inL);
         line[1].write (inR);
 
-        float wl = 0.0f, wr = 0.0f;
-        if (mix > 0.0f)
+        float outL = inL * dryG, outR = inR * dryG;
+        if (wet)
         {
-            for (int k = 0; k < voices; ++k)
+            float wl = 0.0f, wr = 0.0f;
+            const double pace = (double) speed.next();
+            for (int k = 0; k < 7; ++k)
             {
-                phase[k] += inc[k];
+                const float sc = scale[k].next();
+                if (k >= voices) continue;
+                phase[k] += pace * (1.0 + 0.13 * (double) k);
                 if (phase[k] >= 1.0) phase[k] -= 1.0;
-                const float d = base + scale[k] * 2.0f * std::abs ((float) phase[k] - 0.5f);
+                const float d = base + sc * 2.0f * std::abs ((float) phase[k] - 0.5f);
                 wl += line[0].readLinear (d) * gl[k];
                 wr += line[1].readLinear (d) * gr[k];
             }
+            low[0] += lowCoef * (wl - low[0]);
+            low[1] += lowCoef * (wr - low[1]);
+            const float tg = together.next(), ap = apart.next();
+            outL += low[0] * tg + (wl - low[0]) * ap;
+            outR += low[1] * tg + (wr - low[1]) * ap;
         }
-
-        float outL = inL * dryG + wl * wetG;
-        float outR = inR * dryG + wr * wetG;
 
         if (dim > 0.0f)
         {
@@ -1043,6 +1096,8 @@ void HyperFx::process (float* l, float* r, int n, const float* v) noexcept
         l[i] = outL;
         r[i] = outR;
     }
+    for (auto& s : scale) s.end (ramp, n);
+    speed.end (ramp, n); together.end (ramp, n); apart.end (ramp, n);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1127,9 +1182,9 @@ void FxChain::run (int fx, float* l, float* r, int n, const float* v, const FxCo
     {
         case Fx::Distortion: distortion.process (l, r, n, v, ramp); break;
         case Fx::Filter:     filter.process (l, r, n, v, ramp); break;
-        case Fx::Hyper:      hyper.process (l, r, n, v); break;
+        case Fx::Hyper:      hyper.process (l, r, n, v, ramp); break;
         case Fx::Chorus:     chorus.process (l, r, n, v, ramp); break;
-        case Fx::Flanger:    flanger.process (l, r, n, v); break;
+        case Fx::Flanger:    flanger.process (l, r, n, v, ramp); break;
         case Fx::Phaser:     phaser.process (l, r, n, v, ramp); break;
         case Fx::Delay:      delay.process (l, r, n, v, context.bpm); break;
         case Fx::Reverb:     reverb.process (l, r, n, v); break;

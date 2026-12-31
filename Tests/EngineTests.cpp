@@ -2239,6 +2239,69 @@ void filtersUnderFastModulation()
             check (q < 2.0f ? "EQ, MID FREQ 100 Hz <-> 10 kHz, Q 1, +18 dB" : "EQ, MID FREQ 100 Hz <-> 10 kHz, Q 10, +18 dB",
                    rate, Fx::Eq, pid::EqMidFreq, 100.0f, 10000.0f, eq, rate < 30000.0 ? 18.0f : 6.0f);
         }
+
+        // MID Q and Vowel's RES, which set how much the band is weighed by: turned down, the
+        // resonance the band held was read with the new weight at once (up to 12 dB over held
+        // still on noise, 25 dB on a tone at the centre)
+        ParamValues eq;
+        eq[pid::EqMidFreq] = 1000.0f;
+        eq[pid::EqMidGain] = 18.0f;
+        check ("EQ, MID Q 0.2 <-> 10, 1 kHz, +18 dB", rate, Fx::Eq, pid::EqMidQ, 0.2f, 10.0f, eq, 2.0f);
+        check ("Vowel, RES 0 <-> 100 %, A", rate, Fx::Vowel, pid::VowelRes, 0.0f, 1.0f, ParamValues(), 2.0f);
+    }
+
+    // The FX Filter's resonance, the same (and the comb's feedback: turned down part of the way,
+    // what the comb held was lifted by its output's makeup)
+    struct Swept { const char* what; int type; float lo; };
+    for (const Swept& s : { Swept { "FX Filter BP12, RES 0 <-> 100 %", FilterType::BP12, 0.0f },
+                            Swept { "FX Filter Notch, RES 0 <-> 100 %", FilterType::Notch, 0.0f },
+                            Swept { "FX Filter Peak (+18 dB), RES 0 <-> 100 %", FilterType::Peak, 0.0f },
+                            Swept { "FX Filter Formant, RES 0 <-> 100 %", FilterType::Formant, 0.0f },
+                            Swept { "FX Filter Comb -, RES 50 <-> 100 %", FilterType::CombMinus, 0.5f } })
+    {
+        ParamValues f;
+        f[pid::FxfType] = (float) s.type;
+        f[pid::FxfCutoff] = s.type == FilterType::CombMinus ? 110.0f : 1000.0f;
+        f[pid::FxfMorph] = 0.0f;
+        f[pid::FxfMix] = 1.0f;
+        check (s.what, 48000.0, Fx::Filter, pid::FxfRes, s.lo, 1.0f, f, 2.0f);
+    }
+
+    // ... and the voice filters, which are the same filter: an envelope pulling a Peak filter's RES
+    // from 100 % to 0 in 5 ms under a held saw is never louder than the filter held at either end
+    // (it was 14 dB louder)
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (resources ("Saw", "Saw", "Saw"));
+        const auto play = [&e] (float from, float to)
+        {
+            ParamValues p;
+            p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+            p[pid::LimiterOn] = 0.0f;
+            p[pid::VelSens] = 0.0f;
+            p[filterParam (0, FltP::On)] = 1.0f;
+            p[filterParam (0, FltP::Type)] = (float) FilterType::Peak;
+            p[filterParam (0, FltP::Cutoff)] = 220.0f;
+            p[filterParam (0, FltP::Morph)] = 0.0f;
+            p[filterParam (0, FltP::KeyTrack)] = 0.0f;
+            p[filterParam (0, FltP::Res)] = to;
+            p[envParam (1, EnvP::Attack)] = 0.0f;
+            p[envParam (1, EnvP::Hold)] = 0.3f;
+            p[envParam (1, EnvP::Decay)] = 0.005f;
+            p[envParam (1, EnvP::Sustain)] = 0.0f;
+            ModMatrix m;
+            if (from != to) m.add (ModSrc::Env2, filterParam (0, FltP::Res), from - to, false);
+            e->setModMatrix (m);
+            e->setFxRack (FxRack::empty());
+            e->params() = p;
+            e->reset();
+            const Audio a = render (*e, { on (0, 45) }, 48000);
+            return a.peak (14400);
+        };
+        const float held = std::max (play (1.0f, 1.0f), play (0.0f, 0.0f)), pulled = play (1.0f, 0.0f);
+        expect (held > 0.01f && pulled <= held * 1.26f, "a voice's Peak filter, RES pulled from 100 % to 0 in 5 ms: no louder than held at either end",
+                num (20.0 * std::log10 (pulled / std::max (held, 1.0e-9f))) + " dB over the louder end held still");
     }
 
     // ... and through the whole engine: a square LFO at 100 Hz on Vowel's SHIFT, at RES 100 %, under
@@ -2271,6 +2334,241 @@ void filtersUnderFastModulation()
                 "Vowel's SHIFT on a 100 Hz square LFO, RES 100 %: the held note plays on, and the output guard is never reached",
                 "guard trips " + num (e->display().guardTrips.load()) + ", peak " + num (20.0 * std::log10 (a.peak (24000) + 1.0e-9)) + " dBFS");
     }
+}
+
+// A voice filter's TYPE changed under a held saw: the type it was fades out as the new one fades in,
+// so the change makes no step larger than either type's own. (The filter started the new type from
+// silence, a step five times the sound's own, even from LP24 to LP12.)
+void filterTypeChange()
+{
+    for (const int to : { (int) FilterType::LP12, (int) FilterType::LadderLP24, (int) FilterType::Formant })
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (resources ("Saw", "Saw", "Saw"));
+        ParamValues p;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[pid::LimiterOn] = 0.0f;
+        p[filterParam (0, FltP::On)] = 1.0f;
+        p[filterParam (0, FltP::Type)] = (float) FilterType::LP24;
+        p[filterParam (0, FltP::Cutoff)] = 400.0f;
+        p[filterParam (0, FltP::Res)] = 0.3f;
+        p[envParam (0, EnvP::Attack)] = 0.0f;
+        p[envParam (0, EnvP::Decay)] = 0.0f;
+        p[envParam (0, EnvP::Sustain)] = 1.0f;
+        e->setFxRack (FxRack::empty());
+        e->params() = p;
+        e->reset();
+        const Audio before = render (*e, { on (0, 45) }, 12800, 64);
+        p[filterParam (0, FltP::Type)] = (float) to;
+        e->params() = p;
+        const Audio after = render (*e, {}, 4800, 64);
+        const auto steepest = [] (const std::vector<float>& x, size_t from, size_t to)
+        {
+            float s = 0.0f;
+            for (size_t i = std::max<size_t> (from, 1); i < std::min (to, x.size()); ++i) s = std::max (s, std::abs (x[i] - x[i - 1]));
+            return s;
+        };
+        const float own = std::max (steepest (before.l, 10800, 12800), steepest (after.l, 1440, 4800));
+        const float at = std::max (std::abs (after.l[0] - before.l.back()), steepest (after.l, 0, 480));
+        expect (own > 0.0f && at <= 1.5f * own, "a filter's TYPE changed under a held note: no step larger than the sound's own",
+                std::string ("LP24 to type ") + num (to) + ": steepest " + num (at) + " in the 10 ms after, " + num (own) + " held");
+    }
+}
+
+// What the evening audit of 31 December found in the effects, each held to what was fixed.
+void effectsHoldTheirLevel()
+{
+    const auto rmsDb = [] (const std::vector<float>& x, size_t from, size_t to)
+    {
+        double s = 0.0;
+        for (size_t i = from; i < to; ++i) s += (double) x[i] * x[i];
+        return 10.0 * std::log10 (s / (double) (to - from) + 1.0e-30);
+    };
+
+    // Chorus: the bass passes as it is. (Below 150 Hz the taps' movements cancel in their sum,
+    // which cut a still notch at 1 / (2 DELAY): 23 dB at 62.5 Hz at the default 8 ms.)
+    {
+        float worst = 0.0f;
+        std::string where;
+        for (const float delayMs : { 4.0f, 8.0f, 15.0f })
+            for (const double hz : { 31.25, 50.0, 62.5, 75.0, 100.0 })
+            {
+                OneEffect e (Fx::Chorus);
+                e.v[pid::ChorusDelay] = delayMs;
+                Audio a = sine (hz, 72000, 0.25f);
+                const double in = rmsDb (a.l, 24000, 72000);
+                e.run (a);
+                const float off = (float) std::abs (0.5 * (rmsDb (a.l, 24000, 72000) + rmsDb (a.r, 24000, 72000)) - in);
+                if (off > worst) { worst = off; where = "DELAY " + num (delayMs) + " ms, " + num (hz) + " Hz"; }
+            }
+        expect (worst <= 2.0f, "Chorus: the bass comes out as loud as it goes in", num (worst) + " dB off, at " + where);
+    }
+
+    // Hyper, MIX 100 %, seven voices: about as loud at DETUNE 0 as at the default, and in the bass
+    // as elsewhere. (Its voices were taken as adding in power, where at DETUNE 0, and in the bass,
+    // they add in amplitude: 7.5 dB louder at DETUNE 0, 5.3 dB in the bass.)
+    {
+        const auto level = [&] (float detune, bool bass)
+        {
+            OneEffect e (Fx::Hyper);
+            e.v[pid::HyperMix] = 1.0f;
+            e.v[pid::HyperVoices] = 7.0f;
+            e.v[pid::HyperDetune] = detune;
+            Audio a = bass ? sine (60.0, 96000, 0.25f) : noise (96000, 9, 0.25f);
+            Audio in = a;
+            e.run (a);
+            return 0.5 * (rmsDb (a.l, 48000, 96000) + rmsDb (a.r, 48000, 96000)) - 0.5 * (rmsDb (in.l, 48000, 96000) + rmsDb (in.r, 48000, 96000));
+        };
+        const double usual = level (0.3f, false), still = level (0.0f, false), bass = level (0.3f, true);
+        expect (std::abs (still - usual) <= 2.5 && std::abs (bass - usual) <= 4.0, "Hyper: as loud at DETUNE 0 and in the bass as at the default DETUNE",
+                "noise " + num (usual) + " dB, at DETUNE 0 " + num (still) + " dB; a 60 Hz sine " + num (bass) + " dB");
+    }
+
+    // Grains: SIZE turned down while long grains play is no louder for it. (The grains already
+    // playing took the new, larger share of the overlap: 12 dB louder for 300 ms.)
+    {
+        OneEffect e (Fx::Grains);
+        e.v[pid::GrainMix] = 1.0f; e.v[pid::GrainDensity] = 60.0f; e.v[pid::GrainSize] = 500.0f;
+        e.v[pid::GrainFb] = 0.0f; e.v[pid::GrainSpray] = 0.3f; e.v[pid::GrainTime] = 250.0f;
+        Audio a = noise (48000 * 3, 3, 0.25f);
+        for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+        {
+            const double t = (double) pos / 48000.0;
+            if (t >= 2.0) e.v[pid::GrainSize] = (float) std::max (10.0, 500.0 - 490.0 * (t - 2.0) / 0.03);
+            e.chain->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, e.v.v, e.rack, e.context, kControlBlock);
+        }
+        double before = 0.0, loudest = -300.0;
+        for (int w = 20; w < 40; ++w) before += 0.05 * a.rms ((size_t) w * 2400, (size_t) (w + 1) * 2400);
+        for (int w = 40; w < 60; ++w) loudest = std::max (loudest, a.rms ((size_t) w * 2400, (size_t) (w + 1) * 2400));
+        const double over = 20.0 * std::log10 (loudest / std::max (before, 1.0e-12));
+        expect (over <= 4.0, "Grains: SIZE turned down from 500 ms to 10 ms while grains play is not louder for it",
+                "the loudest 50 ms after it " + num (over) + " dB over the level before");
+    }
+
+    // Settings that move where a delay is read, moved by a slow sine: they glide across each tick,
+    // so the sound keeps to its own frequencies. (Taken once a tick, they stepped the read position
+    // at the tick rate, a zipper 40 to 80 dB louder than the sound's own top.)
+    {
+        struct Moved { int fx, id; std::vector<std::pair<int, float>> set; };
+        const Moved moved[] = {
+            { Fx::Hyper, pid::HyperDetune, { { pid::HyperVoices, 1.0f }, { pid::HyperMix, 1.0f } } },
+            { Fx::Hyper, pid::HyperRate, { { pid::HyperVoices, 1.0f }, { pid::HyperMix, 1.0f }, { pid::HyperDetune, 1.0f } } },
+            { Fx::Flanger, pid::FlangerDepth, { { pid::FlangerMix, 1.0f }, { pid::FlangerFb, 0.0f } } },
+            { Fx::Rotary, pid::RotDepth, { { pid::RotDrive, 0.0f } } },
+            { Fx::Tape, pid::TapeWow, { { pid::TapeSat, 0.0f }, { pid::TapeFlutter, 0.0f }, { pid::TapeAge, 0.0f } } } };
+        for (const Moved& m : moved)
+        {
+            const auto top = [&m] (bool moving)
+            {
+                OneEffect e (m.fx);
+                for (const auto& [id, value] : m.set) e.v[id] = value;
+                constexpr int N = 32768;
+                Audio a = sine (220.0, 24000 + N, 0.5f);
+                for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+                {
+                    e.v[m.id] = moving ? (float) (0.5 + 0.5 * std::sin (kTwoPi * 2.0 * (double) pos / 48000.0)) : 0.5f;
+                    e.chain->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, e.v.v, e.rack, e.context, kControlBlock);
+                }
+                std::vector<std::complex<double>> b (N);
+                for (int i = 0; i < N; ++i) b[(size_t) i] = (0.5 - 0.5 * std::cos (kTwoPi * i / N)) * a.l[24000 + (size_t) i];
+                fft (b.data(), N, false);
+                double high = 0.0, all = 0.0;
+                for (int k = 1; k < N / 2; ++k) { all += std::norm (b[(size_t) k]); if (k * 48000.0 / N > 2000.0) high += std::norm (b[(size_t) k]); }
+                return 10.0 * std::log10 (high / all + 1.0e-30);
+            };
+            const double held = top (false), swept = top (true);
+            expect (swept <= held + 30.0, "a setting that moves where a delay is read glides across the tick: no zipper",
+                    std::string (fxName (m.fx)) + ", " + paramInfo (m.id).name + ": above 2 kHz " + num (swept) + " dB swept, " + num (held) + " dB held");
+        }
+    }
+
+    // Delay: a new time is reached exactly. (The glide, in float, stalled where its step fell
+    // below what a float can add to the time: 2000 to 1990 ms at 48 kHz stayed 15 samples late.)
+    {
+        OneEffect e (Fx::Delay);
+        e.v[pid::DelaySync] = 0.0f; e.v[pid::DelayTime] = 2000.0f; e.v[pid::DelayFb] = 0.0f; e.v[pid::DelayMix] = 1.0f;
+        e.v[pid::DelayMode] = 0.0f; e.v[pid::DelayLowCut] = 20.0f; e.v[pid::DelayHighCut] = 20000.0f;
+        Audio a;
+        a.l.assign (48000 * 6, 0.0f);
+        a.r = a.l;
+        const size_t impulse = 48000 * 3;
+        a.l[impulse] = a.r[impulse] = 1.0f;
+        for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+        {
+            if (pos > 0) e.v[pid::DelayTime] = 1990.0f;
+            e.chain->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, e.v.v, e.rack, e.context, kControlBlock);
+        }
+        size_t best = impulse + 1;
+        for (size_t i = impulse + 1; i < a.l.size() - 1; ++i) if (a.l[i] > a.l[best]) best = i;
+        const double side = std::max (a.l[best - 1], a.l[best + 1]);
+        const double at = (double) best + (a.l[best + 1] >= a.l[best - 1] ? 1.0 : -1.0) * side / ((double) a.l[best] + side) - (double) impulse;
+        expect (std::abs (at - 95520.0) < 0.5, "Delay: a time changed from 2000 to 1990 ms is reached exactly",
+                "the echo comes " + num (at) + " samples after the impulse, for 95520");
+    }
+}
+
+// FREEZE holds what was heard, whatever came before it: after a reset (a sound recalled with FREEZE
+// on, a bounce, the effect switched on with it on), Spectral and Grains wait until they have a
+// window of the sound to hold. (They froze the first frame after the reset, mostly silence.) And
+// Spectral, SHIFT on, plays the same after a reset as from new.
+void freezeAfterReset()
+{
+    for (const int fx : { (int) Fx::Spectral, (int) Fx::Grains })
+        for (const bool switchedOn : { false, true })
+        {
+            OneEffect e (fx);
+            e.v[fx == Fx::Spectral ? pid::SpecFreeze : pid::GrainFreeze] = 1.0f;
+            e.v[fx == Fx::Spectral ? pid::SpecMix : pid::GrainMix] = 1.0f;
+            e.v[pid::SpecBlur] = 0.0f;
+            Audio a = sine (440.0, 96000, 0.5f);
+            const double in = a.rms (72000, 81600);
+            if (! switchedOn)
+            {
+                std::fill (a.l.begin(), a.l.begin() + 14400, 0.0f);
+                std::fill (a.r.begin(), a.r.begin() + 14400, 0.0f);
+            }
+            for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+            {
+                if (switchedOn) e.v[fxOnParam (fx)] = pos >= 48000 ? 1.0f : 0.0f;
+                e.chain->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, e.v.v, e.rack, e.context, kControlBlock);
+            }
+            const double level = 20.0 * std::log10 (a.rms (72000, 81600) / in), hz = strongest (a.l, 72000);
+            const double allowed = fx == Fx::Spectral ? 3.0 : 10.0;           // (grains overlap with gaps between)
+            expect (std::abs (level) <= allowed && std::abs (hz - 440.0) < 10.0, "FREEZE after a reset holds the sound, not the silence before it",
+                    std::string (fxName (fx)) + (switchedOn ? ", switched on with FREEZE on" : ", FREEZE on from the start, the sound from 0.3 s")
+                        + ": " + num (level) + " dB against the sound, strongest at " + num (hz) + " Hz");
+        }
+
+    ParamValues v;
+    v[pid::SpecShift] = 7.0f;
+    v[pid::SpecMix] = 1.0f;
+    const auto play = [&v] (FxChain& chain, bool saw)
+    {
+        FxRack rack = FxRack::empty();
+        rack.slot[rack.count++] = (uint8_t) Fx::Spectral;
+        v[pid::SpecOn] = 1.0f;
+        Audio a = saw ? Audio() : noise (48000, 4);
+        if (saw)
+        {
+            for (int i = 0; i < 48000; ++i) a.l.push_back (0.3f * (float) (2.0 * std::fmod (110.0 * i / 48000.0, 1.0) - 1.0));
+            a.r = a.l;
+        }
+        for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+            chain.process (a.l.data() + pos, a.r.data() + pos, kControlBlock, v.v, rack, FxContext(), kControlBlock);
+        return a;
+    };
+    auto fresh = std::make_unique<FxChain>(), used = std::make_unique<FxChain>();
+    fresh->prepare (48000.0);
+    used->prepare (48000.0);
+    const Audio first = play (*fresh, true);
+    play (*used, false);
+    used->reset();
+    const Audio again = play (*used, true);
+    float worst = 0.0f;
+    for (size_t i = 0; i < first.l.size(); ++i) worst = std::max (worst, std::abs (first.l[i] - again.l[i]));
+    expect (first.peak() > 0.01f && worst <= 1.0e-6f * first.peak(), "Spectral, SHIFT +7: after a reset the same input comes out the same",
+            "differs by " + num (20.0 * std::log10 (worst / std::max (first.peak(), 1.0e-9f) + 1.0e-12)) + " dB of the peak");
 }
 
 // The effects that came with the rack, played by the engine: what they take from it.
@@ -2564,6 +2862,9 @@ int main (int argc, char** argv)
     newEffects();
     newEffectsGlide();
     filtersUnderFastModulation();
+    filterTypeChange();
+    effectsHoldTheirLevel();
+    freezeAfterReset();
     newEffectsInTheEngine();
     reverb();
     randomPatches (quick ? 40 : 250);
