@@ -373,6 +373,8 @@ automation and MIDI assignments work as before.
   and draws each one's first wave.
 - The ROUTING page draws every route as a map from sources to destinations.
 - `•••` > Night chart switches to light ink on a dark chart, for every Cnoidal window.
+- The application icon matches: the header's three crests in ink on a paper tile, over a fader
+  with its orange cap (it was the old single crest in blue on a dark tile).
 - The typefaces are IBM Plex Sans Condensed and IBM Plex Mono (SIL Open Font License); Inter is
   no longer used.
 

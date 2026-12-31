@@ -1971,11 +1971,14 @@ int survey (const juce::StringArray& args)
     return 0;
 }
 
-// Draws the application icon (the logo on a dark rounded tile) as a 1024 x 1024 PNG.
+// Draws the application icon as a 1024 x 1024 PNG, in the editor's Tide chart colours: the header's
+// mark (three cnoidal crests) in ink on a paper tile, over a fader with its orange value cap.
 int appIcon (const juce::StringArray& args)
 {
     if (args.size() < 2)
         return 2;
+
+    applyPalette (false);                   // the light chart, whatever the saved settings say
 
     const int size = 1024;
     juce::Image image (juce::Image::ARGB, size, size, true);
@@ -1985,36 +1988,37 @@ int appIcon (const juce::StringArray& args)
         juce::Path shape;
         shape.addRoundedRectangle (tile, tile.getWidth() * 0.225f);
 
-        g.setGradientFill (juce::ColourGradient (col::controlHi, tile.getCentreX(), tile.getY(),
-                                                 col::bg.darker (0.35f), tile.getCentreX(), tile.getBottom(), false));
+        // a soft shadow under the tile, as under the other icons in the Dock
+        juce::DropShadow (juce::Colours::black.withAlpha (0.30f), 28, { 0, 12 }).drawForPath (g, shape);
+
+        // paper, a shade lighter at the top, with a hairline edge so it holds on a white window
+        g.setGradientFill (juce::ColourGradient (col::paper.interpolatedWith (juce::Colours::white, 0.30f), tile.getCentreX(), tile.getY(),
+                                                 col::paper, tile.getCentreX(), tile.getBottom(), false));
         g.fillPath (shape);
-
-        g.saveState();
-        g.reduceClipRegion (shape);
-        g.setGradientFill (juce::ColourGradient (col::accent.withAlpha (0.20f), tile.getCentreX(), tile.getCentreY() + 40.0f,
-                                                 col::accent.withAlpha (0.0f), tile.getCentreX(), tile.getY(), true));
-        g.fillRect (tile);
-        g.restoreState();
-
-        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.setColour (col::rule (0.22f));
         g.strokePath (shape, juce::PathStrokeType (3.0f));
 
-        // the mark, as in the header: one crest of a cnoidal wave, sech^2 (x)
-        const auto a = tile.reduced (tile.getWidth() * 0.16f, tile.getHeight() * 0.28f);
-        juce::Path wave;
-        const int steps = 160;
-        for (int i = 0; i <= steps; ++i)
+        // the mark, drawn by the same code as the header's and in its proportions (56 x 20)
+        const float thickness = 32.0f;
+        const float markW = 640.0f, markH = markW / 2.8f;
+        const auto mark = juce::Rectangle<float> (tile.getCentreX() - markW * 0.5f, tile.getCentreY() - markH * 0.5f - 78.0f, markW, markH);
+        icon::logo (g, mark, col::ink, thickness);
+
+        // a fader as on every page: ink up to the value, the orange cap, then the track and its ticks
+        const float y = mark.getBottom() + 92.0f;
+        const float x0 = mark.getX() + thickness * 0.5f, x1 = mark.getRight() - thickness * 0.5f;
+        const float value = x0 + (x1 - x0) * 0.62f;
+        g.setColour (col::rule (0.34f));
+        for (int i = 0; i <= 10; ++i)
         {
-            const float t = (float) i / (float) steps;
-            const float sech = 1.0f / std::cosh ((t - 0.5f) * 7.0f);
-            const float px = a.getX() + t * a.getWidth(), py = a.getBottom() - sech * sech * a.getHeight();
-            if (i == 0) wave.startNewSubPath (px, py); else wave.lineTo (px, py);
+            const float x = x0 + (x1 - x0) * (float) i / 10.0f;
+            g.fillRect (juce::Rectangle<float> (x - 3.0f, y + 10.0f, 6.0f, 24.0f));
         }
-        const juce::PathStrokeType stroke (46.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-        g.setColour (col::accent.withAlpha (0.22f));
-        g.strokePath (wave, juce::PathStrokeType (96.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setGradientFill (juce::ColourGradient (col::accent.brighter (0.5f), a.getCentreX(), a.getY(), col::accent, a.getCentreX(), a.getBottom(), false));
-        g.strokePath (wave, stroke);
+        g.fillRect (juce::Rectangle<float> (value, y - 4.0f, x1 - value, 8.0f));
+        g.setColour (col::ink);
+        g.fillRoundedRectangle (juce::Rectangle<float> (x0, y - 7.0f, value - x0, 14.0f), 7.0f);
+        g.setColour (col::buoy);
+        g.fillRoundedRectangle (juce::Rectangle<float> (value - 11.0f, y - 38.0f, 22.0f, 76.0f), 4.0f);
     }
 
     const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
