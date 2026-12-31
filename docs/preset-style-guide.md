@@ -1,6 +1,6 @@
 # Factory preset style guide
 
-How a factory sound is written, checked and listened to. The first 158 sounds (listed as the
+How a factory sound is written, checked and listened to. The first 157 sounds (listed as the
 **Core** pack) came before this guide. Every sound added in a pack keeps all of it, and the parts
 that can be checked are checked: `CnoidalTool presets` refuses to write a bank that breaks a rule
 (`factoryRuleProblems` in `Tools/FactoryPresets.cpp`), and the tests run the rest.
