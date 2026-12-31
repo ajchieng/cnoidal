@@ -3,6 +3,8 @@
 
 #include "Patch.h"
 
+#include "Engine/Scala.h"
+
 #include "SafeJson.h"
 
 #include <algorithm>
@@ -229,7 +231,56 @@ juce::var Patch::toVar (const float* values) const
     }
     if (anyTables) set (root, "tables", tables);
 
+    // a sound that plays in another tuning carries it (older versions play it in twelve equal
+    // steps, and say the file holds a part they do not know)
+    if (! tuning.isUsual())
+    {
+        juce::var t = object();
+        if (tuning.scl.isNotEmpty()) { set (t, "scale", tuning.scl); set (t, "scaleName", tuning.sclName); }
+        if (tuning.kbm.isNotEmpty()) { set (t, "map", tuning.kbm); set (t, "mapName", tuning.kbmName); }
+        set (root, "tuning", t);
+    }
+
     return root;
+}
+
+SoundTuning SoundTuning::fromVar (const juce::var& t)
+{
+    SoundTuning tuning;
+    if (! t.isObject())
+        return tuning;
+    const auto text = [&t] (const char* key)
+    {
+        const juce::var& v = t[key];
+        return v.isString() && v.toString().getNumBytesAsUTF8() <= (size_t) kMaxTextBytes ? v.toString() : juce::String();
+    };
+    const auto name = [&t] (const char* key, const char* fallback)
+    {
+        const juce::String n = t[key].isString() ? t[key].toString().trim().substring (0, kMaxNameLength) : juce::String();
+        return n.isNotEmpty() ? n : juce::String (fallback);
+    };
+    tuning.scl = text ("scale");
+    tuning.kbm = text ("map");
+    if (tuning.scl.isNotEmpty()) tuning.sclName = name ("scaleName", "Scale");
+    if (tuning.kbm.isNotEmpty()) tuning.kbmName = name ("mapName", "Mapping");
+    return tuning;
+}
+
+juce::String SoundTuning::problem() const
+{
+    cno::Scale scale;
+    cno::KeyMap map = cno::KeyMap::standard();
+    std::string error;
+    if (scl.isEmpty())
+        for (int i = 1; i <= 12; ++i) scale.cents.push_back (100.0 * i);
+    else if (! cno::parseScale (scl.toStdString(), scale, error))
+        return juce::String::fromUTF8 (error.c_str());
+    if (kbm.isNotEmpty() && ! cno::parseKeyMap (kbm.toStdString(), map, error))
+        return juce::String::fromUTF8 (error.c_str());
+    cno::Tuning made;
+    if (! cno::makeTuning (scale, map, made, error))
+        return juce::String::fromUTF8 (error.c_str());
+    return {};
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -440,6 +491,10 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         }
     }
 
+    // the tuning, when the texts are of a sane size (whether they parse is the player's to find
+    // out: one that does not is let go, and the keys play as usual)
+    patch.tuning = SoundTuning::fromVar (data["tuning"]);
+
     return true;
 }
 
@@ -503,7 +558,7 @@ juce::StringArray Patch::unknownParts (const juce::var& data)
     // rename; "session": what a host's copy adds, which holds only this window's place)
     static const juce::StringArray knownKeys { "cnoidal", "soliton", "reader", "name", "author", "category", "notes",
                                                 "pack", "tags", "params", "mod", "lfo", "seq", "fx", "rack", "osc",
-                                                "macros", "tables", "session" };
+                                                "macros", "tables", "session", "tuning" };
     for (const auto& prop : root->getProperties())
         if (! knownKeys.contains (prop.name.toString()))
             unknown.add ("\"" + prop.name.toString() + "\"");
@@ -618,7 +673,7 @@ bool Patch::sameAs (const Patch& o) const noexcept
         if (osc[i].table != o.osc[i].table || osc[i].sample != o.osc[i].sample) return false;
     for (int m = 0; m < cno::kNumMacros; ++m)
         if (macroName[m] != o.macroName[m]) return false;
-    return true;
+    return tuning == o.tuning;
 }
 
 void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
@@ -652,6 +707,8 @@ void Patch::applyDifference (const Patch& from, const Patch& to, Patch& target)
     for (int m = 0; m < cno::kNumMacros; ++m)
         if (from.macroName[m] != to.macroName[m])
             target.macroName[m] = to.macroName[m];
+
+    if (from.tuning != to.tuning) target.tuning = to.tuning;
 
     // imported wavetables, name by name
     for (const auto& entry : from.userTables)

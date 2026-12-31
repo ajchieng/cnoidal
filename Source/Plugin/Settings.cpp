@@ -168,6 +168,17 @@ void setNightChart (bool night)
     write ("nightChart", night);
 }
 
+bool keepTuning()
+{
+    const juce::ScopedLock sl (lock());
+    return (bool) read().getProperty ("keepTuning", false);
+}
+
+void setKeepTuning (bool keep)
+{
+    write ("keepTuning", keep);
+}
+
 juce::String author()
 {
     const juce::ScopedLock sl (lock());

@@ -1,9 +1,10 @@
 # Design note: presets that carry a tuning
 
-Written 2026-12-31 for decision 2 of `docs/presets-500-plan.md` ("presets carry a tuning").
-Nothing here is built yet. Read it, then say "build it", or change what you want changed.
+Written 2026-12-31 for decision 2 of `docs/presets-500-plan.md` ("presets carry a tuning"), and
+built the same day at the owner's "build the tuning design", as described below. The open choice
+went as recommended: a preset's tuning loads without asking, and the lock is how to keep yours.
 
-## Today
+## Before this change
 
 Tuning is session state. `CnoidalProcessor` keeps a Scala scale and keyboard map
 (`tuningFiles`, `Source/Plugin/PluginProcessor.cpp`). The project saves them under `session`,
@@ -59,7 +60,12 @@ interrupts browsing, so the recommendation is the message.
   cannot hear a tuning on one note, so a tuned sound's brief may claim the `novelty` allowance
   in `Tests/reference/new-sound-allowances.txt`.
 
-## Size
+## Where it is
 
-About 150 lines in the processor, Patch, the menu and the builder, plus tests. Before it
-ships, the processor test suite (`CnoidalTool processor`) covers the session and A/B rules.
+`SoundTuning` and `Patch::tuning` in `Source/Plugin/Patch.h`; `TuningOnLoad`, `setSoundTuning`
+and `syncTuning` in the processor; the menu item and padlock in `KeyboardStrip`
+(`Source/UI/SynthPanels.cpp`); the save dialog's note in `Source/UI/Header.cpp`; `keepTuning` in
+`Source/Plugin/Settings.h`; `.tuning` and `.tuningScl` in `Tools/PresetBuilder.h`. The checks are
+in `CnoidalTool edits` (the "tuning:" lines), `ui` (tuning-button) and `bank` (the factory rules).
+One thing differs from the plan above: choosing a tuning in the menu marks the sound as changed,
+since saving it now keeps the tuning.

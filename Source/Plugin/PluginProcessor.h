@@ -304,10 +304,13 @@ public:
     bool ownTempoShown = false;
 
     // ---- tuning (message thread) ----
-    // A Scala scale (.scl) and keyboard mapping (.kbm): the pitch of every key. Like MPE it
-    // belongs to the project, not to the sound: a preset plays in the tuning that is set (both
-    // sides of A/B too), and the project saves it. Without a mapping, middle C plays the scale's
-    // first note at its usual pitch. Not a step of undo.
+    // A Scala scale (.scl) and keyboard mapping (.kbm): the pitch of every key. It is part of the
+    // sound (Patch::tuning): a preset may carry one, A and B each keep their own, a saved preset
+    // and the project keep it. Loading a preset puts its tuning in place, or twelve equal steps
+    // for a preset with none, unless keepsTuning(); a sound from ASK keeps the tuning that is set.
+    // Without a mapping, middle C plays the scale's first note at its usual pitch. Choosing one
+    // here marks the sound changed and is not a step of undo; loading a preset is one step with
+    // its tuning.
     juce::String loadTuningFile (const juce::File&);         // a .scl or a .kbm; an error, or empty
     juce::String setScale (const juce::String& scl, const juce::String& name);       // an error, or empty
     juce::String setKeyMap (const juce::String& kbm, const juce::String& name);
@@ -315,6 +318,11 @@ public:
     void resetKeyMap();                                      // the usual mapping
     juce::String scaleName() const;                          // empty for twelve equal steps
     juce::String keyMapName() const;                         // empty for the usual mapping
+
+    // "Keep my tuning": while on, loading a preset (or Init) leaves the tuning as it is. The
+    // person's setting, kept with the window size and author (Plugin/Settings.h), not the project's.
+    static bool keepsTuning();
+    static void setKeepsTuning (bool keep);
 
     // Not empty when the host handed over a state this version cannot read, or can read only in
     // part (one saved by a newer Cnoidal): what to tell the player. That state is saved back
@@ -331,14 +339,19 @@ public:
     // naming: the name, category and kind a preset is loaded as, put in place before the host is
     // told (it read the name inside the file otherwise, where the file had been renamed)
     struct Naming { juce::String name, category; bool keepCategory = false, user = false; };
-    juce::String applyState (const juce::var& data, bool isPreset, const Naming* naming = nullptr);
+    // Which tuning a sound loaded as a preset plays in: its own (twelve equal steps if it has none),
+    // its own unless the player keeps theirs (keepsTuning), or the one already set.
+    enum class TuningOnLoad { sound, unlessKept, current };
+    juce::String applyState (const juce::var& data, bool isPreset, const Naming* naming = nullptr,
+                             TuningOnLoad tuningOnLoad = TuningOnLoad::sound);
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::shared_ptr<const cno::Resources> withPreview (std::shared_ptr<const cno::Resources> res) const;
     // applyState for a sound already read: data is what it was read from (for the session, and
     // for what a newer version wrote), or nothing for a sound held whole, as A/B holds the other side
-    void applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming);
+    void applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming,
+                     TuningOnLoad tuningOnLoad = TuningOnLoad::sound);
     void sendPatchToEngine();
     void markModified();
     void tellHostStateChanged();
@@ -398,9 +411,11 @@ private:
     int pastes = 0;                                          // the same, for module pastes
 
     // ---- tuning ----
-    struct TuningFiles { juce::String scl, sclName, kbm, kbmName; };
-    TuningFiles tuningFiles;                                 // the texts the tuning was made from (stateLock)
+    using TuningFiles = SoundTuning;
+    TuningFiles tuningFiles;                                 // the tuning the engine plays now (stateLock)
     juce::String useTuning (const TuningFiles&);             // made and sent to the engine; an error, or empty
+    juce::String setSoundTuning (const TuningFiles&);        // the sound's own, from the TUNING menu
+    void syncTuning();                                       // the engine to the sound's tuning (stateLock)
 
     // ---- undo ----
     mutable juce::CriticalSection historyLock;

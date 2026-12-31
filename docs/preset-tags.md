@@ -51,4 +51,6 @@ filter house. `latin` covers reggaeton, dembow, moombahton, cumbia and dancehall
 amapiano, gqom, afro house, kwaito, kuduro and the synth roles of Afrobeats. `game` covers
 console, handheld and tracker sounds. No genre or scene word goes in a new sound's name
 (`genreWords()` in `Source/Plugin/NameRules.h`). `microtonal` marks a sound that plays off the 12
-equal steps, through a tuning or oscillators tuned in cents.
+equal steps, and the bank checks it: the sound carries a tuning (`.tuning ("19 equal steps")` in
+`Tools/PresetBuilder.h`, `docs/design-preset-tuning.md`) or an oscillator is tuned at least 10
+cents off the key.

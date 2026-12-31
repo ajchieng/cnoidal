@@ -23,6 +23,28 @@ struct OscSource
     juce::String sample { "factory:Analog Strings" };
 };
 
+// The tuning a sound carries: a Scala scale and keyboard mapping, kept as the texts they were read
+// from, with their names (docs/design-preset-tuning.md). Empty: twelve equal steps and the usual
+// mapping, which is how a sound with no tuning plays.
+struct SoundTuning
+{
+    juce::String scl, sclName, kbm, kbmName;
+
+    bool isUsual() const noexcept                               { return scl.isEmpty() && kbm.isEmpty(); }
+    bool operator== (const SoundTuning& o) const noexcept      { return scl == o.scl && sclName == o.sclName && kbm == o.kbm && kbmName == o.kbmName; }
+    bool operator!= (const SoundTuning& o) const noexcept      { return ! (*this == o); }
+
+    // Why the engine could not play it (a scale or mapping that does not parse, or a mapping its
+    // scale cannot serve), or empty.
+    juce::String problem() const;
+
+    // As a file holds it ({ "scale", "scaleName", "map", "mapName" }): texts over kMaxTextBytes are
+    // left out, and a name is at most kMaxNameLength letters. Anything else reads as the usual tuning.
+    static SoundTuning fromVar (const juce::var& data);
+
+    static constexpr int kMaxTextBytes = 256 * 1024, kMaxNameLength = 64;
+};
+
 struct Patch
 {
     juce::String name { "Init" }, author, category { "Templates" }, notes;
@@ -42,6 +64,7 @@ struct Patch
     OscSource      osc[cno::kNumOscs];
     juce::String   macroName[cno::kNumMacros] { "MACRO 1", "MACRO 2", "MACRO 3", "MACRO 4", "MACRO 5", "MACRO 6", "MACRO 7", "MACRO 8" };
     std::map<juce::String, cno::WavetablePtr> userTables;     // imported wavetables, by name
+    SoundTuning    tuning;                                     // left out of the file when it is the usual one
 
     // values: kNumParams real parameter values.
     juce::var toVar (const float* values) const;
