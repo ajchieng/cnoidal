@@ -3,7 +3,17 @@
   "name": "Singing Line",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A single singing line for melodies, with a rasp of noise in it. Overlap notes to slide; vibrato fades in. M1 tone, M2 noise, M3 hall.",
+  "notes": "A singing, expressive solo line for slow melodies, with a rasp of noise in it. Overlap notes to slide; vibrato fades in. M1 tone, M2 noise, M3 hall.",
+  "tags": [
+    "cinematic",
+    "organic",
+    "smooth",
+    "velocity",
+    "mod-wheel",
+    "wavetable",
+    "glide",
+    "mono"
+  ],
   "params": {
     "master_volume": 5.8,
     "master_tune": 0.0,

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - a patch: everything in a sound that is not a host parameter (modulation routes, LFO
 // shapes, the effects rack, wavetable and sample choices), plus its conversion to and from the JSON
 // used for presets and for the state saved in a session.
@@ -46,6 +49,13 @@ struct Patch
     // Fills patch and values (parameters the data does not mention get their defaults).
     // Returns false, with a reason, if the data is not a Cnoidal patch.
     static bool fromVar (const juce::var& data, Patch& patch, float* values, juce::String& error);
+
+    // One frame of a table that travels with a sound in `data` (as toVar writes it), unpacked alone
+    // into `frame` (Wavetable::kFrameSize samples) without building the table: for a picture of the
+    // sound. `pick` is told how many frames the table has and says which one. False if data holds
+    // no such table, or less of it than its frames (fromVar does not take such a table either).
+    static bool tableFrame (const juce::var& data, const juce::String& tableName,
+                            const std::function<int (int numFrames)>& pick, float* frame);
 
     // For undo: whether two patches are the same in every part, and a way to take one change
     // back without disturbing the others (copies to `target` the parts in which `to` differs

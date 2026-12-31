@@ -3,7 +3,16 @@
   "name": "Funk Quack",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A funky, nasal pulse through a band-pass, for riffs and comping. Play harder for more quack. M1 wah, M2 phaser, M3 mute.",
+  "notes": "A funky, nasal, quacking pulse through a band-pass, for funk riffs and comping. Play harder for more quack. M1 wah, M2 phaser, M3 mute.",
+  "tags": [
+    "bright",
+    "plucky",
+    "rhythmic",
+    "short",
+    "dry",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 3.7,
     "master_tune": 0.0,

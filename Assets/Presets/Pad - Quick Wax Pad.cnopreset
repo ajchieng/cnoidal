@@ -3,7 +3,7 @@
   "name": "Quick Wax Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm pad that speaks at once and stops soon after you let go: a sine with soft even harmonics above it, on a slowly wowing record with a little crackle and only a small room. Hard notes start warmer; aftertouch brings more harmonics in; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 warmth, M4 age.",
+  "notes": "A warm, short lo-fi pad that speaks at once and stops soon after you let go, soft even harmonics on wowing vinyl with crackle, for hip-hop chords. Hard notes start warmer; aftertouch brings more harmonics in; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 warmth, M4 age.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "lo-fi",
@@ -11,6 +11,7 @@
     "warm",
     "soft",
     "short",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",

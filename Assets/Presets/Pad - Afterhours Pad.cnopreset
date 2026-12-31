@@ -3,10 +3,11 @@
   "name": "Afterhours Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A deep house pad of a slowly moving pulse and a soft triangle an octave up, chorused. MPE: each finger's pressure opens its own note and sliding up the key widens its pulse. On an ordinary keyboard aftertouch and the mod wheel open it. M1 cutoff, M2 width, M3 chorus, M4 space.",
+  "notes": "A warm, soft deep house pad: a slowly moving pulse with a gentle triangle an octave up, chorused, for late-night house chords and smooth R&B. MPE: each finger's pressure opens its own note and sliding up the key widens its pulse. On an ordinary keyboard aftertouch and the mod wheel open it. M1 cutoff, M2 width, M3 chorus, M4 space.",
   "pack": "Club & Heavy",
   "tags": [
     "house",
+    "r&b",
     "warm",
     "soft",
     "warp",
@@ -18,7 +19,7 @@
     "velocity"
   ],
   "params": {
-    "master_volume": -0.9,
+    "master_volume": -0.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

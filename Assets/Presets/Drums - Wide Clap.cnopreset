@@ -3,15 +3,19 @@
   "name": "Wide Clap",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled clap spread wide by a short chorus and room, for the backbeat. Every key plays the same drum. Hard hits are brighter; the mod wheel makes the room bigger. M1 width, M2 room, M3 tone, M4 length.",
+  "notes": "A wide clap spread by a short chorus and room, for the backbeat in hip-hop, R&B, trap and house. Every key plays the same drum. Hard hits are brighter; the mod wheel makes the room bigger. M1 width, M2 room, M3 tone, M4 length.",
   "pack": "Drums & Lab",
   "tags": [
     "wide",
     "percussive",
     "hip-hop",
+    "trap",
+    "r&b",
+    "bright",
     "sample",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 11.1,

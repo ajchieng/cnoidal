@@ -3,9 +3,18 @@
   "name": "Stadium Saws",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Wide, chorused saws whose filter opens on every chord, with a short echo. M1 bright, M2 chorus, M3 echo, M4 room.",
+  "notes": "Big, wide, chorused saw chords whose filter opens on every chord, for anthems, trance and pop drops. M1 bright, M2 chorus, M3 echo, M4 room.",
+  "tags": [
+    "trance",
+    "pop",
+    "bright",
+    "wide",
+    "lush",
+    "wavetable",
+    "unison"
+  ],
   "params": {
-    "master_volume": 0.7,
+    "master_volume": 0.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

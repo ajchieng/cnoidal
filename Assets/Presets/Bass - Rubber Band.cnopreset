@@ -3,7 +3,16 @@
   "name": "Rubber Band",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A round, plucked square-wave bass. M1 opens the filter, M2 lengthens the pluck.",
+  "notes": "A round, bouncy, plucked square-wave bass with a short rubbery pop on each note. M1 opens the filter, M2 lengthens the pluck.",
+  "tags": [
+    "pop",
+    "warm",
+    "plucky",
+    "punchy",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 9.199999999999999,
     "master_tune": 0.0,

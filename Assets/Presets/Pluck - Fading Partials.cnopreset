@@ -3,9 +3,16 @@
   "name": "Fading Partials",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A wavetable pluck whose overtones die away one after another. M1 damps it, M2 chorus, M3 space.",
+  "notes": "A soft, natural pluck whose overtones fade away one after another, for gentle melodies. M1 damps it, M2 chorus, M3 space.",
+  "tags": [
+    "warm",
+    "plucky",
+    "soft",
+    "organic",
+    "wavetable"
+  ],
   "params": {
-    "master_volume": 3.8,
+    "master_volume": 3.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 12,

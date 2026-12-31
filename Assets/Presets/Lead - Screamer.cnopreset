@@ -3,7 +3,18 @@
   "name": "Screamer",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "An overdriven, resonant ladder lead. The mod wheel opens the filter. M1 cutoff, M2 scream, M3 dirt, M4 echo.",
+  "notes": "A screaming, overdriven, resonant lead for heavy riffs and dirty solos. The mod wheel opens the filter. M1 cutoff, M2 scream, M3 dirt, M4 echo.",
+  "tags": [
+    "electro",
+    "gritty",
+    "dirty",
+    "aggressive",
+    "mod-wheel",
+    "wavetable",
+    "unison",
+    "glide",
+    "mono"
+  ],
   "params": {
     "master_volume": 1.6,
     "master_tune": 0.0,

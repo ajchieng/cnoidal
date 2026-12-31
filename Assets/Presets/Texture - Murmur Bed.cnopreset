@@ -3,11 +3,12 @@
   "name": "Murmur Bed",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Whispers taken apart into grains and scattered, low-passed, so they sound like people talking in the next room. The mod wheel fills the room; hard notes are a little closer. M1 crowd, M2 distance, M3 scatter, M4 space.",
+  "notes": "A soft, muffled crowd murmur of whispers broken into scattered grains and low-passed, like people talking in the next room, for lo-fi beats and interludes. The mod wheel fills the room; hard notes are a little closer. M1 crowd, M2 distance, M3 scatter, M4 space.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "organic",
+    "soft",
     "granular",
     "velocity",
     "mod-wheel"

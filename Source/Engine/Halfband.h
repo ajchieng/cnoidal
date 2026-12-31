@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - 2x oversampling filters.
 // Polyphase IIR half-band filters (two parallel chains of first-order all-pass sections, after
 // the well-known elliptic design). They add no look-ahead latency and cost a handful of

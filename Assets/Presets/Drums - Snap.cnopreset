@@ -3,14 +3,18 @@
   "name": "Snap",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled clap cut very short and thinned, so it lands like a snap of the fingers. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.",
+  "notes": "A short, bright snap: the sampled clap cut very short and thinned so it lands like a finger snap, for R&B, pop and trap. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "percussive",
     "short",
     "bright",
+    "hip-hop",
+    "trap",
+    "r&b",
     "sample",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 4.5,

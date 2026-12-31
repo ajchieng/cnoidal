@@ -3,7 +3,7 @@
   "name": "Endless Rise",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A rise that never arrives: three tones an octave apart climb together while the top one fades out and the bottom one fades in, so it seems to keep rising for as long as the key is held. Hard notes make it brighter; the mod wheel speeds the climb. M1 speed, M2 tone, M3 width, M4 space.",
+  "notes": "A smooth, endless Shepard-tone riser that keeps climbing as long as the key is held, three octave-spaced tones crossfading as they rise, for build-ups and tense film cues. Hard notes make it brighter; the mod wheel speeds the climb. M1 speed, M2 tone, M3 width, M4 space.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
@@ -15,7 +15,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 2.7,
+    "master_volume": 3.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

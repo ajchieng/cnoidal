@@ -3,9 +3,19 @@
   "name": "Dusty Memory",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A lo-fi pad on worn tape, with crackle. M1 wobble, M2 crackle, M3 tone, M4 space.",
+  "notes": "A warm, dusty lo-fi pad on worn tape with vinyl crackle, for chill hip-hop beats. M1 wobble, M2 crackle, M3 tone, M4 space.",
+  "tags": [
+    "hip-hop",
+    "lo-fi",
+    "warm",
+    "vintage",
+    "noisy",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
-    "master_volume": -6.1,
+    "master_volume": -6.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -3,7 +3,7 @@
   "name": "Ember Swell",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A dark, slow swell that glows rather than speaks: an ensemble sample filtered far down, swelling in over a couple of seconds with a soft saturation, and a sine an octave below. Hard notes and aftertouch let more of it through; the mod wheel slows the swell. M1 glow, M2 warmth, M3 sub, M4 space.",
+  "notes": "A dark, warm, slow swell that glows rather than speaks: an ensemble sample filtered far down, with soft saturation and a sine an octave below. Hard notes and aftertouch let more of it through; the mod wheel slows the swell. M1 glow, M2 warmth, M3 sub, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -11,6 +11,7 @@
     "warm",
     "dark",
     "soft",
+    "long",
     "sample",
     "wavetable",
     "velocity",

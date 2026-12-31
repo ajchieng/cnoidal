@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Header.h"
 
 #include "Plugin/Controllers.h"
@@ -123,7 +126,7 @@ Header::Header (UiContext& c)
     for (auto* side : { &sideA, &sideB })
     {
         side->textHeight = 11.0f;
-        side->onRightClick = [this] { showCompareMenu(); };
+        side->onMenu = [this] { showCompareMenu(); };
     }
     sideA.setComponentID ("compareA");
     sideB.setComponentID ("compareB");
@@ -139,23 +142,6 @@ Header::Header (UiContext& c)
     ctx.addListener (this);
     patchChanged();
     updateHistoryButtons();
-}
-
-void Header::SideButton::mouseDown (const juce::MouseEvent& e)
-{
-    if (e.mods.isPopupMenu())
-    {
-        if (onRightClick)
-            onRightClick();
-        return;
-    }
-    FlatButton::mouseDown (e);
-}
-
-void Header::SideButton::mouseUp (const juce::MouseEvent& e)
-{
-    if (! e.mods.isPopupMenu())
-        FlatButton::mouseUp (e);
 }
 
 void Header::updateCompareButtons()
@@ -510,18 +496,29 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
             paintRow (row, g, width, height, selected);
     }
 
+    // JUCE's list selects a row on a press of any button. A right-click (or Ctrl-click) is not
+    // taken for a choice here: it loaded the sound under it, and on the sound already loaded it
+    // loaded it again, throwing away what had been changed. The row lit before stays lit.
     void selectedRowsChanged (int row) override
     {
         if (quiet || row < 0)
             return;
+        if (pressedForMenu())
+        {
+            quiet = true;
+            if (settled >= 0) selectRow (settled, true); else deselectAllRows();
+            quiet = false;
+            return;
+        }
+        settled = row;
         changedByThisClick = true;
         if (onSelect) onSelect (row);
     }
 
-    void listBoxItemClicked (int row, const juce::MouseEvent&) override
+    void listBoxItemClicked (int row, const juce::MouseEvent& e) override
     {
         // clicking the row that is already selected loads it again
-        if (! changedByThisClick && onSelect)
+        if (! changedByThisClick && ! e.mods.isPopupMenu() && onSelect)
             onSelect (row);
         changedByThisClick = false;
     }
@@ -531,14 +528,24 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
         return nameOf && row >= 0 && row < getNumRows() ? nameOf (row) : juce::ListBoxModel::getNameForRow (row);
     }
 
-    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override   { if (onDoubleClick) onDoubleClick (row); }
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu() && onDoubleClick) onDoubleClick (row); }
     void returnKeyPressed (int row) override                                    { if (onDoubleClick) onDoubleClick (row); }
 
     void selectQuietly (int row)
     {
         quiet = true;
+        settled = row;
         if (row >= 0) selectRow (row); else deselectAllRows();
         quiet = false;
+    }
+
+    // whether the row is being selected by a press of the right button (or with Ctrl, on a Mac)
+    static bool pressedForMenu()
+    {
+        for (const auto& source : juce::Desktop::getInstance().getMouseSources())
+            if (source.isDragging() && source.getCurrentModifiers().isPopupMenu())
+                return true;
+        return false;
     }
 
     std::function<int()> count;
@@ -546,6 +553,7 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
     std::function<void (int, juce::Graphics&, int, int, bool)> paintRow;
     std::function<void (int)> onSelect, onDoubleClick;
     bool quiet = false, changedByThisClick = false;
+    int settled = -1;                                   // the row chosen last (not by a right-click)
 };
 
 namespace
@@ -558,6 +566,30 @@ namespace
         static std::map<juce::String, std::vector<float>> cache;
         return cache;
     }
+
+    // The frame of `numFrames` that oscillator A's position puts it on.
+    int frameAt (const float* values, int numFrames)
+    {
+        using namespace cno;
+        const auto& info = paramInfo (oscParam (0, OscP::Pos));
+        const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
+        return juce::roundToInt (pos * (float) (numFrames - 1));
+    }
+
+    // `points` values across one frame, scaled to a peak of 1.
+    std::vector<float> traced (const float* frame, int points)
+    {
+        std::vector<float> shape ((size_t) points);
+        float peak = 1.0e-6f;
+        for (int i = 0; i < points; ++i)
+        {
+            shape[(size_t) i] = frame[(size_t) (i * cno::Wavetable::kFrameSize / points)];
+            peak = juce::jmax (peak, std::abs (shape[(size_t) i]));
+        }
+        for (auto& v : shape)
+            v /= peak;
+        return shape;
+    }
 }
 
 std::vector<float> oscShape (const Patch& patch, const float* values, int points)
@@ -567,9 +599,6 @@ std::vector<float> oscShape (const Patch& patch, const float* values, int points
         return {};
 
     const juce::String reference = patch.osc[0].table, name = reference.fromFirstOccurrenceOf (":", false, false);
-    const auto& info = paramInfo (oscParam (0, OscP::Pos));
-    const float pos = juce::jlimit (0.0f, 1.0f, (values[oscParam (0, OscP::Pos)] - info.min) / juce::jmax (1.0e-6f, info.max - info.min));
-    const auto frameAt = [pos] (int numFrames) { return juce::roundToInt (pos * (float) (numFrames - 1)); };
 
     // A factory table's frame is made alone from its definition: building the whole table for
     // the picture took far longer, and held the library's lock (which loading a sound needs) the
@@ -580,25 +609,43 @@ std::vector<float> oscShape (const Patch& patch, const float* values, int points
     {
         const int index = findFactoryTable (name.toStdString());
         made.resize ((size_t) Wavetable::kFrameSize);
-        if (index < 0 || ! renderFactoryFrame (index, frameAt (juce::jmin (factoryTableInfo (index).frames, Wavetable::kMaxFrames)), made.data()))
+        if (index < 0 || ! renderFactoryFrame (index, frameAt (values, juce::jmin (factoryTableInfo (index).frames, Wavetable::kMaxFrames)), made.data()))
             return {};
         frame = made.data();
     }
     else if (auto it = patch.userTables.find (name); it != patch.userTables.end() && it->second != nullptr && it->second->numFrames() >= 1)
-        frame = it->second->sourceFrame (frameAt (it->second->numFrames()));
+        frame = it->second->sourceFrame (frameAt (values, it->second->numFrames()));
     if (frame == nullptr)
         return {};
+    return traced (frame, points);
+}
 
-    std::vector<float> shape ((size_t) points);
-    float peak = 1.0e-6f;
-    for (int i = 0; i < points; ++i)
-    {
-        shape[(size_t) i] = frame[(size_t) (i * Wavetable::kFrameSize / points)];
-        peak = juce::jmax (peak, std::abs (shape[(size_t) i]));
-    }
-    for (auto& v : shape)
-        v /= peak;
-    return shape;
+std::vector<float> presetShape (const juce::var& data, int points)
+{
+    using namespace cno;
+    // Read as a sound is, but for the tables that travel with it: fromVar unpacks and builds each
+    // one an oscillator plays (most of a second for a sound with three large ones, and the browser
+    // asks for every user sound it lists), where the picture needs one frame of one of them.
+    auto* root = data.getDynamicObject();
+    if (root == nullptr)
+        return {};
+    juce::DynamicObject::Ptr withoutTables (new juce::DynamicObject (*root));     // (its strings are shared, not copied)
+    withoutTables->removeProperty ("tables");
+
+    Patch patch;
+    std::vector<float> values ((size_t) kNumParams);
+    juce::String error;
+    if (! Patch::fromVar (juce::var (withoutTables.get()), patch, values.data(), error))
+        return {};
+    const juce::String reference = patch.osc[0].table;
+    if (! reference.startsWith ("user:") || juce::roundToInt (values[(size_t) oscParam (0, OscP::Type)]) != OscType::Wavetable)
+        return oscShape (patch, values.data(), points);         // (a factory table's frame is made alone)
+
+    std::vector<float> frame ((size_t) Wavetable::kFrameSize);
+    if (! Patch::tableFrame (data, reference.fromFirstOccurrenceOf (":", false, false), [&] (int numFrames) { return frameAt (values.data(), numFrames); },
+                             frame.data()))
+        return {};
+    return traced (frame.data(), points);
 }
 
 namespace
@@ -670,13 +717,9 @@ const std::vector<float>* PresetBrowser::shapeFor (int presetIndex)
     const PresetManager* manager = &ctx.proc.presets;
     shapePool.addJob ([self, manager, info, key]
     {
-        std::vector<float> shape;
         juce::String error;
         const juce::var data = manager->load (info, error);
-        Patch patch;
-        std::vector<float> values ((size_t) cno::kNumParams);
-        if (error.isEmpty() && Patch::fromVar (data, patch, values.data(), error))
-            shape = oscShape (patch, values.data(), kShapePoints);
+        auto shape = error.isEmpty() ? presetShape (data, kShapePoints) : std::vector<float>();
 
         juce::MessageManager::callAsync ([self, key, result = std::move (shape)]() mutable
         {
@@ -1388,10 +1431,11 @@ void AboutBox::paint (juce::Graphics& g)
     g.fillRect (c.removeFromTop (1.0f));
     c.removeFromTop (14.0f);
 
-    static const char* const lines[] = {
+    // (the effects counted from their list: this said eleven long after there were more)
+    const juce::String lines[] = {
         "Wavetable, sample and granular synthesizer.",
         "Three oscillators, two filters, four envelopes, four drawable LFOs,",
-        "drag-and-drop modulation and eleven effects.",
+        "drag-and-drop modulation and a rack of " + juce::String (cno::Fx::Count) + " effects.",
         "",
         "Built with JUCE. Typefaces: IBM Plex Sans Condensed and IBM Plex Mono,",
         "used under the SIL Open Font License. CLAP support through clap-juce-extensions.",
@@ -1401,7 +1445,7 @@ void AboutBox::paint (juce::Graphics& g)
         "version 3, and comes with no warranty. Its source code is at",
         CNOIDAL_SOURCE_URL };
     g.setFont (uiFont (13.0f));
-    for (const char* line : lines)
+    for (const auto& line : lines)
     {
         g.setColour (col::ink);
         g.drawText (line, c.removeFromTop (19.0f), juce::Justification::centredLeft, true);

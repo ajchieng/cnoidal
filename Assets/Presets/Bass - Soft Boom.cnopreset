@@ -3,15 +3,21 @@
   "name": "Soft Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A soft, round boom with no knock: a triangle through a low-pass that closes as the note rings, for slow hip-hop and downtempo. Hard notes start brighter; the mod wheel keeps it open. M1 tone, M2 tail, M3 warmth.",
+  "notes": "A soft, round boom with no knock for slow hip-hop, R&B and downtempo: a triangle whose low-pass closes as the note rings. Hard notes start brighter; the mod wheel keeps it open. M1 tone, M2 tail, M3 warmth.",
   "pack": "Low End",
   "tags": [
     "smooth",
     "long",
     "downtempo",
+    "hip-hop",
+    "r&b",
+    "warm",
+    "sub",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 6.6,

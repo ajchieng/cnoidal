@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Engine.h"
 
 namespace cno
@@ -34,6 +37,7 @@ Engine::Engine()
     for (int q = 0; q < kNumSeqs; ++q)
         ctx.seqFixedSeed[q] = kSeqSeed + (uint32_t) (q + 1) * 7919u;
     ctx.tuning = tuning.pitch;
+    ctx.silent = tuning.silent;
     ctx.global = &global;
     ctx.channel = channel;
 
@@ -50,6 +54,12 @@ void Engine::prepare (double sampleRate)
 
     combSize = MultiFilter::combBufferSize ((float) (sr * maxOs));
     combMemory.assign ((size_t) kNumPhysicalVoices * 4u * (size_t) combSize, 0.0f);
+    int ring = 64;
+    while (ring <= kMaxEngineBlock + (int) std::ceil (kTakeOverFade * sr * maxOs) + 1) ring <<= 1;
+    tailL.assign ((size_t) ring, 0.0f);
+    tailR.assign ((size_t) ring, 0.0f);
+    tailMask = ring - 1;
+    tailPos = tailLeft = 0;
 
     fx.prepare (sr);
     limiter.prepare ((float) sr);
@@ -59,6 +69,7 @@ void Engine::prepare (double sampleRate)
     ctx.ctrlSmooth = 1.0f - std::exp (-tick / 0.005f);
     smoothCoef = 1.0f - std::exp (-tick / 0.008f);
     dcCoef = std::exp (-kTwoPiF * 5.0f / (float) sr);
+    osFadeStep = (float) (1.0 / std::max (1.0, 0.005 * sr));     // a QUALITY change fades the voices out over 5 ms
 
     os = 0;                                              // forces setOversample() on the next block
     setOversample (std::min (maxOs, 1 << clampi (toInt (target.v[pid::Oversample]), 0, 2)));
@@ -77,14 +88,58 @@ void Engine::setOversample (int factor) noexcept
     for (int v = 0; v < kNumPhysicalVoices; ++v)
         voices[v].prepare (rate, combMemory.empty() ? nullptr : combMemory.data() + (size_t) v * 4u * (size_t) combSize, combSize, os);
     for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
+    clearTail();
     monoVoice = -1;
     numActive = 0;
     newest = nullptr;
 }
 
+void Engine::clearTail() noexcept
+{
+    std::fill (tailL.begin(), tailL.end(), 0.0f);
+    std::fill (tailR.begin(), tailR.end(), 0.0f);
+    tailPos = tailLeft = 0;
+}
+
+// QUALITY changes while notes sound. Setting the voices up for the new rate silences them, so
+// renderVoices fades them out first, and the notes that were still held (by a key, by the pedal
+// or by the arpeggiator) start again here, oldest first. They used to stop dead within a sample,
+// and the keys held down stayed silent until pressed again.
+void Engine::switchOversample (int factor) noexcept
+{
+    struct Held { uint64_t age; float velocity; uint8_t note, channel; bool pedal; };
+    Held held[kNumPhysicalVoices];
+    int n = 0;
+    for (const auto& v : voices)
+        if (v.isActive() && ! v.isReleased() && ! v.isKilling())
+            held[n++] = { v.age(), v.noteVelocity(), (uint8_t) clampi (v.note(), 0, 127), (uint8_t) (v.channel() & 15), v.isSustained() };
+    std::sort (held, held + n, [] (const Held& a, const Held& b) { return a.age < b.age; });
+
+    setOversample (factor);
+
+    const float pitchBefore = lastPitch;
+    for (int i = 0; i < n; ++i)
+    {
+        lastPitch = -1.0f;                               // (each starts on its own pitch, not gliding from the one before)
+        noteOn (held[i].channel, held[i].note, held[i].velocity, arpOn);
+        if (held[i].pedal)
+            noteOff (held[i].channel, held[i].note, true);   // still held by the pedal, not the key
+    }
+    lastPitch = pitchBefore;
+}
+
+void Engine::pedalUp() noexcept
+{
+    if (sustainDown)
+        for (auto& v : voices)
+            if (v.isActive() && v.isSustained()) v.release();
+    sustainDown = false;
+}
+
 void Engine::reset() noexcept
 {
     for (auto& v : voices) v.reset();
+    clearTail();
     fx.reset();
     limiter.prepare ((float) sr);
     for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }
@@ -98,6 +153,8 @@ void Engine::reset() noexcept
     std::memset (keyIsDown, 0, sizeof (keyIsDown));
     lastPitch = -1.0f;
     tickLeft = 0;
+    osPending = 0;                                       // (the next block sets up the factor wanted, with nothing to fade)
+    osGain = 1.0f;
     masterFresh = true;
     dcIn[0] = dcIn[1] = dcOut[0] = dcOut[1] = 0.0f;
 
@@ -148,7 +205,27 @@ void Engine::pullSharedState() noexcept
     }
     shapeBox.fetch (shapes);
     rackBox.fetch (fxRack);
-    tuningBox.fetch (tuning);
+    if (tuningBox.fetch (tuning))
+    {
+        // A key the new tuning leaves out plays nothing, so a note held on one ends, as if let go
+        // (it sounded on, at the key's twelve-step pitch); in Mono or Legato it moves to the newest
+        // key still held that the tuning plays, as it does when a key is let go. The rest go on in
+        // the new tuning.
+        const int mode = toInt (baseValue[pid::VoiceMode]);
+        Voice* mono = mode != VoiceMode::Poly ? currentMonoVoice() : nullptr;
+        for (auto& v : voices)
+        {
+            if (! v.isActive() || v.isReleased() || ! tuning.silent[clampi (v.note(), 0, 127)]) continue;
+            const int k = &v == mono && v.isHeld() ? monoFallBack() : -1;
+            if (k >= 0)
+            {
+                v.changeNote (ctx, monoStack[k].note, monoStack[k].velocity, monoStack[k].channel, mode == VoiceMode::Mono, baseValue[pid::GlideTime]);
+                lastPitch = tuning.pitch[monoStack[k].note];
+            }
+            else
+                v.release();
+        }
+    }
 
     // New wavetables or samples: every sounding voice must let go of its pointers into the old
     // set before another thread may free it, so run a control tick before anything is rendered.
@@ -192,8 +269,15 @@ void Engine::updateParams() noexcept
     }
 
     const int wanted = std::min (maxOs, 1 << clampi (toInt (baseValue[pid::Oversample]), 0, 2));
-    if (wanted != os)
-        setOversample (wanted);
+    if (wanted == os)
+        osPending = 0;                                   // (back before the fade was over: the voices fade in again)
+    else
+    {
+        bool sounding = false;
+        for (const auto& v : voices) sounding = sounding || v.isActive();
+        if (sounding && osGain > 0.0f) osPending = wanted;           // renderVoices fades out, then switches
+        else                           { osPending = 0; switchOversample (wanted); }
+    }
 
     const int mode = toInt (baseValue[pid::VoiceMode]);
     if (mode != lastVoiceMode)
@@ -384,6 +468,15 @@ Voice* Engine::currentMonoVoice() noexcept
     return (v.isActive() && ! v.isKilling()) ? &v : nullptr;
 }
 
+// The newest key in the mono stack that the tuning plays, or -1.
+int Engine::monoFallBack() const noexcept
+{
+    int k = monoCount - 1;
+    while (k >= 0 && tuning.silent[monoStack[k].note])
+        --k;
+    return k;
+}
+
 Voice* Engine::allocateVoice() noexcept
 {
     for (auto& v : voices)
@@ -396,6 +489,12 @@ Voice* Engine::allocateVoice() noexcept
     if (best == nullptr)
         for (auto& v : voices)
             if (best == nullptr || v.age() < best->age()) best = &v;
+    // It may still be sounding (more notes stolen at once than there are spare voices, each still
+    // in its fade): what it has left goes on from the tail, fading out, and is not cut off between
+    // two samples, which clicked.
+    if (! tailL.empty())
+        tailLeft = std::max (tailLeft, best->renderTail (tailL.data(), tailR.data(), tailPos, tailMask,
+                                                         (int) std::ceil (kTakeOverFade * ctx.engineRate)));
     best->reset();
     return best;
 }
@@ -404,12 +503,24 @@ Voice* Engine::allocateVoice() noexcept
 // notes are rarely on the same sample (a hand, a strum, a humanised part spread them over some
 // milliseconds), so a note within 30 ms of the first of a chord still belongs to it. The
 // arpeggiator's notes are its own steps, however fast: they share only a control tick.
+// While the song plays they must be together in the song too, as for the arpeggiator's grid: a
+// note at the start of a loop the host has just gone round is milliseconds after the loop's last
+// note in the engine's own time, and it took that note's dice and not the ones its place in the
+// song gives (so the first time round played differently from the rest).
 void Engine::prepareSeqNote (bool fromArp) noexcept
 {
     const uint64_t together = fromArp ? 0u : (uint64_t) std::max (1.0, std::round (0.03 * sr / (double) kControlBlock));
-    if (seqSeedTick != ~0ull && tickCount - seqSeedTick <= together)
+    bool chord = seqSeedTick != ~0ull && tickCount - seqSeedTick <= together && playing == seqSeedPlaying;
+    if (chord && playing)
+    {
+        const double moved = ppq - seqSeedPpq, window = (double) (together + 1) * kControlBlock * bpm / (60.0 * sr);
+        chord = std::abs (moved) <= window;
+    }
+    if (chord)
         return;
     seqSeedTick = tickCount;
+    seqSeedPpq = ppq;
+    seqSeedPlaying = playing;
     // With the song playing, a note's dice (chance, random order) come from where in the song it
     // starts, so a passage plays the same every time, and a bounce as it was heard. (From a
     // generator, they depended on how many notes had been played before.)
@@ -500,7 +611,10 @@ void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
     Voice* v = allocateVoice();
     const float from = (glide > 0.0005f && lastPitch >= 0.0f && ! (glideLegatoOnly && ! overlapping)) ? lastPitch : -1.0f;
     v->start (ctx, note, velocity, ch, from, glide, rng.nextU32(), ++ageCounter);
-    v->control (ctx, std::max (1, tickLeft) * os);
+    // The note's first step covers only what is left of this tick. (A whole tick's step, squeezed
+    // into what was left, put its envelopes and LFOs up to a tick ahead, and its onset sharper or
+    // softer, by where in the tick the note fell.)
+    v->control (ctx, std::max (1, tickLeft) * os, (float) std::max (0, tickLeft) / (float) kControlBlock);
     lastPitch = tuning.pitch[note];
     if (mode != VoiceMode::Poly)
         monoVoice = (int) (v - voices);
@@ -531,10 +645,14 @@ void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
         if (v == nullptr || v->note() != note || v->isReleased())
             return;
 
-        if (monoCount > 0)
+        // Fall back to the key still held. Mono restarts the envelopes for it, as for every note it
+        // plays; Legato slides back to it. (Mono slid back too: with a plucked envelope, the key
+        // returned to was silent.)
+        const int fallBack = monoFallBack();
+        if (fallBack >= 0)
         {
-            const MonoKey& k = monoStack[monoCount - 1];          // fall back to the key still held
-            v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime]);
+            const MonoKey& k = monoStack[fallBack];
+            v->changeNote (ctx, k.note, k.velocity, k.channel, mode == VoiceMode::Mono, baseValue[pid::GlideTime]);
             lastPitch = tuning.pitch[k.note];
         }
         else if (sustain) v->sustain();
@@ -567,6 +685,8 @@ void Engine::releaseAll (bool immediately) noexcept
 void Engine::keyDown (int ch, int note, float velocity) noexcept
 {
     velocity = clamp (velocity, 0.0f, 1.0f);
+    keyVelocity[ch & 15][clampi (note, 0, 127)] = velocity;
+    keyOrder[ch & 15][clampi (note, 0, 127)] = ++keyCounter;
     if (arpOn) arp.keyDown (note, velocity, ch);
     else       noteOn (ch, note, velocity);
 }
@@ -612,15 +732,27 @@ void Engine::handleEvent (const Event& e) noexcept
             {
                 case 1:  modWheelTarget = clamp01 (e.value); break;
                 case 64:
+                    if (e.value >= 0.5f) sustainDown = true;
+                    else                 pedalUp();
+                    break;
+                case 74:  (perNote ? channel[ch] : global).slide = clamp01 (e.value); break;
+                case 121:
                 {
-                    const bool down = e.value >= 0.5f;
-                    if (sustainDown && ! down)
-                        for (auto& v : voices)
-                            if (v.isActive() && v.isSustained()) v.release();
-                    sustainDown = down;
+                    // Reset All Controllers (MIDI RP-015): the wheel, bend, pressure, slide and the
+                    // pedal go back to rest; volume, pan and the notes are left alone. On an MPE
+                    // note channel only that channel's bend, pressure and slide.
+                    if (perNote)
+                        channel[ch] = ChannelState();
+                    else
+                    {
+                        global = ChannelState();
+                        modWheelTarget = 0.0f;
+                        pedalUp();
+                    }
+                    for (auto& v : voices)
+                        if (v.isActive() && (! ctx.mpe || v.channel() == ch)) v.setPolyPressure (0.0f);
                     break;
                 }
-                case 74:  (perNote ? channel[ch] : global).slide = clamp01 (e.value); break;
                 case 120: { Sink s { *this }; arp.flush (s); arp.reset(); releaseAll (true); break; }
                 case 123: { Sink s { *this }; arp.flush (s); arp.reset(); releaseAll (false); break; }
                 default: break;
@@ -637,17 +769,59 @@ void Engine::handleEvent (const Event& e) noexcept
 // ---------------------------------------------------------------------------------------------
 void Engine::renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& ev) noexcept
 {
+    if (osPending != 0 && osGain <= 0.0f)                  // faded out: QUALITY changes now
+    {
+        switchOversample (osPending);
+        osPending = 0;
+    }
+
     const int m = chunk * os;
     std::fill (mixL, mixL + m, 0.0f);
     std::fill (mixR, mixR + m, 0.0f);
 
     Sink sink { *this };
 
+    // ARP switched on or off while keys are held: the keys go on, handed to the arpeggiator or
+    // back to the voices (they were dropped, silent until pressed again). A key the pedal holds
+    // goes over as one the pedal holds.
+    struct Handed { uint32_t order; float velocity; uint8_t note, channel; bool down; };
+    constexpr int kMaxHanded = 64;
+    Handed handed[kMaxHanded];
+    int numHanded = 0;
+    bool handBack = false;
+    const auto hand = [&] (int note, int ch, float velocity, bool down, uint32_t order)
+    {
+        for (int i = 0; i < numHanded; ++i)
+            if (handed[i].note == note && handed[i].channel == ch) return;
+        if (numHanded < kMaxHanded)
+            handed[numHanded++] = { order, velocity, (uint8_t) note, (uint8_t) ch, down };
+    };
+
     const bool wantArp = isOn (baseValue[pid::ArpOn]);
+    const bool arpStarts = wantArp && ! arpOn;
     if (wantArp != arpOn)
     {
-        if (wantArp) releaseAll (false);                   // held keys now belong to the arpeggiator
-        else         { arp.flush (sink); arp.reset(); }
+        if (wantArp)
+        {
+            for (int c = 0; c < 16; ++c)
+                for (int k = 0; k < 128; ++k)
+                    if (keyIsDown[c][k]) hand (k, c, keyVelocity[c][k], true, keyOrder[c][k]);
+            for (const auto& v : voices)
+                if (v.isActive() && v.isSustained())
+                {
+                    const int c = v.channel() & 15, k = clampi (v.note(), 0, 127);
+                    hand (k, c, keyVelocity[c][k], false, keyOrder[c][k]);
+                }
+            std::sort (handed, handed + numHanded, [] (const Handed& a, const Handed& b) { return a.order < b.order; });
+            releaseAll (false);
+        }
+        else
+        {
+            arp.forEachKey ([&] (int note, int ch, float velocity, bool down) { hand (note, ch, velocity, down, 0); });
+            arp.flush (sink);
+            arp.reset();
+            handBack = numHanded > 0;
+        }
         arpOn = wantArp;
     }
     if (arpOn)
@@ -659,7 +833,14 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         s.gate = baseValue[pid::ArpGate];
         s.swing = baseValue[pid::ArpSwing];
         s.hold = isOn (baseValue[pid::ArpHold]) || sustainDown;
+        s.octaveKeys = tuning.keysPerRound;
         arp.sync (s, bpm, sr, playing, ppq);
+    }
+    if (arpStarts)
+    {
+        // every key down first, then the pedal's let go: a key let go with none down would start a new phrase
+        for (int i = 0; i < numHanded; ++i) arp.keyDown (handed[i].note, handed[i].velocity, handed[i].channel);
+        for (int i = 0; i < numHanded; ++i) if (! handed[i].down) arp.keyUp (handed[i].note);
     }
 
     int done = 0;
@@ -669,6 +850,18 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         {
             beginTick();
             tickLeft = kControlBlock;
+        }
+
+        if (handBack)
+        {
+            for (int i = 0; i < numHanded; ++i)
+            {
+                const Handed& k = handed[i];
+                if (! k.down && ! sustainDown) continue;   // kept only by HOLD, which goes with the arpeggiator
+                noteOn (k.channel, k.note, k.velocity);
+                if (! k.down) noteOff (k.channel, k.note, true);
+            }
+            handBack = false;
         }
 
         const int now = blockPos + done;
@@ -687,6 +880,18 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         const int n = len * os;
         for (auto& v : voices)
             if (v.isActive()) v.render (l, r, n, tickLeft * os);
+        if (tailLeft > 0)
+        {
+            const int k = std::min (n, tailLeft);
+            for (int i = 0; i < k; ++i)
+            {
+                const int at = (tailPos + i) & tailMask;
+                l[i] += tailL[(size_t) at]; r[i] += tailR[(size_t) at];
+                tailL[(size_t) at] = tailR[(size_t) at] = 0.0f;
+            }
+            tailPos = (tailPos + k) & tailMask;
+            tailLeft -= k;
+        }
 
         if (arpOn) arp.advance (len);
         if (playing) ppq += (double) len * bpm / (60.0 * sr);
@@ -710,6 +915,15 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         std::copy (mixL, mixL + chunk, chunkL);
         std::copy (mixR, mixR + chunk, chunkR);
     }
+
+    // a QUALITY change on its way (see switchOversample): out, and in again after it
+    if (osPending != 0 || osGain < 1.0f)
+        for (int i = 0; i < chunk; ++i)
+        {
+            osGain = osPending != 0 ? std::max (0.0f, osGain - osFadeStep) : std::min (1.0f, osGain + osFadeStep);
+            chunkL[i] *= osGain;
+            chunkR[i] *= osGain;
+        }
 }
 
 // The keys held down (or by the pedal), newest first, for the effects that play along with them.
@@ -740,9 +954,15 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
 
     if (resetFlag.exchange (false, std::memory_order_acq_rel))
     {
-        const float wheel = modWheelTarget;              // the player's hand has not moved
+        // The player's hands have not moved: the wheel, the bend and a pedal held down stay where
+        // they are. (The pedal and the bend went back to rest, so the notes after a host's reset
+        // were not sustained, nor bent, until the pedal or the wheel was moved again.)
+        const float wheel = modWheelTarget, bend = global.bend;
+        const bool pedal = sustainDown;
         reset();
         modWheel = modWheelTarget = wheel;
+        global.bend = bendSmoothed = bend;
+        sustainDown = pedal;
     }
 
     if (panic.exchange (false, std::memory_order_acq_rel))
@@ -828,6 +1048,7 @@ void Engine::process (float* outL, float* outR, int numSamples, const Event* eve
             std::fill (chunkL, chunkL + chunk, 0.0f);
             std::fill (chunkR, chunkR + chunk, 0.0f);
             for (auto& v : voices) v.reset();
+            clearTail();
             fx.reset();
             limiter.prepare ((float) sr);
             for (int c = 0; c < 2; ++c) { downA[c].reset(); downB[c].reset(); }

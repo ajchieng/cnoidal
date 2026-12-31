@@ -3,19 +3,24 @@
   "name": "Distant Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft sine and triangle lead set far back in long, dark echoes and a big hall, for melodies that float behind the beat. The mod wheel pushes it further away; aftertouch brings up the triangle; hard notes too. M1 distance, M2 echo, M3 tone.",
+  "notes": "A soft, dreamy sine and triangle lead set far back in long, dark echoes and a big hall, for melodies that float behind a hip-hop or R&B beat. The mod wheel pushes it further away; aftertouch brings up the triangle; hard notes too. M1 distance, M2 echo, M3 tone.",
   "pack": "Leads & Expressive",
   "tags": [
     "airy",
     "ambient",
+    "r&b",
     "soft",
+    "dreamy",
+    "long",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
-    "master_volume": 6.8,
+    "master_volume": 6.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

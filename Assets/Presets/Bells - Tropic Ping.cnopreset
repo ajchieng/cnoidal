@@ -1,14 +1,15 @@
 {
   "cnoidal": 1,
-  "name": "Steel Pan",
+  "name": "Tropic Ping",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A steel drum: bright, slightly sour partials that ring under the stick. Play hard for a harder stick; the mod wheel adds a roll. M1 ring, M2 stick, M3 room.",
+  "notes": "A short, metallic, slightly sour struck tone whose partials ring under the stick, for tropical pop, dancehall and bouncy hip-hop melodies. Play hard for a harder stick; the mod wheel adds a roll. M1 ring, M2 stick, M3 room.",
   "pack": "Core II",
   "tags": [
     "metallic",
     "bright",
     "organic",
+    "percussive",
     "wavetable",
     "velocity",
     "mod-wheel"

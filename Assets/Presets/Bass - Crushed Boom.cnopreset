@@ -3,14 +3,19 @@
   "name": "Crushed Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A boom crushed to a lower sample rate, with crackle on top, for lo-fi beats. Hard notes crush harder; the mod wheel darkens it. M1 crush, M2 crackle, M3 tail.",
+  "notes": "A crunchy, crushed lo-fi boom with crackle on top, for dusty hip-hop beats. Hard notes crush harder; the mod wheel darkens it. M1 crush, M2 crackle, M3 tail.",
   "pack": "Low End",
   "tags": [
     "lo-fi",
     "hip-hop",
+    "gritty",
+    "noisy",
+    "vintage",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 9.4,

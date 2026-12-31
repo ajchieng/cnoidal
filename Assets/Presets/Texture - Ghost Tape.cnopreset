@@ -3,18 +3,19 @@
   "name": "Ghost Tape",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Tape hiss whistling at the held note, as if an older recording were bleeding through: white noise through a narrow band that follows the key and drifts. The mod wheel narrows the band; hard notes add a faint tone. M1 focus, M2 tone, M3 drift, M4 space.",
+  "notes": "An eerie, dusty lo-fi texture of tape hiss whistling at the held note, with a resonance ringing at the newest note and its octave, as if an old recording were bleeding through, for hip-hop intros and interludes. The mod wheel narrows the band; hard notes add a faint tone. M1 focus, M2 tone, M3 drift, M4 space.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "eerie",
     "noisy",
+    "hip-hop",
     "wavetable",
     "velocity",
     "mod-wheel"
   ],
   "params": {
-    "master_volume": -4.7,
+    "master_volume": -8.199999999999999,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -440,13 +441,13 @@
     "stut_decay": 0.0,
     "stut_pitch": 0.0,
     "stut_mix": 1.0,
-    "reso_on": false,
+    "reso_on": true,
     "reso_follow": "Keys",
     "reso_note": 48,
     "reso_chord": "Octave",
-    "reso_decay": 1.5,
-    "reso_bright": 0.5,
-    "reso_mix": 0.5,
+    "reso_decay": 1.6,
+    "reso_bright": 0.45,
+    "reso_mix": 0.2,
     "spec_on": false,
     "spec_blur": 0.3,
     "spec_freeze": false,
@@ -476,6 +477,11 @@
       "src": "macro1",
       "dst": "flt1_res",
       "amt": 0.12
+    },
+    {
+      "src": "macro1",
+      "dst": "reso_mix",
+      "amt": 0.3
     },
     {
       "src": "macro2",
@@ -576,12 +582,12 @@
   "rack": [
     "distortion",
     "filter",
+    "resonator",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

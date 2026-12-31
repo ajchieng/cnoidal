@@ -3,9 +3,18 @@
   "name": "Dream Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Soft struck chords with a warm pad that swells in underneath held notes. M1 pad level, M2 echo, M3 space.",
+  "notes": "Soft, warm, dreamy struck chords with a pad swelling in underneath held notes, for lo-fi, R&B and ballads. M1 pad level, M2 echo, M3 space.",
+  "tags": [
+    "hip-hop",
+    "lo-fi",
+    "r&b",
+    "warm",
+    "soft",
+    "dreamy",
+    "sample"
+  ],
   "params": {
-    "master_volume": 4.2,
+    "master_volume": 4.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

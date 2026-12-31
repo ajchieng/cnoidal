@@ -3,17 +3,21 @@
   "name": "Shadow Choir",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A dark, low choir for drill: the ooh choir with the ohh choir an octave beneath it and a sine sub under both, darkened and close, swelling in over a second. Hard notes and aftertouch open it; the mod wheel adds a slow vibrato. M1 sub, M2 tone, M3 swell, M4 space.",
+  "notes": "A dark, deep, eerie low choir for drill and dark trap: ooh voices over ohh voices an octave beneath and a sine sub, swelling in over a second. Hard notes and aftertouch open it; the mod wheel adds a slow vibrato. M1 sub, M2 tone, M3 swell, M4 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "trap",
+    "drill",
     "dark",
     "eerie",
     "deep",
+    "sub",
     "sample",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "wavetable"
   ],
   "params": {
     "master_volume": 8.1,

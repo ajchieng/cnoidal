@@ -3,7 +3,14 @@
   "name": "Brittle Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A bright, brittle pluck that ignores how hard you play, with a thin pulse an octave up. M1 brings up the octave, M2 room.",
+  "notes": "A bright, brittle, glassy pluck with a thin pulse an octave up that ignores how hard you play. M1 brings up the octave, M2 room.",
+  "tags": [
+    "pop",
+    "bright",
+    "plucky",
+    "thin",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 1.4,
     "master_tune": 0.0,

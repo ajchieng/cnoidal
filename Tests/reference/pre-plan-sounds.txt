@@ -1,0 +1,513 @@
+# The factory sounds that predate docs/presets-500-plan.md: the plan's solid, polished, novelty and
+# name rules hold every other sound. Written by `CnoidalTool pre-plan --write`; only the name after
+# " / " is matched. A sound renamed or dropped later is taken off by hand, or the bank test fails.
+Arp / Acid Arp
+Arp / Arp Classic
+Arp / Backward Steps
+Arp / Bubble Random
+Arp / Cartridge Run
+Arp / Chord Pulse
+Arp / Climbing Light
+Arp / Clockwork
+Arp / Collision Arp
+Arp / Crest Runner
+Arp / Dotted Motion
+Arp / Dream Sequence
+Arp / Fall and Rise
+Arp / Glass Steps
+Arp / Grain Sparks
+Arp / Lazy Swing
+Arp / Low Walker
+Arp / Octave Runner
+Arp / Pulse Rain
+Arp / Quarter Echoes
+Arp / Rubber Steps
+Arp / Skipping Octaves
+Arp / Sparkle Arp
+Arp / Spiral Pluck
+Arp / Static Steps
+Arp / Triplet Bloom
+Arp / Whisper Run
+Bass / Acid Line
+Bass / Boom Bap Bass
+Bass / Boom Bass
+Bass / Breathing Sub
+Bass / Building Saw
+Bass / Cascade Bass
+Bass / Clang Bass
+Bass / Clean Floor
+Bass / Clipped Sub
+Bass / Cnoidal Boom
+Bass / Cnoidal Sub
+Bass / Console Bass
+Bass / Crushed Boom
+Bass / Dirt Saw
+Bass / Drill Glide Sub
+Bass / Driven Ladder
+Bass / Fat Mini
+Bass / Feedback Bass
+Bass / FM Bass
+Bass / Folded Pluck
+Bass / Folded Sine
+Bass / Folding Cnoidal
+Bass / Garage Donk
+Bass / Gliding Mono
+Bass / Growl Machine
+Bass / Hard Boom
+Bass / Hollow Body
+Bass / Hollow Build
+Bass / Index Growl
+Bass / Knock Boom
+Bass / Long Boom
+Bass / Mellow Low
+Bass / Mirror Reese
+Bass / Moving Peak
+Bass / Nasal Band
+Bass / Neuro Stab
+Bass / Octave Push
+Bass / Octave Rectifier
+Bass / Odd and Even
+Bass / Opening Triangle
+Bass / Phase Bend Bass
+Bass / Pocket Sub
+Bass / Power Bass
+Bass / Pulse Pusher
+Bass / Ratio Bass
+Bass / Rectified Growl
+Bass / Reese Engine
+Bass / Riddim Square
+Bass / Rolling Boom
+Bass / Round FM
+Bass / Rubber Band
+Bass / Rubber Bass
+Bass / Rumble Floor
+Bass / Sagging Boom
+Bass / Slide Boom
+Bass / Sliding Sub
+Bass / Soft Boom
+Bass / Soft Fold
+Bass / Soliton Bass
+Bass / Soul Pluck Bass
+Bass / Square Boom
+Bass / Square Snap
+Bass / Square Squelch
+Bass / Sub Pressure
+Bass / Swelling Sub
+Bass / Sync Bite
+Bass / Sync Triangle
+Bass / Thin Line
+Bass / Tube Thump
+Bass / Twin Square
+Bass / Two Op Punch
+Bass / Wide Pulse Mono
+Bass / Wobble Bass
+Bass / Zap Bass
+Bells / Bronze Clang
+Bells / Chime Garden
+Bells / Cluster Chime
+Bells / Crystal
+Bells / Deep Bell
+Bells / Distant Bell
+Bells / FM Bell
+Bells / Glass Bells
+Bells / Glass Drops
+Bells / Golden Chime
+Bells / Haunted Bell
+Bells / Humming Ring
+Bells / Ice Bells
+Bells / Lounge Pulse
+Bells / Lullaby Bell
+Bells / Night Chime
+Bells / Prime Chime
+Bells / Ring Bell
+Bells / Rolling Wood
+Bells / Rubbed Glass
+Bells / Scatter Chime
+Bells / Shivering Ring
+Bells / Singing Bell
+Bells / Struck Tube
+Bells / Sugar Bell
+Bells / Tiny Bells
+Bells / Tower Bell
+Bells / Tropic Ping
+Bells / Wind Chime
+Bells / Wood Bars
+Brass / Brass Section
+Chords / Band Chord
+Chords / Barking Chords
+Chords / Boom Bap Stab
+Chords / Chapel Air
+Chords / Chrome Chords
+Chords / Crest Comp Chords
+Chords / Deep House Chord
+Chords / Deep Stab
+Chords / Digital Glint
+Chords / Dream Chords
+Chords / Drifting Poly
+Chords / Driven Tremolo
+Chords / Glass Comp Chords
+Chords / Glassy FM
+Chords / Glassy Haze Chords
+Chords / Hardcore Stab
+Chords / Hollow Bloom
+Chords / House Knock
+Chords / Late Night Chords
+Chords / Midnight Drive
+Chords / Neon Chords
+Chords / Next Door Chords
+Chords / Poly Punch
+Chords / Power Stab
+Chords / Pulse Comp Chords
+Chords / Pumping Chords
+Chords / Rage Chords
+Chords / Regal Chords
+Chords / Round Comp Chords
+Chords / Scoop Chords
+Chords / Sinking Stab
+Chords / Smoky Chords
+Chords / Spinning Chords
+Chords / Squelch Chords
+Chords / Stadium Saws
+Chords / Supersaw Stab
+Chords / Sync Swell
+Chords / Tape Chords
+Chords / Twelve Bit Chords
+Chords / Wonky Chords
+Cinematic / Braam Wall
+Cinematic / Distant Thunder
+Cinematic / Dread Bed
+Cinematic / Endless Rise
+Cinematic / Floor Drop
+Cinematic / Frozen Hit
+Cinematic / Giant Toms
+Cinematic / Heartbeat
+Cinematic / Horror Stinger
+Cinematic / Hull Groan
+Cinematic / Ostinato Pulse
+Cinematic / Reverse Bloom
+Cinematic / Rising Choir
+Cinematic / Rising Dread
+Cinematic / Slow Motion
+Cinematic / Sync Braam
+Cinematic / Trailer Hit
+Cinematic / Unsettled Low
+Drums / Bright Tom
+Drums / Clap
+Drums / Cowbell
+Drums / Crack Snare
+Drums / Crash
+Drums / Deep Tom
+Drums / Dusty Hat
+Drums / Dusty Kick
+Drums / Hard Kick
+Drums / Hat Closed
+Drums / Hat Open
+Drums / Kick Boom
+Drums / Kick Punch
+Drums / Lo-Fi Snare
+Drums / Reverse Snare
+Drums / Rim Click
+Drums / Rim Room
+Drums / Shaker Hat
+Drums / Snap
+Drums / Snare Tight
+Drums / Tom
+Drums / Tuned Cowbell
+Drums / Tuned Sub Kick
+Drums / Wide Clap
+Drums / Wood Block
+Drums / Zap
+FX / Airlock
+FX / Alarm
+FX / Charge Up
+FX / Clock Tick
+FX / Data Stream
+FX / Downlifter
+FX / Glass Shatter
+FX / Glitch Burst
+FX / Impact
+FX / Laser Zap
+FX / Noise Sweep
+FX / Power Down
+FX / Radio Static
+FX / Reverse Crash
+FX / Reversed Chord
+FX / Riser
+FX / Rotor Blades
+FX / Siren Sweep
+FX / Sonar Ping
+FX / Sub Drop
+FX / Tape Stop
+FX / Tape Stop Drop
+FX / Teleport
+FX / UFO
+FX / Underwater
+FX / Whoosh
+Keys / Music Box
+Keys / Tape Music Box
+Lead / 8-Bit Hero
+Lead / Bending Phase
+Lead / Bleep Lead
+Lead / Chip Lead
+Lead / Comb Lead
+Lead / Crest Pressure
+Lead / Detuned Pair
+Lead / Distant Lead
+Lead / Eerie Glide
+Lead / Euphoria Lead
+Lead / Falling Off
+Lead / Fifth Stack
+Lead / Formant Screech
+Lead / Glass Glide
+Lead / Glass Lead
+Lead / Hardstyle Lead
+Lead / Hazy Lead
+Lead / Hollow Breath Lead
+Lead / Humming Lead
+Lead / Laser Lead
+Lead / Liquid Glide
+Lead / Lone Lament
+Lead / Mono Glide
+Lead / Night Air Lead
+Lead / Octave Glide
+Lead / Outrun Lead
+Lead / Overtone Lead
+Lead / Plugg Pulse Lead
+Lead / Pressed Vowel
+Lead / Pressure Lead
+Lead / Pressure Wah
+Lead / Pure Slide
+Lead / Rage Lead
+Lead / Rave Drive
+Lead / Riff Lead
+Lead / Ring Lead
+Lead / Sci-Fi Glide
+Lead / Scoop Lead
+Lead / Screamer
+Lead / Shredder
+Lead / Singing Line
+Lead / Sliding Whine
+Lead / Soft Pulse
+Lead / Soft Sync Lead
+Lead / Soliton Lead
+Lead / Sub Octave Lead
+Lead / Super Lead
+Lead / Swelling Lead
+Lead / Sync Sweep
+Lead / Talk Lead
+Lead / Talking Ladder
+Lead / Tape Wobble Lead
+Lead / Tearing Lead
+Lead / Tube Triangle
+Lead / Twisted Lead
+Lead / Velvet Square
+Lead / Voice Chop Lead
+Lead / Warm Drift Lead
+Lead / Whistler
+Lead / Woody Lead
+Pad / Afterhours Pad
+Pad / Air Saws
+Pad / Airy Octaves
+Pad / Altitude
+Pad / Aurora
+Pad / Bending Light
+Pad / Bloom Pad
+Pad / Bowed Haze
+Pad / Breakdown Rise
+Pad / Breathing Glass
+Pad / Breathing Pad
+Pad / Cassette Haze
+Pad / Chorus Glow Pad
+Pad / Cloud Chamber
+Pad / Cnoidal Tide
+Pad / Cold Steel
+Pad / Collision Glow
+Pad / Crumbling Pad
+Pad / Dark Matter
+Pad / Deep Space
+Pad / Dusk Wash
+Pad / Dusty Memory
+Pad / Ember Swell
+Pad / Evolving Tables
+Pad / Gated Strobe
+Pad / Glacier
+Pad / Glass Cathedral
+Pad / Grain Halo
+Pad / Granular Cloud
+Pad / Growing Wall
+Pad / Held Breath
+Pad / Hoarfrost
+Pad / Hollow Fog
+Pad / Hollow Groove
+Pad / Hyper Glow
+Pad / Jet Pad
+Pad / Late Vibrato
+Pad / Lifting Pad
+Pad / Liquid
+Pad / Long Shadows
+Pad / Lush Saws
+Pad / Neon Haze
+Pad / Nervous Tremolo
+Pad / Old Pressing
+Pad / Opening Sky
+Pad / Pale Breeze
+Pad / Phaser Dawn
+Pad / Prime Air
+Pad / Pulsing Haze
+Pad / Pure Fifths
+Pad / PWM Drift
+Pad / Quick Wax Pad
+Pad / Rainy Window
+Pad / Rounded Vowel
+Pad / Scoring Stage
+Pad / Seasick Pad
+Pad / Settling Glint
+Pad / Seventies Pad
+Pad / Shimmer Rise
+Pad / Silk Drift
+Pad / Silk Pad
+Pad / Slow Sweep
+Pad / Soft Crest
+Pad / Soft Gate Pad
+Pad / Soliton Drift
+Pad / Stone Nave
+Pad / Swelling Bars
+Pad / Tremolo Wax Pad
+Pad / Turning Pad
+Pad / Turntable Sag
+Pad / Undertow
+Pad / Velvet
+Pad / Wah Swell
+Pad / Warehouse Haze
+Pad / Warm Analog
+Pad / Warm Distance
+Pad / Warm Saw Pad
+Pad / Weightless
+Pad / Wilting Pad
+Pad / Worn Sine Pad
+Pluck / Backward Pluck
+Pluck / Barking Bend
+Pluck / Bent Pluck
+Pluck / Bit Pluck
+Pluck / Bossa Pluck
+Pluck / Bouncy Pluck
+Pluck / Brittle Pluck
+Pluck / Buzzing Pluck
+Pluck / Chop Pluck
+Pluck / Classic Pluck
+Pluck / Clipped Pluck
+Pluck / Comb Pluck
+Pluck / Crest Pluck
+Pluck / Digi Pluck
+Pluck / Fading Partials
+Pluck / Fifth Pluck
+Pluck / Funk Quack
+Pluck / Glass Pluck
+Pluck / Hammered Wire
+Pluck / Hollow Pluck
+Pluck / Jangle Pluck
+Pluck / Kalimba Dream
+Pluck / Metal Tick
+Pluck / Midnight Pluck
+Pluck / Muted Glass
+Pluck / Muted Tap
+Pluck / Neon Pluck
+Pluck / Overtone Pluck
+Pluck / Pixel Pluck
+Pluck / Pressure Pluck
+Pluck / Psy Squelch
+Pluck / Pulse Pluck
+Pluck / Quick Pick
+Pluck / Rubber Pluck
+Pluck / Shard Pluck
+Pluck / Shuffle Pluck
+Pluck / Soft Ping
+Pluck / Soft Wood Pluck
+Pluck / Stutter Pluck
+Pluck / Sync Pluck
+Pluck / Tape Kalimba
+Pluck / Thumb Pluck
+Pluck / Tin Pluck
+Pluck / Trance Pluck
+Pluck / Tremble Pluck
+Pluck / Velvet Pluck
+Pluck / Warped Pluck
+Pluck / Water Drop
+Pluck / Wood Knock
+Sequence / Bell Pattern
+Sequence / Broken Gate
+Sequence / Choir Gate
+Sequence / Chord Colours
+Sequence / Euclid Bass
+Sequence / Gallop Bass
+Sequence / Ghost Notes
+Sequence / Hat Roll
+Sequence / Loose Pulse
+Sequence / Ping Pong Pluck
+Sequence / Pitch Pattern
+Sequence / Poly Motion
+Sequence / Quantize Walk
+Sequence / Random Garden
+Sequence / Ratchet Pulse
+Sequence / Rim Pattern
+Sequence / Robot Walk
+Sequence / Rolling Swell
+Sequence / Sample Hold Filter
+Sequence / Scrubbed Pad
+Sequence / Shuffle Groove
+Sequence / Sidechain Pump
+Sequence / Slide Line
+Sequence / Step Filter
+Sequence / Swung Low
+Sequence / Talking Steps
+Sequence / Three Against Four
+Sequence / Trance Gate
+Sequence / Wave Stepper
+Sequence / Wave Walk
+Strings / Analog Strings
+Templates / Basic FM
+Templates / Basic Granular
+Templates / Basic Sampler
+Templates / Basic Saw
+Templates / Init
+Texture / Abyss
+Texture / Air Choir
+Texture / Cricket Field
+Texture / Deep Current
+Texture / Dust Cloud
+Texture / Dust Motes
+Texture / Frozen Moment
+Texture / Ghost Tape
+Texture / Granular Voices
+Texture / Hearth
+Texture / Ice Shelf
+Texture / Metal Fog
+Texture / Murmur Bed
+Texture / Needle Drop
+Texture / Ocean Drift
+Texture / Old Radio
+Texture / Rain Room
+Texture / Rooftop Night
+Texture / Sea Cave
+Texture / Singing Wind
+Texture / Sleeping Giant
+Texture / Static Bloom
+Texture / Talking Wind
+Texture / Wind Tunnel
+Vocal / Backing Oohs
+Vocal / Breath Choir
+Vocal / Choir Aah
+Vocal / Choir Ooh
+Vocal / Choir Stab
+Vocal / Drifting Vowels
+Vocal / Faded Voices
+Vocal / Formant Pad
+Vocal / Hum Open
+Vocal / Monks
+Vocal / Overtone Whistle
+Vocal / Robot Voice
+Vocal / Shadow Choir
+Vocal / Vaulted Voices
+Vocal / Vocal Mist
+Vocal / Vowel Morph
+Vocal / Yai Bass

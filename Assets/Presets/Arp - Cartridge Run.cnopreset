@@ -3,11 +3,13 @@
   "name": "Cartridge Run",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: an 8-bit saw races up and down three octaves in thirty-seconds, the way old game music faked chords. Play hard for a brighter wave. M1 duty, M2 gate, M3 echo.",
+  "notes": "A bright, buzzy 8-bit chiptune arp: hold a chord and a saw races up and down three octaves in thirty-seconds, the way old game music faked chords. Play hard for a brighter wave. M1 duty, M2 gate, M3 echo.",
   "pack": "Core II",
   "tags": [
     "chiptune",
     "digital",
+    "bright",
+    "rhythmic",
     "arp",
     "wavetable",
     "velocity"

@@ -167,8 +167,9 @@ scripts/sanitize.sh thread     # data races, in ./build-tsan
 build everything with a sanitizer in a build folder of its own, run the same tests there and
 fail if any report comes from Cnoidal's own code. The tools need no window and read and write
 only a scratch folder: every `CnoidalTool` command leaves the real `~/Music/Cnoidal` and its
-settings alone unless it is given `--real-user-folder` or a `CNOIDAL_USER_DIR`. The tests,
-which save and delete presets, samples and settings, go further: under ctest they ignore a
+settings alone unless it is given `--real-user-folder` or a `CNOIDAL_USER_DIR`, except `ask`
+and `chat` (text to sound, below), which keep the sounds they make there. The tests, which save
+and delete presets, samples and settings, go further: under ctest they ignore a
 `CNOIDAL_USER_DIR` exported in your shell, and run by hand they refuse `--real-user-folder` and
 any `CNOIDAL_USER_DIR` that is not an empty folder.
 
@@ -219,9 +220,9 @@ scripts read all but the first as well):
 | Variable | What it sets | Default |
 | --- | --- | --- |
 | `CNOIDAL_AI_SERVER` | the `llama-server` program (debug builds and the tools only) | looked for in `/opt/homebrew/bin` and `/usr/local/bin` on macOS; `/usr/local/bin`, `/usr/bin` and `~/.local/bin` on Linux |
-| `CNOIDAL_AI_MODEL` | the model file | the path above |
+| `CNOIDAL_AI_MODEL` | the model file (debug builds and the tools only) | the path above |
 | `CNOIDAL_AI_PORT` | the port tried first | 8090 |
-| `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
+| `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once (debug builds and the tools only) | 24576 |
 | `CNOIDAL_AI_IDLE_SECONDS` | idle time before the model unloads (0: never) | 900 |
 | `CNOIDAL_AI_RUN_DIR` | the folder for the process file and the log | `~/Library/Application Support/Cnoidal/Run` |
 
@@ -239,10 +240,11 @@ scripts/ai-chat.sh
 ```
 
 starts the model if it is not running and opens the same conversation in the terminal. Each
-reply is written as a preset and a short audio file. `/play` plays the last one, `/save` files
-it in your own presets under AI, `/undo` takes back the last change, `/new` starts another
-sound. A model started this way lets go of its memory after 15 minutes without a request, as
-one started with START does, and `scripts/ai-server.sh stop` ends it at once.
+reply is written as a preset and a short audio file in `~/Music/Cnoidal/AI Sessions`, in a
+folder named for the date and time (`--out <folder>` names another). `/play` plays the last
+one, `/save` files it in your own presets under AI, `/undo` takes back the last change, `/new`
+starts another sound. A model started this way lets go of its memory after 15 minutes without
+a request, as one started with START does, and `scripts/ai-server.sh stop` ends it at once.
 
 **How it works.** The model never produces audio. It picks a factory sound to start from and
 replies with the settings to change, in a form generated from the parameter table, so it can
@@ -296,16 +298,19 @@ keeps what it did. Then:
 ```bash
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench report <run> [<another run>]
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench listen <new folder> <run> [<another run>]
-./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench tally <listening folder> <ratings.json>
+./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench tally <listening folder> <ratings.json> [--csv <table.csv>]
 ./build/CnoidalTool_artefacts/Release/CnoidalTool ask-bench rescore <run> <new folder>
 ```
 
 `report` gives a run's scores, or two runs side by side with whether they differ by more than
 their own seeds do. `listen` writes a page that plays the held-out sounds of one or two runs in
-a shuffled order with nothing to say which run made which, each rated 1 to 5; `tally` reads the
-ratings it saves. A change asked for ("brighter", "less reverb", a pad that opens) counts only
-when it is big enough to hear: a third of an octave in brightness, twice or half the tail, an
-octave as a held note opens. When the scoring changes, `rescore` plays an older run's saved
+a shuffled order with nothing to say which run made which, each rated 1 to 5, with reasons to
+tick when a sound falls short (too subtle, wrong setting changed, lacks body, wrong kind of sound
+and others) and a note. `tally` reads the ratings it saves and counts the reasons at each rating,
+new sounds and changes apart; `--csv` also writes a row per sound with its verdict beside what
+the run measured of it. A change asked for ("brighter", "less reverb", a pad that opens) counts
+only when it is big enough to hear: a third of an octave in brightness, twice or half the tail,
+an octave as a held note opens. When the scoring changes, `rescore` plays an older run's saved
 sounds again and scores them as it now would, into a new folder, so that the two runs can be
 compared; `report` warns when two runs were scored differently. The held-out file must not be
 read while changing ASK, or it stops being held out. `ctest` checks the bench without a model (`ask-bench check`).
@@ -401,10 +406,13 @@ next build embeds. When a sound has been renamed or removed, add `--replace`: wi
 folder holding presets the bank does not name is left alone. `--pack <name>` levels one pack
 and keeps the others' levels. Before a new sound joins the bank it has to keep the rules in
 [docs/preset-style-guide.md](docs/preset-style-guide.md), which also describes how a pack goes
-from a brief to the bank. Three commands help with that: `coverage` counts the sounds that use
+from a brief to the bank. Several commands help with that: `coverage` counts the sounds that use
 each part of the engine, `similar` finds sounds that are near-copies by ear or by their
 settings, and `audition-page <pack>` writes a page to listen to a pack on and mark each sound
-keep, fix or drop (`--only "<sound>, <sound>"` for just those, to hear fixes again).
+keep, fix or drop (`--only "<sound>, <sound>"` for just those, to hear fixes again). Sounds made
+after `docs/presets-500-plan.md` are held to more: `novelty <pack>` finds each one's nearest
+older sound, `quality` measures how solid and polished every sound is, and the audition page
+plays each new sound beside its nearest older one.
 `shortlist "<request>"` prints the factory sounds ASK would offer the model for a request.
 
 After changing `docs/MANUAL.md`:

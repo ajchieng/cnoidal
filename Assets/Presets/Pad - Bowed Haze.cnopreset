@@ -3,7 +3,7 @@
   "name": "Bowed Haze",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "The bowed-metal sample stretched into a haze: two copies, one a fifth up and quieter, slowly swapping places in the stereo field, under a resonant filter that wanders at random. Hard notes open it; the mod wheel makes the wandering faster. M1 fifth, M2 wander, M3 tone, M4 space.",
+  "notes": "A slow, eerie, metallic ambient pad of stretched bowed metal, a quieter fifth above swapping sides under a wandering resonant filter, for film score tension. Hard notes open it; the mod wheel makes the wandering faster. M1 fifth, M2 wander, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -11,6 +11,8 @@
     "metallic",
     "evolving",
     "wide",
+    "cinematic",
+    "long",
     "sample",
     "velocity",
     "mod-wheel"

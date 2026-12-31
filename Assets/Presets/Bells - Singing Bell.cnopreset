@@ -3,11 +3,12 @@
   "name": "Singing Bell",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A struck bell whose ring opens into a sung aah: the sampled bell strikes, and the aah choir fades in under it at the same pitch and holds while the key does. Hard notes strike the bell harder; the mod wheel brings the voices forward; aftertouch swells them. M1 voices, M2 bell, M3 swell, M4 space.",
+  "notes": "A soft, lush sampled bell whose ring opens into a sung choir aah that holds while the key does, for film score, ambient and R&B intros. Hard notes strike the bell harder; the mod wheel brings the voices forward; aftertouch swells them. M1 voices, M2 bell, M3 swell, M4 space.",
   "pack": "Struck & Bells",
   "tags": [
     "cinematic",
     "ambient",
+    "r&b",
     "lush",
     "soft",
     "sample",
@@ -16,7 +17,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 4.8,
+    "master_volume": 3.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

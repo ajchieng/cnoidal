@@ -3,16 +3,18 @@
   "name": "Bleep Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A pure square bleep over a sine an octave down, short and clean, with an echo: for bleep techno and electro lines. Hard notes are brighter; the mod wheel holds the notes longer. M1 length, M2 sub, M3 echo, M4 tone.",
+  "notes": "A bright, clean, short square bleep over a sine an octave down, with an echo: a lead for bleep techno and electro lines. Hard notes are brighter; the mod wheel holds the notes longer. M1 length, M2 sub, M3 echo, M4 tone.",
   "pack": "Club & Heavy",
   "tags": [
     "techno",
     "electro",
     "clean",
     "short",
+    "bright",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 5.6,

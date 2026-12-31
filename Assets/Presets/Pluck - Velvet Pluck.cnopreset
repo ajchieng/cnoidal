@@ -3,12 +3,14 @@
   "name": "Velvet Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A soft FM pluck with a rounded attack and a triangle above it, lightly chorused, for R&B chords and lines. Hard notes are brighter; the mod wheel widens the chorus; aftertouch lets held notes ring. M1 shine, M2 length, M3 chorus, M4 room.",
+  "notes": "A soft, warm, mellow FM pluck with a rounded attack and a triangle above, lightly chorused, for R&B and neo-soul chords and lines. Hard notes are brighter; the mod wheel widens the chorus; aftertouch lets held notes ring. M1 shine, M2 length, M3 chorus, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
+    "r&b",
     "soft",
     "warm",
     "plucky",
+    "short",
     "fm",
     "aftertouch",
     "wavetable",
@@ -16,7 +18,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 4.9,
+    "master_volume": 3.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

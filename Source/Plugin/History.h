@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the list of changes behind undo and redo.
 // An edit holds what one step changed: parameter values before and after, and the patch before
 // and after where something other than a parameter changed. The processor makes the edits and

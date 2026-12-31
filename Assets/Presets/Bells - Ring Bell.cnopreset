@@ -3,7 +3,7 @@
   "name": "Ring Bell",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A bell made by ring-modulating two sines at an uneven ratio, so its partials fall between the harmonics, with a plain sine under it to carry the note. Hard notes ring more of the clang; the mod wheel bends the ratio for a stranger bell. M1 ratio, M2 clang, M3 decay, M4 space.",
+  "notes": "A strange, clangy ring-modulated bell of two sines at an uneven ratio, its partials falling between the harmonics, over a plain sine, for experimental beats and sci-fi cues. Hard notes ring more of the clang; the mod wheel bends the ratio for a stranger bell. M1 ratio, M2 clang, M3 decay, M4 space.",
   "pack": "Struck & Bells",
   "tags": [
     "experimental",

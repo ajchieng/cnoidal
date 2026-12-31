@@ -3,14 +3,18 @@
   "name": "Overtone Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A throat singer: a droning voice with one high overtone that the mod wheel steers up the harmonic series. Slow glide between notes; hard notes sound more nasal. M1 overtone, M2 nasal, M3 space.",
+  "notes": "An airy, droning throat-singing lead: a voice with one high overtone that the mod wheel steers up the harmonic series, for ambient and film score. Slow glide between notes; hard notes sound more nasal. M1 overtone, M2 nasal, M3 space.",
   "pack": "Core II",
   "tags": [
     "airy",
     "organic",
+    "ambient",
+    "cinematic",
     "wavetable",
     "mod-wheel",
-    "velocity"
+    "velocity",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 5.5,

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the plug-in processor: connects the host (parameters, MIDI, transport, saved state)
 // to the engine, and owns the patch and the preset list.
 #pragma once
@@ -142,12 +145,16 @@ public:
     // All return an error message, or an empty string on success.
     juce::String setOscTable (int osc, const juce::String& reference);
     juce::String setOscSample (int osc, const juce::String& reference, bool adoptRootAndLoop);
-    juce::String importWavetable (int osc, const juce::File& file);
+    juce::String importWavetable (int osc, const juce::File& file);     // (at once, for the tools: the window uses importWavetableSoon)
     juce::String importSample (int osc, const juce::File& file);
-    // Import wavetable... in the window: the file is checked, read and kept in the Wavetables
-    // folder on a thread of its own (Library::importTableFile), so a large or odd file cannot stop
-    // the window, and the oscillator gets the table afterwards. `then` gets the error message, or
-    // empty, on the message thread. Message thread.
+    // A wavetable file from the window (Import wavetable..., a file dropped on the oscillator, one
+    // picked under Source > User): checked, read and kept in the Wavetables folder on a thread of
+    // its own (Library::importTableFile), so a large or odd file cannot stop the window, and the
+    // oscillator gets the table afterwards. Only if the sound is still the one it was asked for:
+    // after another sound has been put in place (a preset, New sound, A/B, undo, the host) or
+    // another table chosen for that oscillator, or when another import into it has been asked for
+    // since, the table is not put in (the copy is kept). `then` gets the error message, or empty,
+    // on the message thread. Message thread.
     void importWavetableSoon (int osc, const juce::File& file, std::function<void (const juce::String&)> then = {});
 
     // For the wavetable editor. applyUserTable keeps the table inside the patch under that name
@@ -418,6 +425,12 @@ private:
     {
         std::atomic<float> norm { 0.0f };           // where the controller put the parameter, 0..1
         std::atomic<juce::uint32> posted { 0 }, taken { 0 };
+        // The message thread passing a value on to the parameter: while it does (writing), how
+        // many times it has (writes) and the parameter's own value after the last time (wrote).
+        // So the audio thread can tell that from automation.
+        std::atomic<bool> writing { false };
+        std::atomic<juce::uint32> writes { 0 };
+        std::atomic<float> wrote { 0.0f };
     };
     std::unique_ptr<ControllerValue[]> controllerValues;       // one per parameter
     std::atomic<bool> controllersDirty { false };
@@ -430,6 +443,7 @@ private:
     std::vector<int> heldIds;
     std::vector<float> heldValue;
     std::vector<float> heldRaw;                     // the parameter's own value when its controller last moved
+    std::vector<juce::uint32> heldWrites;           // ... and its ControllerValue::writes then
     std::vector<char> isHeld;
 
     // message thread: the gestures opened for controllers
@@ -463,6 +477,7 @@ private:
     juce::ThreadPool& loaderPool();
     int pendingPreset = -1;                         // the last one asked for and not loaded yet
     int presetRequests = 0;                         // how many have been asked for: only the last is loaded
+    int tableImports[cno::kNumOscs] {};             // the same for the wavetables imported into each oscillator
     bool audioUnitHostToTell = false;               // (message thread) see tellHostStateChanged
     juce::uint32 audioUnitHostToldAt = 0;
     int failedStep = -1, failedStepFrom = -1;       // a preset stepped to that could not be loaded, and the sound's index then

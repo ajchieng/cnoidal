@@ -3,7 +3,15 @@
   "name": "Driven Tremolo",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Nasal, driven chords with a fast tremolo switched on. Play harder for more bite. M1 tremolo depth, M2 bite, M3 drive, M4 room.",
+  "notes": "Nasal, gritty, overdriven chords with a fast tremolo, for dirty soul, funk and blues-rock. Play harder for more bite. M1 tremolo depth, M2 bite, M3 drive, M4 room.",
+  "tags": [
+    "hip-hop",
+    "gritty",
+    "dirty",
+    "vintage",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": -3.0,
     "master_tune": 0.0,

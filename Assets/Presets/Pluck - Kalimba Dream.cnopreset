@@ -3,7 +3,17 @@
   "name": "Kalimba Dream",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A thumb piano with a sine an octave above and a wash of echo. M1 adds the octave, M2 echo, M3 space.",
+  "notes": "A sampled kalimba with a soft sine an octave above and a wash of echo, warm and dreamy for lo-fi and R&B. M1 adds the octave, M2 echo, M3 space.",
+  "tags": [
+    "lo-fi",
+    "r&b",
+    "warm",
+    "plucky",
+    "organic",
+    "dreamy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 6.7,
     "master_tune": 0.0,

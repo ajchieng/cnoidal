@@ -3,17 +3,22 @@
   "name": "Glass Glide",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft FM lead with a glassy shine at the front of each note, gliding between them, for the bell-like melodies of plugg and R&B. MPE: sliding up a key adds shine; pressing brings in vibrato. On an ordinary keyboard the mod wheel adds shine and aftertouch brings the vibrato. Hard notes shine brighter. M1 shine, M2 length, M3 chorus, M4 echo.",
+  "notes": "A soft, glassy FM lead with a shine at the front of each note, gliding between them, for bell-toned plugg, pluggnb and R&B melodies. MPE: sliding up a key adds shine; pressing brings in vibrato. On an ordinary keyboard the mod wheel adds shine and aftertouch brings the vibrato. Hard notes shine brighter. M1 shine, M2 length, M3 chorus, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "glassy",
     "bright",
+    "soft",
+    "hip-hop",
+    "r&b",
     "fm",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 4.4,

@@ -3,19 +3,21 @@
   "name": "Hyper Glow",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, glowing pad: a tilted spectral table and a sine an octave up, spread very wide by the hyper effect. The mod wheel tilts it brighter, aftertouch opens it, hard notes start brighter. M1 tilt, M2 spread, M3 cutoff, M4 space.",
+  "notes": "A soft, dreamy, glowing pad spread very wide: a tilted spectral wavetable with a sine an octave up, for ambient, synthwave and dreamy R&B. The mod wheel tilts it brighter, aftertouch opens it, hard notes start brighter. M1 tilt, M2 spread, M3 cutoff, M4 space.",
   "pack": "Euphoria & Neon",
   "tags": [
+    "r&b",
     "dreamy",
     "wide",
     "lush",
+    "soft",
     "wavetable",
     "velocity",
     "mod-wheel",
     "aftertouch"
   ],
   "params": {
-    "master_volume": -5.1,
+    "master_volume": -4.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

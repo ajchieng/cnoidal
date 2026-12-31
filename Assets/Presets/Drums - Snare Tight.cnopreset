@@ -3,7 +3,16 @@
   "name": "Snare Tight",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A dry, cracking snare: a short tuned body under a burst of noise. M1 snares, M2 body, M3 decay, M4 room.",
+  "notes": "A dry, tight, cracking snare: a short tuned body under a burst of noise. M1 snares, M2 body, M3 decay, M4 room.",
+  "tags": [
+    "hip-hop",
+    "punchy",
+    "noisy",
+    "percussive",
+    "short",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 5.8,
     "master_tune": 0.0,

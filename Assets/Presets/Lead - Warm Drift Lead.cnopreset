@@ -3,19 +3,21 @@
   "name": "Warm Drift Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "Two hollow saws, one drifting slowly in and out of tune against the other, in a wide chorus: a warm, slightly unsteady lead. The mod wheel opens the filter; aftertouch opens it further; hard notes are brighter. M1 drift, M2 tone, M3 chorus, M4 room.",
+  "notes": "A warm, wide, slightly unsteady lead of two hollow saws drifting slowly in and out of tune, chorused, for synthwave and lo-fi melodies. The mod wheel opens the filter; aftertouch opens it further; hard notes are brighter. M1 drift, M2 tone, M3 chorus, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
     "warm",
     "detuned",
     "smooth",
+    "wide",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
-    "master_volume": 7.7,
+    "master_volume": 7.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

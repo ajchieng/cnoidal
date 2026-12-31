@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the vocabulary a text model and the synth share.
 //
 // A model that turns a description into a sound never sees the engine. It reads a reference

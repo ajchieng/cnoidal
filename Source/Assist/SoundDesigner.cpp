@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "SoundDesigner.h"
 
 #include <map>
@@ -83,10 +86,26 @@ std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& a
         figures << (v[pid::DelayOn] > 0.5f ? "; the delay is on (" + setting (pid::DelayFb) + ", " + setting (pid::DelayMix) + ")" : juce::String ("; the delay is off"))
                 << (v[pid::ReverbOn] > 0.5f ? "; the reverb is on (" + setting (pid::ReverbDecay) + ", " + setting (pid::ReverbMix) + ")" : juce::String ("; the reverb is off"))
                 << ". All three ring on after the key is let go.";
+        // A tail that was to change clearly from the one before (by half as much again, or to two
+        // thirds) and has gone less than half the way there, counted as ratios: the listening of
+        // 30 December found such changes too small to hear ("less reverb" from 5.9 to 3.7 s).
+        // Both notes must still sound as the key is let go, or there is no tail to compare. An aim
+        // under 0.3 s counts as 0.3 s, which the reference calls tight and dry already: aimed at 0
+        // ("dry", "no tail"), every tail at all would be "only a little less" than wanted.
+        const double b = before.tailSeconds;
+        const bool compares = before.played && ! before.silent && b > 0.05 && b < 14.9 && m < 14.9 && before.heldDb > -20.0 && after.heldDb > -20.0;
+        const double dry = juce::jmax (a, 0.3);
+        const double wanted = compares ? dry / b : 1.0, got = compares ? m / b : 1.0;
+        const juce::String change = "(" + secs (m) + ", was " + secs (b) + ", aim " + secs (a) + ")";
+
         if (m > 2.5 * a && m - a > 0.4)
             misses.push_back ({ "rings longer after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
         else if (a > 2.5 * m && a - m > 0.4 && m < 14.9 && after.heldDb > -20.0)
             misses.push_back ({ "stops sooner after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
+        else if (wanted >= 1.5 && dry - b > 0.3 && got < std::sqrt (wanted))
+            misses.push_back ({ "rings on only a little longer than before " + change, figures + " A longer tail has to be heard at once: at least double what makes it." });
+        else if (wanted <= 1.0 / 1.5 && b - dry > 0.3 && got > std::sqrt (wanted))
+            misses.push_back ({ "rings on only a little less than before " + change, figures + " A shorter tail has to be heard at once: at least halve what makes it, or switch it off." });
     }
 
     // ---- how bright it is -----------------------------------------------------------------------
@@ -109,13 +128,17 @@ std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& a
         figures << " A cutoff has to move by an octave or more to be heard, and every route into it counts; the wave an oscillator plays sets how bright it can be.";
         const juce::String change = "(" + hz (m) + ", was " + hz (b) + ")";
 
+        // A step has to be heard: a third of an octave at least, two thirds for "much" (the sizes
+        // the ASK bench holds its "brighter" and "darker" to since the listening of 30 December,
+        // which every result the listener called good still met).
+        constexpr double third = 1.2599, twoThirds = 1.5874;
         if (aim.brighter > 0 && most < 1.12)
             misses.push_back ({ "is no brighter than before " + change, figures });
-        else if (aim.brighter == 2 && most < 1.5)
+        else if (aim.brighter > 0 && most < (aim.brighter == 2 ? twoThirds : third))
             misses.push_back ({ "is only a little brighter than before " + change, figures });
         else if (aim.brighter < 0 && least > 0.9)
             misses.push_back ({ "is no darker than before " + change, figures });
-        else if (aim.brighter == -2 && least > 0.67)
+        else if (aim.brighter < 0 && least > (aim.brighter == -2 ? 1.0 / twoThirds : 1.0 / third))
             misses.push_back ({ "is only a little darker than before " + change, figures });
     }
 
@@ -439,7 +462,8 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         else
         {
             ask << "The musician asks for a change to the current sound: \"" << request << "\"\n"
-                << "Do what was asked, by enough to be heard clearly, and leave the rest of the sound as it is.";
+                << "Do what was asked, by enough that someone who is not listening for it hears it at once (see CHANGES THAT ARE "
+                   "HEARD), and leave the rest of the sound as it is.";
         }
 
         ask << "\n\nThe current sound, for reference. Do not copy any of it into your reply: a reply lists only what you change, "
@@ -512,6 +536,7 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         working = candidate;
         rulesBroken = bankRuleProblems (working.patch, working.values);
         rulesBroken.addArray (designProblems (working.patch, working.values));
+        rulesBroken.addArray (nameProblems (working.patch, working.values, fresh ? nullptr : &began.patch));
         std::vector<Miss> misses;
         if (listen)
         {

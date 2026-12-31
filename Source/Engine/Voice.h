@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - one synthesiser voice: three oscillators, sub and noise into two filters,
 // shaped by four envelopes and four LFOs through the modulation matrix.
 #pragma once
@@ -46,6 +49,7 @@ struct VoiceContext
     int64_t  seqNoteStep = 0;               // step the note about to start holds in Per Note mode
     const Resources* res = nullptr;
     const float* tuning = nullptr;          // [128] pitch of every key, in MIDI note numbers
+    const bool*  silent = nullptr;          // [128] keys the tuning leaves out (their pitch is only a placeholder)
 
     float bpm = 120.0f;
     float macro[kNumMacros] {};
@@ -75,10 +79,17 @@ public:
     void setPolyPressure (float p) noexcept { polyPressure = p; }
 
     // control() once per control tick (or right after start), then render() for the samples of that tick.
-    void control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept;
+    // tickShare: how much of a whole tick the envelopes, LFOs, sequencers and glide move on by.
+    // Right after start it is the share of the tick that is left, so that a note keeps the same
+    // time whatever sample of a tick it starts on.
+    void control (const VoiceContext& ctx, int samplesUntilNextTick, float tickShare = 1.0f) noexcept;
     // Adds the next numSamples to the mix. tickRemaining is how many engine samples are left in
     // the current control tick, this call included.
     void render (float* mixL, float* mixR, int numSamples, int tickRemaining) noexcept;
+    // For a voice a new note must take over while it still sounds: what it has left to play, its
+    // level going to nothing over fadeSamples, added to tailL / tailR (rings of mask + 1 samples)
+    // from `at` on. Returns how many samples that is. The voice is to be reset afterwards.
+    int renderTail (float* tailL, float* tailR, int at, int mask, int fadeSamples) noexcept;
 
     bool isActive() const noexcept      { return active; }
     bool isHeld() const noexcept        { return held; }
@@ -87,6 +98,7 @@ public:
     bool isKilling() const noexcept     { return killing; }
     int  note() const noexcept          { return noteNumber; }
     int  channel() const noexcept       { return midiChannel; }
+    float noteVelocity() const noexcept { return velocity; }
     uint64_t age() const noexcept       { return startAge; }
     float level() const noexcept        { return env[0].level(); }
     float pitch() const noexcept        { return pitchNow; }
@@ -146,12 +158,15 @@ private:
     float noiseLevel = 0.0f, noisePan = 0.0f, noiseColor = 0.0f, noiseWidth = 1.0f;
     float bal[kNumRaw] {}, balPrev[kNumRaw] {};
     float directPrev[kNumRaw] {};           // 1: the source went straight to the output last block
+    float srcFade[kNumRaw] {};              // how far each source is faded in at the end of the last block: 1 while on, 0 while off (ON switched: see renderAhead)
+    float oscFadeHz[kNumOscs] {};           // the pitch each oscillator had when last on, for one fading out
     float raw[kNumRaw][kMaxEngineBlock];
 
     // filters
     MultiFilter flt[kNumFilters];
     MultiFilter::Settings fltSet[kNumFilters];
     bool  fltOn[kNumFilters] {}, fltWasOn[kNumFilters] {};
+    float fltFade[kNumFilters] {};          // the share of the filtered sound against the sound going in, as srcFade
     float fltMix[kNumFilters] {}, fltMixPrev[kNumFilters] {};
     float fltGL[kNumFilters] {}, fltGR[kNumFilters] {}, fltGLPrev[kNumFilters] {}, fltGRPrev[kNumFilters] {};
     float routing = 1.0f, routingPrev = 1.0f;

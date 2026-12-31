@@ -3,7 +3,7 @@
   "name": "Turning Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A hollow pad that turns slowly: a phaser sweeps through it while the sound circles from one speaker to the other once a bar. Hard notes are brighter; the mod wheel deepens the phaser. Aftertouch brings the phaser forward. M1 sweep, M2 tone, M3 circle, M4 space.",
+  "notes": "A hollow, wide, evolving pad that turns slowly: a phaser sweeps through it while the sound circles between the speakers once a bar, for ambient beds. Hard notes are brighter; the mod wheel deepens the phaser. Aftertouch brings the phaser forward. M1 sweep, M2 tone, M3 circle, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "hollow",

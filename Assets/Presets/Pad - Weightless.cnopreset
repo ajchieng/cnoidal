@@ -3,7 +3,7 @@
   "name": "Weightless",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A weightless pad of soft sines: a sine and its octaves drifting gently out of tune with one another, spread wide, with a breath of air and no attack to speak of. Hard notes add the octaves; aftertouch adds a slow vibrato; the mod wheel spreads it wider. M1 drift, M2 octaves, M3 air, M4 space.",
+  "notes": "A weightless, soft, airy ambient pad of sines and their octaves drifting gently out of tune, spread wide with a breath of air and a slow fade-in. Hard notes add the octaves; aftertouch adds a slow vibrato; the mod wheel spreads it wider. M1 drift, M2 octaves, M3 air, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -11,6 +11,7 @@
     "airy",
     "wide",
     "smooth",
+    "long",
     "unison",
     "wavetable",
     "velocity",
@@ -18,7 +19,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": -0.4,
+    "master_volume": -0.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

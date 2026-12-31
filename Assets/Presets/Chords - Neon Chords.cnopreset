@@ -3,13 +3,16 @@
   "name": "Neon Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Synthwave chords from two pulse waves whose widths sweep slowly against each other, through a wide chorus. Hard notes open the filter; the mod wheel speeds the sweep. M1 width, M2 cutoff, M3 chorus depth, M4 space.",
+  "notes": "Warm, lush eighties chords from two PWM pulse waves sweeping slowly against each other in a wide chorus, for synthwave, retro pop and R&B. Hard notes open the filter; the mod wheel speeds the sweep. M1 width, M2 cutoff, M3 chorus depth, M4 space.",
   "pack": "Core II",
   "tags": [
     "synthwave",
     "pop",
+    "r&b",
     "warm",
     "analog",
+    "wide",
+    "lush",
     "warp",
     "unison",
     "wavetable",
@@ -17,7 +20,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": -0.3,
+    "master_volume": 0.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

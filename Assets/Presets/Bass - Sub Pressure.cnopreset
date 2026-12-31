@@ -3,7 +3,20 @@
   "name": "Sub Pressure",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A pure sub with a little saturation. M1 adds harmonics so it reads on small speakers, M2 adds drive.",
+  "notes": "A pure, deep sub bass with a little saturation: the clean low end under trap, drill and R&B. M1 adds harmonics so it reads on small speakers, M2 adds drive.",
+  "tags": [
+    "hip-hop",
+    "trap",
+    "drill",
+    "r&b",
+    "clean",
+    "deep",
+    "smooth",
+    "sub",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 5.5,
     "master_tune": 0.0,

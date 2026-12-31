@@ -3,19 +3,22 @@
   "name": "Scoop Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft lead where every note scoops up a whole step into its pitch, the way a singer slides into a note. MPE: sliding up a key brightens it; pressing brings in vibrato. On an ordinary keyboard the mod wheel makes the scoop slower and aftertouch adds vibrato. Hard notes are brighter. M1 scoop, M2 tone, M3 chorus, M4 room.",
+  "notes": "A soft, smooth lead where every note scoops up a whole step into its pitch, the way a singer slides into a note, for R&B and hip-hop melodies. MPE: sliding up a key brightens it; pressing brings in vibrato. On an ordinary keyboard the mod wheel makes the scoop slower and aftertouch adds vibrato. Hard notes are brighter. M1 scoop, M2 tone, M3 chorus, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
     "smooth",
     "hip-hop",
+    "r&b",
+    "soft",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
-    "master_volume": 5.2,
+    "master_volume": 5.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

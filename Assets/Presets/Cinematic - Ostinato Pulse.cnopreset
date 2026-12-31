@@ -3,7 +3,7 @@
   "name": "Ostinato Pulse",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A driving low ostinato for a chase: a gritty, filtered saw struck on every eighth note while the key is held, accents on the beat, the filter climbing the longer it runs, with a sine sub. Hard notes bite harder; the mod wheel opens it; aftertouch pushes the drive. M1 bite, M2 climb, M3 drive, M4 room.",
+  "notes": "A dark, driving, gritty saw ostinato for chase scenes: eighth notes pulse while the key is held, the filter climbing the longer it runs, over a sine sub. Hard notes bite harder; the mod wheel opens it; aftertouch pushes the drive. M1 bite, M2 climb, M3 drive, M4 room.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
@@ -11,6 +11,7 @@
     "rhythmic",
     "dark",
     "analog",
+    "gritty",
     "sequencer",
     "unison",
     "wavetable",

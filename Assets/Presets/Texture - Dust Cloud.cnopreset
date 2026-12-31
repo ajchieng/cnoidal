@@ -3,7 +3,14 @@
   "name": "Dust Cloud",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Sparse plucked grains that sparkle and echo around the note you hold. M1 density, M2 scatter, M3 echo, M4 space.",
+  "notes": "Sparse, sparkling plucked grains that echo around the note you hold, delicate and twinkly. M1 density, M2 scatter, M3 echo, M4 space.",
+  "tags": [
+    "ambient",
+    "experimental",
+    "evolving",
+    "organic",
+    "granular"
+  ],
   "params": {
     "master_volume": 4.7,
     "master_tune": 0.0,

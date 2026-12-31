@@ -3,14 +3,16 @@
   "name": "Deep Tom",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled low tom following the key you play, with a little more boom and a short room, so a run of keys makes a fill. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.",
+  "notes": "A deep, boomy low tom that follows the key you play, with a short room, so a run of notes makes a fill, for hip-hop and trap. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
+    "trap",
     "deep",
     "percussive",
     "sample",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 11.300000000000001,

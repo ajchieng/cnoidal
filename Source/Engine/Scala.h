@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - Scala tunings: a scale (.scl) and a keyboard mapping (.kbm), as described at
 // https://www.huygens-fokker.org/scala/scl_format.html and .../help.htm#mappings, turned into
 // the pitch of every key.

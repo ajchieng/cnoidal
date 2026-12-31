@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - playing a sound offline and measuring what comes out.
 //
 // The factory bank is levelled and surveyed by playing every preset the way its category usually
@@ -91,8 +94,9 @@ struct Audition { float peak = 0.0f, rms = 0.0f, loud = 0.0f; double load = 0.0;
 // keys away from the last, which covers sounds whose level moves slowly or changes across the
 // keyboard. `held` (seconds) holds the notes longer than the category's usual phrase, for a sound
 // that is known to take that long to reach its level; 0 is the phrase the factory bank is
-// levelled with.
-Audition audition (Player& player, const juce::String& category, double held = 0.0);
+// levelled with. `asChord` plays a sound of a category played one note at a time (FX, Cinematic)
+// as a four-note chord, for a sound meant to be played as one.
+Audition audition (Player& player, const juce::String& category, double held = 0.0, bool asChord = false);
 
 // What one held note of the sound now loaded measures as: how fast it speaks, whether it holds or
 // dies away under the key, how long it rings, its balance and offset, how bright it is and whether
@@ -120,7 +124,10 @@ Measured measureNote (Player& player, const juce::String& category, int noteOpti
 double slowStart (const Sound& sound);
 
 // Plays a sound the way the factory bank is levelled and surveyed: its master volume is set to
-// the bank's loudness target, then one held note is measured.
+// the bank's loudness target, then one held note is measured. A sound of a category the bank plays
+// in short notes that takes more than a tenth of a second to arrive (a swell filed under Chords,
+// say) is played with held notes as well, and levelled on whichever is louder, so that held it is
+// not far above the target.
 Heard hear (Player& player, Sound& sound);
 
 } // namespace cnoidal::assist

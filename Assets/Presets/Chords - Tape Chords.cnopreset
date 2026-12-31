@@ -3,19 +3,21 @@
   "name": "Tape Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Soft chords on worn tape: a round pulse and octave sines, drifting slowly in pitch, a little saturation and hiss. Hard notes open the filter; the mod wheel adds a faster flutter. M1 wobble, M2 hiss, M3 tone, M4 space.",
+  "notes": "Soft, warm, dusty chords on worn tape: a round pulse and octave sines drifting slowly in pitch, with a little saturation and hiss, for lo-fi hip-hop and R&B. Hard notes open the filter; the mod wheel adds a faster flutter. M1 wobble, M2 hiss, M3 tone, M4 space.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "hip-hop",
+    "r&b",
     "warm",
     "vintage",
+    "soft",
     "wavetable",
     "velocity",
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 0.3,
+    "master_volume": 4.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -47,11 +49,11 @@
     "sub_pan": 0.0,
     "sub_filter_bal": 0.0,
     "sub_direct": false,
-    "noise_on": true,
+    "noise_on": false,
     "noise_type": "White",
-    "noise_level": 0.03,
+    "noise_level": 0.5,
     "noise_pan": 0.0,
-    "noise_color": -0.3,
+    "noise_color": 0.0,
     "noise_width": 1.0,
     "noise_filter_bal": 0.0,
     "noise_direct": false,
@@ -62,11 +64,11 @@
     "arp_gate": 0.5,
     "arp_swing": 0.0,
     "arp_hold": false,
-    "dist_on": true,
-    "dist_type": "Tape",
+    "dist_on": false,
+    "dist_type": "Soft Clip",
     "dist_drive": 0.35,
-    "dist_tone": 0.6,
-    "dist_mix": 0.7,
+    "dist_tone": 1.0,
+    "dist_mix": 1.0,
     "dist_level": 0.0,
     "comp_on": false,
     "comp_thresh": -18.0,
@@ -309,20 +311,20 @@
     "env4_atk_curve": 0.0,
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
-    "lfo1_type": "Smooth Random",
-    "lfo1_sync": false,
-    "lfo1_rate": 0.55,
+    "lfo1_type": "Shape",
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
-    "lfo1_mode": "Free",
+    "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
     "lfo1_delay": 0.0,
     "lfo1_fade": 0.0,
     "lfo1_smooth": 0.0,
     "lfo2_type": "Shape",
-    "lfo2_sync": false,
-    "lfo2_rate": 6.5,
+    "lfo2_sync": true,
+    "lfo2_rate": 2.0,
     "lfo2_div": "1/4",
-    "lfo2_mode": "Free",
+    "lfo2_mode": "Trigger",
     "lfo2_phase": 0.0,
     "lfo2_delay": 0.0,
     "lfo2_fade": 0.0,
@@ -382,12 +384,12 @@
     "rot_depth": 0.6,
     "rot_drive": 0.2,
     "rot_mix": 1.0,
-    "tape_on": false,
-    "tape_wow": 0.3,
-    "tape_flutter": 0.2,
-    "tape_sat": 0.3,
-    "tape_hiss": 0.0,
-    "tape_age": 0.2,
+    "tape_on": true,
+    "tape_wow": 0.2,
+    "tape_flutter": 0.05,
+    "tape_sat": 0.4,
+    "tape_hiss": 0.18,
+    "tape_age": 0.3,
     "tape_mix": 1.0,
     "lofi_on": false,
     "lofi_rate": 12000.0,
@@ -457,34 +459,6 @@
   },
   "mod": [
     {
-      "src": "lfo1",
-      "dst": "oscA_fine",
-      "amt": 0.06,
-      "bi": true,
-      "via": "macro1"
-    },
-    {
-      "src": "lfo1",
-      "dst": "oscB_fine",
-      "amt": 0.06,
-      "bi": true,
-      "via": "macro1"
-    },
-    {
-      "src": "lfo2",
-      "dst": "oscA_fine",
-      "amt": 0.02,
-      "bi": true,
-      "via": "modwheel"
-    },
-    {
-      "src": "lfo2",
-      "dst": "oscB_fine",
-      "amt": 0.02,
-      "bi": true,
-      "via": "modwheel"
-    },
-    {
       "src": "env2",
       "dst": "flt1_cutoff",
       "amt": 0.100343
@@ -493,6 +467,11 @@
       "src": "velocity",
       "dst": "flt1_cutoff",
       "amt": 0.100343
+    },
+    {
+      "src": "modwheel",
+      "dst": "tape_flutter",
+      "amt": 0.5
     },
     {
       "src": "lfo4",
@@ -519,9 +498,14 @@
       "bi": true
     },
     {
+      "src": "macro1",
+      "dst": "tape_wow",
+      "amt": 0.8
+    },
+    {
       "src": "macro2",
-      "dst": "noise_level",
-      "amt": 0.1
+      "dst": "tape_hiss",
+      "amt": 0.45
     },
     {
       "src": "macro3",
@@ -543,54 +527,34 @@
     [
       [
         0.0,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.25,
-        1.0,
-        0.2062
-      ],
-      [
-        0.5,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.75,
         0.0,
-        0.2062
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
       ],
       [
         1.0,
-        0.5,
+        0.0,
         0.0
       ]
     ],
     [
       [
         0.0,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.25,
-        1.0,
-        0.2062
-      ],
-      [
-        0.5,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.75,
         0.0,
-        0.2062
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
       ],
       [
         1.0,
-        0.5,
+        0.0,
         0.0
       ]
     ],
@@ -641,13 +605,13 @@
   ],
   "rack": [
     "distortion",
+    "tape",
     "filter",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

@@ -3,7 +3,15 @@
   "name": "Vowel Morph",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A voice-like wavetable that cycles through A-E-I-O-U every two bars. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.",
+  "notes": "A talking, voice-like tone that cycles through the vowels A-E-I-O-U every two bars. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.",
+  "tags": [
+    "experimental",
+    "evolving",
+    "digital",
+    "mod-wheel",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -1.5,
     "master_tune": 0.0,

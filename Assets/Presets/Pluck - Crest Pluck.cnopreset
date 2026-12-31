@@ -3,7 +3,7 @@
   "name": "Crest Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A pluck from the cnoidal wave: at the strike each cycle is a sharp crest between flat troughs, bright and reedy, and it relaxes toward a smooth sine as it fades. Hard notes start sharper; the mod wheel keeps the crests sharp. M1 crest, M2 relax, M3 tone, M4 room.",
+  "notes": "A cnoidal pluck that strikes bright, sharp and nasal, then relaxes into a smooth sine as it fades, for melodic riffs and arps. Hard notes start sharper; the mod wheel keeps the crests sharp. M1 crest, M2 relax, M3 tone, M4 room.",
   "pack": "Struck & Bells",
   "tags": [
     "bright",
@@ -15,7 +15,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 8.4,
+    "master_volume": 8.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

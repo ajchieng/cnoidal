@@ -3,7 +3,16 @@
   "name": "Laser Zap",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A science-fiction laser. Higher keys fire shorter, brighter shots. M1 zap length, M2 echo.",
+  "notes": "A quick, bright sci-fi laser zap for retro game sounds and electro fills. Higher keys fire shorter, brighter shots. M1 zap length, M2 echo.",
+  "tags": [
+    "electro",
+    "chiptune",
+    "bright",
+    "digital",
+    "short",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 10.6,
     "master_tune": 0.0,

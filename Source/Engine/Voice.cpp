@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Voice.h"
 
 namespace cno
@@ -86,7 +89,8 @@ void Voice::start (const VoiceContext& ctx, int note, float vel, int channel, fl
     sub.noteOn();
     noise.noteOn (rng.nextU32());
 
-    for (int f = 0; f < kNumFilters; ++f) { flt[f].reset(); fltWasOn[f] = false; }
+    for (int f = 0; f < kNumFilters; ++f) { flt[f].reset(); fltWasOn[f] = false; fltFade[f] = 0.0f; }
+    for (auto& g : srcFade) g = 0.0f;
     for (auto& r : raw) std::fill (r, r + kMaxEngineBlock, 0.0f);
 
     ampL = ampR = ampTargetL = ampTargetR = 0.0f;
@@ -158,12 +162,12 @@ float Voice::oscDisplayPos (int o) const noexcept
 }
 
 // ---------------------------------------------------------------------------------------------
-void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
+void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick, float tickShare) noexcept
 {
     if (! active)
         return;
 
-    const float dt = ctx.tickSeconds;
+    const float dt = ctx.tickSeconds * tickShare;
     const float* bv = ctx.baseValue;
 
     // ---- envelopes and LFOs run on last tick's (modulated) settings ----
@@ -246,7 +250,10 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
     }
 
     // ---- glide ----
-    targetPitch = ctx.tuning[noteNumber];
+    // (A key a new tuning has left out keeps the pitch it had: what the table holds for it is only
+    // a placeholder, its twelve-step pitch, which a note ending there used to jump to.)
+    if (ctx.silent == nullptr || ! ctx.silent[noteNumber])
+        targetPitch = ctx.tuning[noteNumber];
     if (glideRate > 0.0f)
     {
         const float step = glideRate * dt;
@@ -280,7 +287,8 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
     {
         const float* p = val + oscParam (o, 0);
         oscOn[o] = isOn (p[OscP::On]);
-        oscType[o] = toInt (p[OscP::Type]);
+        if (oscOn[o] || srcFade[o] <= 0.0f)                  // (one switched off plays on as it was while it fades out: see renderAhead)
+            oscType[o] = toInt (p[OscP::Type]);
         oscXmodMode[o] = toInt (p[OscP::XmodMode]);
         oscXmodSrc[o] = clampi (toInt (p[OscP::XmodSrc]), 0, kNumRaw - 1);
         oscXmod[o] = clamp01 (p[OscP::Xmod]);
@@ -288,11 +296,19 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         bal[o] = clamp01 (p[OscP::FilterBal]);
         oscDirect[o] = isOn (p[OscP::Direct]);
         if (! oscOn[o])
+        {
+            if (srcFade[o] > 0.0f)                           // ... but on the wavetables and samples there are now
+            {
+                wtSet[o].table = ctx.res != nullptr ? ctx.res->table[o].get() : nullptr;
+                smpSet[o].sample = grnSet[o].sample = ctx.res != nullptr ? ctx.res->sample[o].get() : nullptr;
+                oscHz[o] = oscFadeHz[o];
+            }
             continue;
+        }
 
         const float oscPitch = (isOn (p[OscP::KeyTrack]) ? pitch : 60.0f)
                              + p[OscP::Octave] * 12.0f + p[OscP::Semi] + p[OscP::Fine] * 0.01f + p[OscP::Coarse];
-        oscHz[o] = clamp (midiToHz (oscPitch), 0.01f, maxFreq);
+        oscHz[o] = oscFadeHz[o] = clamp (midiToHz (oscPitch), 0.01f, maxFreq);
         const float level = p[OscP::Level] * p[OscP::Level];
         const int voices = clampi (toInt (p[OscP::UniVoices]), 1, kMaxUnison);
 
@@ -346,7 +362,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
         for (int o = 0; o < kNumOscs; ++o)
         {
             const int s = oscXmodSrc[o];
-            dep[o] = (xmodOn[o] && s < kNumOscs && s != o && oscOn[s]) ? s : -1;
+            dep[o] = (xmodOn[o] && s < kNumOscs && s != o && (oscOn[s] || srcFade[s] > 0.0f)) ? s : -1;
         }
         bool placed[kNumOscs] {};
         int n = 0;
@@ -374,7 +390,7 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
     for (int o = 0; o < kNumOscs; ++o)
     {
         const int from = oscXmodSrc[o];
-        wtSet[o].xmodFreq = from < kNumOscs ? oscHz[from] : (from == RawSub && subOn ? subFreq : 0.0f);
+        wtSet[o].xmodFreq = from < kNumOscs ? oscHz[from] : (from == RawSub && (subOn || srcFade[RawSub] > 0.0f) ? subFreq : 0.0f);
     }
 
     noiseOn = isOn (val[pid::NoiseOn]);
@@ -470,6 +486,44 @@ void Voice::render (float* mixL, float* mixR, int n, int tickRemaining) noexcept
     }
 }
 
+// What was rendered ahead for this tick and has not been played yet comes first, then the voice
+// plays on as it is, fading out.
+int Voice::renderTail (float* tailL, float* tailR, int at, int mask, int fadeSamples) noexcept
+{
+    if (! active)
+        return 0;
+    int k = 0;
+    for (; k < aheadLeft; ++k)
+    {
+        tailL[(at + k) & mask] += aheadL[aheadPos + k];
+        tailR[(at + k) & mask] += aheadR[aheadPos + k];
+    }
+    aheadPos += aheadLeft;
+    aheadLeft = 0;
+    if (finished || (ampL == 0.0f && ampR == 0.0f))
+        return k;
+
+    const int total = std::max (1, fadeSamples);
+    ampTargetL = ampTargetR = 0.0f;
+    rampLeft = total;
+    float l[kMaxEngineBlock], r[kMaxEngineBlock];
+    for (int done = 0; done < total;)
+    {
+        const int n = std::min (kMaxEngineBlock, total - done);
+        std::fill (l, l + n, 0.0f);
+        std::fill (r, r + n, 0.0f);
+        renderAhead (l, r, n);
+        for (int i = 0; i < n; ++i)
+        {
+            tailL[(at + k + i) & mask] += l[i];
+            tailR[(at + k + i) & mask] += r[i];
+        }
+        done += n;
+        k += n;
+    }
+    return k;
+}
+
 void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
 {
 
@@ -532,28 +586,62 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
         }
     };
 
+    // ON switched while the note sounds: the source fades in or out over 5 ms, as for DIRECT, and
+    // does not step within a sample. Switched off, it plays on as it was until it has gone; switched
+    // on, it comes in from nothing (it used to come back at once, at the level it had left at).
+    bool on[kNumRaw], live[kNumRaw];
+    for (int o = 0; o < kNumOscs; ++o) on[o] = oscOn[o];
+    on[RawSub] = subOn;
+    on[RawNoise] = noiseOn;
+    for (int i = 0; i < kNumRaw; ++i)
+        live[i] = on[i] || (! mixFresh && srcFade[i] > 0.0f);
+
+    auto fadeSource = [&] (int index) noexcept
+    {
+        const float to = on[index] ? 1.0f : 0.0f;
+        float g = mixFresh ? to : srcFade[index];
+        if (g != to)
+        {
+            const float step = (to > g ? 1.0f : -1.0f) / (0.005f * engineRate);
+            float* m = raw[index];
+            for (int i = 0; i < n; ++i)
+            {
+                g = step > 0.0f ? std::min (to, g + step) : std::max (to, g + step);
+                tL[i] *= g; tR[i] *= g; m[i] *= g;
+            }
+        }
+        srcFade[index] = g;
+    };
+    auto silence = [&] (int index) noexcept
+    {
+        std::fill (raw[index], raw[index] + n, 0.0f);
+        srcFade[index] = 0.0f;
+    };
+
     // ---- sub and noise ----
-    if (subOn)
+    if (live[RawSub])
     {
         sub.render (tL, tR, raw[RawSub], n, subShape, subFreq, subLevel, subPan);
+        fadeSource (RawSub);
         route (RawSub, subDirect);
     }
-    else std::fill (raw[RawSub], raw[RawSub] + n, 0.0f);
+    else silence (RawSub);
 
-    if (noiseOn)
+    if (live[RawNoise])
     {
         noise.render (tL, tR, raw[RawNoise], n, noiseType, noiseLevel, noisePan, noiseColor, noiseWidth);
+        fadeSource (RawNoise);
         route (RawNoise, noiseDirect);
     }
-    else std::fill (raw[RawNoise], raw[RawNoise] + n, 0.0f);
+    else silence (RawNoise);
 
     // ---- oscillators ----
     for (int k = 0; k < kNumOscs; ++k)
     {
         const int o = order[k];
-        if (! oscOn[o])
+        if (! live[o])
         {
-            std::fill (raw[o], raw[o] + n, 0.0f);
+            silence (o);
             continue;
         }
 
@@ -565,7 +653,7 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
             // A source that is switched off modulates nothing. For phase modulation the
             // oscillator is told so: it makes room for the modulation by playing fewer of its
             // table's harmonics, and would do that for a modulator that is not there.
-            const bool silent = xs < kNumOscs ? ! oscOn[xs] : (xs == RawSub ? ! subOn : ! noiseOn);
+            const bool silent = ! live[xs];
             const bool absent = silent && oscXmodMode[o] == XmodMode::FM;
 
             auto& s = wtSet[o];
@@ -599,13 +687,19 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
                 }
             }
         }
+        fadeSource (o);
         route (o, oscDirect[o]);
     }
 
     // ---- filters ----
+    // ON switched while the note sounds: the filtered sound fades in or out against the sound
+    // going in over 5 ms (it stepped within a sample). Switched off, the filter runs on as it was
+    // until it has faded out; switched on, it starts afresh.
     auto runFilter = [&] (int f, float* l, float* r) noexcept
     {
-        if (! fltOn[f]) { fltWasOn[f] = false; return; }
+        const float to = fltOn[f] ? 1.0f : 0.0f;
+        float w = mixFresh ? to : fltFade[f];
+        if (w <= 0.0f && to <= 0.0f) { fltWasOn[f] = false; fltFade[f] = 0.0f; return; }
 
         const bool first = ! fltWasOn[f];
         if (first) { flt[f].reset(); fltWasOn[f] = true; }
@@ -616,12 +710,26 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
         const float dmx = (fltMix[f] - mx) * inv, dgl = (fltGL[f] - gl) * inv, dgr = (fltGR[f] - gr) * inv;
         fltMixPrev[f] = fltMix[f]; fltGLPrev[f] = fltGL[f]; fltGRPrev[f] = fltGR[f];
 
+        const bool fading = w != to;
         const bool blend = mx < 0.999f || fltMix[f] < 0.999f;
-        if (blend) { std::copy (l, l + n, tL); std::copy (r, r + n, tR); }
+        if (blend || fading) { std::copy (l, l + n, tL); std::copy (r, r + n, tR); }
 
         flt[f].process (l, r, n, fltSet[f]);
 
-        if (blend)
+        if (fading)
+        {
+            const float step = (to > w ? 1.0f : -1.0f) / (0.005f * engineRate);
+            for (int i = 0; i < n; ++i)
+            {
+                mx += dmx; gl += dgl; gr += dgr;
+                w = step > 0.0f ? std::min (to, w + step) : std::max (to, w + step);
+                const float wetL = (tL[i] + mx * (l[i] - tL[i])) * gl, wetR = (tR[i] + mx * (r[i] - tR[i])) * gr;
+                l[i] = tL[i] + w * (wetL - tL[i]);
+                r[i] = tR[i] + w * (wetR - tR[i]);
+            }
+            if (w <= 0.0f) fltWasOn[f] = false;
+        }
+        else if (blend)
         {
             for (int i = 0; i < n; ++i)
             {
@@ -638,6 +746,7 @@ void Voice::renderAhead (float* mixL, float* mixR, int n) noexcept
                 l[i] *= gl; r[i] *= gr;
             }
         }
+        fltFade[f] = w;
     };
 
     runFilter (0, b1L, b1R);

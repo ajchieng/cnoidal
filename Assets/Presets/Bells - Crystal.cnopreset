@@ -3,7 +3,15 @@
   "name": "Crystal",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "Thin, ring-modulated chimes with a long echo. M1 metal, M2 echo, M3 space.",
+  "notes": "Thin, icy, ring-modulated chimes with a long echo, metallic and cold. M1 metal, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "metallic",
+    "glassy",
+    "thin",
+    "eerie",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 0.6,
     "master_tune": 0.0,

@@ -3,9 +3,20 @@
   "name": "Rave Drive",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "The rave lead: wide pulse-width stacks that scoop up into each note. M1 width, M2 chorus, M3 drive.",
+  "notes": "A loud, buzzing 90s rave lead: wide pulse-width stacks that scoop up into each note. M1 width, M2 chorus, M3 drive.",
+  "tags": [
+    "electro",
+    "bright",
+    "wide",
+    "vintage",
+    "aggressive",
+    "wavetable",
+    "unison",
+    "glide",
+    "mono"
+  ],
   "params": {
-    "master_volume": -2.7,
+    "master_volume": -2.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -3,7 +3,16 @@
   "name": "Chip Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A game-console pulse lead. M1 changes the pulse width, M2 adds an octave trill, M3 crushes it. Mod wheel adds vibrato.",
+  "notes": "A bright, beepy chiptune pulse lead straight from an old game console. M1 changes the pulse width, M2 adds an octave trill, M3 crushes it. Mod wheel adds vibrato.",
+  "tags": [
+    "chiptune",
+    "bright",
+    "thin",
+    "digital",
+    "mod-wheel",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 6.9,
     "master_tune": 0.0,

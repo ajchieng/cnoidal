@@ -3,7 +3,15 @@
   "name": "Dotted Motion",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a chord: a dotted-sixteenth pattern that shifts against the beat. M1 edge, M2 echo, M3 space.",
+  "notes": "A soft, syncopated arpeggio in dotted sixteenths that shifts against the beat while you hold a chord. M1 edge, M2 echo, M3 space.",
+  "tags": [
+    "downtempo",
+    "warm",
+    "soft",
+    "rhythmic",
+    "wavetable",
+    "arp"
+  ],
   "params": {
     "master_volume": 5.3,
     "master_tune": 0.0,

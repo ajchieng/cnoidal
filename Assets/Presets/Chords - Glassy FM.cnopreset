@@ -3,9 +3,20 @@
   "name": "Glassy FM",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Glassy FM chords in the eighties manner: a sine bent by another far above it, so each chord starts with a bright shine. Play harder for more shine. M1 shine, M2 chorus, M3 room.",
+  "notes": "Glassy, shiny eighties FM chords that open each chord with a bright sparkle, for synth-pop, city pop and R&B ballads. Play harder for more shine. M1 shine, M2 chorus, M3 room.",
+  "tags": [
+    "synthwave",
+    "pop",
+    "r&b",
+    "bright",
+    "glassy",
+    "digital",
+    "velocity",
+    "wavetable",
+    "fm"
+  ],
   "params": {
-    "master_volume": -0.7,
+    "master_volume": -0.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

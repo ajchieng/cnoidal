@@ -3,7 +3,17 @@
   "name": "Scoring Stage",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A full, wide chord over three octaves in a large hall. The mod wheel adds brightness for swells. M1 upper octave, M2 lower octave, M3 hall.",
+  "notes": "A full, wide, cinematic chord over three octaves in a large hall, for film cues and emotional builds. The mod wheel adds brightness for swells. M1 upper octave, M2 lower octave, M3 hall.",
+  "tags": [
+    "cinematic",
+    "warm",
+    "wide",
+    "lush",
+    "mod-wheel",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
     "master_volume": 0.5,
     "master_tune": 0.0,

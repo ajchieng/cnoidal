@@ -1,0 +1,85 @@
+# ASK listening round 2, locked: 60 requests that are never tuned on.
+#
+# Do not read this file, quote it or write examples from it while changing ASK (its instructions,
+# reference, grammar, checks, rules or bank), as with held-out.txt. Listen to it only at the end
+# of the round: run it on ASK from before the round and on ASK after the fixes, and judge the two
+# side by side on one blind page:
+#   CnoidalTool ask-bench run <before> --only held-out --held-out Tests/ask-bench/round2-locked.txt --seeds 1
+#   CnoidalTool ask-bench run <after>  --only held-out --held-out Tests/ask-bench/round2-locked.txt --seeds 1
+#   CnoidalTool ask-bench listen <page> <before> <after>
+# See round2-tune-a.txt for how the round works. Written by Claude, the coding assistant, on
+# 31 December 2026. Keep the file fixed.
+
+# Basses
+short punchy sub for a bouncy trap beat, gone as soon as the note ends | attack<30 tail<0.3 tuned
+> more saturation so it comes through on laptop speakers
+> slide into each note
+warm round bass for a slow neo soul groove | tuned
+> brighter, with a bit more pluck at the start | brighter
+buzzy distorted bass for a hyperpop beat | on:dist_on
+> even more distortion
+soft round sub for a plugg beat | attack<30 tuned
+> let it ring out after i let go | longer
+
+# Pads and chords
+pad that breathes in and out slowly behind a rap verse | held>-8
+> less movement, steadier
+hazy pad with tape hiss for a cloud rap beat | held>-8
+> less hiss
+> wider
+major seventh chords for a sunny r&b song
+> softer attack
+minor chords with a slow filter sweep for a trap intro
+> faster sweep
+bright plucky chords for an afrobeats track | attack<30
+> add a delay | on:delay_on
+> take the edge off the top end | darker
+muffled underwater pad like a 40 production for drake | held>-8
+
+# Leads, plucks and bells
+detuned lead that sounds slightly drunk, for a southern rap beat
+> less detuned
+> add some delay | on:delay_on
+bright plucky lead for jersey club | attack<20
+> more reverb | longer
+dark bell pluck with a long tail | attack<20
+> shorter tail | shorter
+mellow pluck for an r&b loop | attack<20 held<-12
+> brighter | brighter
+> longer notes
+synth lead that sounds like a whistle | tuned
+
+# Vocals, drums and texture
+breathy vocal pad, just aahs, no words | held>-8
+> more breath
+pitched vocal chop for a pluggnb beat
+closed hat for drill, very tight | attack<10 held<-24 tail<0.3
+> a touch longer
+finger snap with a short room | attack<10 tail<1
+> drier | shorter
+rain on a window texture | held>-6
+> less hiss, more drops
+
+# Real instrument asked for
+upright bass for a jazzy beat | tuned
+> warmer | darker
+
+# Other music
+deep techno rumble
+> darker | darker
+short bouncy house bass | attack<20 held<-12 tuned
+cinematic hit with a sub drop | attack<30
+> let it ring longer
+eerie texture for a horror scene
+> more unsettling
+power up sound for a video game
+notification ding for an app | attack<15 tail<1.5
+
+# Mood
+something warm for a late night drive
+> darker | darker
+a sound that feels like floating
+> make it fade in slower | slower
+make me something for a sad beat
+> more spacious | longer
+something bouncy and fun

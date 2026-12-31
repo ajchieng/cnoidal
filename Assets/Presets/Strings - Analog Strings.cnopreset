@@ -3,9 +3,17 @@
   "name": "Analog Strings",
   "author": "Cnoidal",
   "category": "Strings",
-  "notes": "A sampled string machine with its ensemble chorus. M1 slower attack, M2 tone, M3 ensemble, M4 hall.",
+  "notes": "A warm, lush sampled vintage string machine with its ensemble chorus. M1 slower attack, M2 tone, M3 ensemble, M4 hall.",
+  "tags": [
+    "synthwave",
+    "warm",
+    "lush",
+    "analog",
+    "vintage",
+    "sample"
+  ],
   "params": {
-    "master_volume": 7.7,
+    "master_volume": 7.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

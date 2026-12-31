@@ -3,15 +3,17 @@
   "name": "Ring Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A saw ring-modulated by a sine a fifth above: hollow and metallic. The mod wheel sweeps the sine's pitch for a clanging sweep; aftertouch and hard notes ring harder. M1 ring, M2 ratio, M3 tone, M4 echo.",
+  "notes": "A hollow, metallic ring-mod lead: a saw ring-modulated by a sine a fifth above, for techno, industrial and experimental lines. The mod wheel sweeps the sine's pitch for a clanging sweep; aftertouch and hard notes ring harder. M1 ring, M2 ratio, M3 tone, M4 echo.",
   "pack": "Club & Heavy",
   "tags": [
     "techno",
     "metallic",
+    "hollow",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 6.4,

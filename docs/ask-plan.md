@@ -1,8 +1,12 @@
 # Plan: making ASK better, and when to train a model for it
 
-Status: a plan, written 2026-12-30. Step 1, the bench, is built on `claude/ask-harness` (cut from
-`claude/presets-1000`), and its first two-seed run is scored; see "Step 1 as built" and "The
-first real run" at the end. Steps 2 to 5 are not started, and each needs its own go-ahead.
+Status: a plan, written 2026-12-30. Step 1, the bench, is built and its first two-seed run is
+scored; see "Step 1 as built" and "The first real run" at the end. It is in `main` with the rest of
+1.2.0, and so is the speed work this plan left out (the model's read of the reference saved to
+disk, the starting sound loaded at once, shorter replies). Step 2's smallest fixes are made and
+measured against `main` (faster, far fewer instrument names, otherwise level); see "Step 2, the
+smallest fixes" at the end. The rest of step 2 and steps 3 to 5 are not started, and each needs
+its own go-ahead.
 
 ## The short version
 
@@ -23,7 +27,7 @@ Steps 2 to 4 can overlap; step 1 comes before any of them is judged, and step 5 
 - A local Qwen3.6-27B (4-bit, 16.8 GB) reads a fixed reference of every setting, then answers
   with a JSON difference that a grammar keeps to real setting names. The sound is rendered on a
   private engine, measured for attack, level as the key is let go, tail and brightness, and sent
-  back once if it misses its own stated aim (`docs/ai-panel-plan.md`, "Second pass").
+  back once if it misses its own stated aim (`docs/history/ai-panel-plan.md`, "Second pass").
 - A new sound takes about 21 to 26 seconds and a change 11 to 12.
 - Quality has been scored only on 13 requests (`Tests/ai-expectations.txt`). Nobody has listened
   to the results of the latest version. The wording of the reference was tuned while looking at
@@ -245,6 +249,21 @@ What differs from the plan above, or was settled while building:
 - **The listening page** plays the held-out sounds of the first seed of one or two runs, shuffled,
   under random file names, and keeps which run made which in `key.json` beside it. Ratings stay
   in the browser until "Save ratings" downloads `ratings.json` for `ask-bench tally`.
+- **Reasons, counted** (added 31 December, for a larger listening of about 200 requests). Under
+  each rating the page offers eight reasons to tick, the kinds of miss the first listening found:
+  too subtle / no audible change, wrong setting changed, lacks body or low end, wrong kind of
+  sound, fake-sounding real instrument, unwanted artifact, mood or style missed, other. The note
+  stays for the rest. `tally` counts each reason at each rating, new sounds and changes (the `>`
+  lines) apart. `tally --csv <file>` writes one row per sound: the request, whether it was a
+  change and to what, the rating, the reasons (as text and one 0 or 1 column each), the note,
+  then what the run's `results.jsonl` holds for it. The figures each expectation was scored on
+  get columns of their own (brightness, the opening of a held note, tail and time to speak,
+  before and after, with the change in octaves or as a ratio), and every other field of the
+  result follows, so a measurement a later run adds becomes a column without a change here.
+  A held-out result keeps figures only for the expectations its request has (44 of the 112
+  requests have any), so the other rows carry the verdict and the run's counts alone; saving
+  every sound's measurements is a change to `ask-bench run`, not made here. `ratings.json` saved
+  before the reasons still reads, as ratings with no reason given.
 - ASK's own code changed in two places, neither used by the plug-in: a request to the model can
   carry a seed, and the shortlist can be told to leave sounds out.
 
@@ -373,3 +392,59 @@ other. Rescore both before setting either beside a run made from now on.
 Not yet done: a full run, and a second run that lands inside the spread of the first. The
 bench's own blind page for this run (`build/ask-bench/2026-12-30-limit60-listen`) is not needed
 now that the user has listened.
+
+## Step 2, the smallest fixes (31 December 2026)
+
+What changed, on branch `claude/ask-small-fixes` (CHANGELOG, "ASK makes changes you can hear"):
+route depths in octaves, semitones and cents where the destination is a pitch, a frequency or a
+rate; a section of the reference on changes big enough to hear, with sizes; a pluck's "longer
+release" lengthening its decay; a change too small to hear, or a tail that barely moved, sent back
+once; and no name, category or notes that promise a real instrument unless a factory sample of it
+plays, with the bank's list of refused words (808, Juno, Rhodes).
+
+Measured with the bench against `main` as it was (393f949), on the same 511-sound bank, the same
+60-line sample of each list (`--limit 60`), seeds 1 and 2, and one llama-server for both runs
+(Qwen3.6-27B Q4_K_M, the options START gives it). The runs took 2 h 31 min and 2 h 47 min.
+Runs and report in `reports/ask-bench-runs/2026-12-31-*`.
+
+| | main | small fixes | |
+| --- | --- | --- | --- |
+| Round trip: the sound itself among the nearest 5 | 7% | 11% | within the spread |
+| Round trip: median rank | 87 | 77 | within the spread |
+| Round trip: filed in the sound's own category | 79% | 68% | worse; see below |
+| Held out: expectations met | 24 of 27, both seeds | 23 of 27, both seeds | one fewer |
+| Seconds per new sound | 44 | 40 | better |
+| Seconds per change | 13 | 11 | better |
+| Requests that failed | 1 of 234 | 1 of 234 | |
+| Replies named after an instrument | 44 | 15 | |
+| Replies filed as Keys, Strings or Brass | 30 | 14 | |
+| Repairs | 88 | 105 | |
+
+- **The category drop is the old bank, not ASK.** Of the round trip's first requests, 18 ask
+  for one of three sounds that bank files as Brass or Keys although they are wavetable patches
+  that play no sample: Soft Horns, Poly Brass and Chapel Pipes. The new rule refuses those
+  categories for such a sound, so the answers went to Pad, Lead or Pluck, and the bench counts a
+  miss: 3 of 18 filed as the bank does, where `main` filed 15. Without those three, both runs
+  file 78% (80 of 102, 79 of 101). Since then `main` has refiled the bank the same way (only
+  Brass Section, Analog Strings, which plays the Analog Strings sample, and the two music boxes
+  are left in those categories), so a run on today's bank should not show this.
+- **Held out: one expectation fewer** in each seed, out of 27. Too few to call a change either
+  way. Which one it is has not been looked at, so the list stays held out.
+- **The names rule works as written.** The 15 replies still named after an instrument all play
+  a sample of it, on an oscillator that is on: the Organ Hall, Brass Ensemble, Felt Piano and
+  Analog Strings samples. Three of them, "Grand Hall Piano" (twice) and "Velvet Keys", pass on
+  the Felt Piano sample, which the user said does not sound like a felt piano. Asked, the user
+  decided it should not count ("Yes, stop it"): since then the Felt Piano sample makes no name,
+  notes or category true, and the reference tells the model that no sample is a piano.
+- **Units.** The saved sounds show the model writing round musical depths: cutoff routes of
+  1.5, 2 and 3 octaves, and pitch routes of 12 semitones.
+- **What is not measured.** Bolder changes show up only in the held-out list's 13 change
+  requests, which the 60-line sample covers in part. Nothing measures a bass's weight or body,
+  which the listening found thin.
+- **The bench's own fault, found on the way and fixed.** `ask-bench run` without `--server` gave
+  every run a record folder of its own and a random port, so it never found the model's server
+  ("No model server answers at 127.0.0.1:61105"). These two runs named their server with
+  `--server`.
+
+Next, if wanted: run the bench again on today's `main` with this branch merged, since the bank
+changed underneath both runs, and listen to the change requests.

@@ -3,7 +3,7 @@
   "name": "Humming Ring",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A struck metal ring that keeps humming: three sine partials at uneven ratios, the lower two doubled a few cents apart so it beats slowly as it rings. MPE: pressing keeps it humming louder and sliding up the key brings out the top partial. On an ordinary keyboard aftertouch does the pressing and the mod wheel brings out the top partial. Hard notes strike brighter. M1 beat, M2 partials, M3 decay, M4 space.",
+  "notes": "A long, humming metallic ring of three sine partials at uneven ratios, the lower two beating slowly as it rings, for ambient beds, drones and film score. MPE: pressing keeps it humming louder and sliding up the key brings out the top partial. On an ordinary keyboard aftertouch does the pressing and the mod wheel brings out the top partial. Hard notes strike brighter. M1 beat, M2 partials, M3 decay, M4 space.",
   "pack": "Struck & Bells",
   "tags": [
     "ambient",
@@ -18,7 +18,7 @@
     "velocity"
   ],
   "params": {
-    "master_volume": -0.1,
+    "master_volume": 4.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -28,7 +28,7 @@
     "bend_up": 2,
     "bend_down": 2,
     "vel_sens": 0.5,
-    "amp_level": 1.0,
+    "amp_level": 0.75,
     "voice_pan": 0.0,
     "limiter_on": true,
     "oversample": "2x",

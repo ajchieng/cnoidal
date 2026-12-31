@@ -3,7 +3,17 @@
   "name": "Wobble Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "Tempo-locked wobble. M1 doubles the wobble speed, M2 sets its depth, M3 drives it.",
+  "notes": "A tempo-locked wobble bass for dubstep and bass music: the classic wub. M1 doubles the wobble speed, M2 sets its depth, M3 drives it.",
+  "tags": [
+    "dubstep",
+    "gritty",
+    "aggressive",
+    "rhythmic",
+    "dry",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": -1.3,
     "master_tune": 0.0,

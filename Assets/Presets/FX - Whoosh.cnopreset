@@ -3,15 +3,17 @@
   "name": "Whoosh",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Something flying past: a band of noise that rises and falls in about a second while it sweeps from left to right. Hard notes pass faster; the mod wheel slows the pass. M1 length, M2 whistle, M3 space.",
+  "notes": "A wide, airy whoosh of noise that rises and falls in about a second while sweeping left to right, for transitions, drops and fast cuts. Hard notes pass faster; the mod wheel slows the pass. M1 length, M2 whistle, M3 space.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
     "noisy",
     "airy",
     "wide",
+    "bright",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "wavetable"
   ],
   "params": {
     "master_volume": 12.0,

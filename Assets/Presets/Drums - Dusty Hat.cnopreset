@@ -3,15 +3,18 @@
   "name": "Dusty Hat",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled open hat tuned down, muffled and crunched by a low sample rate, half open: the hat of a boom-bap kit, to go with Dusty Kick and Lo-Fi Snare. A new hit chokes the last. Every key plays the same drum. Hard hits are brighter; the mod wheel lets it ring longer. M1 dust, M2 tone, M3 length, M4 room.",
+  "notes": "A dusty, muffled open hat tuned down and crunched by a low sample rate, half open: the hat of a boom bap kit, for lo-fi hip-hop. A new hit chokes the last. Every key plays the same drum. Hard hits are brighter; the mod wheel lets it ring longer. M1 dust, M2 tone, M3 length, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "lo-fi",
     "hip-hop",
     "vintage",
+    "gritty",
+    "dry",
     "sample",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 10.800000000000001,

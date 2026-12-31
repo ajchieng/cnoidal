@@ -3,7 +3,14 @@
   "name": "Alarm",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A two-tone siren for as long as you hold the key. M1 speed, M2 wider interval, M3 distortion.",
+  "notes": "A two-tone alarm siren that wails as long as you hold the key, for build-ups and hype moments. M1 speed, M2 wider interval, M3 distortion.",
+  "tags": [
+    "electro",
+    "bright",
+    "rhythmic",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 2.5,
     "master_tune": 0.0,

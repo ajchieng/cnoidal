@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - arpeggiator. Sits between the keyboard and the voices: keys go in, a timed
 // stream of notes comes out. Locks to the host's bar grid while the transport runs and free-runs
 // (starting on the first key) when it is stopped.
@@ -19,6 +22,7 @@ public:
         float gate = 0.5f;
         float swing = 0.0f;
         bool  hold = false;
+        int   octaveKeys = 12;                         // keys to the next octave (more or fewer under a micro-tuning)
     };
 
     void reset() noexcept
@@ -27,6 +31,7 @@ public:
         running = immediate = false;
         stepCounter = 0;
         toStep = 0.0;
+        sinceStep = 1.0e12;
         rng.seed (kSeed);
     }
 
@@ -78,6 +83,13 @@ public:
 
     bool isRunning() const noexcept { return running; }
 
+    // The keys it holds, in the order they were pressed: f (note, channel, velocity, down). `down`
+    // is false for a key that only HOLD or the pedal keeps.
+    template <typename F> void forEachKey (F&& f) const noexcept
+    {
+        for (int i = 0; i < numKeys; ++i) f ((int) keys[i].note, (int) keys[i].channel, keys[i].velocity, keys[i].down);
+    }
+
     // Call at the start of every chunk.
     void sync (const Settings& s, double bpm, double sampleRate, bool isPlaying, double ppq) noexcept
     {
@@ -87,6 +99,7 @@ public:
                 if (! keys[i].down) removeKey (i);
         set = s;
         set.octaves = clampi (set.octaves, 1, 4);
+        set.octaveKeys = clampi (set.octaveKeys, 1, 127);
 
         stepBeats = divisionBeats (set.division);
         samplesPerBeat = 60.0 / std::max (bpm, 1.0) * sampleRate;
@@ -95,8 +108,12 @@ public:
         // Where the song was expected to be by now (advance() has kept count), against where the
         // host says it is. A host that loops a region, or a playhead moved by hand, jumps: then the
         // grid is found again. Without this a jump back of two steps or less (a 1/2 arpeggio on a
-        // 1-bar loop) looked like ordinary waiting, for a step the loop never reached.
-        const bool jumped = playing && std::abs (ppq - ppqNow) > stepBeats * 0.25;
+        // 1-bar loop) looked like ordinary waiting, for a step the loop never reached. Any jump
+        // back counts, not only one of a quarter step or more: a loop shorter than that (a 4-bar
+        // arpeggio on a 1-bar loop) played once and then never again. Forward, the song moves on
+        // anyway, and less than a quarter step is still taken as the wait for the next step.
+        const double drift = ppq - ppqNow;
+        const bool jumped = playing && (drift > stepBeats * 0.25 || drift < -std::min (stepBeats * 0.25, kJumpBack));
         ppqNow = ppq;
 
         if (isPlaying && running && ! immediate)
@@ -106,6 +123,16 @@ public:
             {
                 nextGridStep = (int64_t) std::ceil (ppq / stepBeats - 1.0e-9);   // transport moved: find the grid again
                 until = (stepTime (nextGridStep) - ppq) * samplesPerBeat;
+
+                // Landed just after a grid line (a host that gives the loop's start a block late): its
+                // step plays now, as it does for a key pressed there. Unless it has played already: a
+                // step at the end of the block before, as far back as the line is, was this one.
+                const double sinceLine = (ppq - stepTime (nextGridStep - 1)) * samplesPerBeat;
+                if (jumped && sinceLine > 0.0 && sinceLine < 0.35 * stepLen && sinceStep > sinceLine + kSameStep)
+                {
+                    immediate = true;
+                    until = 0.0;
+                }
             }
             toStep = until;
         }
@@ -139,12 +166,15 @@ public:
     void advance (int samples) noexcept
     {
         toStep -= (double) samples;
+        sinceStep += (double) samples;
         for (int i = 0; i < numActive; ++i) active[i].left -= (double) samples;
         ppqNow += (double) samples / samplesPerBeat;
     }
 
 private:
     static constexpr int kMaxKeys = 24, kMaxActive = 32;
+    static constexpr double kJumpBack = 1.0 / 16.0;    // beats back the song can seem to move without a jump (tempo ramps)
+    static constexpr double kSameStep = 64.0;          // samples apart that a step and a grid line are the same moment
 
     struct Key    { uint8_t note, channel; float velocity; bool down; };
     struct Active { uint8_t note, channel; double left; bool legato; };
@@ -194,7 +224,7 @@ private:
             for (int i = 0; i < numKeys; ++i)
             {
                 out[numOut] = seq[i];
-                out[numOut].note = (uint8_t) clampi ((int) seq[i].note + 12 * oct, 0, 127);
+                out[numOut].note = (uint8_t) clampi ((int) seq[i].note + set.octaveKeys * oct, 0, 127);
                 ++numOut;
             }
         }
@@ -213,7 +243,7 @@ private:
                 default:              index = (int) (stepCounter % (uint32_t) positions); break;
             }
             out[0] = seq[index % numKeys];
-            out[0].note = (uint8_t) clampi ((int) out[0].note + 12 * (index / numKeys), 0, 127);
+            out[0].note = (uint8_t) clampi ((int) out[0].note + set.octaveKeys * (index / numKeys), 0, 127);
             numOut = 1;
         }
 
@@ -242,6 +272,7 @@ private:
             if (active[i].legato) { sink.noteOff (active[i].channel, active[i].note); active[i] = active[--numActive]; }
 
         // schedule the next step
+        sinceStep = 0.0;
         const bool odd = (stepCounter & 1u) != 0;
         ++stepCounter;
         if (playing)
@@ -265,6 +296,7 @@ private:
     bool   running = false, playing = false, immediate = false;
     uint32_t stepCounter = 0;
     int64_t nextGridStep = 0;
+    double sinceStep = 1.0e12;                         // samples since the last step played
     double toStep = 0.0, stepLen = 12000.0, stepBeats = 0.25, samplesPerBeat = 24000.0, ppqNow = 0.0;
     static constexpr uint32_t kSeed = 0x51ed270bu;
     Rng    rng { kSeed };

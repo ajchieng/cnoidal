@@ -3,9 +3,20 @@
   "name": "Acid Arp",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "Hold a few notes: they repeat in the order you played them, with swing, through a squelching wavetable. M1 squelch, M2 decay, M3 drive, M4 echo.",
+  "notes": "A squelchy, swung acid arpeggio: hold a few notes and they repeat in the order you played them. M1 squelch, M2 decay, M3 drive, M4 echo.",
+  "tags": [
+    "techno",
+    "electro",
+    "bright",
+    "gritty",
+    "rhythmic",
+    "velocity",
+    "wavetable",
+    "arp",
+    "mono"
+  ],
   "params": {
-    "master_volume": 4.2,
+    "master_volume": 4.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

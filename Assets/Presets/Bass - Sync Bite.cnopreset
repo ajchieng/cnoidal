@@ -3,7 +3,16 @@
   "name": "Sync Bite",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A hard-sync bass that snarls at the start of each note. M1 raises the sync, M2 lengthens the snarl.",
+  "notes": "A snarling hard-sync bass that bites at the start of each note, for electro and big-room drops. M1 raises the sync, M2 lengthens the snarl.",
+  "tags": [
+    "electro",
+    "gritty",
+    "punchy",
+    "aggressive",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": -1.0,
     "master_tune": 0.0,

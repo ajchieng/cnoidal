@@ -3,7 +3,17 @@
   "name": "Deep Space",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A dark, slowly turning drone pad for the low end of a film score. M1 opens it, M2 phaser, M3 space.",
+  "notes": "A dark, slowly turning drone pad for the low end of a film score or space ambient. M1 opens it, M2 phaser, M3 space.",
+  "tags": [
+    "ambient",
+    "cinematic",
+    "dark",
+    "evolving",
+    "deep",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
     "master_volume": 2.2,
     "master_tune": 0.0,

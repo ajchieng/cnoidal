@@ -3,7 +3,7 @@
   "name": "Neon Haze",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A synthwave pad whose two layers, a square and a saw, sway slowly between the speakers in opposite directions every two beats. The mod wheel opens it, aftertouch opens it more, hard notes start brighter. M1 cutoff, M2 sway, M3 chorus, M4 space.",
+  "notes": "A warm, wide synthwave pad whose square and saw layers sway slowly between the speakers in opposite directions every two beats, for retro eighties chords. The mod wheel opens it, aftertouch opens it more, hard notes start brighter. M1 cutoff, M2 sway, M3 chorus, M4 space.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",
@@ -16,7 +16,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": -4.3,
+    "master_volume": -4.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "PluginEditor.h"
 #include "Plugin/Settings.h"
 
@@ -223,7 +226,8 @@ public:
         tableEditor->setBounds (0, kHeaderHeight, getWidth(), kPlayTop - kHeaderHeight);
         addAndMakeVisible (*tableEditor);
         toast.toFront (false);
-        tableEditor->grabKeyboardFocus();
+        if (tableEditor->isShowing())                       // (else it takes the keyboard once the window is up)
+            tableEditor->grabKeyboardFocus();
         numberPlayRow();
     }
 

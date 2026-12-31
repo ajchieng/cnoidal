@@ -3,7 +3,16 @@
   "name": "Chime Garden",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "Glass chimes scattered across the stereo field, in triplet echoes. M1 scatter, M2 echo, M3 space.",
+  "notes": "Sparkling glass chimes scattered wide across the stereo field in triplet echoes, for dreamy intros. M1 scatter, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "wide",
+    "airy",
+    "glassy",
+    "dreamy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 5.9,
     "master_tune": 0.0,

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Cinema": hits, booms, braams, risers, tension beds and pulses for picture, and
 // sound effects. It is written to docs/preset-style-guide.md: Cinematic and FX sounds need no
 // velocity or mod wheel, but nearly every one answers both, and a few answer aftertouch. They are
@@ -34,7 +37,7 @@ void addCinema (Bank& b)
     // =========================================================================================
     // Cinematic
     // =========================================================================================
-    b.add ("Cinematic", "Trailer Hit", "The hit at the end of a trailer line: the sampled impact, a deep sub boom and a crash cymbal together, into a long, dark hall. The key you play tunes the boom; the impact and the crash stay put. Hard notes bring in more crash; the mod wheel makes the tail longer. M1 boom, M2 crash, M3 tail, M4 drive.")
+    b.add ("Cinematic", "Trailer Hit", "A huge, dark, punchy trailer hit: an impact, a deep sub boom and a crash cymbal together into a long, dark hall, for trailers, drops and big transitions. The key you play tunes the boom; the impact and the crash stay put. Hard notes bring in more crash; the mod wheel makes the tail longer. M1 boom, M2 crash, M3 tail, M4 drive.")
         .sample (A, "Impact", 0.9f).fixedPitch (A)
         .sample (B, "Sub Boom", 0.6f).tune (B, -1)
         .sample (C, "Crash", 0.2f).fixedPitch (C)
@@ -50,7 +53,7 @@ void addCinema (Bank& b)
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.4f)
         .tags ({ "cinematic", "punchy", "dark", "deep", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Floor Drop", "The floor falling away: the sampled sub drop diving into the low end, with a short burst of noise at the top and tape saturation so it reads on small speakers. Hard notes hit harder at the top; the mod wheel adds more grit. M1 grit, M2 burst, M3 length, M4 space.")
+    b.add ("Cinematic", "Floor Drop", "A deep, punchy sub drop diving into the low end, with a short noise burst at the top and tape saturation, for trap drops, transitions and trailers. Hard notes hit harder at the top; the mod wheel adds more grit. M1 grit, M2 burst, M3 length, M4 space.")
         .sample (A, "Sub Drop", 1.0f).fixedPitch (A)
         .noise (NoiseType::White, 0.0f, 0.0f)
         .env (1, 0.0f, 0.25f, 0.0f, 0.2f).modUni (M::Env2, pid::NoiseLevel, 0.4f)
@@ -64,9 +67,9 @@ void addCinema (Bank& b)
         .macro (1, "BURST").mod (M::Macro2, pid::NoiseLevel, 0.3f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "sub", "deep", "punchy", "sample", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "sub", "deep", "punchy", "hip-hop", "trap", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Rising Dread", "Tension climbing toward a cut: the sampled riser (noise through a band climbing five octaves over a rising tone) under a cluster of saws a semitone apart that bend up an octave while the key is held, the filter opening and a tremolo speeding up. Hard notes start it louder; the mod wheel raises the cluster further. M1 cluster, M2 tremolo, M3 tone, M4 space.")
+    b.add ("Cinematic", "Rising Dread", "A dark, aggressive riser: sweeping noise over a saw cluster bending up an octave while the key is held, a tremolo speeding up, for build-ups and tension. Hard notes start it louder; the mod wheel raises the cluster further. M1 cluster, M2 tremolo, M3 tone, M4 space.")
         .sample (A, "Riser", 1.0f).fixedPitch (A)
         .wave (B, "Saw", 0.0f, 0.6f).unison (B, 3, 0.3f, 0.7f, 0.9f)
         .wave (C, "Saw", 0.0f, 0.45f).tune (C, 0, 1)
@@ -85,7 +88,7 @@ void addCinema (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "aggressive", "dark", "evolving", "unison", "sample", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Sync Braam", "A braam made from scratch, no samples: detuned saws an octave apart whose sync is swept up as they hit, so it tears open with a hard rasp, saturated, into a dark hall. Play around C2 or C3. Hard notes tear it open further; the mod wheel and aftertouch hold it torn open. M1 tear, M2 width, M3 drive, M4 hall.")
+    b.add ("Cinematic", "Sync Braam", "A dark, gritty synth braam for trailers: detuned sync saws an octave apart tear open with a hard rasp as they hit, saturated, into a dark hall. Play around C2 or C3. Hard notes tear it open further; the mod wheel and aftertouch hold it torn open. M1 tear, M2 width, M3 drive, M4 hall.")
         .wave (A, "Sync Saw", 0.0f).unison (A, 5, 0.25f, 0.7f, 0.9f)
         .wave (B, "Sync Saw", 0.0f, 0.5f).tune (B, -1).unison (B, 3, 0.2f, 0.7f, 0.7f)
         .env (1, 0.05f, 1.2f, 0.2f, 1.0f).mod (M::Env2, pos (A), 0.6f).mod (M::Env2, pos (B), 0.5f).mod (M::Env2, cut (0), oct (3.0f))
@@ -99,9 +102,9 @@ void addCinema (Bank& b)
         .macro (1, "WIDTH").mod (M::Macro2, detuneOf (A), 0.3f)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.4f)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "aggressive", "dark", "gritty", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "aggressive", "dark", "gritty", "detuned", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Cinematic", "Endless Rise", "A rise that never arrives: three tones an octave apart climb together while the top one fades out and the bottom one fades in, so it seems to keep rising for as long as the key is held. Hard notes make it brighter; the mod wheel speeds the climb. M1 speed, M2 tone, M3 width, M4 space.")
+    b.add ("Cinematic", "Endless Rise", "A smooth, endless Shepard-tone riser that keeps climbing as long as the key is held, three octave-spaced tones crossfading as they rise, for build-ups and tense film cues. Hard notes make it brighter; the mod wheel speeds the climb. M1 speed, M2 tone, M3 width, M4 space.")
         .wave (A, "Triangle", 0.0f, 0.0f).tune (A, -1)
         .wave (B, "Triangle", 0.0f, 0.75f)
         .wave (C, "Triangle", 0.0f, 0.75f).tune (C, 1)
@@ -119,7 +122,7 @@ void addCinema (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "experimental", "evolving", "smooth", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Unsettled Low", "A low, uneasy drone: two dark saws a semitone apart beating against each other, a tritone above them that creeps in, and a slow filter that never settles. Hard notes open it a little; aftertouch brings the tritone forward; the mod wheel makes the filter more restless. M1 tritone, M2 restless, M3 tone, M4 space.")
+    b.add ("Cinematic", "Unsettled Low", "A low, dark, uneasy drone: two saws a semitone apart beating, a tritone creeping in above and a filter that never settles, for horror and tense scenes. Hard notes open it a little; aftertouch brings the tritone forward; the mod wheel makes the filter more restless. M1 tritone, M2 restless, M3 tone, M4 space.")
         .wave (A, "Analog Saw", 0.3f).tune (A, -1)
         .wave (B, "Analog Saw", 0.3f, 0.6f).tune (B, -1, 1)
         .wave (C, "Sine", 0.0f, 0.0f).tune (C, 0, 6)
@@ -136,9 +139,9 @@ void addCinema (Bank& b)
         .macro (1, "RESTLESS", 0.6f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "dark", "eerie", "analog", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "dark", "eerie", "analog", "long", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Cinematic", "Hull Groan", "A ship's hull groaning under pressure: the sampled metal scrape slowed far down and bending slowly in pitch, dark and enormous, with grains of it creaking above. Hard notes groan brighter; the mod wheel bends it lower; aftertouch adds more creak. M1 bend, M2 creak, M3 tone, M4 space.")
+    b.add ("Cinematic", "Hull Groan", "A dark, eerie metallic groan like a ship's hull under pressure: a slowed metal scrape sample bending slowly in pitch, with granular creaks above, for horror and sci-fi. Hard notes groan brighter; the mod wheel bends it lower; aftertouch adds more creak. M1 bend, M2 creak, M3 tone, M4 space.")
         .sample (A, "Metal Scrape", 1.0f).tune (A, -1)
         .grain (B, "Metal Scrape", 0.5f, 0.15f, 10.0f, 0.3f).cloud (B, 0.5f, 0.1f, 0.1f, 1.0f).tune (B, -1)
         .lfoHz (0, LfoShape::sine(), 0.15f, LfoMode::Trigger).lfoRandom (0, true).modBi (M::Lfo1, pitch (A), st (2.0f), M::Macro1)
@@ -152,9 +155,9 @@ void addCinema (Bank& b)
         .macro (1, "CREAK").mod (M::Macro2, level (B), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "eerie", "metallic", "dark", "sample", "granular", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "eerie", "metallic", "dark", "long", "sample", "granular", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Cinematic", "Reverse Bloom", "A swell that sucks in toward the beat: a reversed wash and the bell sample played backwards rise together over about three seconds. Hard notes bring in more of the bell; the mod wheel opens the filter. M1 bell, M2 tone, M3 release, M4 space.")
+    b.add ("Cinematic", "Reverse Bloom", "A bright reverse swell that sucks in toward the beat: a reversed wash and the backwards bell sample rising over about three seconds, for transitions, build-ups and intros. Hard notes bring in more of the bell; the mod wheel opens the filter. M1 bell, M2 tone, M3 release, M4 space.")
         .sample (A, "Reverse Swell", 1.0f)
         .sample (B, "Bell", 0.6f, 0.4f).o (B, OscP::SmpReverse, 1.0f)
         .mod (M::Velocity, level (B), 0.3f)
@@ -166,9 +169,9 @@ void addCinema (Bank& b)
         .macro (1, "TONE").mod (M::Macro2, cut (0), oct (1.5f))
         .macro (2, "RELEASE").mod (M::Macro3, envP (0, EnvP::Release), 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "ambient", "evolving", "sample", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "ambient", "evolving", "bright", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Heartbeat", "A slow heartbeat under the scene: a low, soft thump and a softer one just after it, twice a bar while the key is held, following the tempo, felt more than heard. Hard notes beat brighter; the mod wheel opens the filter. M1 weight, M2 pitch, M3 tone, M4 room.")
+    b.add ("Cinematic", "Heartbeat", "A slow, deep heartbeat pulse under tense scenes: a low, soft thump and a softer one after it, twice a bar in tempo while the key is held. Hard notes beat brighter; the mod wheel opens the filter. M1 weight, M2 pitch, M3 tone, M4 room.")
         .wave (A, "Sine", 0.0f, 1.0f).phase (A, 0.0f, 0.0f)
         .sub (SubShape::Sine, -1, 0.45f)
         .seq (0, { 1.0f, 0.6f, -1.0f, -1.0f }, Eighth, SeqMode::Trigger)
@@ -186,7 +189,7 @@ void addCinema (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "cinematic", "dark", "deep", "rhythmic", "sequencer", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Giant Toms", "Giant toms in a huge room: the low and high tom samples struck together, the low one dropped an octave, with a long, dark hall behind them. The key you play tunes the toms. Hard notes bring in more of the high tom; the mod wheel makes the room bigger. M1 low, M2 high, M3 drive, M4 room.")
+    b.add ("Cinematic", "Giant Toms", "Giant, deep, punchy toms, low and high struck together with the low one an octave down, in a long, dark hall, for trailers and epic builds. The key you play tunes the toms. Hard notes bring in more of the high tom; the mod wheel makes the room bigger. M1 low, M2 high, M3 drive, M4 room.")
         .sample (A, "Tom Low", 1.0f)
         .sample (B, "Tom High", 0.4f)
         .mod (M::Velocity, level (B), 0.3f)
@@ -201,7 +204,7 @@ void addCinema (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "percussive", "punchy", "deep", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Distant Thunder", "Thunder rolling in the distance: a burst of low noise that rumbles on unevenly and fades over several seconds, with the sampled impact far down under it. Hard notes bring it closer and brighter; the mod wheel lengthens the roll. M1 rumble, M2 crack, M3 tone, M4 space.")
+    b.add ("Cinematic", "Distant Thunder", "Dark, deep thunder rolling in the distance, a burst of low noise rumbling unevenly and fading over several seconds, for film scenes, ambient intros and transitions. Hard notes bring it closer and brighter; the mod wheel lengthens the roll. M1 rumble, M2 crack, M3 tone, M4 space.")
         .noise (NoiseType::Brown, 0.8f, -0.4f)
         .sample (A, "Impact", 0.5f).tune (A, -1)
         .filter (0, FT::LP24, 400.0f, 0.15f)
@@ -214,9 +217,10 @@ void addCinema (Bank& b)
         .macro (1, "CRACK").mod (M::Macro2, level (A), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "dark", "deep", "noisy", "organic", "sample", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "dark", "deep", "noisy", "organic", "ambient", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Rising Choir", "A choir rising to a climax: the aah and ooh choirs swell in over four seconds while a filter opens and an octave above joins in, so a held chord builds by itself. Hard notes start it further open; aftertouch pushes it to the top sooner; the mod wheel adds the octave. M1 octave, M2 swell, M3 tone, M4 hall.")
+    b.add ("Cinematic", "Rising Choir", "A lush, rising cinematic choir: hold a chord and aah and ooh voices swell in over four seconds, opening to a climax as an octave above joins. Hard notes start it further open; aftertouch pushes it to the top sooner; the mod wheel adds the octave. M1 octave, M2 swell, M3 tone, M4 hall.")
+        .playedAsChord()
         .sample (A, "Choir Aah", 0.85f)
         .sample (B, "Choir Ooh", 0.6f)
         .sample (C, "Choir Aah", 0.0f).tune (C, 1)
@@ -231,9 +235,9 @@ void addCinema (Bank& b)
         .macro (1, "SWELL").mod (M::Macro2, envP (1, EnvP::Attack), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "lush", "evolving", "sample", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "lush", "evolving", "long", "sample", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Cinematic", "Ostinato Pulse", "A driving low ostinato for a chase: a gritty, filtered saw struck on every eighth note while the key is held, accents on the beat, the filter climbing the longer it runs, with a sine sub. Hard notes bite harder; the mod wheel opens it; aftertouch pushes the drive. M1 bite, M2 climb, M3 drive, M4 room.")
+    b.add ("Cinematic", "Ostinato Pulse", "A dark, driving, gritty saw ostinato for chase scenes: eighth notes pulse while the key is held, the filter climbing the longer it runs, over a sine sub. Hard notes bite harder; the mod wheel opens it; aftertouch pushes the drive. M1 bite, M2 climb, M3 drive, M4 room.")
         .wave (A, "Analog Saw", 0.4f).unison (A, 2, 0.1f, 0.7f, 0.6f)
         .sub (SubShape::Sine, -1, 0.3f)
         .seq (0, { 1.0f, 0.3f, 0.6f, 0.3f, 1.0f, 0.3f, 0.6f, 0.3f }, Eighth, SeqMode::Trigger)
@@ -253,9 +257,9 @@ void addCinema (Bank& b)
         .macro (1, "CLIMB").mod (M::Macro2, envP (1, EnvP::Attack), -0.3f)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.4f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "cinematic", "aggressive", "rhythmic", "dark", "analog", "sequencer", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "aggressive", "rhythmic", "dark", "analog", "gritty", "sequencer", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Cinematic", "Horror Stinger", "A horror stinger: a dissonant, screeching cluster that hits all at once and slides down, ring-modulated and metallic, with a long scream of reverb behind it. Hard notes screech more; the mod wheel makes the slide longer. M1 screech, M2 slide, M3 thin, M4 space.")
+    b.add ("Cinematic", "Horror Stinger", "A bright, screeching horror stinger: a dissonant, metallic ring-modulated cluster that hits at once and slides down into a long scream of reverb, for thrillers and jump scares. Hard notes screech more; the mod wheel makes the slide longer. M1 screech, M2 slide, M3 thin, M4 space.")
         .wave (A, "Saw", 0.0f, 0.9f).unison (A, 5, 0.6f, 0.6f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 6, 30.0f)
         .xmod (A, XmodMode::RM, XmodSrc::OscB, 0.5f)
@@ -271,9 +275,10 @@ void addCinema (Bank& b)
         .macro (1, "SLIDE").mod (M::Macro2, envP (1, EnvP::Decay), 0.3f)
         .macro (2, "THIN").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "eerie", "aggressive", "metallic", "detuned", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "eerie", "aggressive", "metallic", "detuned", "bright", "long", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Slow Motion", "Time slowing down: a bright chord that sinks a full octave over three seconds as a slow flanger smears it into a vast reverb, as if the scene were dropping into slow motion. Hard notes start brighter; the mod wheel slows the fall. M1 smear, M2 depth, M3 tone, M4 space.")
+    b.add ("Cinematic", "Slow Motion", "A bright, wide chord that sinks a full octave over three seconds as a slow flanger smears it into a vast reverb, for slow-motion moments, transitions and breakdowns. Hard notes start brighter; the mod wheel slows the fall. M1 smear, M2 depth, M3 tone, M4 space.")
+        .playedAsChord()
         .wave (A, "Saw", 0.0f).unison (A, 4, 0.15f, 0.7f, 0.9f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, 1)
         .env (1, 0.0f, 3.0f, 0.0f, 1.0f).envShape (1, 0.0f, 0.3f, 0.0f)
@@ -288,9 +293,9 @@ void addCinema (Bank& b)
         .macro (1, "DEPTH").mod (M::Macro2, pid::FlangerDepth, 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "evolving", "wide", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "evolving", "wide", "bright", "long", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Cinematic", "Frozen Hit", "An impact frozen in time: the sampled impact strikes, and grains keep reading one moment of its tail, so the hit hangs in the air for as long as the key is held. Hard notes freeze an earlier, brighter moment; the mod wheel lets the moment drift on; aftertouch thickens it. M1 moment, M2 drift, M3 tone, M4 space.")
+    b.add ("Cinematic", "Frozen Hit", "A dark, granular frozen impact: the hit strikes and grains hold one moment of its tail for as long as the key is held, for trailers. Hard notes freeze an earlier, brighter moment; the mod wheel lets the moment drift on; aftertouch thickens it. M1 moment, M2 drift, M3 tone, M4 space.")
         .sample (A, "Impact", 0.8f).fixedPitch (A)
         .grain (B, "Impact", 0.15f, 0.15f, 40.0f, 1.0f).cloud (B, 0.05f, 0.0f, 0.0f, 1.0f).fixedPitch (B)
         .mod (M::Velocity, pos (B), -0.1f)
@@ -303,12 +308,12 @@ void addCinema (Bank& b)
         .macro (1, "DRIFT").mod (M::Macro2, oscParam (B, OscP::GrnSpeed), 0.2f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), -oct (2.0f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "evolving", "dark", "granular", "sample", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "cinematic", "evolving", "dark", "long", "granular", "sample", "velocity", "mod-wheel", "aftertouch" });
 
     // =========================================================================================
     // FX
     // =========================================================================================
-    b.add ("FX", "Whoosh", "Something flying past: a band of noise that rises and falls in about a second while it sweeps from left to right. Hard notes pass faster; the mod wheel slows the pass. M1 length, M2 whistle, M3 space.")
+    b.add ("FX", "Whoosh", "A wide, airy whoosh of noise that rises and falls in about a second while sweeping left to right, for transitions, drops and fast cuts. Hard notes pass faster; the mod wheel slows the pass. M1 length, M2 whistle, M3 space.")
         .noise (NoiseType::Pink, 1.0f, 0.0f)
         .filter (0, FT::BP12, 500.0f, 0.15f, 0.0f, 0.3f)
         .env (1, 0.4f, 0.5f, 0.0f, 0.3f).envShape (1, 0.3f, -0.3f, 0.0f).mod (M::Env2, cut (0), oct (3.5f))
@@ -320,9 +325,9 @@ void addCinema (Bank& b)
         .macro (0, "LENGTH").mod (M::Macro1, envP (0, EnvP::Decay), 0.3f).mod (M::Macro1, envP (1, EnvP::Decay), 0.3f)
         .macro (1, "WHISTLE").mod (M::Macro2, reso (0), 0.4f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.3f).mod (M::Macro3, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "noisy", "airy", "wide", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "noisy", "airy", "wide", "bright", "velocity", "mod-wheel", "wavetable" });
 
-    b.add ("FX", "Reverse Crash", "The classic transition: the crash cymbal played backwards, swelling for nearly three seconds up into the downbeat. Hard notes open it brighter; the mod wheel darkens it. M1 tone, M2 space.")
+    b.add ("FX", "Reverse Crash", "The classic bright transition: a reverse crash cymbal swelling for nearly three seconds up into the downbeat, for build-ups into drops and new sections. Hard notes open it brighter; the mod wheel darkens it. M1 tone, M2 space.")
         .sample (A, "Crash", 1.0f, 0.3f).fixedPitch (A).o (A, OscP::SmpReverse, 1.0f)
         .filter (0, FT::LP12, 6000.0f, 0.05f)
         .mod (M::Velocity, cut (0), oct (1.0f))
@@ -333,7 +338,7 @@ void addCinema (Bank& b)
         .macro (1, "SPACE").mod (M::Macro2, pid::ReverbMix, 0.3f).mod (M::Macro2, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "noisy", "bright", "sample", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Tape Stop", "A tape machine stopping: the note slows to a halt in under a second, pitch and all, slowly at first and then all at once, darkening and saturating as it goes. Hard notes stop faster; the mod wheel makes the stop longer. M1 length, M2 drive, M3 tone.")
+    b.add ("FX", "Tape Stop", "A dark tape stop: the note slows to a halt in under a second, gently then all at once, darkening and saturating, for hip-hop and lo-fi transitions. Hard notes stop faster; the mod wheel makes the stop longer. M1 length, M2 drive, M3 tone.")
         .wave (A, "Analog Saw", 0.3f).unison (A, 2, 0.08f)
         .wave (B, "Analog Square", 0.5f, 0.5f).tune (B, -1)
         .env (1, 0.8f, 0.1f, 1.0f, 0.1f).envShape (1, 0.4f, 0.0f, 0.0f)
@@ -346,9 +351,9 @@ void addCinema (Bank& b)
         .macro (0, "LENGTH").mod (M::Macro1, envP (1, EnvP::Attack), 0.3f).mod (M::Macro1, envP (0, EnvP::Decay), 0.3f)
         .macro (1, "DRIVE").mod (M::Macro2, pid::DistDrive, 0.4f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
-        .tags ({ "lo-fi", "experimental", "analog", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "lo-fi", "experimental", "analog", "dry", "hip-hop", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Power Down", "A machine powering down: a buzzing tone that sags two octaves over two seconds, breaking up into crushed steps and crackle as it dies. Hard notes start brighter; the mod wheel slows it. M1 length, M2 crush, M3 tone.")
+    b.add ("FX", "Power Down", "A gritty machine powering down: a buzzing tone that sags two octaves over two seconds, breaking up into crushed steps and crackle, for transitions and endings. Hard notes start brighter; the mod wheel slows it. M1 length, M2 crush, M3 tone.")
         .wave (A, "Square", 0.0f, 0.6f)
         .wave (B, "Saw", 0.0f, 0.4f).tune (B, 0, 0, 12.0f)
         .noise (NoiseType::Crackle, 0.0f, 0.0f)
@@ -363,9 +368,9 @@ void addCinema (Bank& b)
         .macro (0, "LENGTH").mod (M::Macro1, envP (1, EnvP::Attack), 0.3f).mod (M::Macro1, envP (0, EnvP::Decay), 0.3f)
         .macro (1, "CRUSH").mod (M::Macro2, pid::DistDrive, 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
-        .tags ({ "experimental", "digital", "gritty", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "experimental", "digital", "gritty", "glitchy", "dry", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Charge Up", "Something charging up: a thin whine that climbs two octaves in under a second, faster and faster, with a flutter that speeds up as it charges, then cuts out. Hard notes charge faster; the mod wheel charges slower. M1 length, M2 flutter, M3 echo.")
+    b.add ("FX", "Charge Up", "A thin, bright charging whine that climbs two octaves in under a second, faster and faster, with a speeding flutter, then cuts out, for risers and sci-fi. Hard notes charge faster; the mod wheel charges slower. M1 length, M2 flutter, M3 echo.")
         .wave (A, "Sine", 0.0f, 0.7f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sync Sine", 0.5f, 0.3f)
         .env (1, 0.9f, 0.1f, 1.0f, 0.1f).envShape (1, 0.5f, 0.0f, 0.0f)
@@ -381,7 +386,7 @@ void addCinema (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.3f)
         .tags ({ "experimental", "bright", "thin", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Airlock", "An airlock cycling: a heavy low thunk, then a long hiss of air escaping that swells and fades away. Hard notes hiss brighter; the mod wheel makes the hiss longer. M1 hiss, M2 thunk, M3 tone, M4 space.")
+    b.add ("FX", "Airlock", "A sci-fi airlock: a heavy low thunk, then a long, bright hiss of escaping air that swells and fades away, for transitions and sci-fi scenes. Hard notes hiss brighter; the mod wheel makes the hiss longer. M1 hiss, M2 thunk, M3 tone, M4 space.")
         .wave (A, "Sine", 0.0f, 0.0f).tune (A, -1).phase (A, 0.0f, 0.0f).direct (A)
         .env (2, 0.0f, 0.05f, 0.0f, 0.05f).mod (M::Env3, pitch (A), st (12.0f))
         .env (1, 0.0f, 0.25f, 0.0f, 0.2f).modUni (M::Env2, level (A), 0.9f)
@@ -396,9 +401,9 @@ void addCinema (Bank& b)
         .macro (1, "THUNK").mod (M::Macro2, envP (1, EnvP::Decay), 0.2f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "experimental", "noisy", "punchy", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "experimental", "noisy", "punchy", "airy", "cinematic", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Sonar Ping", "A sonar ping in deep water: a pure tone that drops very slightly in pitch, echoing away through a dark, muffled delay. Hard notes ping brighter; the mod wheel lengthens the echoes. M1 echo, M2 murk, M3 shine, M4 space.")
+    b.add ("FX", "Sonar Ping", "A clean, soft sonar ping in deep water: a pure tone dropping slightly in pitch, echoing away through a dark, muffled delay, for underwater scenes and ambient intros. Hard notes ping brighter; the mod wheel lengthens the echoes. M1 echo, M2 murk, M3 shine, M4 space.")
         .wave (A, "Sine", 0.0f, 0.8f).tune (A, 1)
         .wave (B, "Triangle", 0.0f, 0.15f).tune (B, 2)
         .env (1, 0.0f, 1.0f, 0.0f, 0.5f).mod (M::Env2, fine (A), ct (30.0f))
@@ -411,9 +416,9 @@ void addCinema (Bank& b)
         .macro (1, "MURK").mod (M::Macro2, pid::DelayHighCut, -0.3f)
         .macro (2, "SHINE").mod (M::Macro3, level (B), 0.2f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "cinematic", "clean", "soft", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "cinematic", "clean", "soft", "dark", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Glass Shatter", "Glass shattering: the sampled glass hit with a burst of short grains of it spraying across the stereo field and tumbling down in pitch, and a hiss of fragments. Hard notes break it into more pieces; the mod wheel drops the pieces lower. M1 pieces, M2 fall, M3 thin, M4 space.")
+    b.add ("FX", "Glass Shatter", "Bright, glassy shattering: a sampled glass hit spraying short grains across the stereo field that tumble down in pitch, for transitions, impacts and film. Hard notes break it into more pieces; the mod wheel drops the pieces lower. M1 pieces, M2 fall, M3 thin, M4 space.")
         .sample (A, "Glass Hit", 1.0f).fixedPitch (A)
         .grain (B, "Glass Hit", 0.2f, 0.03f, 40.0f, 1.0f).cloud (B, 0.8f, 0.4f, 0.3f, 1.0f).fixedPitch (B)
         .env (1, 0.0f, 0.8f, 0.0f, 0.5f).mod (M::Env2, pitch (B), st (7.0f))
@@ -428,9 +433,9 @@ void addCinema (Bank& b)
         .macro (1, "FALL").mod (M::Macro2, envP (1, EnvP::Decay), 0.3f)
         .macro (2, "THIN").mod (M::Macro3, cut (0), oct (1.0f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "glassy", "bright", "glitchy", "granular", "sample", "velocity", "mod-wheel" });
+        .tags ({ "glassy", "bright", "glitchy", "cinematic", "granular", "sample", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Rotor Blades", "A helicopter overhead: low noise chopped by fast rotor blades over the buzz of an engine, dark and close. Hard notes bring it closer; the mod wheel spins the rotor faster. M1 chop, M2 rotor, M3 tone, M4 space.")
+    b.add ("FX", "Rotor Blades", "A dark, close helicopter overhead: low noise chopped by fast rotor blades over a buzzing engine, for film scenes and hip-hop intros. Hard notes bring it closer; the mod wheel spins the rotor faster. M1 chop, M2 rotor, M3 tone, M4 space.")
         .noise (NoiseType::Brown, 1.0f, -0.2f)
         .wave (A, "Saw", 0.0f, 0.3f).tune (A, -2)
         .lfoHz (0, LfoShape::pulseDecay(), 11.0f, LfoMode::Trigger)
@@ -446,7 +451,7 @@ void addCinema (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "noisy", "rhythmic", "dark", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Teleport", "A teleporter: a shimmering tone that sweeps up an octave and back down in a second while a flanger whirls through it and a sparkle flickers on top. Hard notes start brighter; the mod wheel whirls faster. M1 speed, M2 whirl, M3 sparkle, M4 space.")
+    b.add ("FX", "Teleport", "A bright, shimmering sci-fi teleport: a tone sweeping up an octave and back in a second as a flanger whirls through it, with sparkle on top. Hard notes start brighter; the mod wheel whirls faster. M1 speed, M2 whirl, M3 sparkle, M4 space.")
         .wave (A, "FM Feedback", 0.3f, 0.9f).unison (A, 3, 0.2f, 0.7f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.45f).tune (B, 2)
         .lfoHz (0, LfoShape::triangle(), 1.0f, LfoMode::OneShot)
@@ -461,9 +466,9 @@ void addCinema (Bank& b)
         .macro (1, "WHIRL").mod (M::Macro2, pid::FlangerDepth, 0.3f)
         .macro (2, "SPARKLE").mod (M::Macro3, level (B), 0.2f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "experimental", "bright", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "experimental", "bright", "cinematic", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Clock Tick", "A clock ticking the time away: a small, dry tick on every beat while the key is held, following the tempo. Hard notes tick louder and brighter; the mod wheel adds a faint metallic ring. M1 ring, M2 pitch, M3 tone, M4 room.")
+    b.add ("FX", "Clock Tick", "A small, dry clock tick on every beat while the key is held, following the tempo, for tense film scenes, countdowns and intros. Hard notes tick louder and brighter; the mod wheel adds a faint metallic ring. M1 ring, M2 pitch, M3 tone, M4 room.")
         .wave (A, "Sine", 0.0f, 1.0f).tune (A, 2).phase (A, 0.0f, 0.0f).direct (A)
         .wave (B, "Ring Metal", 0.5f, 0.0f).tune (B, 2).direct (B)
         .noise (NoiseType::White, 0.0f, 0.5f)
@@ -478,7 +483,7 @@ void addCinema (Bank& b)
         .macro (1, "PITCH").mod (M::Macro2, pitch (A), st (7.0f))
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbSize, 0.3f)
-        .tags ({ "rhythmic", "percussive", "short", "arp", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "rhythmic", "percussive", "short", "cinematic", "arp", "wavetable", "velocity", "mod-wheel" });
 }
 
 } // namespace cnoidal::bank

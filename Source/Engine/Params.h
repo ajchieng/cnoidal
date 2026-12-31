@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the parameter model.
 // One table describes every parameter: its stable string id (used by hosts and presets), range,
 // mapping curve, display unit and whether it can be automated / modulated. The plug-in layer,
@@ -60,6 +63,11 @@ struct ParamInfo
     // file, what follows the number is read only as far as it is understood.
     bool parse (const std::string& text, float& valueOut, bool typed = false) const;
 };
+
+// A decimal number at the start of `s`: a sign, digits with a point among them or not, and an
+// exponent ("1e3"), read with a point in any locale (strtod reads with the locale's mark, which a
+// host may have made a comma). Returns the end of the number, or `s` itself if there is none.
+const char* readDecimal (const char* s, double& out) noexcept;
 
 // --------------------------------------------------------------------------------------------
 constexpr int kParamRelease = 2;                  // see ParamInfo::since: raise it with the first parameter added after a release

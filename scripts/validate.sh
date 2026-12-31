@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Runs every check that can run on this Mac, on the build in the given folder:
 #
 #   1. the project's own tests (ctest)

@@ -3,16 +3,19 @@
   "name": "Hazy Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft lead on drifting tape: a triangle leaning toward a saw, a faint sine an octave up, gliding between overlapping notes into a long echo. MPE: pressing adds vibrato and sliding up the key opens it. On an ordinary keyboard aftertouch adds vibrato and the mod wheel brightens it. M1 tone, M2 wobble, M3 echo, M4 drive.",
+  "notes": "A soft, hazy lo-fi lead on drifting tape: a triangle leaning toward a saw, gliding between overlapping notes into a long echo, for chill hip-hop beats. MPE: pressing adds vibrato and sliding up the key opens it. On an ordinary keyboard aftertouch adds vibrato and the mod wheel brightens it. M1 tone, M2 wobble, M3 echo, M4 drive.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "soft",
+    "hip-hop",
     "wavetable",
     "mpe",
     "aftertouch",
     "mod-wheel",
-    "velocity"
+    "velocity",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 1.6,

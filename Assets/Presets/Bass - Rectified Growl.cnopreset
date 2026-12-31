@@ -3,16 +3,19 @@
   "name": "Rectified Growl",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A talking mid bass over a clean sub: a morphing filter wobbles in eighths and a rectifier adds octave fuzz. Aftertouch and the mod wheel make it talk more. M1 growl, M2 fuzz, M3 wobble rate.",
+  "notes": "A talking, growling dubstep bass over a clean sub: a morphing filter wobbles in eighths and a rectifier adds octave fuzz. Aftertouch and the mod wheel make it talk more. M1 growl, M2 fuzz, M3 wobble rate.",
   "pack": "Core II",
   "tags": [
     "dubstep",
     "aggressive",
+    "gritty",
+    "dry",
     "wavetable",
     "unison",
     "aftertouch",
     "mod-wheel",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 3.1,

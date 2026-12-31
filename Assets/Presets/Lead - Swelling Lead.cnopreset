@@ -3,21 +3,24 @@
   "name": "Swelling Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft lead where every note blooms in slowly, the filter opening after it, for long notes over slow chords. MPE: pressing a key opens it further; sliding up thickens the tone. On an ordinary keyboard aftertouch opens it and the mod wheel opens the filter. Hard notes speak sooner. M1 bloom, M2 tone, M3 chorus, M4 space.",
+  "notes": "A soft, lush, swelling lead where every note blooms in slowly and the filter opens after it, for long, dreamy notes over slow chords. MPE: pressing a key opens it further; sliding up thickens the tone. On an ordinary keyboard aftertouch opens it and the mod wheel opens the filter. Hard notes speak sooner. M1 bloom, M2 tone, M3 chorus, M4 space.",
   "pack": "Leads & Expressive",
   "tags": [
     "soft",
     "lush",
     "evolving",
+    "dreamy",
     "mpe",
     "aftertouch",
     "unison",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
-    "master_volume": 6.0,
+    "master_volume": 6.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

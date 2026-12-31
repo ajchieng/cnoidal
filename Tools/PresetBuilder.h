@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // The small vocabulary the factory bank is written in. Every call returns the sound, so one
 // preset reads as one chained expression. Mistakes (an unknown wavetable, a value outside its
 // range) stop the tool with a message instead of quietly producing a broken preset.
@@ -63,6 +66,10 @@ struct Sound
         p.patch.notes = notes;
         p.patch.author = "Cnoidal";
     }
+
+    // An FX or Cinematic sound meant to be played as a chord, as its notes say: levelled and
+    // auditioned on a chord instead of one note (FactoryPreset::playedAsChord).
+    Sound& playedAsChord()                      { p.playedAsChord = true; return *this; }
 
     // ---- any parameter -------------------------------------------------------------------
     Sound& set (int id, float v)
@@ -212,6 +219,14 @@ struct Sound
         return q (index, SeqP::Glide, glide);
     }
 
+    // every step slides: the sequencer glides only into steps marked as slides, so a route to its
+    // GLIDE does nothing on a pattern without them. With glide 0 the pattern plays as before.
+    Sound& seqSlidesAll (int index, float glide = 0.0f)
+    {
+        for (int i = 0; i < kMaxSeqSteps; ++i) p.patch.lfos.seq[index].slide[i] = true;
+        return q (index, SeqP::Glide, glide);
+    }
+
     Sound& seqOrder (int index, int dir)        { return q (index, SeqP::Dir, (float) dir); }
     Sound& seqSwing (int index, float amount)   { return q (index, SeqP::Swing, amount); }
 
@@ -311,14 +326,6 @@ struct Sound
               .set (pid::DistTone, tone).set (pid::DistLevel, levelDb);
     }
 
-    // age: how worn the tape is (the highs it loses, the low bump it gains). Wow and flutter are
-    // a moving delay, so the mix stays at 1: mixed with the dry sound they would comb.
-    Sound& tape (float saturation, float age, float wow = 0.0f, float flutter = 0.0f, float hiss = 0.0f)
-    {
-        return set (pid::TapeOn, 1.0f).set (pid::TapeSat, saturation).set (pid::TapeAge, age).set (pid::TapeWow, wow)
-              .set (pid::TapeFlutter, flutter).set (pid::TapeHiss, hiss).set (pid::TapeMix, 1.0f);
-    }
-
     Sound& fxFilter (int type, float cutoffHz, float res = 0.15f, float mix = 1.0f, float morphAmount = 0.0f, float drv = 0.0f)
     {
         return set (pid::FxfOn, 1.0f).set (pid::FxfType, (float) type).set (pid::FxfCutoff, cutoffHz).set (pid::FxfRes, res)
@@ -390,6 +397,94 @@ struct Sound
     {
         return set (pid::MbOn, 1.0f).set (pid::MbDepth, depth).set (pid::MbOut, outDb).set (pid::MbTime, time)
               .set (pid::MbLow, lowDb).set (pid::MbMid, midDb).set (pid::MbHigh, highDb);
+    }
+
+    // ---- the effects that came with the rack (1.2) --------------------------------------------
+    Sound& stereo (float width, float monoBelowHz = 0.0f, float pan = 0.0f, float outDb = 0.0f)
+    {
+        return set (pid::StereoOn, 1.0f).set (pid::StereoWidth, width).set (pid::StereoMono, monoBelowHz).set (pid::StereoPan, pan)
+              .set (pid::StereoOut, outDb);
+    }
+
+    Sound& tremolo (int division, float depth, float shape = 0.0f, float stereoSpread = 0.0f)
+    {
+        return set (pid::TremOn, 1.0f).set (pid::TremSync, 1.0f).set (pid::TremDiv, (float) division).set (pid::TremDepth, depth)
+              .set (pid::TremShape, shape).set (pid::TremStereo, stereoSpread);
+    }
+
+    Sound& tremoloHz (float rateHz, float depth, float shape = 0.0f, float stereoSpread = 0.0f)
+    {
+        return set (pid::TremOn, 1.0f).set (pid::TremSync, 0.0f).set (pid::TremRate, rateHz).set (pid::TremDepth, depth)
+              .set (pid::TremShape, shape).set (pid::TremStereo, stereoSpread);
+    }
+
+    Sound& rotary (int speed, float depth = 0.6f, float balance = 0.5f, float drive = 0.2f, float accelSeconds = 1.5f, float mix = 1.0f)
+    {
+        return set (pid::RotOn, 1.0f).set (pid::RotSpeed, (float) speed).set (pid::RotDepth, depth).set (pid::RotBalance, balance)
+              .set (pid::RotDrive, drive).set (pid::RotAccel, accelSeconds).set (pid::RotMix, mix);
+    }
+
+    Sound& tape (float wow, float flutter, float saturation, float hiss = 0.0f, float age = 0.2f, float mix = 1.0f)
+    {
+        return set (pid::TapeOn, 1.0f).set (pid::TapeWow, wow).set (pid::TapeFlutter, flutter).set (pid::TapeSat, saturation)
+              .set (pid::TapeHiss, hiss).set (pid::TapeAge, age).set (pid::TapeMix, mix);
+    }
+
+    Sound& lofi (float rateHz, float bits, float jitter = 0.1f, float crackle = 0.0f, float tone = 0.6f, float mix = 1.0f)
+    {
+        return set (pid::LofiOn, 1.0f).set (pid::LofiRate, rateHz).set (pid::LofiBits, bits).set (pid::LofiJitter, jitter)
+              .set (pid::LofiCrackle, crackle).set (pid::LofiTone, tone).set (pid::LofiMix, mix);
+    }
+
+    Sound& transient (float attack, float sustain, float speed = 0.5f, float outDb = 0.0f, float mix = 1.0f)
+    {
+        return set (pid::TransOn, 1.0f).set (pid::TransAttack, attack).set (pid::TransSustain, sustain).set (pid::TransSpeed, speed)
+              .set (pid::TransOut, outDb).set (pid::TransMix, mix);
+    }
+
+    Sound& shifter (int mode, float freqHz, float feedback = 0.0f, float stereoSpread = 0.0f, float mix = 0.5f)
+    {
+        return set (pid::ShiftOn, 1.0f).set (pid::ShiftMode, (float) mode).set (pid::ShiftFreq, freqHz).set (pid::ShiftFb, feedback)
+              .set (pid::ShiftStereo, stereoSpread).set (pid::ShiftMix, mix);
+    }
+
+    Sound& pitchFx (int semitones, float mix, float feedback = 0.0f, float tone = 1.0f, float grainMs = 60.0f, float fineCents = 0.0f)
+    {
+        return set (pid::PitchOn, 1.0f).set (pid::PitchSemis, (float) semitones).set (pid::PitchMix, mix).set (pid::PitchFb, feedback)
+              .set (pid::PitchTone, tone).set (pid::PitchGrain, grainMs).set (pid::PitchFine, fineCents);
+    }
+
+    // The vowel's position runs A 0, E 1, I 2, O 3, U 4.
+    Sound& vowel (float position, float res = 0.5f, float shiftSemis = 0.0f, float motionHz = 0.5f, float motionDepth = 0.0f,
+                  float follow = 0.0f, float mix = 1.0f)
+    {
+        return set (pid::VowelOn, 1.0f).set (pid::VowelVowel, position).set (pid::VowelRes, res).set (pid::VowelShift, shiftSemis)
+              .set (pid::VowelRate, motionHz).set (pid::VowelDepth, motionDepth).set (pid::VowelFollow, follow).set (pid::VowelMix, mix);
+    }
+
+    Sound& grains (float timeMs, float sizeMs, float density, float pitchSemis, float spray, float feedback, float mix)
+    {
+        return set (pid::GrainOn, 1.0f).set (pid::GrainSync, 0.0f).set (pid::GrainTime, timeMs).set (pid::GrainSize, sizeMs)
+              .set (pid::GrainDensity, density).set (pid::GrainPitch, pitchSemis).set (pid::GrainSpray, spray).set (pid::GrainFb, feedback)
+              .set (pid::GrainMix, mix);
+    }
+
+    Sound& stutter (int division, float chance, int repeats = 4, float decay = 0.0f, float drop = 0.0f, float mix = 1.0f)
+    {
+        return set (pid::StutOn, 1.0f).set (pid::StutDiv, (float) division).set (pid::StutChance, chance).set (pid::StutRepeats, (float) repeats)
+              .set (pid::StutDecay, decay).set (pid::StutPitch, drop).set (pid::StutMix, mix);
+    }
+
+    // Strings tuned to the newest key held, in the chord given (ResoChord).
+    Sound& resonator (int chord, float decaySeconds, float bright = 0.5f, float mix = 0.5f)
+    {
+        return set (pid::ResoOn, 1.0f).set (pid::ResoFollow, (float) ResoFollow::Keys).set (pid::ResoChord, (float) chord)
+              .set (pid::ResoDecay, decaySeconds).set (pid::ResoBright, bright).set (pid::ResoMix, mix);
+    }
+
+    Sound& spectral (float blur, float mix, float tilt = 0.0f, float shiftSemis = 0.0f)
+    {
+        return set (pid::SpecOn, 1.0f).set (pid::SpecBlur, blur).set (pid::SpecMix, mix).set (pid::SpecTilt, tilt).set (pid::SpecShift, shiftSemis);
     }
 
     // The effects named here run first, in this order; the rest keep their usual order after them.

@@ -3,16 +3,20 @@
   "name": "Swung Low",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold one low note: S1 plays a swung line of short, round bass hits and rests, and S2 opens the filter on every off-beat, so the line leans back into the groove. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 swing, M3 drive, M4 room.",
+  "notes": "A swung, laid-back hip-hop bass line: hold one low note and it plays short, round hits and rests that lean back into the groove. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 swing, M3 drive, M4 room.",
   "pack": "Motion & Arps",
   "tags": [
     "hip-hop",
     "deep",
     "rhythmic",
+    "warm",
+    "short",
+    "dry",
     "sequencer",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 4.4,

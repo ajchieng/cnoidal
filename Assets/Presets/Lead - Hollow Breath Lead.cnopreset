@@ -3,17 +3,21 @@
   "name": "Hollow Breath Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A breathy, hollow lead for dark trap and drill melodies: a soft, rounded tone with a puff of air at the start of every note, a slow vibrato on held notes and a short room. Hard notes are breathier and brighter; aftertouch opens it; the mod wheel adds a faster vibrato. M1 breath, M2 tone, M3 vibrato, M4 space.",
+  "notes": "A breathy, hollow lead for dark trap and drill melodies: a soft, rounded tone with a puff of air on each note and slow vibrato on held notes. Hard notes are breathier and brighter; aftertouch opens it; the mod wheel adds a faster vibrato. M1 breath, M2 tone, M3 vibrato, M4 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "trap",
+    "drill",
     "airy",
     "hollow",
     "soft",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 4.3,

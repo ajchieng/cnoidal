@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "WavetableEditor.h"
 
 #include "Plugin/Library.h"
@@ -121,8 +124,12 @@ public:
     void mouseMove (const juce::MouseEvent& e) override   { movePen (e.position.x); }
     void mouseExit (const juce::MouseEvent&) override     { movePen (-1.0f); }
 
+    // A right-click (or Ctrl-click) draws nothing: it drew like the left button.
     void mouseDown (const juce::MouseEvent& e) override
     {
+        drawing = ! e.mods.isPopupMenu();
+        if (! drawing)
+            return;
         owner.beginStroke();
         last = toWave (e.position);
         const float half = 0.5f / juce::jmax (1.0f, plot().getWidth());
@@ -131,11 +138,18 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (! drawing)
+        {
+            movePen (e.position.x);
+            return;
+        }
         hoverX = e.position.x;
         const auto now = toWave (e.position);
         stroke (last, now, e.mods.isShiftDown());
         last = now;
     }
+
+    void mouseUp (const juce::MouseEvent&) override      { drawing = false; }
 
 private:
     // The pen marks one point of the wave: where the mouse is, or else the crest.
@@ -203,6 +217,7 @@ private:
     WavetableEditor& owner;
     juce::Point<float> last;
     float hoverX = -1.0f;
+    bool drawing = false;                               // pressed with the left button
     juce::Rectangle<int> drawnBounds;                   // the line and the area under it, as last worked out
     std::vector<float> drawnWave;
     juce::Path drawnLine, drawnUnder;
@@ -255,6 +270,9 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        drawing = ! e.mods.isPopupMenu();                   // (as on the wave: a right-click sets nothing)
+        if (! drawing)
+            return;
         owner.beginStroke();
         lastBar = barAt (e.position.x);
         lastHeight = heightAt (e.position.y);
@@ -264,12 +282,19 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override
     {
         const int bar = barAt (e.position.x);
+        if (! drawing)
+        {
+            setHover (bar);
+            return;
+        }
         const float height = heightAt (e.position.y);
         set (lastBar, bar, lastHeight, height);
         lastBar = bar;
         lastHeight = height;
         setHover (bar);
     }
+
+    void mouseUp (const juce::MouseEvent&) override         { drawing = false; }
 
 private:
     int barAt (float x) const
@@ -308,6 +333,7 @@ private:
     WavetableEditor& owner;
     int hover = -1, lastBar = 0;
     float lastHeight = 0.0f;
+    bool drawing = false;
 };
 
 // =============================================================================================
@@ -694,9 +720,11 @@ WavetableEditor::~WavetableEditor()
     }
 }
 
+// (Only once it is on the screen: addAndMakeVisible makes it visible before it has a parent, and
+// the window may not be up yet. parentHierarchyChanged takes the keyboard then.)
 void WavetableEditor::visibilityChanged()
 {
-    if (isVisible())
+    if (isShowing() && ! hasKeyboardFocus (true))
         grabKeyboardFocus();
 }
 

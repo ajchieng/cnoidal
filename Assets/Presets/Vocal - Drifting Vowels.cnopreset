@@ -3,20 +3,21 @@
   "name": "Drifting Vowels",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A choir that slowly changes its vowel: the eeh and ohh choirs crossfading back and forth over several seconds. Hard notes bring the choir in brighter; aftertouch leans it toward the brighter eeh; the mod wheel drifts faster. M1 drift, M2 ohh, M3 tone, M4 space.",
+  "notes": "A soft, lush, evolving ambient choir that slowly changes its vowel, eeh and ohh voices crossfading back and forth over several seconds, for film score and intros. Hard notes bring the choir in brighter; aftertouch leans it toward the brighter eeh; the mod wheel drifts faster. M1 drift, M2 ohh, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
     "lush",
     "soft",
     "evolving",
+    "long",
     "sample",
     "velocity",
     "mod-wheel",
     "aftertouch"
   ],
   "params": {
-    "master_volume": 4.6,
+    "master_volume": 4.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

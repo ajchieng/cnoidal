@@ -3,15 +3,20 @@
   "name": "Knock Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A sub bass with a kick's knock on the front: the sampled punchy kick, fixed in pitch, over a tuned sine boom, so one key gives both. Hard notes knock louder; the mod wheel lengthens the boom. M1 knock, M2 tail, M3 drive.",
+  "notes": "A punchy sub bass with a kick on the front, for trap and hip-hop: the sampled kick, fixed in pitch, over a tuned sine boom, so one key gives both. Hard notes knock louder; the mod wheel lengthens the boom. M1 knock, M2 tail, M3 drive.",
   "pack": "Low End",
   "tags": [
     "punchy",
     "hip-hop",
+    "trap",
+    "sub",
+    "deep",
+    "dry",
     "sample",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 3.3,

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Scala.h"
 
 #include <algorithm>
@@ -50,12 +53,13 @@ namespace
         return end != nullptr && *end == '\0';
     }
 
+    // (with a point whatever the locale: strtod stopped at the point where a host had made the
+    // decimal mark a comma, and "386.3" read as 386 cents, or failed)
     bool readDouble (const std::string& word, double& out)
     {
         if (word.empty()) return false;
-        char* end = nullptr;
-        out = std::strtod (word.c_str(), &end);
-        return end != nullptr && *end == '\0' && std::isfinite (out);
+        const char* end = readDecimal (word.c_str(), out);
+        return end == word.c_str() + word.size() && std::isfinite (out);
     }
 
     // A step of a scale: cents when it has a point ("386.3"), otherwise a ratio ("5/4", or "2").
@@ -273,6 +277,7 @@ bool makeTuning (const Scale& scale, const KeyMap& map, Tuning& out, std::string
         error = "The keyboard mapping leaves every key silent.";
         return false;
     }
+    t.keysPerRound = (int) std::clamp (cycle, 1LL, 127LL);       // (a round longer than the keyboard: as far as it goes)
     out = t;
     return true;
 }

@@ -3,7 +3,15 @@
   "name": "Quick Pick",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "Short, dark plucks in a hall. Play harder for a brighter pluck. M1 length, M2 tone, M3 hall.",
+  "notes": "Short, dark, muted plucks in a hall, for quiet staccato patterns and soft film cues. Play harder for a brighter pluck. M1 length, M2 tone, M3 hall.",
+  "tags": [
+    "cinematic",
+    "dark",
+    "plucky",
+    "short",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 3.1,
     "master_tune": 0.0,

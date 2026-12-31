@@ -3,7 +3,16 @@
   "name": "Digital Glint",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Bright digital chords with a glassy ping on the attack. M1 ping, M2 chorus, M3 space.",
+  "notes": "Bright, glassy digital chords with a sharp ping on the attack, for eighties pop and future funk. M1 ping, M2 chorus, M3 space.",
+  "tags": [
+    "synthwave",
+    "pop",
+    "bright",
+    "glassy",
+    "digital",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 1.8,
     "master_tune": 0.0,

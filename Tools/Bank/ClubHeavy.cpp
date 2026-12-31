@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Club & Heavy": house, techno and garage chords, drum and bass and dubstep leads,
 // a couple of basses, short techno plucks and two club pads. It is written to
 // docs/preset-style-guide.md: every sound answers velocity, most answer the mod wheel and about
@@ -40,7 +43,7 @@ void addClubHeavy (Bank& b)
     // =========================================================================================
     // Chords
     // =========================================================================================
-    b.add ("Chords", "Hardcore Stab", "An early rave chord stab: octave-stacked saws and a square an octave up, hard-clipped, with a blip from above on hard notes. The mod wheel clips it harder. M1 clip, M2 blip, M3 length, M4 cutoff.")
+    b.add ("Chords", "Hardcore Stab", "A bright, aggressive early rave chord stab: octave-stacked saws and a square, hard-clipped, with a blip from above on hard notes, for hardcore, jungle and breakbeat. The mod wheel clips it harder. M1 clip, M2 blip, M3 length, M4 cutoff.")
         .wave (A, "Octave Saw", 0.6f).unison (A, 3, 0.15f, 0.7f, 0.8f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, 1)
         .env (1, 0.0f, 0.04f, 0.0f, 0.05f)
@@ -56,9 +59,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "BLIP").mod (M::Macro2, envP (1, EnvP::Decay), 0.1f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f).mod (M::Macro3, envP (0, EnvP::Sustain), 0.4f)
         .macro (3, "CUTOFF").mod (M::Macro4, cut (0), oct (2.0f))
-        .tags ({ "techno", "aggressive", "bright", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "techno", "aggressive", "bright", "short", "dnb", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Deep House Chord", "Soft, rounded deep house chords: stacked octave sines with a quiet saw edge under a gentle low-pass, chorused. Hard notes open it a little; the mod wheel brings the edge up. M1 tone, M2 edge, M3 length, M4 space.")
+    b.add ("Chords", "Deep House Chord", "Soft, warm, rounded deep house chords of stacked octave sines with a quiet saw edge, gently low-passed and chorused, for house, garage and smooth R&B. Hard notes open it a little; the mod wheel brings the edge up. M1 tone, M2 edge, M3 length, M4 space.")
         .wave (A, "Sine Octaves", 0.4f)
         .wave (B, "Analog Saw", 0.3f, 0.35f).tune (B, 0, 0, 6.0f)
         .filter (0, FT::LP12, 1400.0f, 0.2f, 0.0f, 0.4f)
@@ -71,9 +74,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "EDGE").mod (M::Macro2, level (B), 0.4f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.3f).mod (M::Macro3, envP (0, EnvP::Sustain), 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "house", "warm", "soft", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "house", "r&b", "warm", "soft", "smooth", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Band Chord", "Techno chords through a resonant ladder band-pass: a hollow, nasal band that drifts slowly by itself. The mod wheel moves the band up, aftertouch sharpens it, hard notes start brighter. M1 centre, M2 resonance, M3 drift speed, M4 echo.")
+    b.add ("Chords", "Band Chord", "Hollow, nasal chords through a resonant band-pass that drifts slowly by itself, for techno, minimal and hypnotic club loops. The mod wheel moves the band up, aftertouch sharpens it, hard notes start brighter. M1 centre, M2 resonance, M3 drift speed, M4 echo.")
         .wave (A, "Analog Saw", 0.5f).unison (A, 2, 0.1f, 0.7f, 0.7f)
         .wave (B, "Pulse Width", 0.5f, 0.5f).tune (B, 0, 0, -5.0f)
         .filter (0, FT::LadderBP12, 900.0f, 0.55f, 0.25f, 0.3f)
@@ -90,7 +93,7 @@ void addClubHeavy (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayFb, 0.3f)
         .tags ({ "techno", "hollow", "evolving", "analog", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Squelch Chords", "Acid house chords: saws over a square an octave down, through a driven ladder that squelches on every chord. Hard notes squelch harder; the mod wheel adds resonance and aftertouch opens it. M1 squelch, M2 snap, M3 cutoff, M4 drive.")
+    b.add ("Chords", "Squelch Chords", "Dirty acid house chords: saws over a square an octave down through a driven ladder filter that squelches on every chord, for acid house, techno and rave. Hard notes squelch harder; the mod wheel adds resonance and aftertouch opens it. M1 squelch, M2 snap, M3 cutoff, M4 drive.")
         .wave (A, "Saw").unison (A, 2, 0.08f, 0.7f, 0.7f)
         .wave (B, "Square", 0.0f, 0.45f).tune (B, -1)
         .filter (0, FT::LadderLP24, 450.0f, 0.72f, 0.35f, 0.4f)
@@ -105,9 +108,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "SNAP").mod (M::Macro2, envP (1, EnvP::Decay), 0.15f)
         .macro (2, "CUTOFF").mod (M::Macro3, cut (0), oct (2.0f))
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.5f)
-        .tags ({ "house", "dirty", "analog", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "house", "dirty", "analog", "techno", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Sinking Stab", "A dark chord stab whose pitch sinks a little as it dies, as if the tape were slowing. Hard notes open the filter; the mod wheel opens it further. M1 sink, M2 cutoff, M3 length, M4 space.")
+    b.add ("Chords", "Sinking Stab", "A short, dark chord stab whose pitch sinks a little as it dies, as if the tape were slowing, for dubstep, dark garage and moody trap. Hard notes open the filter; the mod wheel opens it further. M1 sink, M2 cutoff, M3 length, M4 space.")
         .wave (A, "Saw").unison (A, 3, 0.15f, 0.7f, 0.8f)
         .wave (B, "Analog Square", 0.5f, 0.5f)
         .env (2, 0.45f, 0.0f, 1.0f, 0.3f).envShape (2, 0.4f, 0.0f, 0.0f)
@@ -122,12 +125,12 @@ void addClubHeavy (Bank& b)
         .macro (1, "CUTOFF").mod (M::Macro2, cut (0), oct (2.0f))
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "dubstep", "dark", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "dubstep", "trap", "dark", "short", "unison", "wavetable", "velocity", "mod-wheel" });
 
     // =========================================================================================
     // Leads
     // =========================================================================================
-    b.add ("Lead", "Ring Lead", "A saw ring-modulated by a sine a fifth above: hollow and metallic. The mod wheel sweeps the sine's pitch for a clanging sweep; aftertouch and hard notes ring harder. M1 ring, M2 ratio, M3 tone, M4 echo.")
+    b.add ("Lead", "Ring Lead", "A hollow, metallic ring-mod lead: a saw ring-modulated by a sine a fifth above, for techno, industrial and experimental lines. The mod wheel sweeps the sine's pitch for a clanging sweep; aftertouch and hard notes ring harder. M1 ring, M2 ratio, M3 tone, M4 echo.")
         .wave (A, "Saw", 0.0f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 0, 7)
         .xmod (A, XmodMode::RM, XmodSrc::OscB, 0.55f)
@@ -143,9 +146,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "RATIO").mod (M::Macro2, pitch (B), st (5.0f))
         .macro (2, "TONE").mod (M::Macro3, cut (0), -oct (2.0f))
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
-        .tags ({ "techno", "metallic", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "techno", "metallic", "hollow", "wavetable", "velocity", "mod-wheel", "aftertouch", "mono" });
 
-    b.add ("Lead", "Liquid Glide", "A soft lead for liquid drum and bass: a triangle that leans toward a saw the harder you play, gliding between overlapping notes, a breath of noise, a slow vibrato that fades in and a long echo. Aftertouch adds vibrato; the mod wheel brightens it. M1 shape, M2 breath, M3 echo, M4 space.")
+    b.add ("Lead", "Liquid Glide", "A soft, breathy, smooth lead for liquid drum and bass: a triangle leaning toward a saw as you play harder, gliding between notes into a long echo. Aftertouch adds vibrato; the mod wheel brightens it. M1 shape, M2 breath, M3 echo, M4 space.")
         .wave (A, "Tri to Saw", 0.1f)
         .wave (B, "Sine", 0.0f, 0.15f).tune (B, 1)
         .mod (M::Velocity, pos (A), 0.25f)
@@ -162,9 +165,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "BREATH").mod (M::Macro2, pid::NoiseLevel, 0.15f)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.2f).mod (M::Macro4, pid::ReverbDecay, 0.2f)
-        .tags ({ "dnb", "soft", "smooth", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "dnb", "soft", "smooth", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
-    b.add ("Lead", "Formant Screech", "A dubstep screech: a vowel table, synced and hard-clipped, its vowel talking in eighths. MPE: sliding up the key moves the vowel and pressing syncs it harder. On an ordinary keyboard the mod wheel moves the vowel and aftertouch syncs. M1 vowel, M2 sync, M3 talk, M4 clip.")
+    b.add ("Lead", "Formant Screech", "A bright, aggressive, gritty dubstep screech: a synced, hard-clipped vowel table that talks in eighths, for heavy bass drops. MPE: sliding up the key moves the vowel and pressing syncs it harder. On an ordinary keyboard the mod wheel moves the vowel and aftertouch syncs. M1 vowel, M2 sync, M3 talk, M4 clip.")
         .wave (A, "Vowel Shift", 0.3f).unison (A, 3, 0.1f, 0.7f, 0.5f)
         .warp (A, WarpMode::Sync, 0.2f)
         .wave (B, "Saw", 0.0f, 0.4f).tune (B, -1)
@@ -183,9 +186,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "SYNC").mod (M::Macro2, warpOf (A), 0.4f)
         .macro (2, "TALK", 0.6f)
         .macro (3, "CLIP").mod (M::Macro4, pid::DistDrive, 0.5f)
-        .tags ({ "dubstep", "aggressive", "gritty", "warp", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
+        .tags ({ "dubstep", "aggressive", "gritty", "bright", "dirty", "dry", "warp", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity", "mono" });
 
-    b.add ("Lead", "Bleep Lead", "A pure square bleep over a sine an octave down, short and clean, with an echo: for bleep techno and electro lines. Hard notes are brighter; the mod wheel holds the notes longer. M1 length, M2 sub, M3 echo, M4 tone.")
+    b.add ("Lead", "Bleep Lead", "A bright, clean, short square bleep over a sine an octave down, with an echo: a lead for bleep techno and electro lines. Hard notes are brighter; the mod wheel holds the notes longer. M1 length, M2 sub, M3 echo, M4 tone.")
         .wave (A, "Square", 0.0f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.7f).tune (B, -1)
         .filter (0, FT::LP12, 5000.0f, 0.1f, 0.0f, 0.5f)
@@ -198,9 +201,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "SUB").mod (M::Macro2, level (B), 0.4f)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayFb, 0.3f)
         .macro (3, "TONE").mod (M::Macro4, cut (0), -oct (1.5f))
-        .tags ({ "techno", "electro", "clean", "short", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "techno", "electro", "clean", "short", "bright", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Hardstyle Lead", "A hard dance lead: a wide stack of saws hard-clipped into a scream, with a twelve-semitone pitch bend. The mod wheel adds the octave above; aftertouch drives it harder; hard notes are brighter. M1 detune, M2 drive, M3 octave, M4 space.")
+    b.add ("Lead", "Hardstyle Lead", "A bright, aggressive hardstyle lead: a wide stack of detuned saws hard-clipped into a scream, with a twelve-semitone pitch bend, for hard dance drops. The mod wheel adds the octave above; aftertouch drives it harder; hard notes are brighter. M1 detune, M2 drive, M3 octave, M4 space.")
         .wave (A, "Saw").unison (A, 7, 0.35f, 0.75f, 1.0f)
         .wave (B, "Saw", 0.0f, 0.0f).tune (B, 1).unison (B, 3, 0.2f)
         .mod (M::ModWheel, level (B), 0.5f)
@@ -216,9 +219,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "DRIVE").mod (M::Macro2, pid::DistDrive, 0.4f)
         .macro (2, "OCTAVE").mod (M::Macro3, level (B), 0.5f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
-        .tags ({ "aggressive", "bright", "detuned", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "aggressive", "bright", "detuned", "wide", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
-    b.add ("Lead", "Tearing Lead", "A lead from the FM feedback table: smooth when touched lightly, tearing toward a ragged saw as you press into the key or raise the mod wheel, with a folder on top. M1 tear, M2 fold, M3 stutter, M4 sub.")
+    b.add ("Lead", "Tearing Lead", "An aggressive dubstep FM feedback lead: smooth when touched lightly, tearing toward a ragged saw as you press in or raise the mod wheel, through a wavefolder. M1 tear, M2 fold, M3 stutter, M4 sub.")
         .wave (A, "FM Feedback", 0.15f)
         .wave (B, "Square", 0.0f, 0.35f).tune (B, -1)
         .mod (M::Aftertouch, pos (A), 0.6f)
@@ -233,9 +236,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "FOLD").mod (M::Macro2, pid::DistDrive, 0.5f)
         .macro (2, "STUTTER")
         .macro (3, "SUB").mod (M::Macro4, level (B), 0.4f)
-        .tags ({ "dubstep", "aggressive", "digital", "wavetable", "aftertouch", "mod-wheel", "velocity" });
+        .tags ({ "dubstep", "aggressive", "digital", "gritty", "dry", "wavetable", "aftertouch", "mod-wheel", "velocity", "mono" });
 
-    b.add ("Lead", "Talking Ladder", "A lead through a resonant ladder band-pass that opens and closes on every note, so it seems to talk. Aftertouch and the mod wheel push the band up; hard notes start higher. M1 centre, M2 resonance, M3 talk length, M4 drive.")
+    b.add ("Lead", "Talking Ladder", "A bright, hollow, talking analog lead through a resonant ladder band-pass that opens and closes on every note, for electro lines. Aftertouch and the mod wheel push the band up; hard notes start higher. M1 centre, M2 resonance, M3 talk length, M4 drive.")
         .wave (A, "Saw").unison (A, 2, 0.08f, 0.7f, 0.5f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, 0, 0, 7.0f)
         .filter (0, FT::LadderBP12, 700.0f, 0.7f, 0.3f, 0.6f)
@@ -251,12 +254,12 @@ void addClubHeavy (Bank& b)
         .macro (1, "RES").mod (M::Macro2, reso (0), 0.25f)
         .macro (2, "TALK").mod (M::Macro3, envP (1, EnvP::Decay), 0.2f)
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.4f)
-        .tags ({ "electro", "hollow", "analog", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "electro", "hollow", "analog", "bright", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
     // =========================================================================================
     // Basses
     // =========================================================================================
-    b.add ("Bass", "Riddim Square", "A sparse dubstep bass: a hard-clipped square whose filter is chopped open and shut in triplets, over a sine that holds the floor steady. Hard notes and the mod wheel open it. M1 chop, M2 grit, M3 resonance, M4 sub.")
+    b.add ("Bass", "Riddim Square", "A sparse, chopped riddim bass for dubstep: a hard-clipped square whose filter opens and shuts in triplets over a steady sine floor. Hard notes and the mod wheel open it. M1 chop, M2 grit, M3 resonance, M4 sub.")
         .wave (A, "Analog Square", 0.4f).phase (A, 0.0f, 0.0f)
         .sub (SubShape::Sine, 0, 0.55f, true)
         .filter (0, FT::LP24, 300.0f, 0.35f, 0.3f, 0.3f)
@@ -270,9 +273,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "GRIT").mod (M::Macro2, pid::DistDrive, 0.4f)
         .macro (2, "RES").mod (M::Macro3, reso (0), 0.3f)
         .macro (3, "SUB").mod (M::Macro4, pid::SubLevel, 0.4f)
-        .tags ({ "dubstep", "dark", "rhythmic", "aggressive", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "dubstep", "dark", "rhythmic", "aggressive", "gritty", "dry", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Bass", "Index Growl", "A live FM growl: a sine modulated by another at the same pitch, the depth wobbling in eighths, over a clean sine floor. Hard notes and the mod wheel deepen the modulation; aftertouch drives it. M1 index, M2 wobble, M3 ratio, M4 drive.")
+    b.add ("Bass", "Index Growl", "A live FM growl bass for dubstep: the modulation depth wobbles in eighths over a clean sine floor. Hard notes and the mod wheel deepen the modulation; aftertouch drives it. M1 index, M2 wobble, M3 ratio, M4 drive.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).phase (B, 0.0f, 0.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.2f)
@@ -289,12 +292,12 @@ void addClubHeavy (Bank& b)
         .macro (1, "WOBBLE", 0.7f)
         .macro (2, "RATIO").mod (M::Macro3, pitch (B), st (12.0f))
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.4f)
-        .tags ({ "dubstep", "fm", "aggressive", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "dubstep", "aggressive", "gritty", "rhythmic", "dry", "fm", "wavetable", "velocity", "mod-wheel", "aftertouch", "mono" });
 
     // =========================================================================================
     // Plucks
     // =========================================================================================
-    b.add ("Pluck", "Shuffle Pluck", "A soft, round pluck from a gaussian pulse that is brighter for an instant at the front, with a swung echo for garage and house. Hard notes are brighter; the mod wheel rounds it off. M1 shape, M2 length, M3 echo, M4 space.")
+    b.add ("Pluck", "Shuffle Pluck", "A soft, round, short pluck from a gaussian pulse, brighter for an instant at the front, with a swung echo for UK garage and house. Hard notes are brighter; the mod wheel rounds it off. M1 shape, M2 length, M3 echo, M4 space.")
         .wave (A, "Gauss Pulse", 0.3f)
         .env (1, 0.0f, 0.1f, 0.0f, 0.08f).mod (M::Env2, pos (A), 0.4f)
         .mod (M::Velocity, pos (A), 0.25f)
@@ -307,9 +310,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "LENGTH").mod (M::Macro2, envP (0, EnvP::Decay), 0.2f)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayFb, 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
-        .tags ({ "house", "soft", "plucky", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "house", "soft", "plucky", "short", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Clipped Pluck", "A hard techno pluck: a square hard-clipped into a tick with a blip of pitch from above, thinned at the bottom. Hard notes clip and blip harder; the mod wheel lengthens it. M1 clip, M2 blip, M3 length, M4 tone.")
+    b.add ("Pluck", "Clipped Pluck", "A hard, punchy, aggressive techno pluck: a square hard-clipped into a short tick with a blip of pitch from above, thinned at the bottom. Hard notes clip and blip harder; the mod wheel lengthens it. M1 clip, M2 blip, M3 length, M4 tone.")
         .wave (A, "Analog Square", 0.3f)
         .env (1, 0.0f, 0.03f, 0.0f, 0.03f).mod (M::Env2, pitch (A), st (7.0f), M::Velocity)
         .filter (0, FT::HP12, 300.0f, 0.1f)
@@ -323,9 +326,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "BLIP").mod (M::Macro2, envP (1, EnvP::Decay), 0.08f)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.2f)
         .macro (3, "TONE").mod (M::Macro4, cut (1), -oct (1.5f))
-        .tags ({ "techno", "aggressive", "punchy", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "techno", "aggressive", "punchy", "short", "percussive", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Metal Tick", "A tiny metallic tick from the ring metal table, very short, for minimal techno: harder notes ring more, the mod wheel lets it ring longer. M1 metal, M2 length, M3 thinner, M4 room.")
+    b.add ("Pluck", "Metal Tick", "A tiny, short metallic tick for minimal techno grooves: harder notes ring more, and the mod wheel lets it ring longer. M1 metal, M2 length, M3 thinner, M4 room.")
         .wave (A, "Ring Metal", 0.3f)
         .env (1, 0.0f, 0.05f, 0.0f, 0.04f).mod (M::Env2, pos (A), 0.3f)
         .mod (M::Velocity, pos (A), 0.25f)
@@ -342,7 +345,7 @@ void addClubHeavy (Bank& b)
     // =========================================================================================
     // Pads
     // =========================================================================================
-    b.add ("Pad", "Warehouse Haze", "A dark techno pad: detuned saws and pink noise under a low-pass that drifts slowly by itself, in a long hall. The mod wheel and aftertouch open it; hard notes start a little brighter. M1 cutoff, M2 haze, M3 drift speed, M4 space.")
+    b.add ("Pad", "Warehouse Haze", "A dark, noisy techno pad of detuned saws and pink noise under a slowly drifting low-pass, in a long hall, for warehouse techno and dark intros. The mod wheel and aftertouch open it; hard notes start a little brighter. M1 cutoff, M2 haze, M3 drift speed, M4 space.")
         .wave (A, "Analog Saw", 0.5f).unison (A, 4, 0.2f, 0.75f, 0.8f)
         .noise (NoiseType::Pink, 0.12f)
         .filter (0, FT::LP24, 700.0f, 0.25f, 0.0f, 0.3f)
@@ -356,9 +359,9 @@ void addClubHeavy (Bank& b)
         .macro (1, "HAZE").mod (M::Macro2, pid::NoiseLevel, 0.2f)
         .macro (2, "DRIFT").mod (M::Macro3, lfoRate (0), rateX2 * 2.0f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbDecay, 0.2f)
-        .tags ({ "techno", "dark", "noisy", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "techno", "dark", "noisy", "detuned", "long", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Afterhours Pad", "A deep house pad of a slowly moving pulse and a soft triangle an octave up, chorused. MPE: each finger's pressure opens its own note and sliding up the key widens its pulse. On an ordinary keyboard aftertouch and the mod wheel open it. M1 cutoff, M2 width, M3 chorus, M4 space.")
+    b.add ("Pad", "Afterhours Pad", "A warm, soft deep house pad: a slowly moving pulse with a gentle triangle an octave up, chorused, for late-night house chords and smooth R&B. MPE: each finger's pressure opens its own note and sliding up the key widens its pulse. On an ordinary keyboard aftertouch and the mod wheel open it. M1 cutoff, M2 width, M3 chorus, M4 space.")
         .wave (A, "Square").warp (A, WarpMode::Pwm, 0.3f).unison (A, 2, 0.08f, 0.7f, 0.8f)
         .wave (B, "Triangle", 0.0f, 0.3f).tune (B, 1)
         .lfoHz (0, LfoShape::triangle(), 0.3f, LfoMode::Free).mod (M::Lfo1, warpOf (A), 0.2f)
@@ -374,7 +377,7 @@ void addClubHeavy (Bank& b)
         .macro (1, "WIDTH").mod (M::Macro2, warpOf (A), 0.3f)
         .macro (2, "CHORUS").mod (M::Macro3, pid::ChorusDepth, 0.4f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "house", "warm", "soft", "warp", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
+        .tags ({ "house", "r&b", "warm", "soft", "warp", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
 }
 
 } // namespace cnoidal::bank

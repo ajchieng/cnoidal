@@ -147,49 +147,73 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
-Thirty-six sounds, 33 of them in Core, no longer promise a real instrument they are not made
+Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,
-vibraphone, flute, clarinet or guitar. They have new names, notes and macro labels, and most have a new
+vibraphone, flute, clarinet, guitar, celesta, gamelan, steel pan or theremin. They have new names, notes and macro labels, and most have a new
 category, so Keys, Strings and Brass now hold only sounds made from a sample of their
 instrument (Music Box, Tape Music Box, Analog Strings, Brass Section). They play as before.
 Eight were levelled again, because a sound is levelled by how its category is played: Singing
-Line 1.4 dB, Fanfare 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
+Line 1.4 dB, Regal Chords 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
 and Quick Pick 0.5 and Brittle Pluck 1.1 dB quieter. A project or preset saved with one of them
-loads unchanged and keeps the name it was saved under.
+loads unchanged and keeps the name it was saved under. Eight more lose a word that hints at an
+instrument, whatever they are made from: no factory name uses tine, mallet, nylon, finger,
+fanfare, tubular or ensemble, and the bank refuses one that does.
 
 - Keys to Chords: Tine Piano is now Barking Chords, FM Tines Glassy FM, Reed Keys Driven
   Tremolo, Digital Keys Digital Glint, Drawbar Organ Spinning Chords, House Organ House Knock,
   Chapel Pipes Chapel Air and Dream Keys Dream Chords. Keys to Pluck: Funk Clav is Funk Quack
   and Harpsichord Brittle Pluck.
-- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab and
-  Fanfare keep their names. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
+- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab keeps its
+  name and Fanfare is Regal Chords. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
   Distance.
-- Strings to Pad: Ensemble Strings is Seventies Ensemble, Slow Bow Late Vibrato, Tremolo Strings
+- Strings to Pad: Ensemble Strings is Seventies Pad, Slow Bow Late Vibrato, Tremolo Strings
   Nervous Tremolo, Cinema Strings Scoring Stage and Silk Strings Silk Drift. Pizzicato is the
   Pluck Quick Pick and Solo Bow the Lead Singing Line.
-- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Pulsing
-  Mallet, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck and String
-  Theory Fading Partials. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
+- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Lounge
+  Pulse, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck, String
+  Theory Fading Partials, Celesta Lullaby Bell, Gamelan Bronze Clang, Steel Pan Tropic Ping and
+  Theremin Sci-Fi Glide. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
   Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
+- For a word in the name: Finger Bass is Soul Pluck Bass, Mallet Roll Rolling Wood, Wood
+  Mallets Wood Bars, Tubular Tower Bell, Soft Mallet Soft Wood Pluck, Nylon Bossa Pluck, Dusk
+  Ensemble Dusk Wash and PWM Ensemble PWM Drift. Their notes and the macros of Wood Bars and
+  Seventies Pad no longer speak of mallets, nylon or an ensemble where that hints at an instrument.
 
 Ten pads and chords are polished: Silk Pad, Worn Sine Pad, Chorus Glow Pad, Glassy Haze Chords
 and Scoop Chords in Hip-Hop & R&B, Tape Chords, Late Night Chords, Seasick Pad and Wilting Pad
 in Dust, and Prime Air in Core II. Their reverb leaves out what is below 300 Hz and above 5.5 to
 7 kHz and starts 25 ms after the note; seven have less of it and four a shorter tail. Every
 voice drifts on its own by about 2 cents; in the nine with a filter, the filter drifts a little
-too and sits a little higher or lower on every note. Seven run through the Tape effect (gentle
-saturation and wear, with a touch of wow and flutter in five), and eight have 2 dB less around
-320 Hz. They were listened to against the old sounds at the same loudness before the change.
-Their master volumes are set again, so they play as loud as the rest of the bank.
+too and sits a little higher or lower on every note. Seven more run through the Tape effect
+(gentle saturation and wear, with a touch of wow and flutter in five), and eight have 2 dB less
+around 320 Hz. They were listened to against the old sounds at the same loudness before the
+change, except Tape Chords, which takes the polish on top of its new Tape effect: that pair has
+not been listened to together. Their master volumes are set again, so they play as loud as the
+rest of the bank.
 
+Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
+are levelled on one note, so Reversed Chord and Tape Stop Drop (Hip-Hop & R&B) and Rising Choir
+and Slow Motion (Cinema), whose notes say to play a chord, came out 5 to 7 dB over the rest of
+the bank when played that way. They are now 6.6, 6.0, 6.2 and 5.9 dB quieter: a chord sits at
+the bank's level, and one note is that much under it. `playedAsChord()` marks such a sound in
+the bank's code, and the bank refuses an effect or cinematic sound whose notes speak of a chord
+unless it is marked. The audition page plays the four as chords, and holds one note, not a
+chord, for the mod wheel sweep of every other effect and cinematic sound. Measured, not yet
+listened to.
+
+- Every sound's notes now begin with what it is, in the words a musician would ask for it in:
+  its character and the music it suits. Every sound but the five templates is tagged, Core
+  included, and the bank checks that each engine and expression tag is true of its sound. Six
+  tags join the list: the genres `r&b`, `trap` and `drill`, `dry` (little or no reverb or delay),
+  `glide` (a glide of 60 ms or more) and `mono`. The browser's search and ASK go by these words.
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
   and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
   are made for MPE, where none were.
 - Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
   now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
-  and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are the
-  exception: of them, only Tape is used, by seven sounds.
+  and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are
+  each used by at least one sound (see the effects below); Tape by eight.
 - Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
   with vinyl wear, drill and pluggnb sounds and comping chords.
 - The compressed bank inside the plug-in is about 300 KB.
@@ -204,6 +228,65 @@ Their master volumes are set again, so they play as loud as the rest of the bank
   34 in the two runs before (one run, and runs differ). One miss started from a new sound: a
   "glassy bell" begun from Golden Chime came out holding its level instead of fading. In the
   other, "fade in over two seconds", the model planned a slower attack and changed nothing.
+
+Seventeen sounds had a control that did nothing, or that faded the sound away. Each now does
+what its notes say. Until it is touched, each sound plays as before; Singing Wind is the one
+exception, and gains the octave band its notes promise. Measured, not yet listened to.
+
+- Gated Strobe, Stutter Pluck, Choir Gate, Euclid Bass, Ghost Notes, Loose Pulse and Talking
+  Steps: the macro that turns up the sequencer's glide did nothing, and so did the mod wheel in
+  the first two. The sequencer glides only into steps marked to slide, and these patterns marked
+  none. Every step now slides, at a glide of 0, so the pattern plays as before and the macro or
+  wheel softens it. `seqSlidesAll` in the bank's builder does this.
+- Humming Ring, Rubbed Glass and Vaulted Voices: aftertouch raised the amp level, which was
+  already at full. The level now starts at 75 %, 80 % and 80 %, so full pressure brings it up
+  about 5, 4 and 4 dB. Levelled again, they are as loud as before at rest. Held Breath had the
+  same dead route beside the one that opens it under pressure; that route is gone.
+- Whisper Run: M2 BREATH raised a noise level that was already at full. The noise now starts at
+  half, and BREATH is saved at full, so the sound is as before at rest; turned to 0, it is 7.6 dB
+  quieter with less breath.
+- Sleeping Giant and Singing Wind: velocity raised a level already at full. That level now starts
+  at 80 %, so hard notes are louder than soft ones by 6.6 and 7.8 dB, where both were 5.5.
+- Singing Wind: its second band, an octave up, got no signal, so M3 UPPER and the part of M1 and
+  of aftertouch that tunes that band did nothing. A tenth of the wind now goes to it (the wind is
+  about 14 dB louder up there), which adds the octave over the note's own band. Levelled again,
+  it sits at the bank's level.
+- Grain Sparks: M1 SPARKS also raised a level already at full. That part is gone, and SPARKS
+  turns the sine under the grains further down, to 0.1 of its level instead of 0.3.
+- Backward Steps: M2 SWELL and the mod wheel stretched each note's swell past the note itself,
+  so the arpeggio faded out: 15 dB down at a quarter turn, 41 dB at full. SWELL now runs from a
+  20 ms attack to the 0.2 s swell the sound had, and is saved at full, so the sound is as
+  before; turned down, it plays plainer steps. The wheel stretches the swell a little further:
+  6.5 dB softer at full, at 120 bpm.
+- Frozen Moment: M1 POSITION slid the grains into the faded end of the sample, 33 dB down at
+  full. It now moves them a fifth as far and raises their level as it goes: 5.4 dB down at full.
+
+For whoever writes presets: the checks that come before the 500 new sounds of
+`docs/presets-500-plan.md`. They hold only sounds made after the plan. The 510 shipped sounds,
+listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, never changed.
+
+- `check` holds a new sound to its category's solid limits at its saved settings, with M3 and M4
+  at zero: how soon it speaks, how soon it stops, and for pads, vocals and textures whether it
+  holds under the key. It also measures polish: body at 100–500 Hz, a tone that moves within a
+  held note, three takes of a note that do not sound the same, no fizz at 3–8 kHz, the mono sum
+  and a mono low end, and no single bare oscillator (a bass is not held to the three takes).
+  A miss of either fails the build. The thresholds were set from the shipped bank and the 18
+  dropped sounds still in git, and agreed by the owner on 2026-12-31.
+- `similar` hears how a held note moves as well as its spectrum: the change of its spectrum,
+  the spread of its pitch, its width and pan, and how strongly its level repeats. Two sounds
+  that move apart are no longer near-copies. It also fails a new sound within 4.0 dB of an
+  older one that moves alike, and `novelty "<Pack>"` lists each new sound's nearest older sound
+  by ear and by settings.
+- `audition-page` plays each new sound beside its nearest older one, with two more verdicts,
+  "too close" and "thin / plastic".
+- A new sound's name has no genre, scene or culture word (`genreWords()` in
+  `Source/Plugin/NameRules.h`, every scene the plan names) and promises no instrument it does not
+  play, by the rule ASK's sounds keep.
+- `quality` reports all of this for the whole bank, or for preset files outside it. `pre-plan`
+  writes and checks the list of shipped sounds.
+- Checked by the tests `presets-quality` (each check catches a sound built to miss it and passes
+  one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
+  `docs/design-preset-tuning.md` and `docs/design-new-material.md`.
 
 The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
 thirteen new ones.
@@ -240,6 +323,21 @@ thirteen new ones.
 - Presets and projects saved before the rack load with the effects that are on (and the ones
   whose settings were changed) in the order they had, up to eight: every factory preset sounds
   as before. Files now also save `"rack"`, and still save the old `"fx"` order.
+- Thirteen factory sounds now use one new effect each, where it does the sound's job better
+  than what it had, or adds what it lacked. In place of what they had: Tape Chords runs through
+  **Tape** (wow on M1, hiss on M2, flutter on the mod wheel) instead of two LFOs, a noise layer
+  and a saturator; Lo-Fi Snare through **Lo-fi** instead of the Downsample distortion; Barking
+  Chords' tremolo is the **Tremolo** effect instead of an LFO on the pan; Spinning Chords plays
+  through **Rotary** instead of a chorus (M1 is now SWIRL, the rotor's depth, since a macro
+  cannot switch its speed: SPEED on the effect does); Formant Pad sings through **Vowel**
+  instead of the formant filter. Added: **Transient** sharpens Hard Kick's click after the
+  clipper (M2 also lengthens its body), **Stereo** spreads Reese Engine above 140 Hz and keeps
+  it mono below, **Shifter** adds a slow spiral to Cold Steel, **Pitch** stacks octaves into
+  Shimmer Rise's hall, **Grains** scatters Glass Pluck's tail an octave up, **Stutter** catches
+  Glitch Burst repeating a sixteenth now and then (on a new M4), **Resonator** rings at Ghost
+  Tape's note and its octave, and **Spectral** smears Glacier into its reverb. Each was levelled
+  again; no other sound changed. Ghost Tape, Cold Steel and Glacier were listened to and kept;
+  the other ten have not been heard yet.
 - Checked by engine tests (each new effect does what it says, stays finite with any setting,
   passes silence as silence, does not depend on the host's block size, and a swap does not
   click), processor tests (loading, saving, undo) and pictures of the page drawn off-screen.
@@ -258,6 +356,19 @@ its instructions or the factory bank can be shown to help or not. Nothing in the
   would have offered the sound itself for 180 of the 186 requests.
 - Held out: 112 requests written before any tuning (`Tests/ask-bench/held-out.txt`), scored on
   what can be measured, with sounds for a blind listening page that rates them 1 to 5.
+- The listening page asks why a sound falls short. Under each rating, tick any of: too subtle /
+  no audible change, wrong setting changed, lacks body or low end, wrong kind of sound (a hat
+  when a kick was asked for), fake-sounding real instrument, unwanted artifact (extra stacked
+  notes, ringing), mood or style missed, other; the note stays. `ratings.json` keeps the
+  reasons, and one saved before them still reads, as ratings with no reason. `ask-bench tally`
+  counts each reason at each rating, new sounds and changes to the sound before apart, and
+  `--csv <file>` writes a row per sound: the request, whether it was a change, the rating, the
+  reasons, the note, and what the run measured of it (brightness, tail and time to speak before
+  and after, with the change in octaves or as a ratio, then every field of its result), so that
+  how big a change must be to be heard can be read off the verdicts. The test `ask-bench` checks
+  the page's reasons, their round trip through `ratings.json`, the counts and the table's
+  columns. The page's script was run outside a browser, against a stand-in page; it has not
+  been opened in one.
 - Every request runs once per seed, and `ask-bench report` sets two runs side by side against
   the spread of their seeds.
 - A change asked for counts only when it is big enough to hear: a third of an octave brighter or
@@ -266,6 +377,10 @@ its instructions or the factory bank can be shown to help or not. Nothing in the
   sounds again, into a new folder, and `report` warns when two runs were scored differently.
 - Requests to the model can carry a seed, and ASK can be told to leave factory sounds out of its
   starting points; the plug-in uses neither.
+- `ask-bench run` uses the model's server that START or `scripts/ai-server.sh` began, with its
+  key, as `ask` does. It had been given a record folder of its own, like the commands that never
+  ask the model, and looked for the server on a port nothing listened on; any command that asks
+  the model and is given such a folder now says so.
 - Checked without a model by the test `ask-bench`.
 
 ASK gets to a sound sooner.
@@ -294,6 +409,41 @@ ASK gets to a sound sooner.
   both times; the runs differ more by how many repairs they needed than by the wording), and
   neither did the aims missed (1 and 2) or the repairs (9 and 10). Thirty unseeded requests cannot
   show a small difference either way: the scoring harness is the place for that.
+
+ASK makes changes you can hear, writes modulation in musical units, and no longer names a synth
+sound after a real instrument (`docs/ask-plan.md`, step 2, the smallest fixes, after the bench's
+first run was listened to).
+
+- A route's depth is written in octaves into a cutoff, a frequency or a rate ("2 oct" takes
+  400 Hz to 1600), in semitones or octaves into a pitch ("0.3 st", "-2 oct") and in cents into
+  a fine tuning, instead of a fraction of the setting's whole range that the model had to work
+  out ("a semitone is 0.0104"). The grammar asks for the unit each destination takes, the
+  current sound's routes are shown to the model the same way, and a route repeated as it was
+  shown keeps its exact depth. Every other destination keeps the fraction, and a reply written
+  with fractions still reads as before.
+- The reference has a section on changes that are heard: more or less reverb, delay, release,
+  vibrato, movement and distortion at least double or halve what makes them, with sizes for each.
+  A pluck's "longer release" lengthens its decay, since the note has died before the key is let
+  go. An aim for a longer or shorter tail is at least twice or half the one before.
+- A change too small to hear goes back to the model once, like any other miss: brighter or darker
+  by less than a third of an octave (two thirds for "much"), the sizes the bench holds results to,
+  or a tail meant to be clearly longer or shorter that went less than half the way.
+- A name, category or notes that promise a real instrument (piano, cello, horn, kick, the
+  categories Keys, Strings and Brass) go back to the model unless an oscillator plays a factory
+  sample of that instrument, by the preset style guide's rule (the Felt Piano sample does not
+  count: it does not sound like a piano); so do a maker's or a model's name
+  (808, Juno, Rhodes), from the same list the factory bank is held to, which now lives in
+  `Source/Plugin/NameRules.h`. A change to a sound is held only to the name it gives, not to the
+  one it already had.
+- Checked by `assist-check`: the unit each destination's grammar takes, each unit's depth, the
+  units refused, the octaves the model is shown and a route repeated in them, and the names.
+- On the bench against 1.2.0's own bank (60 lines of each list, two seeds), new sounds came 4 s
+  sooner (40 s) and changes 2 s sooner (11 s); replies named after an instrument went from 44 to
+  15, each of those 15 on a sample of it; the round trip ranked the right sound a little nearer
+  (median 77 against 87, within the spread); held-out expectations met went from 24 to 23 of 27
+  in each seed. Fewer round-trip answers were filed in the bank's own category (68% against
+  79%), all of it from three wavetable sounds that bank still filed as Brass or Keys, which the
+  bank has since been refiled to match.
 
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
@@ -339,6 +489,8 @@ automation and MIDI assignments work as before.
   and draws each one's first wave.
 - The ROUTING page draws every route as a map from sources to destinations.
 - `•••` > Night chart switches to light ink on a dark chart, for every Cnoidal window.
+- The application icon matches: the header's three crests in ink on a paper tile, over a fader
+  with its orange cap (it was the old single crest in blue on a dark tile).
 - The typefaces are IBM Plex Sans Condensed and IBM Plex Mono (SIL Open Font License); Inter is
   no longer used.
 
@@ -352,7 +504,7 @@ The synth is now called Cnoidal. It was called Soliton before.
   itself.
 
 Five factory presets have new names, so that none is named after another company's
-instrument: Solina is now Seventies Ensemble, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
+instrument: Solina is now Seventies Pad, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
 808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
 saved with one of them loads unchanged and keeps the name it was saved under.
 
@@ -569,7 +721,7 @@ were fixed. Your own presets and saved projects are not changed.
   in mono. The octave-down layers of Rave Drive, Stadium Saws, Dark Matter, Evolving Tables,
   Scoring Stage, Late Vibrato, Wind Tunnel and Monks are narrower for the same reason, as is Dark
   Matter's brown noise.
-- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
+- Fat Mini, Rubber Band, Hollow Body, Soul Pluck Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
   and Driven Tremolo start every note at the same point of the wave, so each note hits the same way.
   Before, their oscillators started at random points and the attack changed from note to note.
   The other basses already worked this way.
@@ -686,6 +838,114 @@ Fixes from a fourth read of the whole code (2026-12-30).
   refuse `--real-user-folder` and a `CNOIDAL_USER_DIR` that is not an empty folder, and every
   `CnoidalTool` command refuses a `CNOIDAL_USER_DIR` that is not a full path.
 
+Fixes from a fifth read of the whole code (2026-12-31). Two change factory sounds on purpose: the
+Chorus no longer cuts a notch into the bass, so the 76 sounds that use it play their bass as it
+is, and Hyper's level no longer climbs as DETUNE comes down. The sounds that use either were
+levelled again, most by 0.4 dB or less: Singing Bell is 1.7 dB quieter, Velvet Pluck 1.5, Neon
+Pluck 1.1 and Barking Chords 0.8 (their peaks had gone past the target), and Velvet Square and
+Crest Pluck 0.5 dB louder. Acid Arp is 0.1 dB quieter, from the fix to note timing. Soliton Lead
+and Jangle Pluck have BLEND 70 % instead of 60 %, so the new meaning of BLEND at UNISON 2 leaves
+them as they were. No other factory sound changes. A project or preset of your own that uses
+the Chorus, Hyper, or BLEND at UNISON 2 away from 70 % will sound somewhat different.
+
+Sound:
+
+- Turning resonance down no longer makes a spike. Turned down fast (by an envelope, an LFO or
+  automation), the resonance already ringing in a filter was heard at once with the new
+  weighting, up to 14 dB over the filter held at either end: RES on the voice filters and the
+  FX Filter (BP, Notch, Peak, Morph, Formant), Q on the EQ's mid band (up to 27 dB) and RES on
+  Vowel. It now carries on at the level it had and dies away. The comb filters too (6 dB).
+- Changing a filter's type while a note sounds crossfades over 5 ms. The filter started the new
+  type from silence, a step five times the sound's own, even from LP24 to LP12.
+- The ON switches of the oscillators, the sub, the noise and the filters fade over 5 ms while a
+  note sounds, and a voice that makes room for a new note fades out over 4 ms. Both stepped
+  within a sample and clicked.
+- Chorus: it works above 150 Hz, and the bass passes as it is. Low down its three taps cancelled
+  into one still copy that cut a notch against the dry sound, 23 dB deep at 62.5 Hz at the
+  default DELAY (the fundamental of B1 to C2).
+- Hyper: its level stays about the same whatever the DETUNE. At DETUNE 0 it came out 7 to 9 dB
+  too loud, and its bass 5.5 dB too loud at the default DETUNE.
+- FREEZE on Grains and Spectral works after a reset, a bounce, or when switched on with the
+  effect. A sound saved with FREEZE on played silence for good, or with Spectral a quiet,
+  mistuned frame.
+- Grains: SIZE turned down no longer makes a burst 10 to 12 dB louder for some 300 ms.
+- No more zipper from automating Hyper DETUNE and RATE, Flanger DEPTH and STEREO, Tape WOW and
+  FLUTTER, or Rotary DEPTH.
+- Delay: a long time changed by a little lands where it is set. From 2000 to 1990 ms it stopped
+  15 samples short.
+- A host's reset or bypass leaves the sustain pedal, the bend and the wheel where the player has
+  them; Stop still lets the pedal go. The notes after a reset were neither sustained nor bent
+  until the pedal or the wheel moved again, and a pedal let go during a bypass stayed down.
+- Mono restarts the envelopes on a key still held that it goes back to; with a plucked envelope,
+  that key was silent. Legato still slides back.
+- BLEND at UNISON 2, where it did nothing, sets how far apart the two copies sit: at 70 %, the
+  default, as before; less draws them in towards the note; more spreads them a little further.
+- A note keeps its timing wherever in the engine's control step it starts. Its envelopes and
+  LFOs started up to a step ahead, and its onset sharper or softer, by where it fell.
+- LFOs and sequencers start over at a reset, so a render after one plays as in a fresh plug-in.
+- In a song that loops, the first note of each pass takes the dice (chance, random order) of its
+  place in the song. It took those of the note before the loop point.
+
+The plug-in:
+
+- A preset, project or pasted text stuffed with made-up names is refused at once. One of 2.6 MB
+  took 26 seconds to read, with the host stopped.
+- A wavetable whose file is read only after the sound has changed (another preset, A/B, New
+  sound, another table for that oscillator, the host) is no longer put into the new sound; a
+  message says so and the copy stays under Source > User. A file dropped on an oscillator is
+  read in the background as Import does, refused over 32 MB, and kept under Source > User.
+- A learned MIDI controller no longer jumps back to its previous value for up to 33 ms while it
+  is moved.
+- Saving over a preset or the settings file when it is a link writes to the file the link points
+  to. The link was replaced by a file, and the file it pointed to kept the old text.
+- A category or name typed or pasted with accents keeps the browser's place.
+- Where the host has made the decimal mark a comma, values are shown and read with a point:
+  "2,50 kHz" read back as 20 Hz. Scala scales' cents too.
+- A damaged project state that is not text, or JSON with a minus sign that starts no number, is
+  refused before JUCE reads it.
+
+The window:
+
+- A right-click or Control-click never acts as a click. On a module's picture or buttons it opens
+  that module's Copy and Paste menu; on tabs, the effect pool, the browser's list and the
+  wavetable editor's drawing it does nothing. It removed routes and rack effects, flipped
+  bipolar, drew, put an effect into a slot, and loaded the sound under it in the browser,
+  dropping unsaved changes.
+- The browser's pictures of your own sounds that carry wavetables unpack only the frame they
+  draw. Every table was built, 600 to 800 ms each, in the background.
+- About says the rack holds 24 effects. It said eleven.
+- The wavetable editor takes the keyboard only once it is on the screen.
+
+ASK:
+
+- A slow swell in a kind the bank plays in short notes (chords, for one) is also played held, and
+  levelled on the louder of the two. Held, such a chord swell came out 12 dB over the level the
+  page showed, its peaks over 0 dBFS.
+- The name check reads words. In notes, the keyboard's keys ("the higher keys"), a vibrato that
+  kicks in, the resonator's tuned strings and a drum named by a sound that is not a drum no
+  longer count as instruments. "808s", "Moogy" and "TR808" are caught. "Keys" needs an organ
+  sample and "strings" the string ensemble, and an oscillator turned below 5 % vouches for
+  nothing.
+- An aim for a tail under 0.3 s counts as 0.3 s, so a short tail aimed at 0 is no longer a miss.
+- A route written with an amount of 0 is removed, a depth that is not one plain number is refused
+  with a reason, and CHANGES shows route depths in octaves, semitones or cents, leaving out one
+  that reads the same.
+- The plug-in no longer reads `CNOIDAL_AI_MODEL` or `CNOIDAL_AI_CONTEXT`; debug builds and the
+  tools still do.
+
+Development:
+
+- `CnoidalTool ask` and `chat` keep what they make in the real user folder (`AI Sessions`, and
+  `/save` into Presets). They saved into a scratch folder that was deleted when they ended.
+- JUCE's assertions are logged in the test tool and the sanitizer builds, and
+  `scripts/sanitize.sh` counts them as reports.
+- CI: the thread sanitizer runs the tests where threads meet (with the whole suite it was
+  stopped at 180 minutes); a pull request's runs are keyed on its number.
+- Tests freeze the order VST3 hosts get the parameters in; the model server tests' waits scale
+  with `CNOIDAL_TEST_TIME_SCALE`.
+- `.gitignore` covers the private folders and the worktrees' links; every source file names its
+  licence and points to `NOTICE.md`; three stale lines in the development docs.
+
 Before release.
 
 - Built with JUCE 8.0.18-security (was 8.0.13), which hardens reading VST3 state, JSON, text,
@@ -709,6 +969,17 @@ Before release.
 - The installer puts the licence texts in `/Library/Application Support/Cnoidal/Licences`, and
   each plug-in and the application carry them too. Its first page names the version of the
   source and the trademarks it mentions. Hosts are given the project's web address.
+- Copy on Env 4, LFO 4 or an effect from Chorus on no longer takes the host down while a drawn or
+  imported wavetable is in the sound. It looked up an oscillator's table for every kind of module
+  and read past the end of the list. Checked by the edits test, which copies every module while a
+  drawn table plays.
+- A/B: a switch keeps the undo history and is instant, drawn and imported wavetables and all.
+  Each switch used to read the other side's tables in again, which took up to half a second and
+  let earlier steps of undo go (with three such tables, five steps became one).
+- Vowel and the EQ no longer run away when moved quickly. SHIFT on a fast square LFO could drive
+  Vowel up to the output guard, which then silenced the held note, and the EQ's mid band swept
+  the same way could blow up at 22.05 kHz. Both now use state-variable filters; held still they
+  sound as before.
 - Development: the processor test writes the files it imports in a temporary folder of its own,
   so copies running at the same time (ctest in another build folder or checkout) no longer
   overwrite or delete each other's files.

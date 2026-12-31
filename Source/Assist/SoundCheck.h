@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - checks on a finished sound that need no listening.
 //
 // The factory bank holds every one of its presets to a few rules, so that a slip cannot ship.
@@ -26,5 +29,13 @@ juce::StringArray dropLeftoverRoutes (Patch& patch, const cno::ParamValues& valu
 // Further slips a generated sound can make that no factory preset does: nothing switched on to
 // make sound, or cross modulation from a source that is off.
 juce::StringArray designProblems (const Patch& patch, const cno::ParamValues& values);
+
+// A name, category or notes that promise what the sound is not, by the preset style guide's rule
+// (docs/preset-style-guide.md, "No promised instruments"): a real instrument (piano, cello, horn,
+// kick) or the categories Keys, Strings and Brass, unless an oscillator plays a factory sample
+// of that instrument; and never a maker's or a model's name (Plugin/NameRules.h). With `before`,
+// only what differs from it is checked, so that a small change to a sound is not held to account
+// for the name it already had.
+juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& values, const Patch* before = nullptr);
 
 } // namespace cnoidal::assist

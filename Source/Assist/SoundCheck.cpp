@@ -1,4 +1,12 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "SoundCheck.h"
+
+#include "Engine/TextureFactory.h"
+#include "Plugin/NameRules.h"
+
+#include <map>
 
 namespace cnoidal::assist
 {
@@ -162,6 +170,142 @@ juce::StringArray designProblems (const Patch&, const cno::ParamValues& values)
             problems.add (juce::String (paramInfo (oscParam (o, OscP::XmodSrc)).id) + " names a source that is switched off, so the cross modulation does nothing");
     }
 
+    return problems;
+}
+
+namespace
+{
+    // A real instrument named in a word, and the factory sample that would make the word true
+    // (part of its name, "*Keys" for any sample of that kind, or several of these with | between).
+    // nullptr: no sample does. No sample is a piano: Felt Piano does not sound like one (see
+    // vouchesForNothing). The keys a sound is called are a keyboard instrument's, so an organ's,
+    // not any sample filed under Keys (a kalimba, a glass hit); one plucked string can be the
+    // plucked string's, but strings, the ensemble, only the string ensemble's.
+    struct Promise { const char* word; const char* sample; };
+
+    const std::vector<Promise>& promises()
+    {
+        static const std::vector<Promise> list {
+            { "piano", nullptr }, { "keys", "Organ" }, { "ep", nullptr }, { "organ", "Organ" }, { "harpsichord", nullptr },
+            { "clav", nullptr }, { "celesta", nullptr }, { "vibraphone", nullptr }, { "xylophone", nullptr }, { "glockenspiel", nullptr },
+            { "marimba", "Marimba" }, { "kalimba", "Kalimba" }, { "accordion", nullptr }, { "harmonica", nullptr },
+            { "guitar", nullptr }, { "banjo", nullptr }, { "sitar", nullptr }, { "ukulele", nullptr }, { "harp", nullptr },
+            { "cello", nullptr }, { "violin", nullptr }, { "viola", nullptr }, { "fiddle", nullptr }, { "orchestra", nullptr },
+            { "orchestral", nullptr }, { "string", "String" }, { "strings", "Analog Strings" }, { "brass", "Brass" }, { "horn", "Brass" },
+            { "trumpet", nullptr }, { "trombone", nullptr }, { "tuba", nullptr }, { "sax", nullptr }, { "saxophone", nullptr }, { "flute", nullptr },
+            { "clarinet", nullptr }, { "oboe", nullptr }, { "bassoon", nullptr }, { "piccolo", nullptr }, { "bagpipe", nullptr },
+            { "kick", "Kick" }, { "snare", "Snare" }, { "tom", "Tom" }, { "cymbal", "Crash" }, { "cowbell", "Cowbell" } };
+        return list;
+    }
+
+    // Factory samples that make no name or category true, though their own names promise an
+    // instrument: listened to, Felt Piano did not sound like a felt piano (31 December 2026).
+    bool vouchesForNothing (const cno::FactorySampleInfo& sample)
+    {
+        return juce::String (sample.name) == "Felt Piano";
+    }
+
+    // The factory samples the oscillators that are switched on play, that can make a name true.
+    std::vector<const cno::FactorySampleInfo*> samplesPlaying (const Patch& patch, const cno::ParamValues& values)
+    {
+        std::vector<const cno::FactorySampleInfo*> playing;
+        for (int o = 0; o < cno::kNumOscs; ++o)
+        {
+            const int type = juce::roundToInt (values[cno::oscParam (o, cno::OscP::Type)]);
+            const juce::String& reference = patch.osc[o].sample;
+            if (values[cno::oscParam (o, cno::OscP::On)] < 0.5f || type == cno::OscType::Wavetable || ! reference.startsWith ("factory:")
+                || values[cno::oscParam (o, cno::OscP::Level)] < 0.05f)                 // (turned down: not heard, as one that only drives FM)
+                continue;
+            if (const int index = cno::findFactorySample (reference.substring (8).toStdString()); index >= 0 && ! vouchesForNothing (cno::factorySampleInfo (index)))
+                playing.push_back (&cno::factorySampleInfo (index));
+        }
+        return playing;
+    }
+
+    bool plays (const std::vector<const cno::FactorySampleInfo*>& playing, const char* sample)
+    {
+        if (sample == nullptr) return false;
+        for (const auto& wanted : juce::StringArray::fromTokens (sample, "|", {}))
+            for (const auto* s : playing)
+                if (wanted.startsWith ("*") ? juce::String (s->category) == wanted.substring (1) : juce::String (s->name).containsIgnoreCase (wanted))
+                    return true;
+        return false;
+    }
+
+    // Words before "keys" that make them the keyboard's: "across the keys", "the higher keys",
+    // "hold two keys".
+    bool keyboardsKeys (const juce::String& before)
+    {
+        static const juce::StringArray words { "the", "any", "every", "all", "both", "few", "several", "many", "more", "other", "different",
+                                               "these", "those", "your", "its", "one", "two", "three", "four", "high", "higher", "highest",
+                                               "low", "lower", "lowest", "upper", "top", "bottom", "black", "white", "same", "neighbouring" };
+        return words.contains (before);
+    }
+
+    // The instrument a text promises that none of the samples playing makes true, or empty. In a
+    // name every word counts. Notes are sentences, where some of these words mean something else:
+    // the keys of the keyboard, a vibrato that kicks in, the resonator's tuned strings, and a drum
+    // that a sound filed under anything but Drums names as another part of the track ("stays out of
+    // the kick's way").
+    juce::String promisedIn (const juce::String& text, const std::vector<const cno::FactorySampleInfo*>& playing,
+                             bool sentences = false, const juce::String& category = {})
+    {
+        static const juce::StringArray drums { "kick", "snare", "tom", "cymbal", "cowbell" };
+        juce::StringArray words;
+        words.addTokens (text.toLowerCase(), " \t\n,.;:!?()[]\"'/-", {});
+        for (int i = 0; i < words.size(); ++i)
+        {
+            const juce::String& w = words[i];
+            const juce::String one = w.length() > 3 && w.endsWithChar ('s') && ! w.endsWith ("ss") ? w.dropLastCharacters (1) : w;   // "horns", "strings"
+            if (sentences)
+            {
+                const juce::String& before = words[i - 1];          // (empty before the first word and after the last)
+                const juce::String& after = words[i + 1];
+                if ((w == "keys" && keyboardsKeys (before)) || ((w == "kick" || w == "kicks") && after == "in")
+                    || ((w == "string" || w == "strings") && before == "tuned") || (category != "Drums" && drums.contains (one)))
+                    continue;
+            }
+            for (const auto& p : promises())
+                if ((w == p.word || one == p.word) && ! plays (playing, p.sample))
+                    return p.word;
+        }
+        return {};
+    }
+}
+
+juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& values, const Patch* before)
+{
+    juce::StringArray problems;
+    const auto playing = samplesPlaying (patch, values);
+    const bool newName = before == nullptr || patch.name != before->name;
+    const bool newNotes = before == nullptr || patch.notes != before->notes;
+    const bool newCategory = before == nullptr || patch.category != before->category;
+
+    if (newName)
+    {
+        if (const juce::String denied = deniedWordIn (patch.name); denied.isNotEmpty())
+            problems.add ("the name \"" + patch.name + "\" uses \"" + denied + "\", the name of a maker, an instrument model or a drum machine: "
+                          "name the sound for what it sounds like instead");
+        else if (const juce::String word = promisedIn (patch.name, playing); word.isNotEmpty())
+            problems.add ("the name \"" + patch.name + "\" promises a real " + word + ", which this synth sound is not: name it for what it "
+                          "sounds like, with no instrument in the name");
+    }
+    if (newNotes)
+    {
+        if (const juce::String denied = deniedWordIn (patch.notes); denied.isNotEmpty())
+            problems.add ("the notes use \"" + denied + "\", the name of a maker, an instrument model or a drum machine: leave it out");
+        else if (const juce::String word = promisedIn (patch.notes, playing, true, patch.category); word.isNotEmpty())
+            problems.add ("the notes compare the sound to a real " + word + ", which it is not: say what it sounds like instead");
+    }
+    if (newCategory)
+    {
+        static const std::map<juce::String, const char*> categories { { "Keys", "*Keys" }, { "Strings", "Analog Strings" }, { "Brass", "Brass" } };
+        const auto it = categories.find (patch.category);
+        const bool organ = patch.category == "Keys" && plays (playing, "Organ");
+        if (it != categories.end() && ! plays (playing, it->second) && ! organ)
+            problems.add ("the category " + patch.category + " is for a sound built on a sample of that instrument, which this synth sound is "
+                          "not: file it under what it does (Pluck, Chords, Lead, Pad or another)");
+    }
     return problems;
 }
 
