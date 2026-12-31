@@ -704,6 +704,66 @@ void scala()
                                                                             : "ARP OCTAVES in 19 equal steps go up an octave",
                 num (cents) + " cents (" + num (first) + " Hz, then " + num (second) + " Hz)");
     }
+
+    // A tuning that leaves out a key that is held (ENG3): the note ends, as if let go, and its
+    // release keeps its pitch. It sounded on, jumped to the key's twelve-step pitch. In Mono, a
+    // key let go no longer falls back to a held key the tuning has left out.
+    {
+        const auto [ok19, t19] = tuningOf (builtInScales()[3].scl, "", error);
+        const auto [okW, tW] = tuningOf (seven, whiteKeys, error);
+        const double sr = 48000.0;
+        const auto sine = [&] (float release, int mode)
+        {
+            auto engine = std::make_unique<Engine>();
+            engine->prepare (sr);
+            engine->setResources (resources ("Sine"));
+            ParamValues p;
+            p[oscParam (0, OscP::UniVoices)] = 1.0f;
+            p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+            p[envParam (0, EnvP::Release)] = release;
+            p[pid::VoiceMode] = (float) mode;
+            p[pid::LimiterOn] = 0.0f;
+            engine->params() = p;
+            engine->reset();
+            return engine;
+        };
+        const int half = (int) (0.5 * sr);
+
+        auto a = sine (0.01f, VoiceMode::Poly);
+        a->setTuning (t19);
+        render (*a, { on (0, 61) }, half);
+        a->setTuning (tW);
+        const Audio a1 = render (*a, {}, half);
+        expect (ok19 && okW && a1.peak ((size_t) (0.2 * sr)) < 1.0e-4f && a->display().activeVoices.load() == 0,
+                "a tuning that leaves out a held key: its note ends", "peak " + num (a1.peak ((size_t) (0.2 * sr))));
+
+        auto b = sine (2.0f, VoiceMode::Poly);
+        b->setTuning (t19);
+        render (*b, { on (0, 61) }, half);
+        b->setTuning (tW);
+        const Audio b1 = render (*b, {}, half);
+        const double want = 440.0 * std::exp2 ((t19.pitch[61] - 69.0) / 12.0);
+        const double got = frequencyOf (b1.l, (size_t) (0.05 * sr), (size_t) (0.45 * sr), sr);
+        expect (std::abs (1200.0 * std::log2 (got / want)) < 2.0 && b1.rms ((size_t) (0.4 * sr)) < 0.9 * b1.rms (0, (size_t) (0.1 * sr)),
+                "... and as it dies away it keeps the pitch it had", num (got) + " Hz, it had " + num (want) + " Hz");
+
+        auto c = sine (0.01f, VoiceMode::Mono);
+        render (*c, { on (0, 61), on (100, 64) }, half);
+        c->setTuning (tW);
+        render (*c, {}, half);
+        const Audio c1 = render (*c, { off (0, 64) }, half);
+        expect (c1.peak ((size_t) (0.2 * sr)) < 1.0e-4f, "Mono: a key let go does not fall back to a held key the tuning leaves out",
+                "peak " + num (c1.peak ((size_t) (0.2 * sr))));
+
+        auto d = sine (0.01f, VoiceMode::Mono);
+        render (*d, { on (0, 64), on (100, 61) }, half);
+        d->setTuning (tW);
+        const Audio d1 = render (*d, {}, half);
+        const double e4 = 440.0 * std::exp2 ((tW.pitch[64] - 69.0) / 12.0);
+        const double heard = frequencyOf (d1.l, (size_t) (0.2 * sr), (size_t) (0.45 * sr), sr);
+        expect (std::abs (1200.0 * std::log2 (heard / e4)) < 2.0, "Mono: a tuning that leaves out the key playing moves the note to the held key it plays",
+                num (heard) + " Hz, the held key is " + num (e4) + " Hz");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

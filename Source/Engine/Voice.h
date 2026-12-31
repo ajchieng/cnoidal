@@ -46,6 +46,7 @@ struct VoiceContext
     int64_t  seqNoteStep = 0;               // step the note about to start holds in Per Note mode
     const Resources* res = nullptr;
     const float* tuning = nullptr;          // [128] pitch of every key, in MIDI note numbers
+    const bool*  silent = nullptr;          // [128] keys the tuning leaves out (their pitch is only a placeholder)
 
     float bpm = 120.0f;
     float macro[kNumMacros] {};

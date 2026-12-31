@@ -34,6 +34,7 @@ Engine::Engine()
     for (int q = 0; q < kNumSeqs; ++q)
         ctx.seqFixedSeed[q] = kSeqSeed + (uint32_t) (q + 1) * 7919u;
     ctx.tuning = tuning.pitch;
+    ctx.silent = tuning.silent;
     ctx.global = &global;
     ctx.channel = channel;
 
@@ -186,7 +187,26 @@ void Engine::pullSharedState() noexcept
     }
     shapeBox.fetch (shapes);
     rackBox.fetch (fxRack);
-    tuningBox.fetch (tuning);
+    if (tuningBox.fetch (tuning))
+    {
+        // A key the new tuning leaves out plays nothing, so a note held on one ends, as if let go
+        // (it sounded on, at the key's twelve-step pitch); in Mono or Legato it moves to the newest
+        // key still held that the tuning plays, as it does when a key is let go. The rest go on in
+        // the new tuning.
+        Voice* mono = toInt (baseValue[pid::VoiceMode]) != VoiceMode::Poly ? currentMonoVoice() : nullptr;
+        for (auto& v : voices)
+        {
+            if (! v.isActive() || v.isReleased() || ! tuning.silent[clampi (v.note(), 0, 127)]) continue;
+            const int k = &v == mono && v.isHeld() ? monoFallBack() : -1;
+            if (k >= 0)
+            {
+                v.changeNote (ctx, monoStack[k].note, monoStack[k].velocity, monoStack[k].channel, false, baseValue[pid::GlideTime]);
+                lastPitch = tuning.pitch[monoStack[k].note];
+            }
+            else
+                v.release();
+        }
+    }
 
     // New wavetables or samples: every sounding voice must let go of its pointers into the old
     // set before another thread may free it, so run a control tick before anything is rendered.
@@ -429,6 +449,15 @@ Voice* Engine::currentMonoVoice() noexcept
     return (v.isActive() && ! v.isKilling()) ? &v : nullptr;
 }
 
+// The newest key in the mono stack that the tuning plays, or -1.
+int Engine::monoFallBack() const noexcept
+{
+    int k = monoCount - 1;
+    while (k >= 0 && tuning.silent[monoStack[k].note])
+        --k;
+    return k;
+}
+
 Voice* Engine::allocateVoice() noexcept
 {
     for (auto& v : voices)
@@ -576,9 +605,10 @@ void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
         if (v == nullptr || v->note() != note || v->isReleased())
             return;
 
-        if (monoCount > 0)
+        const int fallBack = monoFallBack();                      // fall back to the key still held
+        if (fallBack >= 0)
         {
-            const MonoKey& k = monoStack[monoCount - 1];          // fall back to the key still held
+            const MonoKey& k = monoStack[fallBack];
             v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime]);
             lastPitch = tuning.pitch[k.note];
         }

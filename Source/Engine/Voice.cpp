@@ -246,7 +246,10 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
     }
 
     // ---- glide ----
-    targetPitch = ctx.tuning[noteNumber];
+    // (A key a new tuning has left out keeps the pitch it had: what the table holds for it is only
+    // a placeholder, its twelve-step pitch, which a note ending there used to jump to.)
+    if (ctx.silent == nullptr || ! ctx.silent[noteNumber])
+        targetPitch = ctx.tuning[noteNumber];
     if (glideRate > 0.0f)
     {
         const float step = glideRate * dt;

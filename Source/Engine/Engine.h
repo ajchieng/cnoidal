@@ -201,6 +201,7 @@ private:
     void noteOff (int channel, int note, bool pedalHolds = true) noexcept;
     void releaseAll (bool immediately) noexcept;
     Voice* currentMonoVoice() noexcept;
+    int    monoFallBack() const noexcept;
     Voice* allocateVoice() noexcept;
     void updateDisplay (int numSamples) noexcept;
 

@@ -710,7 +710,7 @@ the usual twelve equal steps.
 Like the MPE settings, the tuning belongs to what you are playing rather than to a sound: it
 stays as it is while you change presets, both sides of [A/B](#ab-compare) play in it, and it is
 saved with the project, not with presets. Choosing a tuning is not a step of undo. TUNE and
-TRANSPOSE still move every key, and pitch bend and glide work as before. A file that cannot be
+TRANSPOSE still move every key, and pitch bend and glide work as before. Notes held while the tuning changes move to their new pitch; one on a key the new tuning leaves out ends, as if let go. A file that cannot be
 read is refused with a note saying why, and the tuning stays as it was. MTS-ESP is not
 supported.
 
