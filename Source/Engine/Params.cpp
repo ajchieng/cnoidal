@@ -331,7 +331,7 @@ std::vector<ParamInfo> buildTable()
     b.I (pid::Transpose,    "transpose",     "Transpose",     "TRANSPOSE", "Master", -24, 24, 0, PUnit::Semis, A);
     b.I (pid::PolyVoices,   "poly_voices",   "Polyphony",     "VOICES", "Voice", 1, kMaxVoices, 16, PUnit::Voices, 0);
     b.C (pid::VoiceMode,    "voice_mode",    "Voice Mode",    "MODE",   "Voice", { "Poly", "Mono", "Legato" }, 0, A);
-    b.F (pid::GlideTime,    "glide_time",    "Glide Time",    "GLIDE",  "Voice", 0.0f, 5.0f, 0.0f, PMap::Pow3, PUnit::Seconds, A);
+    b.F (pid::GlideTime,    "glide_time",    "Glide Time",    "GLIDE",  "Voice", 0.0f, 5.0f, 0.0f, PMap::Pow3, PUnit::Seconds, AV);
     b.B (pid::GlideLegato,  "glide_legato",  "Glide Legato Only", "LEGATO", "Voice", false, A);
     b.I (pid::BendUp,       "bend_up",       "Bend Range Up",   "BEND UP",   "Voice", 0, 48, 2, PUnit::Semis, 0);
     b.I (pid::BendDown,     "bend_down",     "Bend Range Down", "BEND DOWN", "Voice", 0, 48, 2, PUnit::Semis, 0);

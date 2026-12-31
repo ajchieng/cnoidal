@@ -48,6 +48,11 @@ app.
   a drag, the wheel, or a double-click to type one. Synced LFOs, sequencers, the arpeggiator
   and the delay follow it, and it is saved with the session. A plug-in still follows its host,
   and shows no TEMPO.
+- **GLIDE can be modulated.** Drag a macro, the wheel, velocity or any other source onto GLIDE
+  to lengthen or shorten a slide, or to start one with GLIDE at 0 (a route taking it to 0 stops
+  the slide). Each note reads its own GLIDE as it slides, so a slide speeds up or slows down
+  when GLIDE moves. A sound with no route to GLIDE slides exactly as before. ASK can now route
+  to it too.
 - Checked by the tests: engine tests for reading Scala files (cents, ratios, comments, Windows
   line ends, what is refused), the pitch of every key, keys a mapping leaves silent and the
   pitch a tuned key plays at; processor tests for A/B (switching, undo and redo across sides,

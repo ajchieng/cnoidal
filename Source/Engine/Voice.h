@@ -65,10 +65,13 @@ public:
     void prepare (float engineRate, float* combMemory, int combSize, int oversample = 1) noexcept;
     void reset() noexcept;                                   // silent immediately
 
-    // glideFromPitch < 0 starts on pitch.
+    // glideFromPitch < 0 starts on pitch; otherwise the voice slides from there over its GLIDE time,
+    // read every tick from its own modulated values, so a route can lengthen, shorten or stop a
+    // slide. glideRouted: a route reaches GLIDE, so the first tick waits for this voice's own value.
     void start (const VoiceContext& ctx, int note, float velocity, int channel, float glideFromPitch,
-                float glideSeconds, uint32_t seed, uint64_t age) noexcept;
-    void changeNote (const VoiceContext& ctx, int note, float velocity, int channel, bool retrigger, float glideSeconds) noexcept;
+                bool glideRouted, uint32_t seed, uint64_t age) noexcept;
+    // glide: slide to the new note (over the voice's GLIDE time) rather than jump.
+    void changeNote (const VoiceContext& ctx, int note, float velocity, int channel, bool retrigger, bool glide) noexcept;
     void release() noexcept;
     void sustain() noexcept             { held = false; pedal = true; }
     void kill() noexcept                { killing = true; }
@@ -112,7 +115,9 @@ private:
     uint64_t startAge = 0;
     float velocity = 1.0f, random = 0.0f, polyPressure = 0.0f;
     float noteBend = 0.0f, pressure = 0.0f, slide = 0.0f;
-    float glidePitch = 60.0f, targetPitch = 60.0f, glideRate = 0.0f, pitchNow = 60.0f;
+    // glideSpan: the whole slide in semitones (0 when not sliding), covered in GLIDE seconds
+    float glidePitch = 60.0f, targetPitch = 60.0f, glideSpan = 0.0f, pitchNow = 60.0f;
+    bool  glideWait = false;                             // a new voice's slide waits for its own modulated GLIDE
     float killGain = 1.0f;
     float engineRate = 96000.0f;
     Rng rng;
@@ -122,6 +127,7 @@ private:
     SeqState seq[kNumSeqs];
     int64_t  noteStep = 0;
     void triggerSeqs (const VoiceContext& ctx, bool all) noexcept;
+    void stepGlide (float seconds, float dt) noexcept;
     ModSources src;
     float val[kNumParams];
 

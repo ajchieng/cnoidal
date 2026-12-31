@@ -223,6 +223,7 @@ private:
     std::atomic<float> tail { 0.0f };
 
     ModPlan   voicePlan, globalPlan;
+    bool      glideRouted = false;           // a route reaches GLIDE: notes may slide even with GLIDE at 0
     LfoShapes shapes;
     FxRack    fxRack;
     int       fxHeld = 0;                    // the keys the effects follow (FxContext), taken where each tick begins

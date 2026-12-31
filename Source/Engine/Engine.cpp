@@ -141,6 +141,9 @@ void Engine::pullSharedState() noexcept
     {
         voicePlan.build (m, kModVoice);
         globalPlan.build (m, kModGlobal);
+        glideRouted = false;
+        for (int d = 0; d < voicePlan.numDests; ++d)
+            if (voicePlan.dests[d] == pid::GlideTime) glideRouted = true;
         for (int i = 0; i < numShown; ++i)
             disp.modNorm[shownDests[i]].store (-1.0f, std::memory_order_relaxed);
         numShown = 0;
@@ -431,7 +434,8 @@ void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
         return;                                         // a key the tuning's keyboard mapping leaves out
     prepareSeqNote (fromArp);
     const int mode = toInt (baseValue[pid::VoiceMode]);
-    const float glide = baseValue[pid::GlideTime];
+    // a voice slides over its own GLIDE, which a route can raise from 0: so with a route, any note may
+    const bool glide = baseValue[pid::GlideTime] > 0.0005f || glideRouted;
     const bool glideLegatoOnly = isOn (baseValue[pid::GlideLegato]);
     const bool overlapping = numHeld > 0;
     {
@@ -462,7 +466,7 @@ void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
         {
             const bool legato = overlapping && (v->isHeld() || v->isSustained());
             const bool retrigger = mode == VoiceMode::Mono || ! legato;
-            v->changeNote (ctx, note, velocity, ch, retrigger, (glideLegatoOnly && ! legato) ? 0.0f : glide);
+            v->changeNote (ctx, note, velocity, ch, retrigger, glide && ! (glideLegatoOnly && ! legato));
             lastPitch = tuning.pitch[note];
             return;
         }
@@ -498,8 +502,8 @@ void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
     }
 
     Voice* v = allocateVoice();
-    const float from = (glide > 0.0005f && lastPitch >= 0.0f && ! (glideLegatoOnly && ! overlapping)) ? lastPitch : -1.0f;
-    v->start (ctx, note, velocity, ch, from, glide, rng.nextU32(), ++ageCounter);
+    const float from = (glide && lastPitch >= 0.0f && ! (glideLegatoOnly && ! overlapping)) ? lastPitch : -1.0f;
+    v->start (ctx, note, velocity, ch, from, glideRouted, rng.nextU32(), ++ageCounter);
     v->control (ctx, std::max (1, tickLeft) * os);
     lastPitch = tuning.pitch[note];
     if (mode != VoiceMode::Poly)
@@ -534,7 +538,7 @@ void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
         if (monoCount > 0)
         {
             const MonoKey& k = monoStack[monoCount - 1];          // fall back to the key still held
-            v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime]);
+            v->changeNote (ctx, k.note, k.velocity, k.channel, false, baseValue[pid::GlideTime] > 0.0005f || glideRouted);
             lastPitch = tuning.pitch[k.note];
         }
         else if (sustain) v->sustain();

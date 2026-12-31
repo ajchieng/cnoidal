@@ -684,7 +684,7 @@ In the Play row at the bottom left:
 | --- | --- |
 | MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes |
 | VOICES | The most notes that can sound at once in Poly mode, 1 to 32. When more are played, a note that is already dying away makes room, or else the oldest one |
-| GLIDE | Time to slide from one note's pitch to the next |
+| GLIDE | Time to slide from one note's pitch to the next. It can be modulated like any other fader, so a macro, the wheel or velocity can lengthen or shorten a slide, or start one with GLIDE at 0 |
 | LEGATO | Glide only between overlapping notes |
 | BEND -, BEND + | Pitch bend range down and up, in semitones |
 | OCTAVE | Moves the on-screen keyboard down or up by an octave, from -3 to +3. It changes only the keys you click, not the sound or notes from MIDI, and is saved with the project |

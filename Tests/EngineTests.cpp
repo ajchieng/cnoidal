@@ -1470,6 +1470,71 @@ void macros()
     engine->setModMatrix (ModMatrix());
 }
 
+// GLIDE can be modulated, so a macro (or the wheel, velocity ...) can lengthen, shorten or stop a
+// slide, even from GLIDE at 0; with no route a slide takes GLIDE as it always did.
+void glideModulation()
+{
+    const double sr = 48000.0;
+    auto engine = std::make_unique<Engine>();
+    engine->prepare (sr);
+    engine->setResources (resources ("Sine"));
+    const float shortGlide = std::cbrt (0.2f / 5.0f);              // (GLIDE runs 0 to 5 s on a cube: 0.2 s)
+
+    // Average pitch, in semitones above note 72, over the 5 to 100 ms after note 84 begins, when
+    // 84 follows 72 (held over it, or let go before it), with M1 at `macro` routed by `amount`
+    const auto slid = [&] (int mode, bool overlap, float glide, float macro, float amount, double from = 0.005, double to = 0.1)
+    {
+        ParamValues p;
+        p[oscParam (0, OscP::UniVoices)] = 1.0f;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[envParam (0, EnvP::Release)] = 0.005f;
+        p[pid::VoiceMode] = (float) mode;
+        p[pid::GlideTime] = glide;
+        p[pid::Macro1] = macro;
+        engine->params() = p;
+        ModMatrix m;
+        if (amount != 0.0f) m.add (ModSrc::Macro1, pid::GlideTime, amount, false);
+        engine->setModMatrix (m);
+        engine->reset();
+        const int at = (int) (0.2 * sr);
+        std::vector<Event> events { on (0, 72), on (at, 84) };
+        if (! overlap) events.push_back (off (at - (int) (0.05 * sr), 72));
+        const Audio a = render (*engine, events, at + (int) (0.4 * sr));
+        const double hz = frequencyOf (a.l, (size_t) (at + from * sr), (size_t) (at + to * sr), sr);
+        return 12.0 * std::log2 (hz / (440.0 * std::exp2 ((72 - 69) / 12.0)));
+    };
+    const auto st = [] (double v) { return num (v) + " st"; };
+
+    for (int mode : { (int) VoiceMode::Legato, (int) VoiceMode::Poly })
+    {
+        const bool legato = mode == VoiceMode::Legato;
+        const std::string how = legato ? "legato, held over" : "poly, a new note";
+        const double zero = slid (mode, legato, 0.0f, 0.0f, shortGlide),
+                     half = slid (mode, legato, 0.0f, 0.5f, shortGlide),
+                     full = slid (mode, legato, 0.0f, 1.0f, shortGlide);
+        expect (zero > 11.8, "with GLIDE at 0 and the macro routed to it at 0, the note jumps", how + ": " + st (zero));
+        expect (full < 8.0, "the macro raises GLIDE from 0: the note slides", how + ": " + st (full));
+        expect (full < half - 1.0 && half < zero - 0.5, "the further the macro, the longer the slide",
+                how + ": " + st (zero) + " at 0, " + st (half) + " at 0.5, " + st (full) + " at 1");
+    }
+
+    const double kept = slid (VoiceMode::Legato, true, 0.2f, 0.0f, -1.0f),
+                 stopped = slid (VoiceMode::Legato, true, 0.2f, 1.0f, -1.0f);
+    expect (kept < 8.0 && stopped > 11.8, "a route taking GLIDE down to 0 stops the slide",
+            st (kept) + " with the macro at 0, " + st (stopped) + " at 1");
+
+    // no route: GLIDE 0.2 s still means 0.2 s, in poly and legato
+    for (int mode : { (int) VoiceMode::Legato, (int) VoiceMode::Poly })
+    {
+        const bool legato = mode == VoiceMode::Legato;
+        const double during = slid (mode, legato, 0.2f, 0.0f, 0.0f),
+                     after = slid (mode, legato, 0.2f, 0.0f, 0.0f, 0.21, 0.35);
+        expect (during < 8.0 && std::abs (after - 12.0) < 0.05, "with no route a slide takes GLIDE, as before",
+                std::string (legato ? "legato" : "poly") + ": " + st (during) + " in the first 100 ms, " + st (after) + " after 210 ms");
+    }
+    engine->setModMatrix (ModMatrix());
+}
+
 // After a prepare or a reset (a bounce, the host's Reset, the end of a bypass) an effect that is on
 // is on from the first sample: the first note sounds like every later one. Every effect used to
 // fade in over the first 15 ms.
@@ -2294,6 +2359,7 @@ int main (int argc, char** argv)
     granularDensity();
     sequencers();
     macros();
+    glideModulation();
     effectsFromTheStart();
     rack();
     newEffects();

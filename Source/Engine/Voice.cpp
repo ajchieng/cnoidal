@@ -41,7 +41,7 @@ void Voice::reset() noexcept
 
 // ---------------------------------------------------------------------------------------------
 void Voice::start (const VoiceContext& ctx, int note, float vel, int channel, float glideFromPitch,
-                   float glideSeconds, uint32_t seed, uint64_t age) noexcept
+                   bool glideRouted, uint32_t seed, uint64_t age) noexcept
 {
     noteNumber = clampi (note, 0, 127);
     midiChannel = channel & 15;
@@ -60,15 +60,17 @@ void Voice::start (const VoiceContext& ctx, int note, float vel, int channel, fl
     std::memcpy (val, ctx.baseValue, sizeof (val));
 
     targetPitch = ctx.tuning[noteNumber];
-    if (glideFromPitch >= 0.0f && glideSeconds > 0.0005f && std::abs (glideFromPitch - targetPitch) > 0.001f)
+    if (glideFromPitch >= 0.0f && std::abs (glideFromPitch - targetPitch) > 0.001f)
     {
         glidePitch = glideFromPitch;
-        glideRate = std::abs (targetPitch - glideFromPitch) / glideSeconds;
+        glideSpan = std::abs (targetPitch - glideFromPitch);
+        glideWait = glideRouted;                         // (with no route the base GLIDE in val is the voice's own)
     }
     else
     {
         glidePitch = targetPitch;
-        glideRate = 0.0f;
+        glideSpan = 0.0f;
+        glideWait = false;
     }
     pitchNow = glidePitch;
 
@@ -94,7 +96,7 @@ void Voice::start (const VoiceContext& ctx, int note, float vel, int channel, fl
     active = true;
 }
 
-void Voice::changeNote (const VoiceContext& ctx, int note, float vel, int channel, bool retrigger, float glideSeconds) noexcept
+void Voice::changeNote (const VoiceContext& ctx, int note, float vel, int channel, bool retrigger, bool glide) noexcept
 {
     noteNumber = clampi (note, 0, 127);
     midiChannel = channel & 15;
@@ -102,12 +104,13 @@ void Voice::changeNote (const VoiceContext& ctx, int note, float vel, int channe
     held = true; pedal = false;
     endAfterRender = false;
 
-    if (glideSeconds > 0.0005f && std::abs (targetPitch - glidePitch) > 0.001f)
-        glideRate = std::abs (targetPitch - glidePitch) / glideSeconds;
+    // (a sounding voice's val already holds its own modulated GLIDE: no wait)
+    if (glide && val[pid::GlideTime] > 0.0005f && std::abs (targetPitch - glidePitch) > 0.001f)
+        glideSpan = std::abs (targetPitch - glidePitch);
     else
     {
         glidePitch = targetPitch;
-        glideRate = 0.0f;
+        glideSpan = 0.0f;
     }
 
     if (retrigger)
@@ -158,6 +161,23 @@ float Voice::oscDisplayPos (int o) const noexcept
 }
 
 // ---------------------------------------------------------------------------------------------
+// One tick of a slide: the whole span in `seconds`, so a slide whose GLIDE is modulated speeds up
+// or slows down, and stops at once when GLIDE falls to 0.
+void Voice::stepGlide (float seconds, float dt) noexcept
+{
+    if (glideSpan > 0.0f && seconds > 0.0005f)
+    {
+        const float step = (glideSpan / seconds) * dt;
+        if (std::abs (targetPitch - glidePitch) <= step) { glidePitch = targetPitch; glideSpan = 0.0f; }
+        else glidePitch += targetPitch > glidePitch ? step : -step;
+    }
+    else
+    {
+        glidePitch = targetPitch;
+        glideSpan = 0.0f;
+    }
+}
+
 void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
 {
     if (! active)
@@ -246,14 +266,11 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
     }
 
     // ---- glide ----
+    // over GLIDE as this voice had it last tick (it can be modulated), or, on a new voice's first
+    // tick with a route to GLIDE, once this tick's own value is known below
     targetPitch = ctx.tuning[noteNumber];
-    if (glideRate > 0.0f)
-    {
-        const float step = glideRate * dt;
-        if (std::abs (targetPitch - glidePitch) <= step) { glidePitch = targetPitch; glideRate = 0.0f; }
-        else glidePitch += targetPitch > glidePitch ? step : -step;
-    }
-    else glidePitch = targetPitch;
+    if (! glideWait)
+        stepGlide (val[pid::GlideTime], dt);
 
     for (int m = 0; m < kNumMacros; ++m) src.set (ModSrc::Macro1 + m, ctx.macro[m]);
     src.set (ModSrc::Velocity, velocity);
@@ -267,6 +284,11 @@ void Voice::control (const VoiceContext& ctx, int samplesUntilNextTick) noexcept
     // ---- this voice's parameter values ----
     std::memcpy (val, bv, sizeof (val));
     ctx.plan->apply (src, ctx.baseNorm, ctx.info, val);
+    if (glideWait)
+    {
+        glideWait = false;
+        stepGlide (val[pid::GlideTime], dt);
+    }
 
     const float pitch = glidePitch + ctx.bendSemis + noteBend * ctx.mpeBendSemis
                       + val[pid::MasterTune] * 0.01f + val[pid::Transpose];
