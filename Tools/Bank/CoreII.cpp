@@ -624,7 +624,7 @@ void addCoreII (Bank& b)
         .macro (2, "DEPTH").mod (M::Macro3, cut (0), -oct (2.0f))
         .tags ({ "experimental", "organic", "sample", "granular", "mod-wheel" });
 
-    b.add ("FX", "Glitch Burst", "Hold a key: bitwise and stepped digital waves, flipped and scrambled by a random step every thirty-second, over digital noise. M1 scramble rate, M2 flip, M3 crush.")
+    b.add ("FX", "Glitch Burst", "Hold a key: bitwise and stepped digital waves, flipped and scrambled by a random step every thirty-second, over digital noise, now and then caught repeating a sixteenth. M1 scramble rate, M2 flip, M3 crush, M4 stutter.")
         .wave (A, "Bitwise").warp (A, WarpMode::Flip, 0.3f)
         .wave (B, "Data Steps", 0.5f, 0.5f).tune (B, 1)
         .noise (NoiseType::Digital, 0.15f)
@@ -632,10 +632,12 @@ void addCoreII (Bank& b)
         .mod (M::Lfo1, pos (A), 0.5f).mod (M::Lfo1, pos (B), 0.5f).mod (M::Lfo1, warpOf (A), 0.3f)
         .env (0, 0.001f, 1.0f, 1.0f, 0.1f)
         .dist (DistType::Downsample, 0.3f, 0.6f)
+        .stutter (Sixteenth, 0.5f, 4, 0.2f, 0.25f)
         .delay (Sixteenth, 0.4f, 0.2f)
         .macro (0, "RATE").mod (M::Macro1, lfoRate (0), rateX2 * 2.0f)
         .macro (1, "FLIP").mod (M::Macro2, warpOf (A), 0.5f)
         .macro (2, "CRUSH").mod (M::Macro3, pid::DistDrive, 0.5f)
+        .macro (3, "STUTTER").mod (M::Macro4, pid::StutChance, 0.45f)
         .tags ({ "glitchy", "digital", "experimental", "warp", "wavetable" });
 
     // =========================================================================================

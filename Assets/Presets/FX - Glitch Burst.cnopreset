@@ -3,7 +3,7 @@
   "name": "Glitch Burst",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Hold a key: bitwise and stepped digital waves, flipped and scrambled by a random step every thirty-second, over digital noise. M1 scramble rate, M2 flip, M3 crush.",
+  "notes": "Hold a key: bitwise and stepped digital waves, flipped and scrambled by a random step every thirty-second, over digital noise, now and then caught repeating a sixteenth. M1 scramble rate, M2 flip, M3 crush, M4 stutter.",
   "pack": "Core II",
   "tags": [
     "glitchy",
@@ -432,12 +432,12 @@
     "grain_fb": 0.3,
     "grain_freeze": false,
     "grain_mix": 0.4,
-    "stut_on": false,
+    "stut_on": true,
     "stut_div": "1/16",
     "stut_chance": 0.5,
     "stut_repeats": 4,
-    "stut_decay": 0.0,
-    "stut_pitch": 0.0,
+    "stut_decay": 0.2,
+    "stut_pitch": 0.25,
     "stut_mix": 1.0,
     "reso_on": false,
     "reso_follow": "Keys",
@@ -486,6 +486,11 @@
       "src": "macro3",
       "dst": "dist_drive",
       "amt": 0.5
+    },
+    {
+      "src": "macro4",
+      "dst": "stut_chance",
+      "amt": 0.45
     }
   ],
   "lfo": [
@@ -558,10 +563,10 @@
     "filter",
     "chorus",
     "phaser",
+    "stutter",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",
@@ -594,7 +599,7 @@
     "RATE",
     "FLIP",
     "CRUSH",
-    "MACRO 4",
+    "STUTTER",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

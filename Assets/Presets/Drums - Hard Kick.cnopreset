@@ -3,7 +3,7 @@
   "name": "Hard Kick",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled kick clipped hard, short and loud, for drill and hard trap. Every key plays the same drum. Hard hits are driven harder. M1 drive, M2 length, M3 tone, M4 room.",
+  "notes": "The sampled kick clipped hard, short and loud, its click sharpened again after the clipping, for drill and hard trap. Every key plays the same drum. Hard hits are driven harder. M1 drive, M2 length, M3 tone, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "punchy",
@@ -13,7 +13,7 @@
     "velocity"
   ],
   "params": {
-    "master_volume": 1.4,
+    "master_volume": -2.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -394,10 +394,10 @@
     "lofi_crackle": 0.2,
     "lofi_tone": 0.6,
     "lofi_mix": 1.0,
-    "trans_on": false,
-    "trans_attack": 0.0,
-    "trans_sustain": 0.0,
-    "trans_speed": 0.5,
+    "trans_on": true,
+    "trans_attack": 0.6,
+    "trans_sustain": -0.2,
+    "trans_speed": 0.4,
     "trans_out": 0.0,
     "trans_mix": 1.0,
     "shift_on": false,
@@ -468,6 +468,11 @@
       "src": "macro2",
       "dst": "env1_decay",
       "amt": 0.2
+    },
+    {
+      "src": "macro2",
+      "dst": "trans_sustain",
+      "amt": 0.25
     },
     {
       "src": "macro3",
@@ -557,13 +562,13 @@
   ],
   "rack": [
     "distortion",
+    "transient",
     "filter",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

@@ -48,7 +48,7 @@ void addSynthSounds (Bank& b)
         .macro (0, "HARMONICS").mod (M::Macro1, pos (A), 0.6f)
         .macro (1, "DRIVE").mod (M::Macro2, pid::DistDrive, 0.5f);
 
-    b.add ("Bass", "Reese Engine", "Dark, slowly beating detuned saws. M1 opens the filter, M2 widens the detune, M3 adds a phaser.")
+    b.add ("Bass", "Reese Engine", "Dark, slowly beating detuned saws, spread wide above and kept mono below 140 Hz. M1 opens the filter, M2 widens the detune, M3 adds a phaser.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.32f, 0.8f, 0.25f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, 0, 0, -12.0f).unison (B, 3, 0.36f, 0.8f, 0.25f)       // narrow: a bass holds up in mono
         .sub (SubShape::Sine, 0, 0.6f)
@@ -58,6 +58,7 @@ void addSynthSounds (Bank& b)
         .mono (0.06f)
         .dist (DistType::SoftClip, 0.3f, 0.7f)
         .phaser (0.0f, 0.15f, 0.7f, 600.0f, 0.5f)
+        .stereo (1.4f, 140.0f)
         .macro (0, "CUTOFF").mod (M::Macro1, cut (0), oct (3.5f))
         .macro (1, "DETUNE").mod (M::Macro2, detuneOf (A), 0.3f).mod (M::Macro2, detuneOf (B), 0.3f)
         .macro (2, "PHASER").mod (M::Macro3, pid::PhaserMix, 0.5f);
@@ -447,14 +448,14 @@ void addSynthSounds (Bank& b)
         .macro (1, "ECHO").mod (M::Macro2, pid::DelayMix, 0.3f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Pluck", "Glass Pluck", "A struck-glass pluck with a shimmering tail. M1 changes the glass, M2 echo, M3 space.")
+    b.add ("Pluck", "Glass Pluck", "A struck-glass pluck with a shimmering tail that breaks into grains an octave up. M1 changes the glass, M2 echo, M3 space.")
         .wave (A, "Glass", 0.35f)
         .sample (B, "Glass Hit", 0.6f)
         .env (1, 0.001f, 0.5f, 0.0f, 0.4f).mod (M::Env2, pos (A), 0.4f)
         .env (0, 0.001f, 1.4f, 0.0f, 0.8f)
-        .chorus (0.3f).delay (Quarter, 0.35f, 0.2f).reverb (0.32f, 3.2f)
+        .chorus (0.3f).grains (300.0f, 70.0f, 14.0f, 12.0f, 0.5f, 0.35f, 0.2f).delay (Quarter, 0.35f, 0.2f).reverb (0.32f, 3.2f)
         .macro (0, "GLASS").mod (M::Macro1, pos (A), 0.3f)
-        .macro (1, "ECHO").mod (M::Macro2, pid::DelayMix, 0.3f)
+        .macro (1, "ECHO").mod (M::Macro2, pid::DelayMix, 0.3f).mod (M::Macro2, pid::GrainMix, 0.25f)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
     b.add ("Pluck", "Sync Pluck", "A hard-sync pluck with a vocal, zippy attack. M1 sync depth, M2 decay, M3 echo.")
@@ -534,10 +535,10 @@ void addSynthSounds (Bank& b)
         .mod (M::Velocity, pos (A), 0.3f)
         .env (0, 0.001f, 2.8f, 0.0f, 0.35f).envShape (0, 0.0f, -0.35f, -0.45f)
         .velocity (0.7f)
-        .lfoHz (0, LfoShape::sine(), 4.2f, LfoMode::Free).modBi (M::Lfo1, pid::VoicePan, 0.6f, M::Macro2)
+        .tremoloHz (4.2f, 0.0f, 0.15f, 1.0f)                        // the two sides in turn: a stereo tremolo
         .chorus (0.0f, 0.5f, 0.4f).reverb (0.16f, 1.6f)
         .macro (0, "BARK").mod (M::Macro1, pos (A), 0.3f)
-        .macro (1, "TREMOLO", 0.4f)
+        .macro (1, "TREMOLO", 0.4f).mod (M::Macro2, pid::TremDepth, 1.0f)
         .macro (2, "CHORUS", 0.5f).mod (M::Macro3, pid::ChorusMix, 0.6f)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.4f);
 
@@ -555,17 +556,17 @@ void addSynthSounds (Bank& b)
         .macro (1, "CHORUS").mod (M::Macro2, pid::ChorusMix, 0.4f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f);
 
-    b.add ("Chords", "Spinning Chords", "Steady, buzzing chords with a percussive click on the third harmonic and a chorus that spins like a rotating speaker. M1 spins it fast, M2 adds upper harmonics, M3 click, M4 drive.")
+    b.add ("Chords", "Spinning Chords", "Steady, buzzing chords with a percussive click on the third harmonic, through a rotating speaker turning slowly: switch the Rotary's SPEED to Fast for the quick spin. M1 swirl, M2 adds upper harmonics, M3 click, M4 drive.")
         .wave (A, "Organ", 0.4f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 7)
         .env (1, 0.0f, 0.18f, 0.0f, 0.1f).modUni (M::Env2, level (B), 0.7f, M::Macro3)
         .env (0, 0.003f, 0.1f, 1.0f, 0.05f)
         .velocity (0.0f)
-        .dist (DistType::Tube, 0.15f, 0.5f).chorus (0.5f, 0.8f, 0.35f, 6.0f).reverb (0.14f, 1.4f)
-        .macro (0, "SPIN").mod (M::Macro1, pid::ChorusRate, 0.337f)
+        .dist (DistType::Tube, 0.15f, 0.5f).rotary (RotSpeed::Slow, 0.55f, 0.5f, 0.1f, 1.2f).reverb (0.14f, 1.4f)
+        .macro (0, "SWIRL").mod (M::Macro1, pid::RotDepth, 0.4f)
         .macro (1, "UPPER").mod (M::Macro2, pos (A), 0.5f)
         .macro (2, "CLICK", 0.6f)
-        .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.5f);
+        .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.5f).mod (M::Macro4, pid::RotDrive, 0.4f);
 
     b.add ("Pluck", "Funk Quack", "A funky, nasal pulse through a band-pass, for riffs and comping. Play harder for more quack. M1 wah, M2 phaser, M3 mute.")
         .wave (A, "Pulse Width", 0.7f).phase (A, 0.0f, 0.0f)

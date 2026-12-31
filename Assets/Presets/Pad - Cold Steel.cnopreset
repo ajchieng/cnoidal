@@ -3,9 +3,9 @@
   "name": "Cold Steel",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "Bowed metal with a ring-modulated edge: tense and cinematic. M1 edge, M2 flanger, M3 space.",
+  "notes": "Bowed metal with a ring-modulated edge, slowly spiralling through a frequency shifter: tense and cinematic. M1 edge, M2 flanger, M3 space.",
   "params": {
-    "master_volume": 5.7,
+    "master_volume": 5.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -392,12 +392,12 @@
     "trans_speed": 0.5,
     "trans_out": 0.0,
     "trans_mix": 1.0,
-    "shift_on": false,
+    "shift_on": true,
     "shift_mode": "Shift",
-    "shift_freq": 0.0,
-    "shift_fb": 0.0,
-    "shift_stereo": 0.0,
-    "shift_mix": 0.5,
+    "shift_freq": 3.0,
+    "shift_fb": 0.45,
+    "shift_stereo": 0.6,
+    "shift_mix": 0.25,
     "pitch_on": false,
     "pitch_semis": 12,
     "pitch_fine": 0.0,
@@ -460,6 +460,11 @@
     {
       "src": "macro1",
       "dst": "oscB_pos",
+      "amt": 0.3
+    },
+    {
+      "src": "macro1",
+      "dst": "shift_mix",
       "amt": 0.3
     },
     {
@@ -546,12 +551,12 @@
   "rack": [
     "distortion",
     "filter",
+    "shifter",
     "chorus",
     "flanger",
     "phaser",
     "delay",
-    "reverb",
-    "eq"
+    "reverb"
   ],
   "fx": [
     "distortion",

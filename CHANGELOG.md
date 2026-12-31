@@ -178,8 +178,8 @@ loads unchanged and keeps the name it was saved under.
   are made for MPE, where none were.
 - Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
   now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
-  and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are the
-  exception: no factory sound uses them yet.
+  and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are
+  each used by one sound (see the effects below).
 - Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
   with vinyl wear, drill and pluggnb sounds and comping chords.
 - The compressed bank inside the plug-in is about 300 KB.
@@ -220,6 +220,20 @@ thirteen new ones.
 - Presets and projects saved before the rack load with the effects that are on (and the ones
   whose settings were changed) in the order they had, up to eight: every factory preset sounds
   as before. Files now also save `"rack"`, and still save the old `"fx"` order.
+- Thirteen factory sounds now use one new effect each, where it does the sound's job better
+  than what it had, or adds what it lacked. In place of what they had: Tape Chords runs through
+  **Tape** (wow on M1, hiss on M2, flutter on the mod wheel) instead of two LFOs, a noise layer
+  and a saturator; Lo-Fi Snare through **Lo-fi** instead of the Downsample distortion; Barking
+  Chords' tremolo is the **Tremolo** effect instead of an LFO on the pan; Spinning Chords plays
+  through **Rotary** instead of a chorus (M1 is now SWIRL, the rotor's depth, since a macro
+  cannot switch its speed: SPEED on the effect does); Formant Pad sings through **Vowel**
+  instead of the formant filter. Added: **Transient** sharpens Hard Kick's click after the
+  clipper (M2 also lengthens its body), **Stereo** spreads Reese Engine above 140 Hz and keeps
+  it mono below, **Shifter** adds a slow spiral to Cold Steel, **Pitch** stacks octaves into
+  Shimmer Rise's hall, **Grains** scatters Glass Pluck's tail an octave up, **Stutter** catches
+  Glitch Burst repeating a sixteenth now and then (on a new M4), **Resonator** rings tuned
+  strings at Ghost Tape's note and its octave, and **Spectral** smears Glacier into its reverb.
+  Each was levelled again; no other sound changed. Not listened to yet.
 - Checked by engine tests (each new effect does what it says, stays finite with any setting,
   passes silence as silence, does not depend on the host's block size, and a swap does not
   click), processor tests (loading, saving, undo) and pictures of the page drawn off-screen.
