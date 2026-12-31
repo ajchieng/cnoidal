@@ -1333,7 +1333,12 @@ void serverFiles()
         const auto status = server.check();
         expect (status.state == State::loading && status.canStop && status.pid > 1 && status.idleSeconds == 900,
                 "the plug-in takes a server the script began for the server (state " + juce::String ((int) status.state) + ")");
-        expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600, "the script keeps its files closed to everybody else too");
+        // The script makes the log before it starts the server and writes the process file after,
+        // so the log is there as soon as the process file is. (It was once left to the server's
+        // forked child, and a busy machine found the process file with no log yet.)
+        const auto mode = [] (const juce::File& f) { const int m = permissions (f); return m < 0 ? juce::String ("missing") : juce::String::formatted ("%o", m); };
+        expect (permissions (config.pidFile) == 0600 && permissions (config.logFile) == 0600,
+                "the script keeps its files closed to everybody else too (process file " + mode (config.pidFile) + ", log " + mode (config.logFile) + ")");
         const juce::String error = server.stop();
         expect (error.isEmpty() && server.check().state == State::stopped && ! config.pidFile.existsAsFile(), "... and STOP ends it" + (error.isEmpty() ? juce::String() : " (" + error + ")"));
         starting.waitForProcessToFinish (5000);
