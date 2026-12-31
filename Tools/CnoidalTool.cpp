@@ -51,7 +51,9 @@
 //   CnoidalTool ask-bench report <run> [<run>]    its scores, or two runs side by side against the spread of their seeds
 //   CnoidalTool ask-bench rescore <run> <new folder>   its held-out sounds scored again by the expectations as they are now
 //   CnoidalTool ask-bench listen <out> <run> [<run>]   a blind page to rate the held-out sounds 1 to 5
-//   CnoidalTool ask-bench tally <page folder> <ratings.json>   the ratings per run
+//   CnoidalTool ask-bench tally <page folder> <ratings.json> [--csv <table.csv>]   the ratings per run, the reasons
+//                                                 ticked at each rating, new sounds and changes apart; --csv writes one
+//                                                 row per sound with its verdict and what the run measured of it
 //   CnoidalTool ask-bench check                   the bench's files, leaving out, seeds and ranking; needs no model
 #include "Assist/Audition.h"
 #include "Assist/SoundCheck.h"
@@ -82,6 +84,7 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
 #include "Engine/WavetableFactory.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <functional>
@@ -89,6 +92,7 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
 #include <map>
 #include <set>
 #include <thread>
+#include <tuple>
 
 #if JUCE_MAC
  #include <objc/message.h>
@@ -8679,7 +8683,7 @@ int auditionPage (const juce::StringArray& args)
 //                         [--only round-trip|held-out] [--all] [--limit <n>] [--server <url>]
 //   CnoidalTool ask-bench report <run folder> [<another run folder>]
 //   CnoidalTool ask-bench listen <out folder> <run folder> [<another run folder>]
-//   CnoidalTool ask-bench tally <listening folder> <ratings.json>
+//   CnoidalTool ask-bench tally <listening folder> <ratings.json> [--csv <table.csv>]
 //   CnoidalTool ask-bench check
 //   CnoidalTool ask-bench pick [--per 4]
 //
@@ -9638,22 +9642,64 @@ namespace bench
     }
 
     // ---- listening ---------------------------------------------------------------------------
+    // Why a sound falls short, ticked on the listening page under its rating: a fixed list, so that
+    // a few hundred verdicts can be counted and set against what the run measured. ratings.json
+    // keeps the ids, so an id is never changed; reasons may be added.
+    struct Reason { juce::String id, label, hint; };
+    const std::vector<Reason> kReasons {
+        { "too-subtle",      "too subtle / no audible change", {} },
+        { "wrong-setting",   "wrong setting changed",          {} },
+        { "no-body",         "lacks body or low end",          {} },
+        { "wrong-kind",      "wrong kind of sound",            "for example a hat when a kick was asked for" },
+        { "fake-instrument", "fake-sounding real instrument",  {} },
+        { "artifact",        "unwanted artifact",              "extra stacked notes, ringing" },
+        { "mood-missed",     "mood or style missed",           {} },
+        { "other",           "other",                          "say what in the note" },
+    };
+
+    bool knownReason (const juce::String& id)
+    {
+        return std::any_of (kReasons.begin(), kReasons.end(), [&id] (const Reason& r) { return r.id == id; });
+    }
+
+    juce::String reasonLabel (const juce::String& id)
+    {
+        for (const auto& r : kReasons)
+            if (r.id == id) return r.label;
+        return id;
+    }
+
+    // A run's held-out results of one seed by line, and for each change the requests that made the
+    // sound it changed ("warm pad / brighter").
+    struct HeldOut
+    {
+        std::map<int, juce::var> byLine;
+        std::map<int, juce::String> previous;
+    };
+
+    HeldOut heldOutOf (const std::vector<juce::var>& results, int seed)
+    {
+        HeldOut h;
+        juce::String made;
+        for (const auto& r : results)
+        {
+            if ((int) r["seed"] != seed || r["kind"].toString() != "ho") continue;
+            const int line = (int) r["line"];
+            h.byLine[line] = r;
+            if ((bool) r["follow"]) h.previous[line] = made;
+            made = (bool) r["follow"] ? made + " / " + r["request"].toString() : r["request"].toString();
+        }
+        return h;
+    }
+
     // A page of the held-out sounds of one or two runs (the first seed of each), in an order of its
     // own and with nothing that says which run made which. key.json says; the page does not read it.
-    int listen (const juce::StringArray& args)
+    // Returns 0, or 1 or 2 with `message` saying why not.
+    int writeListeningPage (const juce::File& out, const std::vector<juce::File>& runs, juce::String& message)
     {
-        if (args.size() < 4)
-        {
-            std::cout << "usage: CnoidalTool ask-bench listen <out folder> <run folder> [<another run folder>]" << std::endl;
-            return 2;
-        }
-        const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (args[2]);
-        std::vector<juce::File> runs;
-        for (int i = 3; i < args.size() && i < 5; ++i)
-            runs.push_back (juce::File::getCurrentWorkingDirectory().getChildFile (args[i]));
         if (out.getChildFile ("key.json").exists())
         {
-            std::cout << out.getFullPathName() << " already holds a listening page. Name a new folder." << std::endl;
+            message = out.getFullPathName() + " already holds a listening page. Name a new folder.";
             return 2;
         }
 
@@ -9666,19 +9712,16 @@ namespace bench
             const auto seeds = seedsIn (results);
             if (seeds.empty())
             {
-                std::cout << "No results in " << runs[k].getFullPathName() << std::endl;
+                message = "No results in " + runs[k].getFullPathName();
                 return 2;
             }
-            juce::String previous;
-            for (const auto& r : results)
+            const HeldOut held = heldOutOf (results, seeds.front());
+            for (const auto& [line, r] : held.byLine)
             {
-                if ((int) r["seed"] != seeds.front() || r["kind"].toString() != "ho") continue;
-                const int line = (int) r["line"];
                 requestOf[line] = r["request"].toString();
-                if ((bool) r["follow"]) previousOf[line] = previous;
-                previous = (bool) r["follow"] ? previous + " / " + r["request"].toString() : r["request"].toString();
+                if (const auto p = held.previous.find (line); p != held.previous.end()) previousOf[line] = p->second;
                 if (! r.hasProperty ("audio")) continue;
-                juce::var entry = r;
+                juce::var entry = r.clone();
                 put (entry, "run", (int) k);
                 put (entry, "path", runs[k].getChildFile ("sounds").getChildFile (r["audio"].toString()).getFullPathName());
                 byLine[line].push_back (entry);
@@ -9689,7 +9732,7 @@ namespace bench
             if (entries.size() == runs.size()) lines.push_back (line);
         if (lines.empty())
         {
-            std::cout << "No held-out request has a sound in every run." << std::endl;
+            message = "No held-out request has a sound in every run.";
             return 2;
         }
 
@@ -9712,15 +9755,16 @@ namespace bench
             auto entries = byLine[line];
             shuffle (entries, random);
             ++item;
+            const bool edit = previousOf.count (line) > 0;
             rows << "<section><h2><span class=n>" << item << "</span> " << htmlText (requestOf[line]) << "</h2>";
-            if (previousOf.count (line) > 0)
+            if (edit)
                 rows << "<p class=meta>A change to the sound made for: " << htmlText (previousOf[line]) << "</p>";
             for (size_t k = 0; k < entries.size(); ++k)
             {
                 const juce::String id = juce::String::toHexString (random.nextInt64()).substring (0, 10);
                 if (! juce::File (entries[k]["path"].toString()).copyFileTo (out.getChildFile ("audio").getChildFile (id + ".wav")))
                 {
-                    std::cout << "Could not copy " << entries[k]["path"].toString() << std::endl;
+                    message = "Could not copy " + entries[k]["path"].toString();
                     return 1;
                 }
                 juce::var s = newObject();
@@ -9729,100 +9773,286 @@ namespace bench
                 put (s, "seed", entries[k]["seed"]);
                 put (s, "request", requestOf[line]);
                 put (s, "name", entries[k]["name"]);
+                put (s, "item", item);
+                put (s, "choice", (int) k + 1);
+                put (s, "edit", edit);
+                put (s, "previous", edit ? previousOf[line] : juce::String());
                 put (sounds, id, s);
                 ++count;
                 rows << "<div class=s data-id=" << id << ">" << (entries.size() > 1 ? "<b>" + juce::String ((int) k + 1) + "</b>" : juce::String())
                      << "<audio controls preload=none src=\"audio/" << id << ".wav\"></audio><span class=v>";
                 for (int score = 1; score <= 5; ++score)
                     rows << "<label><input type=radio name=r" << id << " value=" << score << "> " << score << "</label>";
-                rows << "</span><input class=note placeholder=\"note\"></div>";
+                rows << "</span><input class=note placeholder=\"note\"><div class=why>";
+                for (const auto& reason : kReasons)
+                    rows << "<label" << (reason.hint.isNotEmpty() ? " title=\"" + htmlText (reason.hint) + "\"" : juce::String())
+                         << "><input type=checkbox value=" << reason.id << ">" << htmlText (reason.label) << "</label>";
+                rows << "</div></div>";
             }
             rows << "</section>\n";
         }
         put (key, "sounds", sounds);
         out.getChildFile ("key.json").replaceWithText (juce::JSON::toString (key, false));
 
+        juce::Array<juce::var> reasonList;
+        juce::StringArray reasonWords;
+        for (const auto& reason : kReasons)
+        {
+            juce::var r = newObject();
+            put (r, "id", reason.id);
+            put (r, "label", reason.label);
+            reasonList.add (r);
+            reasonWords.add ("<i>" + htmlText (reason.label) + "</i>" + (reason.hint.isNotEmpty() ? " (" + htmlText (reason.hint) + ")" : juce::String()));
+        }
+
         juce::String html;
         html << "<!DOCTYPE html><html><head><meta charset=utf-8><title>ASK, by ear</title><style>"
                 "body{font:14px -apple-system,system-ui,sans-serif;margin:24px auto;max-width:860px;padding:0 16px}"
                 "section{border-top:1px solid #ddd;padding:10px 0}h2{font-size:16px;margin:4px 0}.n{color:#999;font-weight:400;margin-right:6px}"
-                "p{margin:4px 0}.meta{color:#777;font-size:12px}.s{display:flex;gap:10px;align-items:center;margin:6px 0}audio{flex:1}"
-                ".v{display:flex;gap:8px}.note{width:180px;padding:4px 6px}#bar{position:sticky;top:0;background:#fff;padding:8px 0;"
+                "p{margin:4px 0}.meta{color:#777;font-size:12px}.s{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:6px 0}audio{flex:1}"
+                ".v{display:flex;gap:8px}.note{width:180px;padding:4px 6px}"
+                ".why{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 6px}.why label{font-size:12px;color:#555;border:1px solid #ddd;"
+                "border-radius:12px;padding:1px 8px 1px 4px;cursor:pointer}.why input{margin:0 4px 0 0;vertical-align:-2px}"
+                ".why label:has(input:checked){background:#fbe3d9;border-color:#d99a80;color:#000}"
+                "#bar{position:sticky;top:0;background:#fff;padding:8px 0;z-index:1;"
                 "display:flex;gap:12px;align-items:center;border-bottom:1px solid #ddd}button{font:inherit;padding:4px 12px}</style></head><body>"
              << "<h1>ASK, by ear</h1><p>" << count << " sounds for " << item << " requests, in no particular order. Rate how well each sound answers its "
                 "request, 1 (not at all) to 5 (exactly), then save the ratings. Choices are kept in this browser until then.</p>"
+             << "<p>Under a sound that falls short, tick every reason that applies: " << reasonWords.joinIntoString ("; ")
+             << ". The note is for anything the reasons leave out.</p>"
              << "<div id=bar><button id=save>Save ratings</button><span id=count></span></div>\n" << rows
              << "<script>\n"
-                "const page=" << juce::JSON::toString (page) << ", key='cnoidal-ask-ratings-'+page;\n"
+                "const page=" << juce::JSON::toString (page) << ", key='cnoidal-ask-ratings-'+page, reasons=" << juce::JSON::toString (reasonList, true) << ";\n"
                 "const all=[...document.querySelectorAll('.s')];\n"
                 "const saved=JSON.parse(localStorage.getItem(key)||'{}');\n"
                 "function collect(){return all.map(s=>{const c=s.querySelector('input[type=radio]:checked');return {sound:s.dataset.id,"
-                "score:c?Number(c.value):0,note:s.querySelector('.note').value};});}\n"
+                "score:c?Number(c.value):0,reasons:[...s.querySelectorAll('.why input:checked')].map(x=>x.value),note:s.querySelector('.note').value};});}\n"
                 "function update(){const v=collect();localStorage.setItem(key,JSON.stringify(Object.fromEntries(v.map(x=>[x.sound,x]))));"
-                "document.getElementById('count').textContent=v.filter(x=>x.score).length+' of '+v.length+' rated';}\n"
-                "all.forEach(s=>{const was=saved[s.dataset.id];if(was){const r=s.querySelector('input[value=\"'+was.score+'\"]');if(r)r.checked=true;"
-                "s.querySelector('.note').value=was.note||'';}s.addEventListener('input',update);});\n"
+                "document.getElementById('count').textContent=v.filter(x=>x.score).length+' of '+v.length+' rated, '"
+                "+v.filter(x=>x.reasons.length).length+' with reasons';}\n"
+                "all.forEach(s=>{const was=saved[s.dataset.id];if(was){const r=s.querySelector('input[type=radio][value=\"'+was.score+'\"]');if(r)r.checked=true;"
+                "(was.reasons||[]).forEach(v=>{const x=s.querySelector('.why input[value=\"'+v+'\"]');if(x)x.checked=true;});"
+                "s.querySelector('.note').value=was.note||'';}s.addEventListener('input',update);s.addEventListener('change',update);});\n"
                 "document.getElementById('save').onclick=()=>{const a=document.createElement('a');"
-                "a.href=URL.createObjectURL(new Blob([JSON.stringify({page,ratings:collect()},null,1)],{type:'application/json'}));"
+                "a.href=URL.createObjectURL(new Blob([JSON.stringify({page,reasons,ratings:collect()},null,1)],{type:'application/json'}));"
                 "a.download='ratings.json';document.body.appendChild(a);a.click();a.remove();};\n"
                 "update();\n"
                 "</script></body></html>\n";
         if (! out.getChildFile ("index.html").replaceWithText (html))
+        {
+            message = "Could not write " + out.getChildFile ("index.html").getFullPathName();
             return 1;
-        std::cout << count << " sounds for " << item << " requests written to " << out.getFullPathName() << ". Open index.html in a browser to listen;"
-                     " then CnoidalTool ask-bench tally " << out.getFullPathName() << " <ratings.json>." << std::endl;
+        }
+        message = juce::String (count) + " sounds for " + juce::String (item) + " requests written to " + out.getFullPathName()
+                + ". Open index.html in a browser to listen; then CnoidalTool ask-bench tally " + out.getFullPathName() + " <ratings.json> [--csv <table.csv>].";
         return 0;
     }
 
-    int tally (const juce::StringArray& args)
+    int listen (const juce::StringArray& args)
     {
         if (args.size() < 4)
         {
-            std::cout << "usage: CnoidalTool ask-bench tally <listening folder> <ratings.json>" << std::endl;
+            std::cout << "usage: CnoidalTool ask-bench listen <out folder> <run folder> [<another run folder>]" << std::endl;
             return 2;
         }
-        const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[2]);
-        const juce::var key = juce::JSON::parse (folder.getChildFile ("key.json"));
-        const juce::var ratings = juce::JSON::parse (juce::File::getCurrentWorkingDirectory().getChildFile (args[3]));
-        if (! key.isObject() || ! ratings.isObject())
-        {
-            std::cout << "Needs the folder a listening page was written to and the ratings it saved." << std::endl;
-            return 2;
-        }
-        if (key["page"] != ratings["page"])
-        {
-            std::cout << "These ratings were saved from another listening page." << std::endl;
-            return 2;
-        }
+        std::vector<juce::File> runs;
+        for (int i = 3; i < args.size() && i < 5; ++i)
+            runs.push_back (juce::File::getCurrentWorkingDirectory().getChildFile (args[i]));
+        juce::String message;
+        const int result = writeListeningPage (juce::File::getCurrentWorkingDirectory().getChildFile (args[2]), runs, message);
+        std::cout << message << std::endl;
+        return result;
+    }
 
-        const auto* runs = key["runs"].getArray();
-        const int numRuns = runs != nullptr ? runs->size() : 0;
-        std::vector<std::vector<int>> scores ((size_t) numRuns);
-        std::map<int, std::map<int, int>> byLine;           // line -> run -> score
-        if (const auto* list = ratings["ratings"].getArray())
+    // ---- what the ears said ------------------------------------------------------------------
+    struct Rating
+    {
+        juce::String sound, note;
+        int score = 0;                  // 1 to 5; 0 not rated
+        juce::StringArray reasons;      // ids from kReasons
+    };
+
+    // ratings.json as the page saves it: {"page", "reasons": [{"id", "label"}], "ratings": [{"sound",
+    // "score", "reasons", "note"}]}. A file saved before the page had reasons has none in its
+    // ratings, and reads as ratings with no reason given.
+    std::vector<Rating> readRatings (const juce::var& file)
+    {
+        std::vector<Rating> out;
+        if (const auto* list = file["ratings"].getArray())
             for (const auto& r : *list)
             {
-                const int score = (int) r["score"];
-                const juce::var s = key["sounds"][juce::Identifier (r["sound"].toString())];
-                if (score < 1 || ! s.isObject()) continue;
-                const int run = (int) s["run"];
-                if (run < 0 || run >= numRuns) continue;
-                scores[(size_t) run].push_back (score);
-                byLine[(int) s["line"]][run] = score;
+                Rating x;
+                x.sound = r["sound"].toString();
+                x.score = juce::isPositiveAndNotGreaterThan ((int) r["score"], 5) ? (int) r["score"] : 0;
+                x.note = r["note"].toString();
+                if (const auto* reasons = r["reasons"].getArray())
+                    for (const auto& id : *reasons) x.reasons.addIfNotAlreadyThere (id.toString());
+                out.push_back (x);
+            }
+        return out;
+    }
+
+    // One sound of a listening page: its rating and, while the run that made it is where key.json
+    // says, its result from that run's results.jsonl.
+    struct Verdict
+    {
+        juce::String sound, request, previous;
+        int run = 0, line = 0, seed = 0, item = 0, choice = 0;
+        bool edit = false;              // a change to the sound before (a > line of the requests)
+        Rating rating;
+        juce::var result;               // void when the run cannot be read
+    };
+
+    // Every sound on the page, in the page's order.
+    std::vector<Verdict> verdictsOf (const juce::var& key, const std::vector<Rating>& ratings, juce::StringArray& warnings)
+    {
+        std::map<juce::String, Rating> rated;
+        for (const auto& r : ratings) rated[r.sound] = r;
+
+        std::vector<std::vector<juce::var>> results;
+        if (const auto* runs = key["runs"].getArray())
+            for (const auto& run : *runs)
+                results.push_back (readResults (juce::File (run.toString())));
+
+        std::map<std::pair<int, int>, HeldOut> held;        // (run, seed) ->
+        std::set<int> unread;
+        bool keySaysEdits = true;
+        std::vector<Verdict> out;
+        if (auto* sounds = key["sounds"].getDynamicObject())
+            for (const auto& p : sounds->getProperties())
+            {
+                const juce::var& s = p.value;
+                Verdict v;
+                v.sound = p.name.toString();
+                v.run = (int) s["run"];
+                v.line = (int) s["line"];
+                v.seed = (int) s["seed"];
+                v.item = (int) s["item"];
+                v.choice = (int) s["choice"];
+                v.request = s["request"].toString();
+                if (const auto r = rated.find (v.sound); r != rated.end()) v.rating = r->second;
+                if (juce::isPositiveAndBelow (v.run, (int) results.size()) && ! results[(size_t) v.run].empty())
+                {
+                    auto h = held.find ({ v.run, v.seed });
+                    if (h == held.end()) h = held.emplace (std::make_pair (v.run, v.seed), heldOutOf (results[(size_t) v.run], v.seed)).first;
+                    if (const auto r = h->second.byLine.find (v.line); r != h->second.byLine.end()) v.result = r->second;
+                    if (const auto q = h->second.previous.find (v.line); q != h->second.previous.end()) { v.edit = true; v.previous = q->second; }
+                }
+                else
+                    unread.insert (v.run);
+                if (s.hasProperty ("edit"))                         // pages written before 31 December 2026 do not say
+                {
+                    v.edit = (bool) s["edit"];
+                    v.previous = s["previous"].toString();
+                }
+                else
+                    keySaysEdits = false;
+                out.push_back (v);
             }
 
+        const auto* runs = key["runs"].getArray();
+        for (int run : unread)
+            warnings.add ("No results in " + (runs != nullptr ? (*runs)[run].toString() : juce::String ("run ") + juce::String (run))
+                          + ", so its sounds have no measurements" + (keySaysEdits ? juce::String() : juce::String (", and its changes count as new sounds")) + ".");
+        std::stable_sort (out.begin(), out.end(), [] (const Verdict& a, const Verdict& b)
+                          { return std::tie (a.item, a.choice, a.run, a.line) < std::tie (b.item, b.choice, b.run, b.line); });
+        return out;
+    }
+
+    struct Counts
+    {
+        int rated = 0, total = 0;
+        int byScore[6] {};
+        std::map<juce::String, std::array<int, 6>> reasons;     // id -> how many sounds were given it, by rating 1 to 5
+        std::array<int, 6> none {};                             // sounds rated with no reason ticked, by rating
+        int reasonsUnrated = 0;                                 // sounds with reasons ticked and no rating
+
+        int reason (const juce::String& id, int score) const
+        {
+            const auto r = reasons.find (id);
+            return r != reasons.end() && juce::isPositiveAndNotGreaterThan (score, 5) ? r->second[(size_t) score] : 0;
+        }
+    };
+
+    // Per run: [0] every sound, [1] new sounds, [2] changes to the sound before.
+    std::vector<std::array<Counts, 3>> countsOf (const std::vector<Verdict>& verdicts, int numRuns)
+    {
+        std::vector<std::array<Counts, 3>> out ((size_t) juce::jmax (0, numRuns));
+        for (const auto& v : verdicts)
+        {
+            if (! juce::isPositiveAndBelow (v.run, numRuns)) continue;
+            for (auto* c : { &out[(size_t) v.run][0], &out[(size_t) v.run][v.edit ? 2 : 1] })
+            {
+                const int score = v.rating.score;
+                if (score < 1)
+                {
+                    c->reasonsUnrated += v.rating.reasons.isEmpty() ? 0 : 1;
+                    continue;
+                }
+                ++c->rated;
+                c->total += score;
+                ++c->byScore[score];
+                for (const auto& id : v.rating.reasons) ++c->reasons[id][(size_t) score];
+                if (v.rating.reasons.isEmpty()) ++c->none[(size_t) score];
+            }
+        }
+        return out;
+    }
+
+    juce::String runLetter (int run)                { return juce::String::charToString ((juce::juce_wchar) ('A' + run)); }
+
+    // The ratings per run, and for new sounds and changes apart, the reasons given at each rating.
+    juce::String tallyText (const juce::var& key, const std::vector<Verdict>& verdicts)
+    {
+        const auto* runs = key["runs"].getArray();
+        const int numRuns = runs != nullptr ? runs->size() : 0;
+        const auto counts = countsOf (verdicts, numRuns);
+        const auto scores = [] (const Counts& c)
+        {
+            juce::String t;
+            t << c.rated << " rated, average " << (c.rated == 0 ? juce::String ("-") : juce::String ((double) c.total / c.rated, 2))
+              << "  (1: " << c.byScore[1] << ", 2: " << c.byScore[2] << ", 3: " << c.byScore[3] << ", 4: " << c.byScore[4] << ", 5: " << c.byScore[5] << ")";
+            return t;
+        };
+        const auto columns = [] (const std::array<int, 6>& n)
+        {
+            juce::String t;
+            int all = 0;
+            for (int score = 1; score <= 5; ++score) { t << juce::String (n[(size_t) score]).paddedLeft (' ', 4); all += n[(size_t) score]; }
+            return t + juce::String (all).paddedLeft (' ', 5);
+        };
+
+        juce::String text;
         for (int k = 0; k < numRuns; ++k)
         {
-            const auto& v = scores[(size_t) k];
-            double sum = 0.0;
-            int counts[6] {};
-            for (int x : v) { sum += x; ++counts[x]; }
-            std::cout << (numRuns > 1 ? juce::String::charToString ((juce::juce_wchar) ('A' + k)) + "  " : juce::String()) << (*runs)[k].toString() << std::endl
-                      << "   " << v.size() << " rated, average " << (v.empty() ? juce::String ("-") : juce::String (sum / (double) v.size(), 2))
-                      << "  (1: " << counts[1] << ", 2: " << counts[2] << ", 3: " << counts[3] << ", 4: " << counts[4] << ", 5: " << counts[5] << ")" << std::endl;
+            const auto& c = counts[(size_t) k];
+            text << (numRuns > 1 ? runLetter (k) + "  " : juce::String()) << (*runs)[k].toString() << "\n"
+                 << "   " << scores (c[0]) << "\n"
+                 << "   new sounds: " << scores (c[1]) << "\n"
+                 << "   changes:    " << scores (c[2]) << "\n\n";
+
+            juce::StringArray ids;
+            for (const auto& r : kReasons) ids.add (r.id);
+            for (const auto& [id, n] : c[0].reasons) ids.addIfNotAlreadyThere (id);
+            const juce::String scale = "   1   2   3   4   5  all";
+            text << "   " << juce::String ("Reasons, by rating").paddedRight (' ', 34) << juce::String ("new sounds").paddedRight (' ', 28) << "changes\n"
+                 << "   " << juce::String().paddedRight (' ', 31) << scale << "   " << scale << "\n";
+            for (const auto& id : ids)
+            {
+                std::array<int, 6> fresh {}, changed {};
+                for (int score = 1; score <= 5; ++score) { fresh[(size_t) score] = c[1].reason (id, score); changed[(size_t) score] = c[2].reason (id, score); }
+                text << "   " << reasonLabel (id).paddedRight (' ', 31) << columns (fresh) << "   " << columns (changed) << "\n";
+            }
+            text << "   " << juce::String ("no reason given").paddedRight (' ', 31) << columns (c[1].none) << "   " << columns (c[2].none) << "\n";
+            if (c[0].reasonsUnrated > 0)
+                text << "   " << c[0].reasonsUnrated << " sound(s) have reasons ticked but no rating, and are not counted.\n";
+            text << "\n";
         }
         if (numRuns == 2)
         {
+            std::map<int, std::map<int, int>> byLine;           // line -> run -> score
+            for (const auto& v : verdicts)
+                if (v.rating.score > 0) byLine[v.line][v.run] = v.rating.score;
             int a = 0, b = 0, same = 0;
             for (const auto& [line, perRun] : byLine)
                 if (perRun.size() == 2)
@@ -9830,9 +10060,421 @@ namespace bench
                     const int x = perRun.at (0), y = perRun.at (1);
                     (x > y ? a : (y > x ? b : same))++;
                 }
-            std::cout << "Requests rated in both: A better " << a << ", B better " << b << ", the same " << same << "." << std::endl;
+            text << "Requests rated in both: A better " << a << ", B better " << b << ", the same " << same << ".\n";
+        }
+        return text;
+    }
+
+    // The figures a held-out result's expectations were scored on, read back from the text that
+    // expectationsText wrote ("brighter NO (1000 to 1150), attack>250 yes (312)"), one column per
+    // quantity, so that what was heard can be set against how far the sound moved.
+    const juce::StringArray kMeasured { "expectations missed", "brightness Hz before", "brightness Hz", "brightness change oct",
+                                        "note start Hz", "note end Hz", "opening oct", "tail s before", "tail s", "tail change x",
+                                        "speak ms before", "speak ms", "speak change x", "held dB", "pitch off st" };
+
+    std::map<juce::String, juce::String> measuredOf (const juce::String& expected)
+    {
+        std::map<juce::String, juce::String> m;
+        juce::StringArray missed;
+        juce::String rest = expected.trim();
+        while (rest.isNotEmpty())
+        {
+            const int open = rest.indexOf (" (");
+            const int close = open < 0 ? -1 : rest.indexOfChar (open, ')');
+            if (close < 0) break;
+            const juce::String head = rest.substring (0, open), got = rest.substring (open + 2, close);
+            rest = rest.substring (close + 1).trimCharactersAtStart (", ");
+            const juce::String word = head.upToLastOccurrenceOf (" ", false, false);
+            if (! head.endsWith (" yes")) missed.add (word);
+
+            const auto pair = [&m, &got] (const juce::String& before, const juce::String& after, const juce::String& change, bool octaves)
+            {
+                if (! got.contains (" to ")) return;
+                const juce::String from = got.upToFirstOccurrenceOf (" to ", false, false), to = got.fromFirstOccurrenceOf (" to ", false, false);
+                m[before] = from;
+                m[after] = to;
+                const double a = from.getDoubleValue(), b = to.getDoubleValue();
+                if (a > 0.0 && b > 0.0) m[change] = juce::String (octaves ? std::log2 (b / a) : b / a, 2);
+            };
+            if (word.containsAnyOf ("<>"))
+            {
+                const juce::String what = word.substring (0, word.indexOfAnyOf ("<>"));
+                m[what == "attack" ? "speak ms" : (what == "held" ? "held dB" : (what == "tail" ? "tail s" : "brightness Hz"))] = got;
+            }
+            else if (word == "brighter" || word == "darker")    pair ("brightness Hz before", "brightness Hz", "brightness change oct", true);
+            else if (word == "opens" || word == "closes")       pair ("note start Hz", "note end Hz", "opening oct", true);
+            else if (word == "longer" || word == "shorter")     pair ("tail s before", "tail s", "tail change x", false);
+            else if (word == "slower" || word == "faster")      pair ("speak ms before", "speak ms", "speak change x", false);
+            else if (word == "tuned")                           m["pitch off st"] = got.upToFirstOccurrenceOf (" st", false, false);
+            else if (word.startsWith ("on:") || word.startsWith ("off:"))   m["switch " + word.fromFirstOccurrenceOf (":", false, false)] = got;
+        }
+        if (expected.trim().isNotEmpty()) m["expectations missed"] = missed.joinIntoString (" ");
+        return m;
+    }
+
+    juce::String cellOf (const juce::var& v)
+    {
+        if (v.isVoid() || v.isUndefined()) return {};
+        if (v.isBool()) return (bool) v ? "yes" : "no";
+        if (v.isArray() || v.isObject()) return juce::JSON::toString (v, true);
+        return v.toString();
+    }
+
+    // A result's fields as columns; an object inside it gives "name.field" columns.
+    void flatten (const juce::var& v, const juce::String& prefix, std::vector<std::pair<juce::String, juce::String>>& out)
+    {
+        if (auto* o = v.getDynamicObject())
+            for (const auto& p : o->getProperties())
+            {
+                if (p.value.getDynamicObject() != nullptr) flatten (p.value, prefix + p.name.toString() + ".", out);
+                else out.emplace_back (prefix + p.name.toString(), cellOf (p.value));
+            }
+    }
+
+    juce::String csvField (const juce::String& s)
+    {
+        return s.containsAnyOf (",\"\r\n") || s != s.trim() ? "\"" + s.replace ("\"", "\"\"") + "\"" : s;
+    }
+
+    // One row per sound on the page: which it was, the verdict, and what the run measured of it.
+    juce::String tableOf (const juce::var& key, const std::vector<Verdict>& verdicts)
+    {
+        const auto* runs = key["runs"].getArray();
+        const juce::StringArray asked { "kind", "line", "seed", "request", "follow", "audio" };     // in the first columns already, or of no use
+        std::vector<std::map<juce::String, juce::String>> measured;
+        std::vector<std::vector<std::pair<juce::String, juce::String>>> fields;
+        juce::StringArray measuredColumns, fieldColumns;
+        for (const auto& v : verdicts)
+        {
+            measured.push_back (measuredOf (v.result["expected"].toString()));
+            fields.emplace_back();
+            flatten (v.result, {}, fields.back());
+            for (const auto& [name, value] : fields.back())
+                if (! asked.contains (name)) fieldColumns.addIfNotAlreadyThere (name);
+        }
+        for (const auto& name : kMeasured)
+            if (std::any_of (measured.begin(), measured.end(), [&name] (const auto& m) { return m.count (name) > 0; })) measuredColumns.add (name);
+        for (const auto& m : measured)
+            for (const auto& [name, value] : m)
+                if (name.startsWith ("switch ")) measuredColumns.addIfNotAlreadyThere (name);
+
+        juce::StringArray columns { "item", "choice", "run", "run folder", "line", "seed", "request", "edit", "edits the sound for", "rating", "reasons" };
+        for (const auto& r : kReasons) columns.add (r.label);
+        columns.add ("note");
+        columns.addArray (measuredColumns);
+        for (const auto& name : fieldColumns) columns.addIfNotAlreadyThere (name);
+
+        juce::StringArray lines;
+        juce::StringArray header;
+        for (const auto& c : columns) header.add (csvField (c));
+        lines.add (header.joinIntoString (","));
+        for (size_t i = 0; i < verdicts.size(); ++i)
+        {
+            const auto& v = verdicts[i];
+            std::map<juce::String, juce::String> cell;
+            cell["item"] = v.item > 0 ? juce::String (v.item) : juce::String();
+            cell["choice"] = v.choice > 0 ? juce::String (v.choice) : juce::String();
+            cell["run"] = runLetter (v.run);
+            cell["run folder"] = runs != nullptr && juce::isPositiveAndBelow (v.run, runs->size()) ? juce::File ((*runs)[v.run].toString()).getFileName() : juce::String();
+            cell["line"] = juce::String (v.line);
+            cell["seed"] = juce::String (v.seed);
+            cell["request"] = v.request;
+            cell["edit"] = v.edit ? "yes" : "no";
+            cell["edits the sound for"] = v.previous;
+            cell["rating"] = v.rating.score > 0 ? juce::String (v.rating.score) : juce::String();
+            juce::StringArray labels;
+            for (const auto& r : kReasons)
+            {
+                const bool ticked = v.rating.reasons.contains (r.id);
+                cell[r.label] = ticked ? "1" : "0";
+                if (ticked) labels.add (r.label);
+            }
+            for (const auto& id : v.rating.reasons)
+                if (! knownReason (id)) labels.add (id);                    // a reason this version does not know
+            cell["reasons"] = labels.joinIntoString ("; ");
+            cell["note"] = v.rating.note;
+            for (const auto& [name, value] : measured[i]) cell.emplace (name, value);
+            for (const auto& [name, value] : fields[i]) cell.emplace (name, value);
+
+            juce::StringArray row;
+            for (const auto& c : columns) row.add (csvField (cell[c]));
+            lines.add (row.joinIntoString (","));
+        }
+        return lines.joinIntoString ("\n") + "\n";
+    }
+
+    // Reads a listening page's key and the ratings saved from it, and puts the counts in `text`;
+    // writes the table to `csv` too unless it is File(). Returns 0, or 1 or 2 with the reason in
+    // `text`.
+    int tallyFiles (const juce::File& folder, const juce::File& ratingsFile, const juce::File& csv, juce::String& text)
+    {
+        const juce::var key = juce::JSON::parse (folder.getChildFile ("key.json"));
+        const juce::var file = juce::JSON::parse (ratingsFile);
+        if (! key.isObject() || ! file.isObject())
+        {
+            text = "Needs the folder a listening page was written to and the ratings it saved.\n";
+            return 2;
+        }
+        if (key["page"] != file["page"])
+        {
+            text = "These ratings were saved from another listening page.\n";
+            return 2;
+        }
+        juce::StringArray warnings;
+        const auto verdicts = verdictsOf (key, readRatings (file), warnings);
+        text = tallyText (key, verdicts);
+        for (const auto& w : warnings) text << w << "\n";
+        if (csv != juce::File())
+        {
+            if (! csv.replaceWithText (tableOf (key, verdicts)))
+            {
+                text << "Could not write " << csv.getFullPathName() << "\n";
+                return 1;
+            }
+            text << (int) verdicts.size() << " sounds, one a row, with what the run measured of each, written to " << csv.getFullPathName() << "\n";
         }
         return 0;
+    }
+
+    int tally (const juce::StringArray& args)
+    {
+        if (args.size() < 4 || args[2].startsWith ("--") || args[3].startsWith ("--") || (args.contains ("--csv") && option (args, "--csv").isEmpty()))
+        {
+            std::cout << "usage: CnoidalTool ask-bench tally <listening folder> <ratings.json> [--csv <table.csv>]" << std::endl;
+            return 2;
+        }
+        const juce::File here = juce::File::getCurrentWorkingDirectory();
+        const juce::String table = option (args, "--csv");
+        juce::String text;
+        const int result = tallyFiles (here.getChildFile (args[2]), here.getChildFile (args[3]), table.isNotEmpty() ? here.getChildFile (table) : juce::File(), text);
+        std::cout << text << std::flush;
+        return result;
+    }
+
+    // The listening page and what comes back from it, on a run made up here, with no model: every
+    // sound offers the reasons, ratings.json is read back with them and without them (as the page
+    // saved it before it had any), they are counted by rating for new sounds and changes apart,
+    // and the table sets each verdict beside what the run measured.
+    void checkListening (const std::function<void (bool, const juce::String&)>& expect)
+    {
+        const juce::File scratch = juce::File::createTempFile ("ask-bench-listen");
+        const juce::File runFolder = scratch.getChildFile ("run"), page = scratch.getChildFile ("page");
+        runFolder.getChildFile ("sounds").createDirectory();
+
+        // seed 1: a new sound, a change to it, and a request that failed (no sound, so not on the
+        // page); seed 2 is not on the page either
+        assist::Heard pad;
+        pad.played = true;
+        pad.root = 48;
+        pad.speakMs = 312.0;
+        pad.startHz = 217.0;
+        pad.endHz = 1975.0;
+        pad.centreHz = 1000.0;
+        pad.tailSeconds = 5.9;
+        assist::Heard brighter = pad;
+        brighter.centreHz = 1150.0;
+        brighter.tailSeconds = 2.5;
+        juce::String results;
+        const auto add = [&] (int line, int seed, bool follow, const juce::String& request, const juce::String& words, const assist::Heard& before, const assist::Heard& after, bool ok)
+        {
+            juce::var r = newObject();
+            const juce::String stem = "ho-" + juce::String (line).paddedLeft ('0', 3) + "-s" + juce::String (seed);
+            put (r, "kind", "ho");
+            put (r, "line", line);
+            put (r, "seed", seed);
+            put (r, "request", request);
+            put (r, "follow", follow);
+            put (r, "ok", ok);
+            put (r, "seconds", 12.5);
+            put (r, "changes", 3);
+            if (ok)
+            {
+                int met = 0;
+                const auto scored = scoreExpectations (words, before, after, assist::Sound());
+                const juce::String text = expectationsText (scored, met);
+                put (r, "name", "Test Pad");
+                put (r, "category", "Pad");
+                put (r, "file", stem);
+                put (r, "expectations", (int) scored.size());
+                put (r, "met", met);
+                put (r, "expected", text);
+                writeWav (runFolder.getChildFile ("sounds").getChildFile (stem + ".wav"), std::vector<float> (64, 0.0f), std::vector<float> (64, 0.0f));
+                put (r, "audio", stem + ".wav");
+            }
+            results << juce::JSON::toString (r, true) << "\n";
+        };
+        add (1, 1, false, "warm pad that opens slowly", "attack>250 opens", {}, pad, true);
+        add (2, 1, true, "brighter and less reverb", "brighter shorter", pad, brighter, true);
+        add (3, 1, false, "tom drum", {}, {}, {}, false);
+        add (1, 2, false, "warm pad that opens slowly", "attack>250 opens", {}, pad, true);
+        runFolder.getChildFile ("results.jsonl").replaceWithText (results);
+
+        juce::String message;
+        const int written = writeListeningPage (page, { runFolder }, message);
+        const juce::String html = page.getChildFile ("index.html").loadFileAsString();
+        const juce::var key = juce::JSON::parse (page.getChildFile ("key.json"));
+        expect (written == 0 && html.isNotEmpty() && key.isObject(), "the listening page is not written: " + message);
+
+        const auto occurrences = [] (const juce::String& text, const juce::String& what)
+        {
+            int n = 0;
+            for (int i = text.indexOf (what); i >= 0; i = text.indexOf (i + what.length(), what)) ++n;
+            return n;
+        };
+        expect (occurrences (html, "<div class=why>") == 2, "the listening page has reasons under " + juce::String (occurrences (html, "<div class=why>")) + " sounds, not 2");
+        for (const auto& r : kReasons)
+            expect (occurrences (html, "<input type=checkbox value=" + r.id + ">" + htmlText (r.label) + "</label>") == 2,
+                    "a sound on the listening page does not offer the reason \"" + r.label + "\"");
+        expect (html.contains ("a hat when a kick was asked for") && html.contains ("extra stacked notes, ringing"), "the listening page does not say what two of the reasons mean");
+        expect (html.contains ("reasons:[...s.querySelectorAll('.why input:checked')].map(x=>x.value)") && html.contains ("JSON.stringify({page,reasons,ratings:collect()}"),
+                "the listening page does not save the reasons ticked");
+
+        juce::String newId, changeId;
+        if (auto* sounds = key["sounds"].getDynamicObject())
+            for (const auto& p : sounds->getProperties())
+                ((int) p.value["line"] == 2 ? changeId : newId) = p.name.toString();
+        const juce::var change = changeId.isNotEmpty() ? key["sounds"][juce::Identifier (changeId)] : juce::var();
+        expect (newId.isNotEmpty() && changeId.isNotEmpty() && (bool) change["edit"] && change["previous"].toString() == "warm pad that opens slowly",
+                "key.json does not say which sound is a change, and to what");
+        if (newId.isEmpty() || changeId.isEmpty())
+        {
+            scratch.deleteRecursively();
+            return;
+        }
+
+        // ratings.json in the shape the page saves it
+        const auto rating = [] (const juce::String& sound, int score, const juce::StringArray& reasons, const juce::String& note)
+        {
+            juce::var r = newObject();
+            put (r, "sound", sound);
+            put (r, "score", score);
+            juce::Array<juce::var> ids;
+            for (const auto& id : reasons) ids.add (id);
+            put (r, "reasons", ids);
+            put (r, "note", note);
+            return r;
+        };
+        juce::var saved = newObject();
+        put (saved, "page", key["page"]);
+        juce::Array<juce::var> offered, list;
+        for (const auto& reason : kReasons)
+        {
+            juce::var r = newObject();
+            put (r, "id", reason.id);
+            put (r, "label", reason.label);
+            offered.add (r);
+        }
+        put (saved, "reasons", offered);
+        list.add (rating (newId, 2, { "no-body", "too-subtle" }, "thin, \"small\""));
+        list.add (rating (changeId, 4, { "too-subtle", "other" }, {}));
+        put (saved, "ratings", list);
+        const juce::File ratingsFile = scratch.getChildFile ("ratings.json");
+        ratingsFile.replaceWithText (juce::JSON::toString (saved, false));
+
+        const auto back = readRatings (juce::JSON::parse (ratingsFile));
+        expect (back.size() == 2 && back[0].sound == newId && back[0].score == 2 && back[0].reasons == juce::StringArray { "no-body", "too-subtle" }
+                    && back[0].note == "thin, \"small\"" && back[1].reasons == juce::StringArray { "too-subtle", "other" },
+                "the reasons do not come back from ratings.json as they were saved");
+
+        juce::StringArray warnings;
+        const auto verdicts = verdictsOf (key, back, warnings);
+        const auto counts = countsOf (verdicts, 1);
+        expect (verdicts.size() == 2 && warnings.isEmpty() && counts.size() == 1, "tally does not find the page's two sounds in their run: " + warnings.joinIntoString (" "));
+        if (counts.size() == 1)
+        {
+            const auto& all = counts[0][0];
+            const auto& fresh = counts[0][1];
+            const auto& changes = counts[0][2];
+            expect (fresh.rated == 1 && changes.rated == 1 && all.rated == 2, "tally does not tell the change from the new sound");
+            expect (fresh.reason ("no-body", 2) == 1 && fresh.reason ("too-subtle", 2) == 1 && fresh.reason ("too-subtle", 4) == 0
+                        && changes.reason ("too-subtle", 4) == 1 && changes.reason ("no-body", 4) == 0 && all.reason ("too-subtle", 2) + all.reason ("too-subtle", 4) == 2
+                        && fresh.none[2] == 0 && changes.none[4] == 0,
+                    "tally miscounts the reasons by rating");
+        }
+
+        // a file saved before the page had reasons
+        juce::var old = newObject();
+        put (old, "page", key["page"]);
+        juce::Array<juce::var> oldList;
+        juce::var oldRating = newObject();
+        put (oldRating, "sound", newId);
+        put (oldRating, "score", 3);
+        put (oldRating, "note", "fine");
+        oldList.add (oldRating);
+        put (old, "ratings", oldList);
+        const auto oldBack = readRatings (old);
+        const auto oldCounts = countsOf (verdictsOf (key, oldBack, warnings), 1);
+        expect (oldBack.size() == 1 && oldBack[0].score == 3 && oldBack[0].reasons.isEmpty() && oldBack[0].note == "fine"
+                    && oldCounts.size() == 1 && oldCounts[0][1].none[3] == 1 && oldCounts[0][0].rated == 1,
+                "ratings.json saved before the page had reasons cannot be read");
+
+        // the counts as printed, and the table
+        const juce::File table = scratch.getChildFile ("table.csv");
+        juce::String text;
+        expect (tallyFiles (page, ratingsFile, table, text) == 0 && text.contains ("lacks body or low end") && text.contains ("new sounds: 1 rated")
+                    && text.contains ("changes:    1 rated"),
+                "tally does not print the ratings for new sounds and changes, and the reasons: " + text);
+
+        const auto rowsOf = [] (const juce::String& csv)           // RFC 4180
+        {
+            std::vector<juce::StringArray> rows (1);
+            juce::String field;
+            bool quoted = false;
+            for (int i = 0; i < csv.length(); ++i)
+            {
+                const juce::juce_wchar c = csv[i];
+                if (quoted && c == '"' && csv[i + 1] == '"') { field += "\""; ++i; }
+                else if (c == '"') quoted = ! quoted;
+                else if (! quoted && c == ',') { rows.back().add (field); field.clear(); }
+                else if (! quoted && c == '\n') { rows.back().add (field); field.clear(); rows.emplace_back(); }
+                else if (quoted || c != '\r') field += juce::String::charToString (c);
+            }
+            if (field.isNotEmpty() || rows.back().size() > 0) rows.back().add (field);
+            else rows.pop_back();
+            return rows;
+        };
+        const auto rows = rowsOf (table.loadFileAsString());
+        expect (rows.size() == 3, "the table has " + juce::String ((int) rows.size()) + " lines, not a header and 2 sounds");
+        if (rows.size() == 3)
+        {
+            const auto& header = rows[0];
+            juce::StringArray first { "item", "choice", "run", "run folder", "line", "seed", "request", "edit", "edits the sound for", "rating", "reasons" };
+            for (const auto& r : kReasons) first.add (r.label);
+            first.add ("note");
+            bool leading = header.size() >= first.size();
+            for (int i = 0; leading && i < first.size(); ++i) leading = header[i] == first[i];
+            expect (leading, "the table's first columns are not " + first.joinIntoString (", ") + " but " + header.joinIntoString (", "));
+            for (const auto* column : { "expectations missed", "speak ms", "note start Hz", "note end Hz", "opening oct", "brightness Hz before", "brightness Hz",
+                                        "brightness change oct", "tail s before", "tail s", "tail change x", "name", "category", "expected", "met", "seconds", "changes" })
+                expect (header.contains (column), "the table has no column \"" + juce::String (column) + "\"");
+            expect (! header.contains ("kind") && ! header.contains ("follow") && ! header.contains ("audio") && header.indexOf ("request", false, header.indexOf ("request") + 1) < 0,
+                    "the table repeats the result's own fields");
+            for (const auto& row : rows)
+                expect (row.size() == header.size(), "a line of the table has " + juce::String (row.size()) + " cells under " + juce::String (header.size()) + " columns");
+
+            const auto cell = [&rows, &header] (size_t row, const juce::String& column)
+            {
+                const int i = header.indexOf (column);
+                return i >= 0 && i < rows[row].size() ? rows[row][i] : juce::String ("(none)");
+            };
+            const size_t n = cell (1, "line") == "1" ? 1 : 2, c = 3 - n;
+            expect (cell (n, "edit") == "no" && cell (n, "rating") == "2" && cell (n, "note") == "thin, \"small\""
+                        && cell (n, "reasons") == "too subtle / no audible change; lacks body or low end"
+                        && cell (n, "lacks body or low end") == "1" && cell (n, "wrong kind of sound") == "0" && cell (n, "run folder") == "run",
+                    "the table does not carry the new sound's verdict: " + rows[n].joinIntoString (" | "));
+            expect (cell (n, "speak ms") == "312" && cell (n, "note start Hz") == "217" && cell (n, "note end Hz") == "1975"
+                        && cell (n, "opening oct") == juce::String (std::log2 (1975.0 / 217.0), 2) && cell (n, "expectations missed").isEmpty()
+                        && cell (n, "brightness Hz").isEmpty(),
+                    "the table does not carry what was measured of the new sound: " + rows[n].joinIntoString (" | "));
+            expect (cell (c, "edit") == "yes" && cell (c, "edits the sound for") == "warm pad that opens slowly" && cell (c, "rating") == "4"
+                        && cell (c, "reasons") == "too subtle / no audible change; other" && cell (c, "other") == "1" && cell (c, "note").isEmpty(),
+                    "the table does not carry the change's verdict: " + rows[c].joinIntoString (" | "));
+            expect (cell (c, "brightness Hz before") == "1000" && cell (c, "brightness Hz") == "1150" && cell (c, "brightness change oct") == juce::String (std::log2 (1.15), 2)
+                        && cell (c, "tail s before") == "5.9" && cell (c, "tail s") == "2.5" && cell (c, "tail change x") == juce::String (2.5 / 5.9, 2)
+                        && cell (c, "expectations missed") == "brighter" && cell (c, "met") == "1" && cell (c, "seconds") == "12.5",
+                    "the table does not carry what was measured of the change: " + rows[c].joinIntoString (" | "));
+        }
+        scratch.deleteRecursively();
     }
 
     // ---- check, with no model ----------------------------------------------------------------
@@ -10043,6 +10685,8 @@ namespace bench
             expect (! passes ("longer", 0, 0, 0, 0, 0.0, 0.2, 0, 0), "a tail of 0.2 s after none counts as longer");
             expect (passes ("slower", 0, 0, 0, 0, 0, 0, 400, 700) && ! passes ("slower", 0, 0, 0, 0, 0, 0, 400, 500), "speaking half as long again is not what slower means");
         }
+
+        checkListening (expect);
 
         std::cout << (failures == 0 ? "ask-bench: all checks pass" : "ask-bench: " + juce::String (failures) + " checks fail") << std::endl;
         return failures == 0 ? 0 : 1;

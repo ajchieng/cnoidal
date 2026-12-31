@@ -245,6 +245,21 @@ What differs from the plan above, or was settled while building:
 - **The listening page** plays the held-out sounds of the first seed of one or two runs, shuffled,
   under random file names, and keeps which run made which in `key.json` beside it. Ratings stay
   in the browser until "Save ratings" downloads `ratings.json` for `ask-bench tally`.
+- **Reasons, counted** (added 31 December, for a larger listening of about 200 requests). Under
+  each rating the page offers eight reasons to tick, the kinds of miss the first listening found:
+  too subtle / no audible change, wrong setting changed, lacks body or low end, wrong kind of
+  sound, fake-sounding real instrument, unwanted artifact, mood or style missed, other. The note
+  stays for the rest. `tally` counts each reason at each rating, new sounds and changes (the `>`
+  lines) apart. `tally --csv <file>` writes one row per sound: the request, whether it was a
+  change and to what, the rating, the reasons (as text and one 0 or 1 column each), the note,
+  then what the run's `results.jsonl` holds for it. The figures each expectation was scored on
+  get columns of their own (brightness, the opening of a held note, tail and time to speak,
+  before and after, with the change in octaves or as a ratio), and every other field of the
+  result follows, so a measurement a later run adds becomes a column without a change here.
+  A held-out result keeps figures only for the expectations its request has (44 of the 112
+  requests have any), so the other rows carry the verdict and the run's counts alone; saving
+  every sound's measurements is a change to `ask-bench run`, not made here. `ratings.json` saved
+  before the reasons still reads, as ratings with no reason given.
 - ASK's own code changed in two places, neither used by the plug-in: a request to the model can
   carry a seed, and the shortlist can be told to leave sounds out.
 

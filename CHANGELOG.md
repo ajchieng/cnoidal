@@ -248,6 +248,19 @@ its instructions or the factory bank can be shown to help or not. Nothing in the
   would have offered the sound itself for 180 of the 186 requests.
 - Held out: 112 requests written before any tuning (`Tests/ask-bench/held-out.txt`), scored on
   what can be measured, with sounds for a blind listening page that rates them 1 to 5.
+- The listening page asks why a sound falls short. Under each rating, tick any of: too subtle /
+  no audible change, wrong setting changed, lacks body or low end, wrong kind of sound (a hat
+  when a kick was asked for), fake-sounding real instrument, unwanted artifact (extra stacked
+  notes, ringing), mood or style missed, other; the note stays. `ratings.json` keeps the
+  reasons, and one saved before them still reads, as ratings with no reason. `ask-bench tally`
+  counts each reason at each rating, new sounds and changes to the sound before apart, and
+  `--csv <file>` writes a row per sound: the request, whether it was a change, the rating, the
+  reasons, the note, and what the run measured of it (brightness, tail and time to speak before
+  and after, with the change in octaves or as a ratio, then every field of its result), so that
+  how big a change must be to be heard can be read off the verdicts. The test `ask-bench` checks
+  the page's reasons, their round trip through `ratings.json`, the counts and the table's
+  columns. The page's script was run outside a browser, against a stand-in page; it has not
+  been opened in one.
 - Every request runs once per seed, and `ask-bench report` sets two runs side by side against
   the spread of their seeds.
 - A change asked for counts only when it is big enough to hear: a third of an octave brighter or
