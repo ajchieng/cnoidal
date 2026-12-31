@@ -279,7 +279,7 @@ void OscDisplay::paint (juce::Graphics& g)
 void OscDisplay::mouseDown (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (pointer.isOther (e))
+    if (pointer.isOther (e) || passOnMenuClick (*this, e))     // a right-click: the block's menu, not a move of START or a loop
         return;
     endDrag();
     pointer.hold (e);
@@ -335,9 +335,9 @@ void OscDisplay::endDrag()
     ctx.endGesture (oscParam (osc, offset));
 }
 
-void OscDisplay::mouseDoubleClick (const juce::MouseEvent&)
+void OscDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (juce::roundToInt (p (cno::OscP::Type)) == cno::OscType::Wavetable && ctx.openWavetableEditor)
+    if (! e.mods.isPopupMenu() && juce::roundToInt (p (cno::OscP::Type)) == cno::OscType::Wavetable && ctx.openWavetableEditor)
         ctx.openWavetableEditor (osc, false);
 }
 
@@ -461,7 +461,7 @@ void FilterDisplay::paint (juce::Graphics& g)
 
 void FilterDisplay::mouseDown (const juce::MouseEvent& e)
 {
-    if (pointer.isOther (e))
+    if (pointer.isOther (e) || passOnMenuClick (*this, e))
         return;
     endDrag();
     pointer.hold (e);
@@ -708,7 +708,7 @@ void EnvDisplay::mouseMove (const juce::MouseEvent& e)
 void EnvDisplay::mouseDown (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (pointer.isOther (e))
+    if (pointer.isOther (e) || passOnMenuClick (*this, e))
         return;
     endDrag();
     pointer.hold (e);
@@ -783,7 +783,7 @@ void EnvDisplay::endDrag()
 void EnvDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
     using namespace cno;
-    if (pointer.isOther (e))
+    if (pointer.isOther (e) || e.mods.isPopupMenu())
         return;
     const int h = handleAt (e.position);
     const int offset = h == AttackCurve ? EnvP::AtkCurve : (h == DecayCurve ? EnvP::DecCurve : (h == ReleaseCurve ? EnvP::RelCurve : -1));
@@ -1081,7 +1081,7 @@ void StepEditor::mouseMove (const juce::MouseEvent& e)
 
 void StepEditor::mouseDown (const juce::MouseEvent& e)
 {
-    if (pointer.isOther (e))                // a second finger while one draws
+    if (pointer.isOther (e) || passOnMenuClick (*this, e))     // a second finger while one draws, or a right-click
         return;
     if (switchBox (false).contains (e.position)) { setEditingChance (false); return; }
     if (switchBox (true).contains (e.position))  { setEditingChance (true); return; }
@@ -1150,7 +1150,7 @@ void StepEditor::mouseUp (const juce::MouseEvent& e)
 
 void StepEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (e.position.y < barArea().getY() || slideRow().contains (e.position))
+    if (e.mods.isPopupMenu() || e.position.y < barArea().getY() || slideRow().contains (e.position))
         return;
     setLevel (stepAt (e.position.x), chanceMode ? 1.0f : 0.0f);
     commit();
@@ -1368,7 +1368,7 @@ void LfoEditor::mouseMove (const juce::MouseEvent& e)
 
 void LfoEditor::mouseDown (const juce::MouseEvent& e)
 {
-    if (shownType != cno::LfoType::Shape)
+    if (passOnMenuClick (*this, e) || shownType != cno::LfoType::Shape)
         return;
     downAt = e.position;
     dragPoint = pointAt (e.position);
@@ -1414,7 +1414,7 @@ void LfoEditor::mouseUp (const juce::MouseEvent&)
 
 void LfoEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (shownType != cno::LfoType::Shape)
+    if (e.mods.isPopupMenu() || shownType != cno::LfoType::Shape)
         return;
 
     const int i = pointAt (e.position);

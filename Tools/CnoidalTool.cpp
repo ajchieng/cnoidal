@@ -3795,7 +3795,8 @@ int edits (const juce::StringArray&)
 // ---------------------------------------------------------------------------------------------
 // The editor itself, worked with a scripted mouse and keyboard on a window that is not there:
 // what its buttons, its drawing and its keys do is checked against the processor underneath.
-// (Nothing here opens a menu, a file chooser or another program: those are real windows.)
+// (Nothing here opens a file chooser or another program: those are real windows. The menus that
+// the right-clicks case opens are the editor's own, parts of its window, and are closed at once.)
 template <typename Fn>
 void eachVisible (juce::Component& c, Fn&& fn)
 {
@@ -5333,6 +5334,448 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
 
         d.close();
         proc.setFxRack (before, "Test rack");
+        host.run (2);
+    }
+
+    // ---- a right-click (or a Control-click on a Mac) asks for a menu wherever it lands. On the
+    // drawings, the pool of effects, the wavetable editor, the buttons and the tabs it used to be
+    // taken for a click, and edited the sound. Now it changes nothing, and on a drawing it opens the
+    // menu of the block it is in (Copy, Paste), as on the block's title.
+    if (wanted ("right-clicks"))
+    {
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        host.run (2);
+        UiDriver d (host);
+        GestureLog log (proc);
+        const auto mouse = juce::MouseInputSource::InputSourceType::mouse;
+
+        // Pressed, moved by `by` while held (whileHeld is asked then), and let go: with the right
+        // button, or with Control and the left one. A menu it opens is a part of the editor's window
+        // (menuOptions gives every menu of the editor the window as its parent), so nothing shows on
+        // the real screen; and it is closed again before anything else can run, no timer of it
+        // included. Returns whether one opened.
+        const auto rightClick = [&] (juce::Point<float> p, juce::Point<float> by = {}, bool control = false,
+                                     const std::function<void()>& whileHeld = {})
+        {
+            const juce::ModifierKeys keys (control ? juce::ModifierKeys::ctrlModifier : 0);
+            const juce::ModifierKeys button (control ? juce::ModifierKeys::leftButtonModifier : juce::ModifierKeys::rightButtonModifier);
+            const auto was = juce::ModifierKeys::currentModifiers;
+            juce::ModifierKeys::currentModifiers = keys;        // (JUCE reads the keys from its own record of them)
+            d.send (p, {});                                     // the mouse comes over it
+            const auto t = juce::Time::currentTimeMillis();
+            d.peer->handleMouseEvent (mouse, p, button, 0.0f, 0.0f, t);
+            bool menu = juce::PopupMenu::dismissAllActiveMenus();
+            for (int i = 1; i <= 4; ++i)
+            {
+                d.peer->handleMouseEvent (mouse, p + by * ((float) i / 4.0f), button, 0.0f, 0.0f, t + 10 * i);
+                menu = juce::PopupMenu::dismissAllActiveMenus() || menu;
+            }
+            if (whileHeld)
+                whileHeld();
+            d.peer->handleMouseEvent (mouse, p + by, {}, 0.0f, 0.0f, t + 50);
+            menu = juce::PopupMenu::dismissAllActiveMenus() || menu;
+            juce::ModifierKeys::currentModifiers = was;
+            d.settle();
+            return menu;
+        };
+
+        // the sound as it is: every value, the patch, the undo step and the gestures the host heard
+        struct Seen { std::vector<float> values; Patch patch; juce::String undo; int gestures = 0; };
+        const auto look = [&]
+        {
+            Seen s;
+            for (int i = 0; i < cno::kNumParams; ++i)
+                s.values.push_back (proc.value (i));
+            s.patch = proc.patch();
+            s.undo = proc.undoName();
+            s.gestures = log.begun;
+            return s;
+        };
+        const auto changes = [&] (const Seen& was)
+        {
+            juce::StringArray what;
+            for (int i = 0; i < cno::kNumParams; ++i)
+                if (! juce::exactlyEqual (proc.value (i), was.values[(size_t) i]))
+                    what.add (juce::String (cno::paramInfo (i).name));
+            if (! proc.patch().sameAs (was.patch)) what.add ("the patch");
+            if (proc.undoName() != was.undo) what.add ("a step of undo (" + proc.undoName() + ")");
+            if (log.begun != was.gestures) what.add (juce::String (log.begun - was.gestures) + " gestures");
+            return what.isEmpty() ? juce::String ("nothing") : what.joinIntoString (", ");
+        };
+        // right-clicked (and dragged) at p: what changed, and whether a menu opened
+        const auto tryIt = [&] (const juce::String& what, juce::Point<float> p, juce::Point<float> by = {}, bool menuWanted = true, bool control = false)
+        {
+            const Seen before = look();
+            const bool menu = rightClick (p, by, control);
+            const juce::String changed = changes (before);
+            expect (changed == "nothing" && menu == menuWanted,
+                    "right-clicks: " + what + " (changed: " + changed + "; " + (menu ? "a menu opened" : "no menu") + ")");
+        };
+        const auto buttonTitled = [&] (const juce::String& title)
+        {
+            juce::Button* found = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c) { if (auto* b = dynamic_cast<juce::Button*> (&c); b != nullptr && found == nullptr && b->getTitle() == title) found = b; });
+            return found;
+        };
+
+        // ---- VOICE: the oscillator, filter, envelope, LFO and step drawings
+        d.cnoidal().showTab (0);
+        proc.setValue (cno::oscParam (0, cno::OscP::Type), (float) cno::OscType::Sample);
+        proc.setValue (cno::oscParam (0, cno::OscP::SmpLoop), (float) cno::LoopMode::Forward);
+        proc.setValue (cno::oscParam (0, cno::OscP::Pos), 0.0f);
+        proc.setValue (cno::oscParam (0, cno::OscP::SmpLoopStart), 0.0f);
+        proc.setValue (cno::oscParam (0, cno::OscP::SmpLoopEnd), 1.0f);
+        d.settle();
+        if (auto* osc = d.first<OscDisplay>())
+        {
+            // (the auditor's case: it moved LOOP END from 1.0 to 0.8, a step of undo)
+            tryIt ("on the sample's picture it moves no marker, and opens the oscillator's menu", d.at (*osc, 0.8f, 0.5f));
+            proc.setValue (cno::oscParam (0, cno::OscP::Type), (float) cno::OscType::Wavetable);
+            d.settle();
+            tryIt ("dragged across the wavetable's picture it moves no position", d.at (*osc, 0.3f, 0.5f), { 60.0f, 0.0f });
+
+            // a double right-click opened the wavetable editor
+            const auto p = d.at (*osc, 0.5f, 0.5f);
+            rightClick (p);
+            rightClick (p);
+            expect (d.find ("wavetableEditor") == nullptr, "right-clicks: a double right-click on the wavetable's picture does not open the wavetable editor");
+            for (int i = 0; i < 2 && d.find ("wavetableEditor") != nullptr; ++i)
+                d.press (juce::KeyPress (juce::KeyPress::escapeKey));
+            pump (450);                                         // (past the time of a double-click)
+        }
+        else
+            expect (false, "right-clicks: VOICE shows the oscillator's picture");
+
+        if (auto* filter = d.first<FilterDisplay>())
+        {
+            tryIt ("dragged across the filter's curve it sets no cutoff or resonance, and opens the filter's menu", d.at (*filter, 0.4f, 0.5f), { 40.0f, -25.0f });
+           #if JUCE_MAC
+            tryIt ("and a Control-click there is a right-click", d.at (*filter, 0.6f, 0.5f), { 40.0f, -25.0f }, true, true);
+           #endif
+        }
+        else
+            expect (false, "right-clicks: VOICE shows the filter's curve");
+
+        if (auto* env = d.first<EnvDisplay>())
+        {
+            // a corner or a curve: where a press of the left button starts a drag (and is let go at once)
+            std::optional<juce::Point<float>> spot;
+            for (float y : { 0.5f, 0.3f, 0.7f, 0.15f, 0.85f })
+                for (float x : { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f })
+                    if (! spot)
+                    {
+                        const auto p = d.at (*env, x, y);
+                        const int before = log.begun;
+                        d.pointer (p, false);
+                        d.pointer (p, true);
+                        d.pointer (p, false);
+                        if (log.begun > before)
+                            spot = p;
+                    }
+            pump (450);
+            expect (spot.has_value(), "right-clicks: (the envelope has a handle to drag)");
+            if (spot)
+                tryIt ("dragged from a handle of the envelope it sets nothing, and opens the envelope's menu", *spot, { 30.0f, -20.0f });
+        }
+        else
+            expect (false, "right-clicks: VOICE shows the envelope");
+
+        auto* lfoTab = d.find ("lfoTab1");
+        auto* lfo = d.first<LfoEditor>();
+        if (lfoTab != nullptr && lfo != nullptr)
+        {
+            d.click (d.at (*lfoTab));
+            proc.setValue (cno::lfoParam (0, cno::LfoP::Type), (float) cno::LfoType::Shape);
+            cno::LfoShape shape;
+            shape.add (0.0f, 0.0f);
+            shape.add (0.5f, 1.0f);
+            shape.add (1.0f, 0.0f);
+            proc.setLfoShape (0, shape);
+            d.settle (120);
+            const auto pl = lfo->getLocalBounds().toFloat().reduced (3.0f, 4.0f).withTrimmedBottom (-2.0f);     // (LfoEditor::plot)
+            const auto top = d.root().getLocalPoint (lfo, juce::Point<float> (pl.getCentreX(), pl.getY()));
+            tryIt ("dragged from a point of the LFO's shape it moves no point, and opens the LFO's menu", top, { 0.0f, 25.0f });
+
+            if (auto* tab2 = dynamic_cast<ModChip*> (d.find ("lfoTab2")))
+            {
+                rightClick (d.at (*tab2));
+                expect (! tab2->selected, "right-clicks: a right-click on the LFO 2 tab is not a click on it");
+            }
+            // a modulation code dragged with the right button: dropped on a knob, it made a route
+            ModChip* code = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* chip = dynamic_cast<ModChip*> (&c); chip != nullptr && code == nullptr && ! chip->tabLook && chip->source == cno::ModSrc::Lfo1
+                                                               && dynamic_cast<ModBar*> (chip->getParentComponent()) != nullptr)
+                    code = chip;
+            });
+            if (code != nullptr)
+            {
+                bool dragging = false;
+                rightClick (d.at (*code), { 0.0f, 12.0f }, false, [&]
+                {
+                    if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (code))
+                        dragging = container->isDragAndDropActive();
+                });
+                expect (! dragging, "right-clicks: a modulation code dragged with the right button is not dragged");
+            }
+            else
+                expect (false, "right-clicks: (the code bar has LFO 1's code)");
+        }
+        else
+            expect (false, "right-clicks: VOICE shows the LFO tabs and shape");
+
+        if (auto* seqTab = d.find ("seqTab1"))
+        {
+            d.click (d.at (*seqTab));
+            auto* steps = dynamic_cast<StepEditor*> (d.find ("stepEditor"));
+            expect (steps != nullptr && steps->isShowing(), "right-clicks: (S1's steps are shown)");
+            if (steps != nullptr && steps->isShowing())
+            {
+                const float stepW = (float) steps->getWidth() / (float) cno::kMaxSeqSteps / (float) steps->getWidth();
+                tryIt ("on a step it draws nothing, and opens the sequencer's menu", d.at (*steps, 3.5f * stepW, 0.25f));
+                cno::SeqPattern pattern = proc.patch().lfos.seq[0];
+                pattern.value[5] = 0.6f;
+                proc.setSeqPattern (0, pattern);
+                d.settle();
+                pump (450);
+                const Seen before = look();
+                rightClick (d.at (*steps, 5.5f * stepW, 0.5f));
+                rightClick (d.at (*steps, 5.5f * stepW, 0.5f));
+                expect (changes (before) == "nothing", "right-clicks: and a double right-click on a step does not set it to zero (changed: " + changes (before) + ")");
+                pump (450);
+                rightClick (d.at (*steps, 1.0f - 20.0f / (float) steps->getWidth(), 6.0f / (float) steps->getHeight()));
+                expect (! steps->isEditingChance(), "right-clicks: a right-click on CHANCE does not switch the bars to chance");
+            }
+        }
+        else
+            expect (false, "right-clicks: VOICE has S1's tab");
+
+        // ---- the buttons and tabs
+        if (auto* more = d.find ("oscMoreA"))                  // (the arrows are on the open row)
+            d.click (d.at (*more));
+        if (auto* next = buttonTitled ("Next wavetable"))
+            tryIt ("on the oscillator's arrow it does not step to the next wavetable, and opens the oscillator's menu", d.at (*next));
+        else
+            expect (false, "right-clicks: (osc A's open row has an arrow to the next wavetable)");
+        if (auto* sideB = d.find ("compareB"))
+        {
+            const int slot = proc.compareSlot();
+            const bool menu = rightClick (d.at (*sideB));
+            expect (proc.compareSlot() == slot && menu, "right-clicks: on B it offers its menu (copy one side to the other), as before, and does not switch");
+        }
+        if (auto* pages = dynamic_cast<Segmented*> (d.find ("pageTabs")); pages != nullptr && pages->getNumChildComponents() >= 2)
+        {
+            rightClick (d.at (*pages->getChildComponent (1)));
+            expect (pages->getSelected() == 0, "right-clicks: on EFFECTS at the top it does not turn the page");
+        }
+        else
+            expect (false, "right-clicks: (the page tabs are there)");
+
+        // ---- EFFECTS: the pool and REMOVE
+        cno::FxRack rack = cno::FxRack::empty();
+        for (int fx : { cno::Fx::Distortion, cno::Fx::Chorus, cno::Fx::Delay })
+            rack.slot[rack.count++] = (uint8_t) fx;
+        proc.setFxRack (rack, "Test rack");
+        d.cnoidal().showTab (1);
+        d.settle();
+        const auto inPool = [&] (int fx)                       // an effect of the pool that is not in the rack
+        {
+            FocusItem* found = nullptr;
+            eachVisible (d.root(), [&] (juce::Component& c)
+            {
+                if (auto* f = dynamic_cast<FocusItem*> (&c); f != nullptr && found == nullptr)
+                    if (const auto h = c.createAccessibilityHandler(); h != nullptr && h->getTitle() == cno::fxName (fx))
+                        found = f;
+            });
+            return found;
+        };
+        if (auto* hyper = inPool (cno::Fx::Hyper))
+            tryIt ("on Hyper in the pool it changes nothing in the rack", d.at (*hyper), {}, false);    // (it swapped Distortion for Hyper)
+        else
+            expect (false, "right-clicks: (Hyper is in the pool)");
+       #if JUCE_MAC
+        if (auto* phaser = inPool (cno::Fx::Phaser))
+            tryIt ("nor does a Control-click on Phaser", d.at (*phaser), {}, false, true);
+       #endif
+        proc.setFxRack (rack, "Test rack");                     // (as it was, whatever the clicks did)
+        d.settle();
+        if (auto* remove = buttonTitled ("Remove Distortion"))
+            tryIt ("on REMOVE it takes nothing out of the rack", d.at (*remove), {}, false);
+        else
+            expect (false, "right-clicks: (REMOVE is under the rack, for Distortion)");
+
+        // ---- ROUTING: a route's amount, its bipolar switch and its cross
+        {
+            cno::ModMatrix m = proc.patch().matrix;
+            m.add (cno::ModSrc::Lfo1, cno::filterParam (0, cno::FltP::Cutoff), 0.5f, false);
+            proc.setModMatrix (m);
+        }
+        d.cnoidal().showTab (2);
+        d.settle (120);
+        auto* cross = buttonTitled ("Remove this route");
+        auto* bipolar = buttonTitled ("Bipolar");
+        juce::Component* amount = nullptr;
+        if (cross != nullptr && cross->getParentComponent() != nullptr)
+            for (auto* c : cross->getParentComponent()->getChildren())
+                if (dynamic_cast<juce::Button*> (c) == nullptr)
+                    amount = c;
+        expect (cross != nullptr && bipolar != nullptr && amount != nullptr, "right-clicks: (ROUTING shows the route, its amount, its switch and its cross)");
+        if (amount != nullptr)
+        {
+            tryIt ("dragged along a route's amount it sets no amount", d.at (*amount, 0.4f, 0.5f), { 50.0f, 0.0f }, false);
+            const Seen before = look();
+            rightClick (d.at (*amount, 0.4f, 0.5f));
+            rightClick (d.at (*amount, 0.4f, 0.5f));
+            expect (changes (before) == "nothing", "right-clicks: and a double right-click does not set it to zero (changed: " + changes (before) + ")");
+            pump (450);
+        }
+        if (bipolar != nullptr)
+            tryIt ("on a route's bipolar switch it does not switch it", d.at (*bipolar), {}, false);
+        if (cross != nullptr)
+            tryIt ("on a route's cross it does not remove the route", d.at (*cross), {}, false);
+
+        // ---- the wavetable editor: the wave and the harmonics
+        d.cnoidal().showTab (0);
+        d.settle();
+        d.cnoidal().showWavetableEditor (0, false);
+        d.settle (120);
+        auto* wave = d.find ("wavetableWave");
+        auto* bars = d.find ("wavetableBars");
+        auto* stepBack = dynamic_cast<juce::Button*> (d.find ("wavetableUndo"));
+        expect (wave != nullptr && bars != nullptr && stepBack != nullptr && ! stepBack->isEnabled(), "right-clicks: (the wavetable editor is open, with nothing to undo)");
+        if (wave != nullptr && bars != nullptr && stepBack != nullptr)
+        {
+            rightClick (d.at (*wave, 0.2f, 0.3f), { 80.0f, 40.0f });
+            expect (! stepBack->isEnabled(), "right-clicks: dragged across the wave in the wavetable editor it draws nothing");
+            rightClick (d.at (*bars, 0.1f, 0.3f), { 80.0f, 10.0f });
+            expect (! stepBack->isEnabled(), "right-clicks: nor across its harmonics");
+        }
+        for (int i = 0; i < 2 && d.find ("wavetableEditor") != nullptr; ++i)
+            d.press (juce::KeyPress (juce::KeyPress::escapeKey));
+
+        // ---- the preset browser: it loaded the sound right-clicked, and the one loaded again
+        d.cnoidal().showBrowser (true);
+        d.settle (120);
+        auto* browser = dynamic_cast<PresetBrowser*> (d.find ("presetBrowser"));
+        auto* list = dynamic_cast<juce::ListBox*> (d.find ("presetList"));
+        expect (browser != nullptr && list != nullptr && list->getListBoxModel() != nullptr, "right-clicks: (the browser shows its list)");
+        if (browser != nullptr && list != nullptr && list->getListBoxModel() != nullptr)
+        {
+            const int loaded = proc.currentPresetIndex(), lit = list->getSelectedRow();
+            const auto rowAt = [&] (int r) { return d.root().getLocalPoint (list, list->getRowPosition (r, true).getCentre().toFloat()); };
+            int other = -1;
+            for (int r = 0; r < list->getListBoxModel()->getNumRows() && other < 0; ++r)
+                if (r != lit && browser->shownPreset (r) != loaded && list->getLocalBounds().reduced (0, 4).contains (list->getRowPosition (r, true).getCentre()))
+                    other = r;
+            expect (other >= 0, "right-clicks: (the list shows another sound)");
+            if (other >= 0)
+            {
+                rightClick (rowAt (other));
+                d.waitFor ([&] { return proc.currentPresetIndex() != loaded; }, 600);       // (a sound is loaded in the background)
+                expect (proc.currentPresetIndex() == loaded && list->getSelectedRow() == lit,
+                        "right-clicks: on a sound in the browser it does not load it, and the row of the sound loaded stays lit");
+            }
+            if (lit >= 0)
+            {
+                proc.setValue (cno::pid::MasterVolume, proc.value (cno::pid::MasterVolume) - 3.0f);
+                pump (450);
+                const Seen before = look();
+                rightClick (rowAt (lit));
+                d.waitFor ([&] { return changes (before) != "nothing"; }, 600);
+                expect (changes (before) == "nothing", "right-clicks: nor on the sound loaded, over the changes made to it (changed: " + changes (before) + ")");
+            }
+        }
+        d.cnoidal().showBrowser (false);
+
+        d.close();
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        host.run (2);
+    }
+
+    // ---- a user sound's picture in the browser unpacks the one frame it draws. It read the sound
+    // whole, building every table it carries: most of a second for a sound with three big ones.
+    if (wanted ("browser-user-shapes"))
+    {
+        // a sound with a table of its own of 256 frames on each oscillator, each frame a wave of its own
+        constexpr int frames = cno::Wavetable::kMaxFrames, size = cno::Wavetable::kFrameSize;
+        Patch patch;
+        std::vector<float> values ((size_t) cno::kNumParams);
+        for (int i = 0; i < cno::kNumParams; ++i)
+            values[(size_t) i] = cno::paramTable()[(size_t) i].def;
+        for (int o = 0; o < cno::kNumOscs; ++o)
+        {
+            std::vector<float> samples ((size_t) frames * size);
+            for (int f = 0; f < frames; ++f)
+                for (int n = 0; n < size; ++n)
+                {
+                    const float phase = juce::MathConstants<float>::twoPi * (float) n / (float) size;
+                    samples[(size_t) (f * size + n)] = 0.6f * std::sin (phase * (float) (1 + (f + o) % 5)) + 0.3f * std::sin (phase * (float) (2 + f % 7) + (float) o);
+                }
+            const juce::String name = "Picture " + juce::String (o + 1);
+            patch.userTables[name] = cno::Wavetable::fromFrames (name.toStdString(), samples.data(), frames, cno::Wavetable::Normalize::None);
+            patch.osc[o].table = "user:" + name;
+            values[(size_t) cno::oscParam (o, cno::OscP::Type)] = (float) cno::OscType::Wavetable;
+        }
+        const auto& posInfo = cno::paramInfo (cno::oscParam (0, cno::OscP::Pos));
+        values[(size_t) cno::oscParam (0, cno::OscP::Pos)] = posInfo.min + 0.37f * (posInfo.max - posInfo.min);       // frame 95 of 256
+        patch.category = "Test";
+        patch.name = "Picture Test";
+        const juce::var data = patch.toVar (values.data());
+
+        // the picture as it was made: from the sound read whole (every table built), and as it is made now
+        std::vector<float> was, now;
+        double wholeMs = 1.0e9, pictureMs = 1.0e9;
+        for (int k = 0; k < 2; ++k)
+        {
+            Patch whole;
+            std::vector<float> wholeValues ((size_t) cno::kNumParams);
+            juce::String error;
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            if (Patch::fromVar (data, whole, wholeValues.data(), error))
+                was = oscShape (whole, wholeValues.data(), 96);
+            wholeMs = juce::jmin (wholeMs, juce::Time::getMillisecondCounterHiRes() - t0);
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            now = presetShape (data, 96);
+            pictureMs = juce::jmin (pictureMs, juce::Time::getMillisecondCounterHiRes() - t0);
+        }
+        float off = was.size() == 96 && now.size() == 96 ? 0.0f : 1.0f;
+        for (size_t i = 0; i < juce::jmin (was.size(), now.size()); ++i)
+            off = juce::jmax (off, std::abs (was[i] - now[i]));
+        expect (off < 1.0e-6f, "browser-user-shapes: a user sound's picture is the frame of its own table that it starts on (off by " + juce::String (off, 7) + ")");
+        expect (pictureMs * 20.0 < wholeMs, "browser-user-shapes: made without building the sound's three tables of 256 frames (" + juce::String (pictureMs, 2)
+                                                + " ms; reading the sound whole takes " + juce::String (wholeMs, 1) + " ms)");
+
+        // the browser makes such pictures in the background, as soon as it opens
+        juce::StringArray saved;
+        for (int k = 0; k < 4; ++k)
+        {
+            juce::String error;
+            const juce::String name = "Picture Test " + juce::String (k + 1);
+            auto copy = data.clone();
+            copy.getDynamicObject()->setProperty ("name", name);
+            if (proc.presets.save (name, "Test", copy, error).existsAsFile())
+                saved.add (name);
+        }
+        expect (saved.size() == 4, "browser-user-shapes: (four such sounds are saved)");
+        {
+            UiDriver d (host);
+            d.cnoidal().showBrowser (true);
+            auto* browser = d.find ("presetBrowser");
+            const auto pending = [browser] { return browser == nullptr ? -1 : (int) browser->getProperties().getWithDefault ("shapesPending", 0); };
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            const bool done = browser != nullptr && d.waitFor ([&] { return pending() == 0; }, (int) test::timeLimit (30000.0));
+            const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+            // (when, depends on how busy the machine is: they are made on a thread of low priority)
+            expect (done, "browser-user-shapes: the browser makes their pictures in the background as it opens (in " + juce::String (took / 1000.0, 2) + " s)");
+            d.cnoidal().showBrowser (false);
+        }
+        for (const auto& name : saved)
+            if (const int i = proc.presets.indexOf (name, "Test", true); i >= 0)
+                proc.presets.remove (proc.presets.presets().getReference (i));
         host.run (2);
     }
 

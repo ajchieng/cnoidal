@@ -441,6 +441,45 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
 }
 
 // ---------------------------------------------------------------------------------------------
+bool Patch::tableFrame (const juce::var& data, const juce::String& tableName, const std::function<int (int)>& pick, float* frame)
+{
+    auto* tables = data["tables"].getDynamicObject();
+    if (tables == nullptr)
+        return false;
+    for (const auto& prop : tables->getProperties())
+    {
+        if (prop.name.toString() != tableName)
+            continue;
+
+        // As decodeTable reads it: base64, four characters for each three bytes, of 16-bit samples.
+        // The data must be long enough for all its frames, as there; only the one frame's
+        // characters are decoded.
+        const int numFrames = juce::jlimit (1, cno::Wavetable::kMaxFrames, intFrom (prop.value.getProperty ("frames", 1), 1, 0, cno::Wavetable::kMaxFrames));
+        const juce::String base64 = prop.value.getProperty ("data", "").toString();
+        const char* text = base64.toRawUTF8();
+        const size_t chars = std::strlen (text);
+        const size_t padding = chars >= 2 && text[chars - 1] == '=' ? (text[chars - 2] == '=' ? 2 : 1) : 0;
+        const size_t frameBytes = (size_t) cno::Wavetable::kFrameSize * 2;
+        if (chars % 4 != 0 || chars / 4 * 3 - padding < (size_t) numFrames * frameBytes)
+            return false;
+
+        const size_t first = (size_t) juce::jlimit (0, numFrames - 1, pick (numFrames)) * frameBytes;
+        const size_t fromGroup = first / 3, toGroup = (first + frameBytes + 2) / 3;
+        juce::MemoryOutputStream bytes;
+        if (! juce::Base64::convertFromBase64 (bytes, juce::String::fromUTF8 (text + fromGroup * 4, (int) ((toGroup - fromGroup) * 4))))
+            return false;
+        const size_t skip = first - fromGroup * 3;
+        if (bytes.getDataSize() < skip + frameBytes)
+            return false;
+        const auto* in = static_cast<const juce::uint8*> (bytes.getData()) + skip;
+        for (size_t i = 0; i < (size_t) cno::Wavetable::kFrameSize; ++i)
+            frame[i] = (float) (juce::int16) (juce::uint16) (in[2 * i] | (in[2 * i + 1] << 8)) / 32767.0f;
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------------------------
 bool Patch::needsNewerReader (const juce::var& data)
 {
     if (! data.isObject())

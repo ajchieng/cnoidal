@@ -36,15 +36,6 @@ private:
     void updateCompareButtons();
     void showCompareMenu();
 
-    // A or B of A/B compare: a click switches to it, a right-click offers to copy one to the other.
-    struct SideButton : public FlatButton
-    {
-        using FlatButton::FlatButton;
-        std::function<void()> onRightClick;
-        void mouseDown (const juce::MouseEvent& e) override;
-        void mouseUp (const juce::MouseEvent& e) override;
-    };
-
     UiContext& ctx;
    #if CNOIDAL_ASSIST
     Segmented tabs { { "VOICE", "EFFECTS", "ROUTING", "ASK" } };
@@ -52,7 +43,7 @@ private:
     Segmented tabs { { "VOICE", "EFFECTS", "ROUTING" } };
    #endif
     FlatButton previous, next, name, save { "SAVE" }, menu, undo, redo;
-    SideButton sideA { "A" }, sideB { "B" };
+    FlatButton sideA { "A" }, sideB { "B" };    // A/B compare: a click switches to one, a right-click offers to copy one to the other
     Fader master;
     juce::Rectangle<int> presetBox;
     juce::String presetName, presetNumber, presetCategory;
@@ -64,6 +55,11 @@ private:
 // One cycle of oscillator A's wave at the position the sound sets, as `points` values scaled to a
 // peak of 1. Empty when oscillator A plays a sample or grains.
 std::vector<float> oscShape (const Patch& patch, const float* values, int points);
+
+// The same, from a sound's preset data (as PresetManager::load gives it): for the browser's
+// pictures. Of a table that travels with the sound only the frame drawn is unpacked, and no
+// wavetable is built.
+std::vector<float> presetShape (const juce::var& data, int points);
 
 // Whether a sound answers a search: every word, in any order, is somewhere in its name, category,
 // pack, tags, notes or author ("warm pad" finds "Pad Warm").

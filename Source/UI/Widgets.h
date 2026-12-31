@@ -31,6 +31,12 @@ private:
     std::optional<juce::MouseInputSource> source;
 };
 
+// A right-click (or a Control-click on a Mac) asks for a menu, wherever it lands: on a drawing, a
+// button or a tab it is never taken for a click there, and edits nothing. This hands it on to the
+// part around (a block opens its Copy and Paste menu, as on its title) and says whether it was one;
+// the caller then leaves it alone.
+bool passOnMenuClick (juce::Component& on, const juce::MouseEvent&);
+
 // =============================================================================================
 // Shared by every part of the editor: a cached copy of the patch, the refresh timer, and the
 // edits that widgets make to the modulation matrix.
@@ -287,7 +293,8 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;     // a group of radio buttons
 
     std::function<void (int)> onSelect;
-    std::function<void()> onMenu;       // a right-click (or Ctrl-click): this instead of choosing the option under it
+    std::function<void()> onMenu;       // a right-click (or Ctrl-click): this; without it, the menu of the part it is on.
+                                        // Either way it does not choose the option under it.
     bool underline = false;             // tab look: text with an orange line under the selection
     bool packed = false;                // with underline: the options at their own width from the left, not spread out
     float gap = 12.0f;                  // between packed options
@@ -318,20 +325,27 @@ private:
     void valueChanged() override                         { tabs.setSelected (juce::roundToInt (current)); }
 };
 
-// Plain button with text or a drawn icon.
+// Plain button with text or a drawn icon. A right-click does not press it (see passOnMenuClick).
 class FlatButton : public juce::Button
 {
 public:
     explicit FlatButton (const juce::String& text = {});
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> drawIcon;
+    std::function<void()> onMenu;       // a right-click (or Ctrl-click): this; without it, the menu of the part it is on
     juce::Justification justification = juce::Justification::centred;
     float textHeight = 10.0f;
     Weight weight = Weight::SemiBold;
     bool filled = true;                 // an outlined box; false: the text or icon alone
     bool primary = false;               // the main action: filled with ink
     bool lit = false;                   // outlined in orange (a panel it opens is open)
+
+private:
+    bool menuPress = false;             // held down by a right-click, which is not a press of the button
 };
 
 // A modulation source that can be dragged onto any knob. Also used as the tabs of the
@@ -362,6 +376,7 @@ private:
     UiContext& ctx;
     juce::String text;
     bool hover = false, dragStarted = false;
+    bool menuPress = false;             // a right-click: neither a click of the chip nor the start of a drag
 };
 
 // A block of controls under a title (with an optional power dot). No card: the chart separates
