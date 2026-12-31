@@ -1,23 +1,23 @@
 {
   "cnoidal": 1,
-  "name": "Wood Mallets",
+  "name": "Rolling Wood",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A short, warm sampled marimba over a mallet tone, woody when soft and brighter when hit hard, for trap and hip-hop melodies, afrobeats and pop. M1 resonators, M2 mallet, M3 room.",
-  "pack": "Core II",
+  "notes": "A warm, woody marimba roll while the key is held: the sampled marimba strikes, then a mallet tone rolls fast under it, for film score and downtempo. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.",
+  "pack": "Struck & Bells",
   "tags": [
     "organic",
     "warm",
     "percussive",
-    "hip-hop",
-    "trap",
-    "short",
+    "rhythmic",
     "sample",
     "wavetable",
-    "velocity"
+    "velocity",
+    "mod-wheel",
+    "aftertouch"
   ],
   "params": {
-    "master_volume": 5.8,
+    "master_volume": 6.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -34,7 +34,7 @@
     "mpe_on": false,
     "mpe_bend": 48,
     "filter_routing": 1.0,
-    "macro1": 0.0,
+    "macro1": 0.8,
     "macro2": 0.0,
     "macro3": 0.0,
     "macro4": 0.0,
@@ -116,13 +116,13 @@
     "delay_mix": 0.3,
     "reverb_on": true,
     "reverb_size": 0.6,
-    "reverb_decay": 1.6,
+    "reverb_decay": 1.8,
     "reverb_predelay": 10.0,
     "reverb_damp": 0.5,
     "reverb_lowcut": 100.0,
     "reverb_highcut": 12000.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.2,
+    "reverb_mix": 0.22,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -146,7 +146,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Sample",
-    "oscA_level": 0.7,
+    "oscA_level": 0.6,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -183,13 +183,13 @@
     "oscA_direct": false,
     "oscB_on": true,
     "oscB_type": "Wavetable",
-    "oscB_level": 0.0,
+    "oscB_level": 0.2,
     "oscB_pan": 0.0,
     "oscB_octave": 0,
     "oscB_semi": 0,
     "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
-    "oscB_pos": 0.2,
+    "oscB_pos": 0.3,
     "oscB_warp_mode": "Off",
     "oscB_warp": 0.0,
     "oscB_xmod_mode": "Off",
@@ -257,7 +257,7 @@
     "oscC_direct": false,
     "flt1_on": true,
     "flt1_type": "LP 12",
-    "flt1_cutoff": 4000.0,
+    "flt1_cutoff": 3500.0,
     "flt1_res": 0.1,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
@@ -278,8 +278,8 @@
     "env1_delay": 0.0,
     "env1_attack": 0.001,
     "env1_hold": 0.0,
-    "env1_decay": 1.0,
-    "env1_sustain": 0.0,
+    "env1_decay": 1.2,
+    "env1_sustain": 0.6,
     "env1_release": 0.4,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
@@ -312,8 +312,8 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": true,
-    "lfo1_rate": 2.0,
+    "lfo1_sync": false,
+    "lfo1_rate": 13.0,
     "lfo1_div": "1/4",
     "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
@@ -459,9 +459,20 @@
   },
   "mod": [
     {
-      "src": "velocity",
+      "src": "lfo1",
       "dst": "oscB_level",
-      "amt": 0.5
+      "amt": 0.5,
+      "via": "macro1"
+    },
+    {
+      "src": "modwheel",
+      "dst": "lfo1_rate",
+      "amt": 0.075257
+    },
+    {
+      "src": "aftertouch",
+      "dst": "oscB_level",
+      "amt": 0.3
     },
     {
       "src": "velocity",
@@ -469,22 +480,22 @@
       "amt": 0.100343
     },
     {
-      "src": "macro1",
-      "dst": "env1_decay",
-      "amt": 0.2
-    },
-    {
       "src": "macro2",
-      "dst": "oscB_pos",
-      "amt": 0.5
+      "dst": "lfo1_rate",
+      "amt": 0.075257
     },
     {
       "src": "macro3",
+      "dst": "oscB_pos",
+      "amt": 0.4
+    },
+    {
+      "src": "macro4",
       "dst": "reverb_mix",
       "amt": 0.35
     },
     {
-      "src": "macro3",
+      "src": "macro4",
       "dst": "reverb_size",
       "amt": 0.3
     }
@@ -493,13 +504,8 @@
     [
       [
         0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
         1.0,
-        0.0
+        -0.5
       ],
       [
         1.0,
@@ -597,10 +603,10 @@
     }
   ],
   "macros": [
-    "RESONATE",
-    "MALLET",
+    "ROLL",
+    "SPEED",
+    "WOOD",
     "ROOM",
-    "MACRO 4",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

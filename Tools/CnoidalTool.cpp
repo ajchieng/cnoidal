@@ -339,7 +339,7 @@ using assist::kTargetLoudness, assist::kTargetPeak, assist::slowStart, assist::h
 // back for repair.
 namespace prepared
 {
-    const char* const start = "{\"start\": \"Seventies Ensemble\"}";
+    const char* const start = "{\"start\": \"Seventies Pad\"}";
     const char* const pad =
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
@@ -1112,6 +1112,9 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     { Make m; m.name = "Moog Lead";                   expectCaught (m, "a maker's name", "moog"); }
     { Make m; m.notes = "A TB-303-style line. M1 opens the filter."; expectCaught (m, "a model's name in the notes", "303"); }
     { Make m; m.name = "Very Long Lead Name";         expectCaught (m, "a name of four words", "three words"); }
+    { Make m; m.name = "Soft Mallets";                expectCaught (m, "a name with a word refused in names", "mallets"); }
+    { Make m; m.notes = "Opens under your fingers. M1 opens the filter.";
+      if (! make (m).isEmpty()) fail ("the factory rules refuse a word in the notes that is refused only in names"); }
     {
         Sound s ("Lead", "Test Lead", "A test sound. M1 opens the filter.");
         s.p.patch.pack = "Test";
@@ -6002,7 +6005,7 @@ int interfaceChecks (const juce::StringArray& args)
         expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
         replies->delayMs = 400;                         // (time to see the starting sound in the synth while the changes are "written")
         expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
-        expect (waitFor ([&] { return proc.currentPatchName() == "Seventies Ensemble" && (bool) shows ("busy"); }),
+        expect (waitFor ([&] { return proc.currentPatchName() == "Seventies Pad" && (bool) shows ("busy"); }),
                 "the starting sound goes into the synth as soon as it is chosen, while the changes are still being written" + state());
         expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth" + state());
         replies->delayMs = 0;
@@ -7969,7 +7972,7 @@ int assistCheck (const juce::StringArray& args)
         for (int waited = 0; waited < 20000 && session.view().busy; waited += 5)
         {
             pump (5);
-            playingShown = playingShown || session.view().playing == "Seventies Ensemble";
+            playingShown = playingShown || session.view().playing == "Seventies Pad";
         }
         expect (waitUntilIdle (session), "it finishes");
         replies->delayMs = 0;
@@ -7977,10 +7980,10 @@ int assistCheck (const juce::StringArray& args)
         auto view = session.view();
         expect (steps.size() == 1 && steps[0] == "Ask: warm pad that opens slowly" && got.has_value() && got->patch.name == "Slow Harbour",
                 "the finished sound is handed over on the message thread, with a name for the undo step");
-        expect (loaded.joinIntoString (", ") == "Seventies Ensemble, Slow Harbour (same step)" && playingShown && view.playing.isEmpty(),
+        expect (loaded.joinIntoString (", ") == "Seventies Pad, Slow Harbour (same step)" && playingShown && view.playing.isEmpty(),
                 "the starting sound is handed over first, as soon as it is chosen, and the finished sound replaces it in the same step ("
                     + loaded.joinIntoString (", ") + ")");
-        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Seventies Ensemble"
+        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Seventies Pad"
                     && view.log[1].text.startsWith ("Slowed the attack") && view.log[1].repairs == 0 && view.log[1].problems.isEmpty() && ! view.busy,
                 "the conversation holds the request and the reply: where it began and what the model says it did");
         bool levelListed = false, attackListed = false, routeListed = false;
@@ -8115,7 +8118,7 @@ int assistCheck (const juce::StringArray& args)
                     for (int waited = 0; waited < 20000; waited += 5)
                     {
                         pump (5);
-                        if (session.view().playing == "Seventies Ensemble")
+                        if (session.view().playing == "Seventies Pad")
                             return true;
                     }
                     return false;
@@ -8143,7 +8146,7 @@ int assistCheck (const juce::StringArray& args)
                     session.cancel();
                     idle = waitUntilIdle (session);
                     const auto last = session.view().log.back();
-                    expect (startIn && idle && last.kind == Kind::note && last.text.contains ("The starting sound, Seventies Ensemble, stays in the synth"),
+                    expect (startIn && idle && last.kind == Kind::note && last.text.contains ("The starting sound, Seventies Pad, stays in the synth"),
                             "a new sound called off after its starting sound went in says that sound stays, and how to go back (" + last.text + ")");
                 }
                 replies->delayMs = 0;
@@ -10819,7 +10822,7 @@ namespace bench
             const juce::var r = runner.run (line, 7, true, nullptr);
             expect ((bool) r["ok"], "a prepared round trip fails: " + r["error"].toString());
             expect ((int) r["rank"] >= 1 && (int) r["rank"] <= (int) bank.sounds.size(), "a prepared round trip has no rank");
-            expect (r["startedFrom"].toString() == "Seventies Ensemble" && r.hasProperty ("startRank"), "a prepared round trip does not say where it started");
+            expect (r["startedFrom"].toString() == "Seventies Pad" && r.hasProperty ("startRank"), "a prepared round trip does not say where it started");
             expect (scratch.getChildFile ("sounds").getChildFile ("rt-001-s7.wav").existsAsFile(), "a prepared round trip writes no sound to listen to");
             expect (replies.seen.size() == 2, "a prepared round trip asked the model " + juce::String ((int) replies.seen.size()) + " times, not twice");
             for (const auto& q : replies.seen)

@@ -154,25 +154,31 @@ vibraphone, flute, clarinet, guitar, celesta, gamelan, steel pan or theremin. Th
 category, so Keys, Strings and Brass now hold only sounds made from a sample of their
 instrument (Music Box, Tape Music Box, Analog Strings, Brass Section). They play as before.
 Eight were levelled again, because a sound is levelled by how its category is played: Singing
-Line 1.4 dB, Fanfare 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
+Line 1.4 dB, Regal Chords 0.6, Poly Punch 0.5, Funk Quack and Stadium Saws 0.2 dB louder, Power Stab
 and Quick Pick 0.5 and Brittle Pluck 1.1 dB quieter. A project or preset saved with one of them
-loads unchanged and keeps the name it was saved under.
+loads unchanged and keeps the name it was saved under. Eight more lose a word that hints at an
+instrument, whatever they are made from: no factory name uses tine, mallet, nylon, finger,
+fanfare, tubular or ensemble, and the bank refuses one that does.
 
 - Keys to Chords: Tine Piano is now Barking Chords, FM Tines Glassy FM, Reed Keys Driven
   Tremolo, Digital Keys Digital Glint, Drawbar Organ Spinning Chords, House Organ House Knock,
   Chapel Pipes Chapel Air and Dream Keys Dream Chords. Keys to Pluck: Funk Clav is Funk Quack
   and Harpsichord Brittle Pluck.
-- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab and
-  Fanfare keep their names. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
+- Brass to Chords: Poly Brass is Poly Punch and Big 80s Brass Stadium Saws; Power Stab keeps its
+  name and Fanfare is Regal Chords. Brass to Pad: Swell Brass is Growing Wall and Soft Horns Warm
   Distance.
-- Strings to Pad: Ensemble Strings is Seventies Ensemble, Slow Bow Late Vibrato, Tremolo Strings
+- Strings to Pad: Ensemble Strings is Seventies Pad, Slow Bow Late Vibrato, Tremolo Strings
   Nervous Tremolo, Cinema Strings Scoring Stage and Silk Strings Silk Drift. Pizzicato is the
   Pluck Quick Pick and Solo Bow the Lead Singing Line.
-- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Pulsing
-  Mallet, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck, String
+- In their own categories: Cathedral Organ is Stone Nave, Wood Wind Pale Breeze, Vibes Lounge
+  Pulse, Reed Lead Woody Lead, Frozen Piano Frozen Moment, Karplus String Comb Pluck, String
   Theory Fading Partials, Celesta Lullaby Bell, Gamelan Bronze Clang, Steel Pan Tropic Ping and
   Theremin Sci-Fi Glide. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
   Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
+- For a word in the name: Finger Bass is Soul Pluck Bass, Mallet Roll Rolling Wood, Wood
+  Mallets Wood Bars, Tubular Tower Bell, Soft Mallet Soft Wood Pluck, Nylon Bossa Pluck, Dusk
+  Ensemble Dusk Wash and PWM Ensemble PWM Drift. Their notes and the macros of Wood Bars and
+  Seventies Pad no longer speak of mallets, nylon or an ensemble where that hints at an instrument.
 
 Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
 are levelled on one note, so Reversed Chord and Tape Stop Drop (Hip-Hop & R&B) and Rising Choir
@@ -404,7 +410,7 @@ The synth is now called Cnoidal. It was called Soliton before.
   itself.
 
 Five factory presets have new names, so that none is named after another company's
-instrument: Solina is now Seventies Ensemble, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
+instrument: Solina is now Seventies Pad, Clavinet is Funk Quack, 808 Long is Boom Bass, Kick
 808 is Kick Boom and Hoover Drive is Rave Drive. They sound as before. A project or preset
 saved with one of them loads unchanged and keeps the name it was saved under.
 
@@ -621,7 +627,7 @@ were fixed. Your own presets and saved projects are not changed.
   in mono. The octave-down layers of Rave Drive, Stadium Saws, Dark Matter, Evolving Tables,
   Scoring Stage, Late Vibrato, Wind Tunnel and Monks are narrower for the same reason, as is Dark
   Matter's brown noise.
-- Fat Mini, Rubber Band, Hollow Body, Finger Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
+- Fat Mini, Rubber Band, Hollow Body, Soul Pluck Bass, Neuro Stab, Growl Machine, FM Bass, Glassy FM
   and Driven Tremolo start every note at the same point of the wave, so each note hits the same way.
   Before, their oscillators started at random points and the attack changed from note to note.
   The other basses already worked this way.

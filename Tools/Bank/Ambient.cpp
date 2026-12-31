@@ -121,7 +121,7 @@ void addAmbient (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "cinematic", "warm", "dark", "soft", "long", "sample", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Dusk Ensemble", "A slow, warm, faded ensemble pad, many voices thick, through a slow phaser and soft low-pass, with a quiet octave fading in late, for ambient and film score. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.")
+    b.add ("Pad", "Dusk Wash", "A slow, warm, faded string-machine pad, many voices thick, through a slow phaser and soft low-pass, with a quiet octave fading in late, for ambient and film score. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.")
         .sample (A, "Analog Strings", 0.8f)
         .sample (B, "Analog Strings", 0.0f, 0.2f).tune (B, 1)
         .env (1, 3.0f, 1.0f, 1.0f, 2.5f).mod (M::Env2, level (B), 0.3f)
