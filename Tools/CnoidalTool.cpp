@@ -3007,6 +3007,91 @@ int edits (const juce::StringArray&)
         expect (proc.compareSlot() == 0 && ! proc.hasOtherSound(), "A/B: a project saved without a B comes back with A alone");
     }
 
+    // A/B with imported wavetables. A switch used to write the other side out and read it back,
+    // decoding each of its tables afresh, and the history, counting the old tables and the new
+    // copies (and every table the two sounds hold anyway) against its limit, let go of the steps
+    // before: with a 256-frame table on each oscillator, the first click left one step to undo.
+    {
+        juce::uint32 now = 1000;
+        Host host;
+        auto& proc = host.proc;
+        proc.setClockForTests ([&now] { return now; });
+        const auto later = [&] { proc.endUndoGroup(); now += 5000; };
+        juce::String why;
+
+        const auto fullTable = [] (cno::wave::Shape shape, const juce::String& name)
+        {
+            TableDraft draft;
+            draft.duplicateFrame (0);
+            draft.setShape (1, shape);
+            draft.morph (TableDraft::kMaxFrames, false);
+            return draft.build (name);
+        };
+        const auto playing = [&proc]
+        {
+            std::vector<const cno::Wavetable*> tables;
+            for (const auto& t : proc.resources()->table)
+                tables.push_back (t.get());
+            return tables;
+        };
+        const auto stepsToUndo = [&proc]
+        {
+            int n = 0;
+            while (n < EditHistory::kMaxSteps && proc.undo())
+                ++n;
+            for (int i = 0; i < n; ++i)
+                proc.redo();
+            return n;
+        };
+
+        proc.loadPreset (0);
+        later();
+        const int before = stepsToUndo();
+        later();
+        const Sound start (proc);
+
+        for (int o = 0; o < cno::kNumOscs; ++o)
+        {
+            const juce::String name = "A" + juce::String (o);
+            expect (proc.applyUserTable (o, name, fullTable (cno::wave::Shape::Saw, name)).isEmpty(), "(A: a 256-frame table on each oscillator)");
+            later();
+        }
+        proc.setValue (cutoff, 500.0f);
+        later();
+        const Sound a (proc);
+        const auto aTables = playing();
+
+        expect (proc.switchCompare() && proc.compareSlot() == 1 && playing() == aTables,
+                "A/B with imported tables: B starts with A's very tables, not copies of them decoded again");
+        later();
+        for (int o = 0; o < cno::kNumOscs; ++o)
+        {
+            const juce::String name = "B" + juce::String (o);
+            expect (proc.applyUserTable (o, name, fullTable (cno::wave::Shape::Square, name)).isEmpty(), "(B: tables of its own)");
+            later();
+        }
+        const Sound b (proc);
+        const auto bTables = playing();
+
+        bool kept = true;
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool toA = proc.compareSlot() == 1;
+            kept = proc.switchCompare() && Sound (proc).sameAs (toA ? a : b, &why) && playing() == (toA ? aTables : bTables) && kept;
+            later();
+        }
+        expect (kept && proc.compareSlot() == 0, "A/B with imported tables: switched back and forth, each side plays its very tables (" + why + ")");
+
+        // 3 tables, Cutoff, the switch, B's 3 tables and 5 switches more
+        const int steps = stepsToUndo() - before;
+        expect (steps == 13, "A/B with imported tables: switching costs no step of undo (" + juce::String (steps) + " of 13 to go back through)");
+        int back = 0;
+        while (back < 13 && proc.undo())
+            ++back;
+        expect (back == 13 && proc.compareSlot() == 0 && ! proc.hasOtherSound() && Sound (proc).sameAs (start, &why),
+                "A/B with imported tables: undo goes back through every switch to the sound before them (" + why + ")");
+    }
+
     // =========================================================================================
     // Tuning
     // =========================================================================================

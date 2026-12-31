@@ -329,6 +329,9 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::shared_ptr<const cno::Resources> withPreview (std::shared_ptr<const cno::Resources> res) const;
+    // applyState for a sound already read: data is what it was read from (for the session, and
+    // for what a newer version wrote), or nothing for a sound held whole, as A/B holds the other side
+    void applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming);
     void sendPatchToEngine();
     void markModified();
     void tellHostStateChanged();

@@ -1144,7 +1144,12 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
         if (! naming->keepCategory)
             p.category = naming->category;
     }
+    applySound (std::move (p), values, data, isPreset, naming);
+    return {};
+}
 
+void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming)
+{
     // Find the wavetables and samples first (that can take a moment), so the switch itself is quick.
     juce::String problems[cno::kNumOscs];
     pruneUserTables (p);
@@ -1258,7 +1263,6 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
         lastLoadNotice = "This sound was made with a newer version of Cnoidal: some of its settings are not used here. Saving it over its file would lose them.";
         ++loadNotices;
     }
-    return {};
 }
 
 juce::String CnoidalProcessor::stateNotice() const
@@ -1603,9 +1607,19 @@ void CnoidalProcessor::noteParamChange (int id, float before, float after)
 
 void CnoidalProcessor::addEdit (Edit&& edit)
 {
+    // the imported wavetables held whatever the history lets go of: the sound's, and the other side's
+    std::set<const cno::Wavetable*> inUse;
+    {
+        const juce::ScopedLock state (stateLock);
+        const juce::ScopedLock sl (patchLock);
+        for (const Patch* p : { static_cast<const Patch*> (&current), otherSound != nullptr ? &otherSound->patch : nullptr })
+            if (p != nullptr)
+                for (const auto& entry : p->userTables)
+                    inUse.insert (entry.second.get());
+    }
     {
         const juce::ScopedLock sl (historyLock);
-        history.add (std::move (edit));
+        history.add (std::move (edit), inUse);
     }
     ++historyChanges;
 }
@@ -2098,8 +2112,11 @@ bool CnoidalProcessor::switchCompare()
     const auto otherWas = otherSound;
 
     const EditScope scope (*this, "Switch to " + compareName (to), "compare" + juce::String (++compareSteps), true);
-    if (const juce::String error = applyState (there->patch.toVar (there->values.data()), true); error.isNotEmpty())
-        return false;
+    // The other side goes in as it is held, its wavetables the very objects it had. (Written out
+    // and read back, as it was, every imported table was decoded and rebuilt on each click, which
+    // kept the window waiting; and the history, holding both the old tables and the new copies,
+    // let go of earlier steps to stay within what it may hold.)
+    applySound (there->patch, there->values.data(), {}, true, nullptr);
     {
         const juce::ScopedLock sl (patchLock);
         userPreset = there->user;
