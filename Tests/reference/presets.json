@@ -461,7 +461,7 @@
       "partial": 329.74,
       "lead": 5.63
     },
-    "Bass / Finger Bass": {
+    "Bass / Soul Pluck Bass": {
       "level": -11.2,
       "peak": -0.3,
       "speak": 1.04,
@@ -3181,7 +3181,7 @@
       "partial": 329.7,
       "lead": 0.91
     },
-    "Pad / Dusk Ensemble": {
+    "Pad / Dusk Wash": {
       "level": -23.09,
       "peak": -8.36,
       "speak": 613.96,
@@ -3781,7 +3781,7 @@
       "partial": 260.99,
       "lead": 0.4
     },
-    "Pad / PWM Ensemble": {
+    "Pad / PWM Drift": {
       "level": -20.07,
       "peak": -6.54,
       "speak": 392.75,
@@ -3921,7 +3921,7 @@
       "partial": 260.99,
       "lead": 1.04
     },
-    "Pad / Seventies Ensemble": {
+    "Pad / Seventies Pad": {
       "level": -21.13,
       "peak": -7.72,
       "speak": 134.06,
@@ -4901,7 +4901,7 @@
       "partial": 261.63,
       "lead": 2.12
     },
-    "Pluck / Nylon": {
+    "Pluck / Bossa Pluck": {
       "level": -25.03,
       "peak": -2.7,
       "speak": 1.35,
@@ -5101,7 +5101,7 @@
       "partial": 261.82,
       "lead": 2.2
     },
-    "Pluck / Soft Mallet": {
+    "Pluck / Soft Wood Pluck": {
       "level": -25.82,
       "peak": -5.0,
       "speak": 0.81,
@@ -5641,7 +5641,7 @@
       "partial": 195.97,
       "lead": 0.09
     },
-    "Chords / Fanfare": {
+    "Chords / Regal Chords": {
       "level": -17.4,
       "peak": -5.74,
       "speak": 30.02,
@@ -6521,7 +6521,7 @@
       "partial": 2615.77,
       "lead": 2.57
     },
-    "Bells / Mallet Roll": {
+    "Bells / Rolling Wood": {
       "level": -23.6,
       "peak": -7.17,
       "speak": 0.92,
@@ -6581,7 +6581,7 @@
       "partial": 196.52,
       "lead": 3.5
     },
-    "Bells / Pulsing Mallet": {
+    "Bells / Lounge Pulse": {
       "level": -20.97,
       "peak": -7.41,
       "speak": 3.1,
@@ -6781,7 +6781,7 @@
       "partial": 524.75,
       "lead": 2.02
     },
-    "Bells / Tubular": {
+    "Bells / Tower Bell": {
       "level": -23.49,
       "peak": -7.22,
       "speak": 0.56,
@@ -6821,7 +6821,7 @@
       "partial": 392.48,
       "lead": 1.51
     },
-    "Bells / Wood Mallets": {
+    "Bells / Wood Bars": {
       "level": -25.88,
       "peak": -4.79,
       "speak": 0.81,

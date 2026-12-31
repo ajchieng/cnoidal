@@ -137,7 +137,7 @@ void addStruckBells (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "bright", "evolving", "noisy", "metallic", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Bells", "Mallet Roll", "A warm, woody marimba roll while the key is held: the sampled marimba strikes, then a mallet tone rolls fast under it, for film score and downtempo. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.")
+    b.add ("Bells", "Rolling Wood", "A warm, woody marimba roll while the key is held: the sampled marimba strikes, then a mallet tone rolls fast under it, for film score and downtempo. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.")
         .sample (A, "Marimba", 0.6f)
         .wave (B, "Mallet Decay", 0.3f, 0.2f)
         .lfoHz (0, LfoShape::pulseDecay(), 13.0f, LfoMode::Trigger)

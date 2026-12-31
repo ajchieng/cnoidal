@@ -88,7 +88,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.3f)
         .tags ({ "ambient", "cinematic", "dark", "evolving", "deep", "wavetable", "sample", "unison" });
 
-    b.add ("Pad", "PWM Ensemble", "A warm, vintage string-machine pad of two pulse waves whose widths move slowly. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.")
+    b.add ("Pad", "PWM Drift", "A warm, vintage pad of two pulse waves whose widths move slowly, for synthwave and retro chords. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.")
         .wave (A, "Pulse Width", 0.3f)
         .wave (B, "Pulse Width", 0.4f, 0.75f).tune (B, 0, 0, 10.0f)
         .sub (SubShape::Triangle, -1, 0.4f)
@@ -251,7 +251,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "warm", "lush", "analog", "vintage", "sample" });
 
-    b.add ("Pad", "Seventies Ensemble", "A lush, vintage seventies ensemble pad: saws through a thick triple chorus, for disco, soul and synthwave. M1 tone, M2 ensemble, M3 phaser, M4 hall.")
+    b.add ("Pad", "Seventies Pad", "A lush, vintage seventies pad: saws through a thick triple chorus, for disco, soul and synthwave. M1 tone, M2 chorus, M3 phaser, M4 hall.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.2f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, 1).unison (B, 3, 0.2f)
         .filter (0, FT::HP12, 220.0f, 0.05f).filter (1, FT::LP12, 3800.0f, 0.08f)
@@ -259,7 +259,7 @@ void addSpaceSounds (Bank& b)
         .hyper (0.35f, 0.25f, 5, 0.6f, 0.5f).chorus (0.6f, 0.7f, 0.7f, 10.0f, 0.15f)
         .phaser (0.0f, 0.3f, 0.6f, 900.0f, 0.4f).reverb (0.22f, 2.4f)
         .macro (0, "TONE").mod (M::Macro1, cut (1), oct (1.5f))
-        .macro (1, "ENSEMBLE").mod (M::Macro2, pid::HyperMix, 0.4f)
+        .macro (1, "CHORUS").mod (M::Macro2, pid::HyperMix, 0.4f)
         .macro (2, "PHASER").mod (M::Macro3, pid::PhaserMix, 0.5f)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "warm", "wide", "lush", "vintage", "wavetable", "unison" });
@@ -359,7 +359,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "pop", "airy", "soft", "glassy", "velocity", "wavetable", "sample" });
 
-    b.add ("Bells", "Tubular", "A huge, deep church bell, rich at the strike and long in the ring, for dramatic and cinematic moments. M1 strike, M2 space.")
+    b.add ("Bells", "Tower Bell", "A huge, deep church bell, rich at the strike and long in the ring, for dramatic and cinematic moments. M1 strike, M2 space.")
         .sample (A, "Bell")
         .wave (B, "Bell Tones", 0.5f, 0.5f)
         .env (1, 0.001f, 2.0f, 0.0f, 2.0f).mod (M::Env2, pos (B), 0.4f)
@@ -405,7 +405,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "bright", "metallic", "percussive", "wavetable", "fm" });
 
-    b.add ("Bells", "Pulsing Mallet", "A soft, round, mellow mallet tone with a pulsing tremolo, for lounge, lo-fi and neo-soul chords. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.")
+    b.add ("Bells", "Lounge Pulse", "A soft, round, mellow struck tone with a pulsing tremolo, for lounge, lo-fi and neo-soul chords. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.")
         .wave (A, "Sine")
         .wave (B, "Glass", 0.0f, 0.4f)
         .mod (M::Velocity, level (B), 0.3f)

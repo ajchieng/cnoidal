@@ -438,7 +438,7 @@ void addCoreII (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "metallic", "bright", "organic", "percussive", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Wood Mallets", "A short, warm sampled marimba over a mallet tone, woody when soft and brighter when hit hard, for trap and hip-hop melodies, afrobeats and pop. M1 resonators, M2 mallet, M3 room.")
+    b.add ("Bells", "Wood Bars", "A short, warm sampled marimba over a mallet tone, woody when soft and brighter when hit hard, for trap and hip-hop melodies, afrobeats and pop. M1 resonators, M2 strike, M3 room.")
         .sample (A, "Marimba", 0.7f)
         .wave (B, "Mallet Decay", 0.2f, 0.0f)
         .mod (M::Velocity, level (B), 0.5f)
@@ -446,7 +446,7 @@ void addCoreII (Bank& b)
         .env (0, 0.001f, 1.0f, 0.0f, 0.4f)
         .reverb (0.2f, 1.6f)
         .macro (0, "RESONATE").mod (M::Macro1, envP (0, EnvP::Decay), 0.2f)
-        .macro (1, "MALLET").mod (M::Macro2, pos (B), 0.5f)
+        .macro (1, "STRIKE").mod (M::Macro2, pos (B), 0.5f)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "organic", "warm", "percussive", "hip-hop", "trap", "short", "sample", "wavetable", "velocity" });
 

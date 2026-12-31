@@ -174,7 +174,7 @@ void addSynthSounds (Bank& b)
         .macro (1, "DRIVE").mod (M::Macro2, pid::DistDrive, 0.5f)
         .tags ({ "hip-hop", "trap", "punchy", "deep", "sub", "dry", "wavetable", "mono" });
 
-    b.add ("Bass", "Finger Bass", "A soft, round, plucked bass that mellows as each note rings, for R&B, soul and funk grooves. M1 brightens it.")
+    b.add ("Bass", "Soul Pluck Bass", "A soft, round, plucked bass that mellows as each note rings, for R&B, soul and funk grooves. M1 brightens it.")
         .wave (A, "Pluck Decay", 0.6f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.6f).phase (B, 0.0f, 0.0f)
         .filter (0, FT::LP12, 900.0f, 0.1f, 0.0f, 0.5f)
@@ -518,7 +518,7 @@ void addSynthSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "pop", "r&b", "bright", "plucky", "glassy", "digital", "velocity", "wavetable", "fm" });
 
-    b.add ("Pluck", "Nylon", "A soft, sampled nylon-string pluck, warm and intimate for bossa, lo-fi and acoustic-feeling melodies. Play harder for a brighter pick. M1 tone, M2 room. Mod wheel adds vibrato.")
+    b.add ("Pluck", "Bossa Pluck", "A soft, sampled plucked-string tone, warm and intimate for bossa, lo-fi and acoustic-feeling melodies. Play harder for a brighter pick. M1 tone, M2 room. Mod wheel adds vibrato.")
         .sample (A, "Plucked String")
         .filter (0, FT::LP12, 2600.0f, 0.1f, 0.0f, 0.6f)
         .mod (M::Velocity, cut (0), oct (1.8f))
@@ -529,7 +529,7 @@ void addSynthSounds (Bank& b)
         .wheelVibrato (18.0f, 5.5f)
         .tags ({ "lo-fi", "warm", "plucky", "soft", "organic", "velocity", "mod-wheel", "sample" });
 
-    b.add ("Pluck", "Soft Mallet", "A warm sampled marimba with a soft triangle underneath, round and woody for tropical house and gentle patterns. M1 tone, M2 tremolo, M3 room.")
+    b.add ("Pluck", "Soft Wood Pluck", "A warm sampled marimba with a soft triangle underneath, round and woody for tropical house and gentle patterns. M1 tone, M2 tremolo, M3 room.")
         .sample (A, "Marimba")
         .wave (B, "Basic Shapes", 0.25f, 0.5f)
         .filter (0, FT::LP12, 3000.0f, 0.1f, 0.0f, 0.5f)
@@ -754,7 +754,7 @@ void addSynthSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "house", "trance", "wide", "punchy", "short", "wavetable", "unison" });
 
-    b.add ("Chords", "Fanfare", "Bright, buzzing, regal chords whose tone opens with each note, for fanfares, anthems and big intros. Play harder for more brilliance. M1 brilliance, M2 hall.")
+    b.add ("Chords", "Regal Chords", "Bright, buzzing, regal chords whose tone opens with each note, for fanfares, anthems and big intros. Play harder for more brilliance. M1 brilliance, M2 hall.")
         .wave (A, "Brass", 0.3f).unison (A, 2, 0.14f)
         .wave (B, "Brass", 0.3f, 0.6f).tune (B, -1)
         .env (1, 0.05f, 0.4f, 0.6f, 0.25f).mod (M::Env2, pos (A), 0.45f).mod (M::Env2, pos (B), 0.35f)
