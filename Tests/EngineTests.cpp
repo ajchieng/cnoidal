@@ -659,6 +659,210 @@ void scala()
         const Audio c = render (*engine, { on (0, 60) }, 12000);
         expect (c.peak() > 1.0e-2f, "and the keys it maps still play", "peak " + num (c.peak()));
     }
+
+    // a round of the scale, in keys: what the arpeggiator's OCTAVES move by
+    {
+        const auto [a, t12] = tuningOf (builtInScales()[0].scl, "", error);
+        const auto [b, t19] = tuningOf (builtInScales()[3].scl, "", error);
+        const auto [c, tw] = tuningOf (seven, whiteKeys, error);
+        expect (a && b && c && t12.keysPerRound == 12 && t19.keysPerRound == 19 && tw.keysPerRound == 12 && Tuning().keysPerRound == 12,
+                "a round of the scale is 12 keys in twelve steps, 19 in 19 steps, and the length of a keyboard mapping",
+                num (t12.keysPerRound) + ", " + num (t19.keysPerRound) + ", " + num (tw.keysPerRound));
+        for (const auto& s : builtInScales())
+            if (std::string (s.name).find ("Bohlen") != std::string::npos)
+            {
+                const auto [ok, t] = tuningOf (s.scl, "", error);
+                expect (ok && t.keysPerRound == 13, "Bohlen-Pierce: a round is 13 keys (the tritave)", num (t.keysPerRound));
+            }
+    }
+
+    // ARP OCTAVES under 19 equal steps: the second octave is an octave up (19 keys), not 12 keys
+    // (+7.58 semitones). In Chord mode too.
+    for (const int mode : { (int) ArpMode::Up, (int) ArpMode::Chord })
+    {
+        auto engine = std::make_unique<Engine>();
+        const double sr = 48000.0;
+        engine->prepare (sr);
+        engine->setResources (resources ("Sine"));
+        ParamValues p;
+        p[oscParam (0, OscP::UniVoices)] = 1.0f;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[pid::ArpOn] = 1.0f;
+        p[pid::ArpMode] = (float) mode;
+        p[pid::ArpOctaves] = 2.0f;
+        p[pid::ArpRate] = 8.0f;                                      // 1/4: half a second at 120 BPM
+        p[pid::ArpGate] = 0.9f;
+        engine->params() = p;
+        const auto [ok, t] = tuningOf (builtInScales()[3].scl, "", error);
+        engine->setTuning (t);
+        engine->reset();
+        const Audio a = render (*engine, { on (0, 60) }, (int) sr);
+        const double first = frequencyOf (a.l, (size_t) (0.05 * sr), (size_t) (0.4 * sr), sr);
+        const double second = frequencyOf (a.l, (size_t) (0.55 * sr), (size_t) (0.9 * sr), sr);
+        const double cents = 1200.0 * std::log2 (second / std::max (first, 1.0));
+        expect (ok && std::abs (cents - 1200.0) < 2.0, mode == ArpMode::Chord ? "ARP Chord OCTAVES in 19 equal steps go up an octave"
+                                                                            : "ARP OCTAVES in 19 equal steps go up an octave",
+                num (cents) + " cents (" + num (first) + " Hz, then " + num (second) + " Hz)");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Held notes go on through what used to cut them: QUALITY changed while they sound (ENG1), ARP
+// switched on or off while keys are held (CF3). And Reset All Controllers puts the wheel, bend
+// and pedal back to rest (CF4).
+void heldNotesCarryOn()
+{
+    const double sr = 48000.0;
+    const auto sineEngine = [sr] (ParamValues p)
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (sr);
+        e->setResources (resources ("Sine"));
+        p[oscParam (0, OscP::UniVoices)] = 1.0f;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[envParam (0, EnvP::Release)] = 0.01f;
+        p[pid::LimiterOn] = 0.0f;
+        e->params() = p;
+        e->reset();
+        return e;
+    };
+    const auto join = [] (Audio a, const Audio& b) { a.l.insert (a.l.end(), b.l.begin(), b.l.end()); a.r.insert (a.r.end(), b.r.begin(), b.r.end()); return a; };
+    const auto maxStep = [] (const Audio& a, size_t from, size_t to)
+    {
+        float m = 0.0f;
+        for (size_t i = std::max<size_t> (from, 1); i < std::min (to, a.l.size()); ++i) m = std::max (m, std::abs (a.l[i] - a.l[i - 1]));
+        return m;
+    };
+    const auto db = [] (double a, double b) { return 20.0 * std::log10 (std::max (a, 1.0e-12) / std::max (b, 1.0e-12)); };
+    const auto chord = [] { return std::vector<Event> { on (0, 48), on (0, 52), on (0, 55) }; };
+    const size_t half = (size_t) (0.5 * sr);
+
+    // QUALITY changed with a chord held: no click, and the chord sounds on at its level
+    for (const auto& [from, to] : { std::pair { 0, 2 }, std::pair { 2, 0 }, std::pair { 1, 0 }, std::pair { 0, 1 } })
+    {
+        ParamValues p;
+        p[pid::Oversample] = (float) from;
+        auto e = sineEngine (p);
+        Audio a = render (*e, chord(), (int) half);
+        e->params()[pid::Oversample] = (float) to;
+        a = join (a, render (*e, {}, (int) half));
+        const float steady = maxStep (a, (size_t) (0.2 * sr), half - 2000);
+        const float around = maxStep (a, half - 500, half + (size_t) (0.04 * sr));
+        const double level = db (a.rms (half + (size_t) (0.1 * sr), 2 * half), a.rms ((size_t) (0.2 * sr), half - 2000));
+        const std::string what = num (1 << from) + "x to " + num (1 << to) + "x";
+        expect (around <= 1.5f * steady + 1.0e-4f, ("QUALITY " + what + " with a chord held: no click").c_str(),
+                "largest step " + num (around) + " (" + num (steady) + " while it was held)");
+        expect (std::abs (level) < 1.0 && e->display().activeVoices.load() == 3, ("QUALITY " + what + ": the held chord sounds on").c_str(),
+                num (level) + " dB, " + num (e->display().activeVoices.load()) + " voices");
+    }
+
+    // ... changed and changed back before the fade is over: it fades in again, nothing starts over
+    {
+        auto e = sineEngine (ParamValues());
+        Audio a = render (*e, chord(), (int) half, 64);
+        e->params()[pid::Oversample] = 2.0f;
+        a = join (a, render (*e, {}, 64, 64));
+        e->params()[pid::Oversample] = 1.0f;
+        a = join (a, render (*e, {}, (int) half, 64));
+        const float steady = maxStep (a, (size_t) (0.2 * sr), half - 2000);
+        const float around = maxStep (a, half - 500, half + (size_t) (0.04 * sr));
+        expect (around <= 1.5f * steady + 1.0e-4f && e->display().activeVoices.load() == 3
+                 && std::abs (db (a.rms (half + (size_t) (0.1 * sr), a.l.size()), a.rms ((size_t) (0.2 * sr), half - 2000))) < 1.0,
+                "QUALITY changed and changed back at once: the chord fades back in, unbroken", "largest step " + num (around) + " (" + num (steady) + ")");
+    }
+
+    // ... with the chord held by the pedal: still held by it afterwards, and let go with it
+    {
+        auto e = sineEngine (ParamValues());
+        std::vector<Event> ev = chord();
+        Event pedal; pedal.type = Event::Controller; pedal.number = 64; pedal.value = 1.0f; pedal.offset = 100;
+        ev.push_back (pedal);
+        ev.push_back (off (200, 48)); ev.push_back (off (200, 52)); ev.push_back (off (200, 55));
+        render (*e, ev, (int) half);
+        e->params()[pid::Oversample] = 2.0f;
+        const Audio b = render (*e, {}, (int) half);
+        const int during = e->display().activeVoices.load();
+        pedal.value = 0.0f; pedal.offset = 0;
+        const Audio c = render (*e, { pedal }, (int) half);
+        expect (during == 3 && b.rms ((size_t) (0.2 * sr), half) > 0.01 && c.peak ((size_t) (0.2 * sr)) < 1.0e-4f,
+                "QUALITY changed with the chord held by the pedal: it sounds on, and stops when the pedal is let go",
+                num (during) + " voices, then peak " + num (c.peak ((size_t) (0.2 * sr))));
+    }
+
+    // ARP switched on with a chord held: the arpeggiator plays it; switched off again with the keys
+    // still down: the chord sounds as held; keys up: silence
+    const auto notesIn = [] (const Audio& a, size_t from, size_t to)
+    {
+        int notes = 0;
+        bool sounding = false;
+        for (size_t w = from; w + 64 <= std::min (to, a.l.size()); w += 64)
+        {
+            const bool now = a.peak (w, w + 64) > 1.0e-3f;
+            if (now && ! sounding) ++notes;
+            sounding = now;
+        }
+        return notes;
+    };
+    {
+        ParamValues p;
+        p[pid::ArpGate] = 0.3f;
+        p[pid::ArpRate] = 14.0f;                                     // 1/16: 8 steps a second at 120 BPM
+        auto e = sineEngine (p);
+        render (*e, chord(), (int) (0.3 * sr));
+        e->params()[pid::ArpOn] = 1.0f;
+        const Audio a = render (*e, {}, (int) sr);
+        const int played = notesIn (a, (size_t) (0.05 * sr), (size_t) sr);
+        expect (played >= 6, "ARP switched on with a chord held: the arpeggiator plays the chord", num (played) + " notes in a second");
+
+        e->params()[pid::ArpOn] = 0.0f;
+        const Audio b = render (*e, {}, (int) half);
+        const int voices = e->display().activeVoices.load();
+        expect (voices == 3 && b.rms ((size_t) (0.2 * sr), half) > 0.01, "ARP switched off with the keys still down: the chord sounds as held",
+                num (voices) + " voices, level " + num (b.rms ((size_t) (0.2 * sr), half)));
+
+        const Audio c = render (*e, { off (0, 48), off (0, 52), off (0, 55) }, (int) half);
+        expect (c.peak ((size_t) (0.2 * sr)) < 1.0e-4f && e->display().activeVoices.load() == 0, "and let go, it stops",
+                "peak " + num (c.peak ((size_t) (0.2 * sr))));
+    }
+    // ... and with the chord held by the pedal: the arpeggiator plays it while the pedal is down
+    {
+        ParamValues p;
+        p[pid::ArpGate] = 0.3f;
+        p[pid::ArpRate] = 14.0f;
+        auto e = sineEngine (p);
+        std::vector<Event> ev = chord();
+        Event pedal; pedal.type = Event::Controller; pedal.number = 64; pedal.value = 1.0f; pedal.offset = 100;
+        ev.push_back (pedal);
+        ev.push_back (off (200, 48)); ev.push_back (off (200, 52)); ev.push_back (off (200, 55));
+        render (*e, ev, (int) (0.3 * sr));
+        e->params()[pid::ArpOn] = 1.0f;
+        const Audio a = render (*e, {}, (int) sr);
+        pedal.value = 0.0f; pedal.offset = 0;
+        const Audio b = render (*e, { pedal }, (int) half);
+        expect (notesIn (a, (size_t) (0.05 * sr), (size_t) sr) >= 6 && b.peak ((size_t) (0.2 * sr)) < 1.0e-4f,
+                "ARP switched on with the chord held by the pedal: it plays the chord until the pedal is let go",
+                num (notesIn (a, (size_t) (0.05 * sr), (size_t) sr)) + " notes, then peak " + num (b.peak ((size_t) (0.2 * sr))));
+    }
+
+    // Reset All Controllers (CC 121): pitch bend back to rest; the pedal let go
+    {
+        auto e = sineEngine (ParamValues());
+        Event bend; bend.type = Event::PitchBend; bend.value = 1.0f; bend.offset = 0;
+        const Audio a = render (*e, { on (0, 57), bend }, (int) half);
+        Event reset; reset.type = Event::Controller; reset.number = 121; reset.value = 0.0f; reset.offset = 0;
+        const Audio b = render (*e, { reset }, (int) half);
+        const double bent = frequencyOf (a.l, (size_t) (0.2 * sr), half, sr);
+        const double after = frequencyOf (b.l, (size_t) (0.2 * sr), half, sr);
+        expect (bent > 220.0 * std::exp2 (1.5 / 12.0) && std::abs (1200.0 * std::log2 (after / 220.0)) < 2.0,
+                "Reset All Controllers puts pitch bend back to rest", num (bent) + " Hz bent, " + num (after) + " Hz after");
+
+        auto f = sineEngine (ParamValues());
+        Event pedal; pedal.type = Event::Controller; pedal.number = 64; pedal.value = 1.0f; pedal.offset = 100;
+        render (*f, { on (0, 57), pedal, off (200, 57) }, (int) half);
+        const Audio c = render (*f, { reset }, (int) half);
+        expect (c.peak ((size_t) (0.2 * sr)) < 1.0e-4f && f->display().activeVoices.load() == 0,
+                "Reset All Controllers lets go of the pedal, and the notes it held end", "peak " + num (c.peak ((size_t) (0.2 * sr))));
+    }
 }
 
 void silenceAndRelease()
@@ -2186,6 +2390,7 @@ int main (int argc, char** argv)
     importedTables();
     tuning();
     scala();
+    heldNotesCarryOn();
     silenceAndRelease();
     blockSizes();
     oscDirect();

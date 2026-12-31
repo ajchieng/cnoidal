@@ -282,7 +282,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
 <tr><td>MODE</td><td>Up, Down, Up / Down, Down / Up, Random, As Played (the order you pressed the keys), Chord (all notes together, repeated)</td></tr>
 <tr><td>RATE</td><td>Step length, 8 bars to 1/64, with dotted and triplet lengths</td></tr>
-<tr><td>OCTAVES</td><td>Repeats the pattern over 1 to 4 octaves</td></tr>
+<tr><td>OCTAVES</td><td>Repeats the pattern over 1 to 4 octaves. Under a <a href="#tuning">tuning</a> an octave is a round of its scale: 19 keys in 19 equal steps, a tritave in Bohlen-Pierce</td></tr>
 <tr><td>GATE</td><td>Length of each note as a share of the step. Short is plucky, 100 % is legato</td></tr>
 <tr><td>SWING</td><td>Delays every second step</td></tr>
 <tr><td>HOLD</td><td>Keeps playing after you let go, until you play a new chord. The sustain pedal does the same</td></tr>
@@ -331,7 +331,7 @@ nav ul { columns: 2; list-style: none; padding: 0; }
 </tbody></table>
 <p>In 03 GLOBAL on the ROUTING page:</p>
 <table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody>
-<tr><td>QUALITY</td><td>Oversampling of the voices: 1x, 2x or 4x. Higher is cleaner in the top octaves, especially with FM, sync and filter drive, and costs proportionally more processing</td></tr>
+<tr><td>QUALITY</td><td>Oversampling of the voices: 1x, 2x or 4x. Higher is cleaner in the top octaves, especially with FM, sync and filter drive, and costs proportionally more processing. Changed while notes sound, it fades them out for a moment and plays the held notes again</td></tr>
 <tr><td>LIMITER</td><td>The output limiter</td></tr>
 <tr><td>TUNE</td><td>Master tuning, ±100 cents</td></tr>
 <tr><td>TRANSPOSE</td><td>±24 semitones</td></tr>

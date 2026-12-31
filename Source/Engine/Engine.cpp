@@ -59,6 +59,7 @@ void Engine::prepare (double sampleRate)
     ctx.ctrlSmooth = 1.0f - std::exp (-tick / 0.005f);
     smoothCoef = 1.0f - std::exp (-tick / 0.008f);
     dcCoef = std::exp (-kTwoPiF * 5.0f / (float) sr);
+    osFadeStep = (float) (1.0 / std::max (1.0, 0.005 * sr));     // a QUALITY change fades the voices out over 5 ms
 
     os = 0;                                              // forces setOversample() on the next block
     setOversample (std::min (maxOs, 1 << clampi (toInt (target.v[pid::Oversample]), 0, 2)));
@@ -82,6 +83,41 @@ void Engine::setOversample (int factor) noexcept
     newest = nullptr;
 }
 
+// QUALITY changes while notes sound. Setting the voices up for the new rate silences them, so
+// renderVoices fades them out first, and the notes that were still held (by a key, by the pedal
+// or by the arpeggiator) start again here, oldest first. They used to stop dead within a sample,
+// and the keys held down stayed silent until pressed again.
+void Engine::switchOversample (int factor) noexcept
+{
+    struct Held { uint64_t age; float velocity; uint8_t note, channel; bool pedal; };
+    Held held[kNumPhysicalVoices];
+    int n = 0;
+    for (const auto& v : voices)
+        if (v.isActive() && ! v.isReleased() && ! v.isKilling())
+            held[n++] = { v.age(), v.noteVelocity(), (uint8_t) clampi (v.note(), 0, 127), (uint8_t) (v.channel() & 15), v.isSustained() };
+    std::sort (held, held + n, [] (const Held& a, const Held& b) { return a.age < b.age; });
+
+    setOversample (factor);
+
+    const float pitchBefore = lastPitch;
+    for (int i = 0; i < n; ++i)
+    {
+        lastPitch = -1.0f;                               // (each starts on its own pitch, not gliding from the one before)
+        noteOn (held[i].channel, held[i].note, held[i].velocity, arpOn);
+        if (held[i].pedal)
+            noteOff (held[i].channel, held[i].note, true);   // still held by the pedal, not the key
+    }
+    lastPitch = pitchBefore;
+}
+
+void Engine::pedalUp() noexcept
+{
+    if (sustainDown)
+        for (auto& v : voices)
+            if (v.isActive() && v.isSustained()) v.release();
+    sustainDown = false;
+}
+
 void Engine::reset() noexcept
 {
     for (auto& v : voices) v.reset();
@@ -98,6 +134,8 @@ void Engine::reset() noexcept
     std::memset (keyIsDown, 0, sizeof (keyIsDown));
     lastPitch = -1.0f;
     tickLeft = 0;
+    osPending = 0;                                       // (the next block sets up the factor wanted, with nothing to fade)
+    osGain = 1.0f;
     masterFresh = true;
     dcIn[0] = dcIn[1] = dcOut[0] = dcOut[1] = 0.0f;
 
@@ -192,8 +230,15 @@ void Engine::updateParams() noexcept
     }
 
     const int wanted = std::min (maxOs, 1 << clampi (toInt (baseValue[pid::Oversample]), 0, 2));
-    if (wanted != os)
-        setOversample (wanted);
+    if (wanted == os)
+        osPending = 0;                                   // (back before the fade was over: the voices fade in again)
+    else
+    {
+        bool sounding = false;
+        for (const auto& v : voices) sounding = sounding || v.isActive();
+        if (sounding && osGain > 0.0f) osPending = wanted;           // renderVoices fades out, then switches
+        else                           { osPending = 0; switchOversample (wanted); }
+    }
 
     const int mode = toInt (baseValue[pid::VoiceMode]);
     if (mode != lastVoiceMode)
@@ -567,6 +612,8 @@ void Engine::releaseAll (bool immediately) noexcept
 void Engine::keyDown (int ch, int note, float velocity) noexcept
 {
     velocity = clamp (velocity, 0.0f, 1.0f);
+    keyVelocity[ch & 15][clampi (note, 0, 127)] = velocity;
+    keyOrder[ch & 15][clampi (note, 0, 127)] = ++keyCounter;
     if (arpOn) arp.keyDown (note, velocity, ch);
     else       noteOn (ch, note, velocity);
 }
@@ -612,15 +659,27 @@ void Engine::handleEvent (const Event& e) noexcept
             {
                 case 1:  modWheelTarget = clamp01 (e.value); break;
                 case 64:
+                    if (e.value >= 0.5f) sustainDown = true;
+                    else                 pedalUp();
+                    break;
+                case 74:  (perNote ? channel[ch] : global).slide = clamp01 (e.value); break;
+                case 121:
                 {
-                    const bool down = e.value >= 0.5f;
-                    if (sustainDown && ! down)
-                        for (auto& v : voices)
-                            if (v.isActive() && v.isSustained()) v.release();
-                    sustainDown = down;
+                    // Reset All Controllers (MIDI RP-015): the wheel, bend, pressure, slide and the
+                    // pedal go back to rest; volume, pan and the notes are left alone. On an MPE
+                    // note channel only that channel's bend, pressure and slide.
+                    if (perNote)
+                        channel[ch] = ChannelState();
+                    else
+                    {
+                        global = ChannelState();
+                        modWheelTarget = 0.0f;
+                        pedalUp();
+                    }
+                    for (auto& v : voices)
+                        if (v.isActive() && (! ctx.mpe || v.channel() == ch)) v.setPolyPressure (0.0f);
                     break;
                 }
-                case 74:  (perNote ? channel[ch] : global).slide = clamp01 (e.value); break;
                 case 120: { Sink s { *this }; arp.flush (s); arp.reset(); releaseAll (true); break; }
                 case 123: { Sink s { *this }; arp.flush (s); arp.reset(); releaseAll (false); break; }
                 default: break;
@@ -637,17 +696,59 @@ void Engine::handleEvent (const Event& e) noexcept
 // ---------------------------------------------------------------------------------------------
 void Engine::renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& ev) noexcept
 {
+    if (osPending != 0 && osGain <= 0.0f)                  // faded out: QUALITY changes now
+    {
+        switchOversample (osPending);
+        osPending = 0;
+    }
+
     const int m = chunk * os;
     std::fill (mixL, mixL + m, 0.0f);
     std::fill (mixR, mixR + m, 0.0f);
 
     Sink sink { *this };
 
+    // ARP switched on or off while keys are held: the keys go on, handed to the arpeggiator or
+    // back to the voices (they were dropped, silent until pressed again). A key the pedal holds
+    // goes over as one the pedal holds.
+    struct Handed { uint32_t order; float velocity; uint8_t note, channel; bool down; };
+    constexpr int kMaxHanded = 64;
+    Handed handed[kMaxHanded];
+    int numHanded = 0;
+    bool handBack = false;
+    const auto hand = [&] (int note, int ch, float velocity, bool down, uint32_t order)
+    {
+        for (int i = 0; i < numHanded; ++i)
+            if (handed[i].note == note && handed[i].channel == ch) return;
+        if (numHanded < kMaxHanded)
+            handed[numHanded++] = { order, velocity, (uint8_t) note, (uint8_t) ch, down };
+    };
+
     const bool wantArp = isOn (baseValue[pid::ArpOn]);
+    const bool arpStarts = wantArp && ! arpOn;
     if (wantArp != arpOn)
     {
-        if (wantArp) releaseAll (false);                   // held keys now belong to the arpeggiator
-        else         { arp.flush (sink); arp.reset(); }
+        if (wantArp)
+        {
+            for (int c = 0; c < 16; ++c)
+                for (int k = 0; k < 128; ++k)
+                    if (keyIsDown[c][k]) hand (k, c, keyVelocity[c][k], true, keyOrder[c][k]);
+            for (const auto& v : voices)
+                if (v.isActive() && v.isSustained())
+                {
+                    const int c = v.channel() & 15, k = clampi (v.note(), 0, 127);
+                    hand (k, c, keyVelocity[c][k], false, keyOrder[c][k]);
+                }
+            std::sort (handed, handed + numHanded, [] (const Handed& a, const Handed& b) { return a.order < b.order; });
+            releaseAll (false);
+        }
+        else
+        {
+            arp.forEachKey ([&] (int note, int ch, float velocity, bool down) { hand (note, ch, velocity, down, 0); });
+            arp.flush (sink);
+            arp.reset();
+            handBack = numHanded > 0;
+        }
         arpOn = wantArp;
     }
     if (arpOn)
@@ -659,7 +760,14 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         s.gate = baseValue[pid::ArpGate];
         s.swing = baseValue[pid::ArpSwing];
         s.hold = isOn (baseValue[pid::ArpHold]) || sustainDown;
+        s.octaveKeys = tuning.keysPerRound;
         arp.sync (s, bpm, sr, playing, ppq);
+    }
+    if (arpStarts)
+    {
+        // every key down first, then the pedal's let go: a key let go with none down would start a new phrase
+        for (int i = 0; i < numHanded; ++i) arp.keyDown (handed[i].note, handed[i].velocity, handed[i].channel);
+        for (int i = 0; i < numHanded; ++i) if (! handed[i].down) arp.keyUp (handed[i].note);
     }
 
     int done = 0;
@@ -669,6 +777,18 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         {
             beginTick();
             tickLeft = kControlBlock;
+        }
+
+        if (handBack)
+        {
+            for (int i = 0; i < numHanded; ++i)
+            {
+                const Handed& k = handed[i];
+                if (! k.down && ! sustainDown) continue;   // kept only by HOLD, which goes with the arpeggiator
+                noteOn (k.channel, k.note, k.velocity);
+                if (! k.down) noteOff (k.channel, k.note, true);
+            }
+            handBack = false;
         }
 
         const int now = blockPos + done;
@@ -710,6 +830,15 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
         std::copy (mixL, mixL + chunk, chunkL);
         std::copy (mixR, mixR + chunk, chunkR);
     }
+
+    // a QUALITY change on its way (see switchOversample): out, and in again after it
+    if (osPending != 0 || osGain < 1.0f)
+        for (int i = 0; i < chunk; ++i)
+        {
+            osGain = osPending != 0 ? std::max (0.0f, osGain - osFadeStep) : std::min (1.0f, osGain + osFadeStep);
+            chunkL[i] *= osGain;
+            chunkR[i] *= osGain;
+        }
 }
 
 // The keys held down (or by the pedal), newest first, for the effects that play along with them.

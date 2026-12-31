@@ -273,6 +273,7 @@ bool makeTuning (const Scale& scale, const KeyMap& map, Tuning& out, std::string
         error = "The keyboard mapping leaves every key silent.";
         return false;
     }
+    t.keysPerRound = (int) std::clamp (cycle, 1LL, 127LL);       // (a round longer than the keyboard: as far as it goes)
     out = t;
     return true;
 }

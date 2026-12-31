@@ -87,6 +87,7 @@ public:
     bool isKilling() const noexcept     { return killing; }
     int  note() const noexcept          { return noteNumber; }
     int  channel() const noexcept       { return midiChannel; }
+    float noteVelocity() const noexcept { return velocity; }
     uint64_t age() const noexcept       { return startAge; }
     float level() const noexcept        { return env[0].level(); }
     float pitch() const noexcept        { return pitchNow; }
