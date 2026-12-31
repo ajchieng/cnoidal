@@ -28,7 +28,7 @@ namespace
     }
 }
 
-void EditHistory::add (Edit&& edit)
+void EditHistory::add (Edit&& edit, const std::set<const cno::Wavetable*>& inUse)
 {
     const juce::uint32 now = this->now();
     edit.time = now;
@@ -77,7 +77,7 @@ void EditHistory::add (Edit&& edit)
 
     boundary = false;
     redoStack.clear();
-    trim();
+    trim (inUse);
 }
 
 void EditHistory::hold (bool down) noexcept
@@ -140,15 +140,18 @@ void EditHistory::markSaved()
     boundary = true;
 }
 
-void EditHistory::trim()
+void EditHistory::trim (const std::set<const cno::Wavetable*>& inUse)
 {
     while ((int) undoStack.size() > kMaxSteps)
         undoStack.pop_front();
 
-    // Wavetables are megabytes each. The oldest steps go when the history is holding on to too many.
+    // Wavetables are megabytes each. The oldest steps go when the history is holding on to too many
+    // that nothing else holds. (Those of the sound playing and of the other side of A/B are not
+    // counted: they stay whatever goes. Counted, two sounds with imported tables of their own came
+    // near the limit before any step was taken, and comparing them cost the steps before.)
     for (;;)
     {
-        std::set<const cno::Wavetable*> seen;
+        std::set<const cno::Wavetable*> seen (inUse);
         int frames = 0;
         for (const auto& e : undoStack)
             if (e.hasPatch)

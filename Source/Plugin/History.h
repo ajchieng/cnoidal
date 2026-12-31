@@ -9,6 +9,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace cnoidal
@@ -57,8 +58,10 @@ public:
     static constexpr int kMaxTableFrames = 1024;       // imported wavetables that only the history still holds
 
     // Joins the edit to the newest step when they belong together, otherwise starts a new step.
-    // Either way nothing can be redone afterwards.
-    void add (Edit&& edit);
+    // Either way nothing can be redone afterwards. inUse: the wavetables held anyway, by the sound
+    // playing and the other side of A/B; the limit on imported wavetables leaves them out, as
+    // letting go of a step would free none of them.
+    void add (Edit&& edit, const std::set<const cno::Wavetable*>& inUse = {});
 
     bool canUndo() const noexcept               { return ! undoStack.empty(); }
     bool canRedo() const noexcept               { return ! redoStack.empty(); }
@@ -82,7 +85,7 @@ public:
     std::function<juce::uint32()> clock;
 
 private:
-    void trim();
+    void trim (const std::set<const cno::Wavetable*>& inUse);
     juce::uint32 now() const                    { return clock ? clock() : juce::Time::getMillisecondCounter(); }
 
     std::deque<Edit> undoStack, redoStack;      // newest at the back
