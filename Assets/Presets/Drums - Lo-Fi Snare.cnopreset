@@ -15,7 +15,7 @@
     "mono"
   ],
   "params": {
-    "master_volume": 11.699999999999999,
+    "master_volume": 9.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -62,11 +62,11 @@
     "arp_gate": 0.5,
     "arp_swing": 0.0,
     "arp_hold": false,
-    "dist_on": true,
-    "dist_type": "Downsample",
+    "dist_on": false,
+    "dist_type": "Soft Clip",
     "dist_drive": 0.35,
     "dist_tone": 1.0,
-    "dist_mix": 0.6,
+    "dist_mix": 1.0,
     "dist_level": 0.0,
     "comp_on": false,
     "comp_thresh": -18.0,
@@ -389,13 +389,13 @@
     "tape_hiss": 0.0,
     "tape_age": 0.2,
     "tape_mix": 1.0,
-    "lofi_on": false,
-    "lofi_rate": 12000.0,
-    "lofi_bits": 10.0,
-    "lofi_jitter": 0.1,
-    "lofi_crackle": 0.2,
-    "lofi_tone": 0.6,
-    "lofi_mix": 1.0,
+    "lofi_on": true,
+    "lofi_rate": 9000.0,
+    "lofi_bits": 9.0,
+    "lofi_jitter": 0.15,
+    "lofi_crackle": 0.0,
+    "lofi_tone": 0.55,
+    "lofi_mix": 0.7,
     "trans_on": false,
     "trans_attack": 0.0,
     "trans_sustain": 0.0,
@@ -463,8 +463,13 @@
     },
     {
       "src": "macro1",
-      "dst": "dist_drive",
-      "amt": 0.4
+      "dst": "lofi_rate",
+      "amt": -0.25
+    },
+    {
+      "src": "macro1",
+      "dst": "lofi_bits",
+      "amt": -0.25
     },
     {
       "src": "macro2",
@@ -559,13 +564,13 @@
   ],
   "rack": [
     "distortion",
+    "lofi",
     "filter",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",
