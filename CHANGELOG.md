@@ -40,10 +40,18 @@ app.
   (5-limit just intonation, Pythagorean, quarter-comma meantone, 19, 24 and 31 equal steps,
   Bohlen-Pierce), or any Scala scale (.scl), with or without a Scala keyboard mapping (.kbm).
   Without a mapping, middle C plays the scale's first note at its usual pitch; keys a mapping
-  leaves out play nothing. Like MPE, the tuning belongs to the project rather than the sound:
-  presets play in it, both sides of A/B share it, and the project saves it. Choosing one is not
-  a step of undo. TUNING is lit while the tuning is not twelve equal steps. MTS-ESP is not
-  supported.
+  leaves out play nothing. The tuning is part of the sound: a preset can carry one and puts it
+  in place when it loads (one without puts twelve equal steps back), a saved preset keeps it and
+  the save dialog says so, each side of A/B keeps its own, the project saves it, and a sound from
+  ASK plays in the tuning that is set. **Keep my tuning when a preset loads**, at the top of the
+  menu, leaves it as it is while browsing; TUNING then shows a small padlock. It is the player's
+  setting, kept with the window size. Choosing a tuning marks the sound changed and is not a step
+  of undo; undoing a preset load puts the tuning before it back. A project saved before sounds
+  carried a tuning keeps its own. Older versions play a tuned preset in twelve equal steps and
+  say it holds a part they do not know. Factory sounds can carry one (`.tuning (...)` in the
+  bank's builder), and the bank refuses one that cannot be played, and a sound tagged
+  `microtonal` that neither carries a tuning nor tunes an oscillator 10 cents or more off the
+  key. TUNING is lit while the tuning is not twelve equal steps. MTS-ESP is not supported.
 - **Tempo in the standalone app.** TEMPO on the PLAY line, 20 to 300 beats a minute: the arrows,
   a drag, the wheel, or a double-click to type one. Synced LFOs, sequencers, the arpeggiator
   and the delay follow it, and it is saved with the session. A plug-in still follows its host,

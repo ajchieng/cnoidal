@@ -1336,6 +1336,11 @@ void SaveDialog::updateNote()
         note = "A preset with this name is already there. Saving will replace it.";
     else
         note = "Will be saved as " + tildePath (folder.getChildFile (name + PresetManager::fileExtension()));
+    // a sound in another tuning keeps it (docs/design-preset-tuning.md)
+    const juce::String scale = ctx.proc.scaleName(), map = ctx.proc.keyMapName();
+    if (scale.isNotEmpty() || map.isNotEmpty())
+        note << " It is saved with its tuning: " << (scale.isNotEmpty() ? scale : juce::String ("12 equal steps"))
+             << (map.isNotEmpty() ? ", mapped by " + map : juce::String()) << ".";
     repaint();
 }
 

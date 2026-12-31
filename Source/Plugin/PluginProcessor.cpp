@@ -742,6 +742,7 @@ void CnoidalProcessor::sendPatchToEngine()
     synth->setLfoShapes (shapes);
     synth->setFxRack (rack);
     synth->setResources (withPreview (std::move (res)));
+    syncTuning();
 }
 
 void CnoidalProcessor::setModMatrix (const cno::ModMatrix& m)
@@ -1101,21 +1102,7 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
         session->setProperty ("uiOpenOsc", uiOpenOsc.load());
         session->setProperty ("uiKeyboardOctave", uiKeyboardOctave.load());
         session->setProperty ("tempo", (double) ownTempo.load());
-        if (tuningFiles.scl.isNotEmpty() || tuningFiles.kbm.isNotEmpty())
-        {
-            auto* tuning = new juce::DynamicObject();
-            if (tuningFiles.scl.isNotEmpty())
-            {
-                tuning->setProperty ("scale", tuningFiles.scl);
-                tuning->setProperty ("scaleName", tuningFiles.sclName);
-            }
-            if (tuningFiles.kbm.isNotEmpty())
-            {
-                tuning->setProperty ("map", tuningFiles.kbm);
-                tuning->setProperty ("mapName", tuningFiles.kbmName);
-            }
-            session->setProperty ("tuning", juce::var (tuning));
-        }
+        // (the tuning is the sound's, and goes with it: Patch::tuning)
         if (otherSound != nullptr)
         {
             // the sound on the other side of A/B, whole, as a preset holds it
@@ -1131,7 +1118,7 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
     return root;
 }
 
-juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset, const Naming* naming)
+juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset, const Naming* naming, TuningOnLoad tuningOnLoad)
 {
     Patch p;
     float values[cno::kNumParams];
@@ -1144,12 +1131,19 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
         if (! naming->keepCategory)
             p.category = naming->category;
     }
-    applySound (std::move (p), values, data, isPreset, naming);
+    applySound (std::move (p), values, data, isPreset, naming, tuningOnLoad);
     return {};
 }
 
-void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming)
+void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming,
+                                   TuningOnLoad tuningOnLoad)
 {
+    // The tuning it plays in: its own, or the one already set where the player keeps theirs (or
+    // the sound is ASK's). A project saved before sounds carried a tuning kept it in "session".
+    const bool keepTuning = isPreset && (tuningOnLoad == TuningOnLoad::current || (tuningOnLoad == TuningOnLoad::unlessKept && keepsTuning()));
+    if (! isPreset && ! data.hasProperty ("tuning"))
+        p.tuning = SoundTuning::fromVar (data["session"]["tuning"]);
+
     // Find the wavetables and samples first (that can take a moment), so the switch itself is quick.
     juce::String problems[cno::kNumOscs];
     pruneUserTables (p);
@@ -1171,11 +1165,13 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
     synth->requestPanic();                              // notes of the old sound do not morph into the new one
     {
         const juce::ScopedLock sl (patchLock);
+        if (keepTuning)
+            p.tuning = current.tuning;
         current = std::move (p);
         currentResources = std::move (res);
         for (int o = 0; o < cno::kNumOscs; ++o) missing[o] = problems[o];
     }
-    sendPatchToEngine();
+    sendPatchToEngine();                                // (and its tuning: one that cannot be used now is let go)
 
     for (int i = 0; i < cno::kNumParams; ++i)
     {
@@ -1201,16 +1197,6 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
             uiOpenOsc.store (intFrom (session.getProperty ("uiOpenOsc", -1), -1, -1, cno::kNumOscs - 1));
             uiKeyboardOctave.store (intFrom (session.getProperty ("uiKeyboardOctave", 0), 0, -kKeyboardOctaveLimit, kKeyboardOctaveLimit));
             setOwnTempo ((float) numberFrom (session.getProperty ("tempo", kDefaultTempo), kDefaultTempo, kMinTempo, kMaxTempo));
-        }
-
-        // the tuning; one that cannot be used now is let go, and the keys play as usual
-        {
-            const juce::var tuning = session.isObject() ? session["tuning"] : juce::var();
-            TuningFiles files;
-            if (tuning.isObject())
-                files = { tuning["scale"].toString(), tuning["scaleName"].toString(), tuning["map"].toString(), tuning["mapName"].toString() };
-            if (useTuning (files).isNotEmpty())
-                useTuning ({});
         }
 
         // A/B: the other side comes back too; one that cannot be read is let go, and A plays
@@ -1507,7 +1493,7 @@ juce::String CnoidalProcessor::loadPresetFrom (const PresetInfo& info, const juc
     const EditScope scope (*this, "Load", "load", true);
     // the name and category shown in the browser win over whatever the file says inside
     const Naming naming { info.name, info.category, false, ! info.factory };
-    error = applyState (data, true, &naming);
+    error = applyState (data, true, &naming, TuningOnLoad::unlessKept);
     if (error.isEmpty())
         failedStep = -1;                                        // a preset loaded: the arrows go on from it
     return error;
@@ -1530,7 +1516,7 @@ void CnoidalProcessor::initPatch()
 {
     const Patch init;
     const cno::ParamValues defaults;
-    applyState (init.toVar (defaults.v), true);
+    applyState (init.toVar (defaults.v), true, nullptr, TuningOnLoad::unlessKept);
 }
 
 // =============================================================================================
@@ -2063,7 +2049,7 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
     const Naming naming { file.getFileNameWithoutExtension(),
                           file.getParentDirectory() == folder ? juce::String ("User") : file.getParentDirectory().getFileName(),
                           ! inFolder, inFolder };
-    return applyState (parsed, true, &naming);
+    return applyState (parsed, true, &naming, TuningOnLoad::unlessKept);
 }
 
 // =============================================================================================
@@ -2474,6 +2460,43 @@ juce::String CnoidalProcessor::loadTuningFile (const juce::File& file)
     return file.getFileName() + " is neither a Scala scale (.scl) nor a keyboard mapping (.kbm).";
 }
 
+juce::String CnoidalProcessor::setSoundTuning (const TuningFiles& files)
+{
+    const juce::ScopedLock state (stateLock);
+    if (const juce::String error = useTuning (files); error.isNotEmpty())
+        return error;
+    {
+        const juce::ScopedLock sl (patchLock);
+        current.tuning = files;
+    }
+    markModified();                                     // (saved with the sound now; not a step of undo)
+    return {};
+}
+
+void CnoidalProcessor::syncTuning()
+{
+    const juce::ScopedLock state (stateLock);
+    TuningFiles wanted;
+    {
+        const juce::ScopedLock sl (patchLock);
+        wanted = current.tuning;
+    }
+    if (wanted == tuningFiles)
+        return;
+    if (useTuning (wanted).isNotEmpty())
+    {
+        // one that cannot be used now is let go, and the keys play as usual
+        {
+            const juce::ScopedLock sl (patchLock);
+            current.tuning = {};
+        }
+        useTuning ({});
+    }
+}
+
+bool CnoidalProcessor::keepsTuning()                { return settings::keepTuning(); }
+void CnoidalProcessor::setKeepsTuning (bool keep)   { settings::setKeepTuning (keep); }
+
 juce::String CnoidalProcessor::setScale (const juce::String& scl, const juce::String& name)
 {
     const LongCalls::Scope call (longCalls);
@@ -2485,12 +2508,8 @@ juce::String CnoidalProcessor::setScale (const juce::String& scl, const juce::St
         files = tuningFiles;
     }
     files.scl = scl;
-    files.sclName = name.trim().isNotEmpty() ? name.trim().substring (0, 64) : juce::String ("Scale");
-    if (const juce::String error = useTuning (files); error.isNotEmpty())
-        return error;
-    tellHostStateChanged();
-    patchChanged.sendChangeMessage();
-    return {};
+    files.sclName = name.trim().isNotEmpty() ? name.trim().substring (0, SoundTuning::kMaxNameLength) : juce::String ("Scale");
+    return setSoundTuning (files);
 }
 
 juce::String CnoidalProcessor::setKeyMap (const juce::String& kbm, const juce::String& name)
@@ -2504,12 +2523,8 @@ juce::String CnoidalProcessor::setKeyMap (const juce::String& kbm, const juce::S
         files = tuningFiles;
     }
     files.kbm = kbm;
-    files.kbmName = name.trim().isNotEmpty() ? name.trim().substring (0, 64) : juce::String ("Mapping");
-    if (const juce::String error = useTuning (files); error.isNotEmpty())
-        return error;
-    tellHostStateChanged();
-    patchChanged.sendChangeMessage();
-    return {};
+    files.kbmName = name.trim().isNotEmpty() ? name.trim().substring (0, SoundTuning::kMaxNameLength) : juce::String ("Mapping");
+    return setSoundTuning (files);
 }
 
 void CnoidalProcessor::resetScale()
@@ -2523,10 +2538,8 @@ void CnoidalProcessor::resetScale()
         files = tuningFiles;
     }
     files.scl = files.sclName = {};
-    if (useTuning (files).isNotEmpty())
-        useTuning ({});                     // (a mapping that needed that scale goes with it)
-    tellHostStateChanged();
-    patchChanged.sendChangeMessage();
+    if (setSoundTuning (files).isNotEmpty())
+        setSoundTuning ({});                // (a mapping that needed that scale goes with it)
 }
 
 void CnoidalProcessor::resetKeyMap()
@@ -2540,9 +2553,7 @@ void CnoidalProcessor::resetKeyMap()
         files = tuningFiles;
     }
     files.kbm = files.kbmName = {};
-    useTuning (files);
-    tellHostStateChanged();
-    patchChanged.sendChangeMessage();
+    setSoundTuning (files);
 }
 
 juce::String CnoidalProcessor::scaleName() const
@@ -2570,7 +2581,7 @@ juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::Str
     if (! sameStep || soundsLoaded == 0)
         ++soundsLoaded;
     const EditScope scope (*this, stepName, "sound" + juce::String (soundsLoaded), true);
-    const juce::String error = applyState (data, true);
+    const juce::String error = applyState (data, true, nullptr, TuningOnLoad::current);     // (ASK writes no tuning)
     if (error.isEmpty())
     {
         {

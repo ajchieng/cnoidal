@@ -19,6 +19,10 @@ void setWindowScale (float scale);
 bool nightChart();                          // the dark palette: false until it has been chosen
 void setNightChart (bool night);
 
+// "Keep my tuning": loading a preset leaves the tuning as it is. False until it has been chosen.
+bool keepTuning();
+void setKeepTuning (bool keep);
+
 juce::String author();                      // empty until one has been typed
 void setAuthor (const juce::String& name);
 

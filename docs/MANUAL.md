@@ -169,7 +169,7 @@ because looking through several presets in a row counts as one step, a single un
 back to where you started.
 
 Not part of it: automation played by the host, and the things that do not belong to a sound,
-such as the window size, the tuning, MIDI controller assignments and the preset files on disk (undo does
+such as the window size, a tuning chosen from the TUNING menu, MIDI controller assignments and the preset files on disk (undo does
 not un-save or un-delete a preset). The history belongs to the plug-in while it is open in a
 project; it starts empty when the project is loaded again.
 
@@ -720,10 +720,18 @@ the usual twelve equal steps.
   the scale, which key is tuned to which frequency, and which keys play nothing (in a mapping of
   a seven-note scale to the white keys, say).
 
-Like the MPE settings, the tuning belongs to what you are playing rather than to a sound: it
-stays as it is while you change presets, both sides of [A/B](#ab-compare) play in it, and it is
-saved with the project, not with presets. Choosing a tuning is not a step of undo. TUNE and
-TRANSPOSE still move every key, and pitch bend and glide work as before. Notes held while the tuning changes move to their new pitch; one on a key the new tuning leaves out ends, as if let go. A file that cannot be
+The tuning is part of the sound. A preset can carry one, and loading it puts that tuning in
+place; a preset without one puts twelve equal steps back. Saving a preset keeps the tuning that
+is set (the save dialog says so), each side of [A/B](#ab-compare) keeps its own, and the project
+keeps it. A sound from ASK plays in the tuning that is set. Choosing a tuning marks the sound as
+changed but is not a step of undo; undoing a preset load puts the tuning before it back.
+
+- **Keep my tuning when a preset loads**, at the top of the menu: while it is ticked, loading a
+  preset or Init leaves the tuning as it is, so you can browse sounds in your own scale. A small
+  padlock on TUNING shows it is on. It is your setting, kept for every project and instance, like
+  the window size.
+
+TUNE and TRANSPOSE still move every key, and pitch bend and glide work as before. Notes held while the tuning changes move to their new pitch; one on a key the new tuning leaves out ends, as if let go. A file that cannot be
 read is refused with a note saying why, and the tuning stays as it was. MTS-ESP is not
 supported.
 

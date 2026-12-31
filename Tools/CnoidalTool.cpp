@@ -1128,6 +1128,24 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     }
     { Make m; m.category = "FX"; m.velocity = false;
       if (make (m).joinIntoString ("; ").containsIgnoreCase ("velocity")) fail ("the factory rules ask an FX sound for velocity"); }
+    { Make m; m.tags = { "warm", "microtonal" };      expectCaught (m, "a sound tagged microtonal that plays in twelve equal steps", "tagged microtonal"); }
+    {
+        // a sound that carries a tuning (docs/design-preset-tuning.md): one that plays, and one that cannot
+        const auto tuned = [] (bool playable)
+        {
+            Sound s ("Lead", "Test Lead", "A test sound. M1 opens the filter.");
+            s.p.patch.pack = "Test";
+            s.wave (A, "Basic Shapes").filter (0, cno::FilterType::LP12, 2000.0f).tags ({ "warm", "microtonal" })
+             .macro (0, "CUTOFF").mod (M::Macro1, cut (0), oct (2.0f)).mod (M::Velocity, cut (0), oct (1.0f)).mod (M::ModWheel, cut (0), oct (1.0f));
+            if (playable) s.tuning ("19 equal steps");
+            else          s.p.patch.tuning = { "! nothing but a comment\n", "Broken", {}, {} };
+            return factoryRuleProblems (s.p.patch, s.p.values).joinIntoString ("; ");
+        };
+        if (const auto problems = tuned (true); problems.isNotEmpty())
+            fail ("the factory rules turn away a sound in 19 equal steps tagged microtonal (" + problems + ")");
+        if (const auto problems = tuned (false); ! problems.contains ("cannot be played"))
+            fail ("the factory rules let through a tuning that cannot be played (" + problems + ")");
+    }
 
     // an effect played as a chord is levelled as one (playedAsChord), and only such a sound
     const auto chordRule = [] (const char* category, const char* notes, bool marked)
@@ -3260,7 +3278,80 @@ int edits (const juce::StringArray&)
                 "tuning: a scale can be set (" + proc.scaleName() + ")");
         expect (proc.setScale ("not a scale", "Bad").isNotEmpty() && proc.scaleName() == juce::String (nineteen.name),
                 "tuning: one that cannot be read is refused, and the scale stays");
-        expect (proc.loadPreset (1).isEmpty() && proc.scaleName() == juce::String (nineteen.name), "tuning: a preset plays in the tuning set");
+
+        // A sound carries its tuning (docs/design-preset-tuning.md). A preset with none puts twelve
+        // equal steps back, unless the player keeps theirs.
+        const bool hadSettings = settings::file().exists();             // (the MIDI learn checks below expect none)
+        expect (proc.loadPreset (1).isEmpty() && proc.scaleName().isEmpty(), "tuning: a preset with no tuning puts twelve equal steps back");
+        const juce::String undoBefore = proc.undoName();
+        expect (proc.setScale (nineteen.scl, nineteen.name).isEmpty() && proc.isModified() && proc.undoName() == undoBefore,
+                "tuning: choosing a scale marks the sound changed, and is no step of undo (" + proc.undoName() + ")");
+        expect (proc.saveUserPreset ("Nineteen Test", "Tuned", "").isEmpty(), "tuning: a sound in 19 equal steps can be saved");
+        const juce::File tunedFile = Library::presetDir().getChildFile ("Tuned").getChildFile ("Nineteen Test" + PresetManager::fileExtension());
+        juce::var written;
+        expect (parseJsonFile (tunedFile, written, kMaxPresetBytes).wasOk() && written["tuning"]["scaleName"].toString() == juce::String (nineteen.name),
+                "tuning: the saved file holds its tuning");
+        const int tunedIndex = proc.presets.indexOf ("Nineteen Test", "Tuned");
+        expect (proc.loadPreset (1).isEmpty() && proc.scaleName().isEmpty(), "tuning: another preset with none plays twelve equal steps again");
+        proc.setValue (cno::pid::MasterTune, 3.0f);                    // (presets loaded one after another are one step: a turn
+        proc.endUndoGroup();                                            //  of a knob in between makes the next load a step of its own)
+        expect (tunedIndex >= 0 && proc.loadPreset (tunedIndex).isEmpty() && proc.scaleName() == juce::String (nineteen.name),
+                "tuning: loading the saved preset brings its tuning back");
+        const juce::String undoing = proc.undoName();
+        const bool undone = proc.undo();
+        const juce::String afterUndo = proc.scaleName();
+        expect (undone && afterUndo.isEmpty() && proc.redo() && proc.scaleName() == juce::String (nineteen.name),
+                "tuning: undo of that load puts the tuning before it back, and redo the preset's (undid \"" + undoing + "\": "
+                + (afterUndo.isEmpty() ? juce::String ("12 equal steps") : afterUndo) + ")");
+
+        const auto& pythagorean = cno::builtInScales()[1];
+        CnoidalProcessor::setKeepsTuning (true);
+        expect (proc.setScale (pythagorean.scl, pythagorean.name).isEmpty() && proc.loadPreset (tunedIndex).isEmpty()
+                 && proc.scaleName() == juce::String (pythagorean.name),
+                "tuning: with \"keep my tuning\" on, a preset in another tuning plays in the player's");
+        proc.initPatch();
+        expect (proc.loadPreset (1).isEmpty() && proc.scaleName() == juce::String (pythagorean.name),
+                "tuning: ... and so do a preset with none and Init");
+        CnoidalProcessor::setKeepsTuning (false);
+
+        expect (proc.loadPreset (tunedIndex).isEmpty() && proc.switchCompare() && proc.compareSlot() == 1 && proc.scaleName() == juce::String (nineteen.name),
+                "tuning: B starts as a copy of A, its tuning too");
+        expect (proc.loadPreset (1).isEmpty() && proc.scaleName().isEmpty() && proc.switchCompare() && proc.compareSlot() == 0
+                 && proc.scaleName() == juce::String (nineteen.name),
+                "tuning: A and B each keep their own");
+        {
+            const Patch untuned;
+            const cno::ParamValues defaults;
+            expect (proc.loadSound (untuned.toVar (defaults.v), "ASK").isEmpty() && proc.scaleName() == juce::String (nineteen.name),
+                    "tuning: a sound from ASK plays in the tuning that is set");
+
+            juce::MemoryBlock tunedState;
+            proc.getStateInformation (tunedState);
+            Host second;
+            second.proc.setStateInformation (tunedState.getData(), (int) tunedState.getSize());
+            expect (second.proc.scaleName() == juce::String (nineteen.name), "tuning: the project keeps the sound's tuning");
+
+            // a project saved before sounds carried a tuning kept it beside the sound, in "session"
+            juce::var old = untuned.toVar (defaults.v), session (new juce::DynamicObject()), tuning (new juce::DynamicObject());
+            tuning.getDynamicObject()->setProperty ("scale", juce::String (pythagorean.scl));
+            tuning.getDynamicObject()->setProperty ("scaleName", juce::String (pythagorean.name));
+            session.getDynamicObject()->setProperty ("tuning", tuning);
+            old.getDynamicObject()->setProperty ("session", session);
+            Host third;
+            expect (third.proc.applyState (old, false).isEmpty() && third.proc.scaleName() == juce::String (pythagorean.name),
+                    "tuning: a project saved before sounds carried a tuning still has it");
+
+            Patch broken;
+            broken.tuning = { "! nothing but a comment\n", "Broken", {}, {} };
+            expect (third.proc.applyState (broken.toVar (defaults.v), true).isEmpty() && third.proc.scaleName().isEmpty()
+                     && third.proc.patch().tuning.isUsual(),
+                    "tuning: one that cannot be played is let go, and the keys play twelve equal steps");
+        }
+        tunedFile.deleteFile();
+        proc.presets.rescan();
+        if (! hadSettings)
+            settings::file().deleteFile();
+        proc.setScale (nineteen.scl, nineteen.name);
 
         const juce::File kbm = root.getChildFile ("White keys.kbm"), scl = root.getChildFile ("Seven.scl"), other = root.getChildFile ("notes.txt");
         kbm.replaceWithText ("! white keys\n12\n0\n127\n60\n69\n440.0\n7\n0\nx\n1\nx\n2\n3\nx\n4\nx\n5\nx\n6\n");
@@ -5071,6 +5162,15 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             proc.resetScale();
             d.settle();
             expect (! button->lit, "tuning-button: and not once it is back to twelve equal steps");
+            CnoidalProcessor::setKeepsTuning (true);
+            proc.resetScale();                          // (the strip looks again whenever the sound changes)
+            d.settle();
+            expect (button->drawIcon != nullptr && button->getTooltip().contains ("kept when a preset loads"),
+                    "tuning-button: a padlock, and a tooltip that says so, while \"keep my tuning\" is on (" + button->getTooltip() + ")");
+            CnoidalProcessor::setKeepsTuning (false);
+            proc.resetScale();
+            d.settle();
+            expect (button->drawIcon == nullptr, "tuning-button: and no padlock once it is off");
         }
         host.run (4);
     }

@@ -5,6 +5,7 @@
 
 #include "FactoryPresets.h"
 
+#include "Engine/Scala.h"
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -248,6 +249,28 @@ struct Sound
         for (const char* w : words)
             if (! p.patch.tags.addIfNotAlreadyThere (w))
                 fail (p.patch.name, juce::String ("the tag ") + w + " is given twice");
+        return *this;
+    }
+
+    // A tuning the sound carries, put in place when it loads (docs/design-preset-tuning.md): a scale
+    // of the TUNING menu by its name ("19 equal steps", "Just intonation (5-limit)" ...), or a Scala
+    // scale written out, with a keyboard mapping if it needs one. Tag such a sound `microtonal`.
+    Sound& tuning (const char* builtInScale)
+    {
+        for (const auto& s : builtInScales())
+            if (juce::String (s.name) == builtInScale)
+            {
+                p.patch.tuning = { juce::String (s.scl), juce::String (s.name), {}, {} };
+                return *this;
+            }
+        fail (p.patch.name, juce::String ("no built-in scale called ") + builtInScale);
+    }
+
+    Sound& tuningScl (const char* scl, const char* name, const char* kbm = "", const char* kbmName = "")
+    {
+        p.patch.tuning = { juce::String (scl), juce::String (name), juce::String (kbm), juce::String (kbmName) };
+        if (const juce::String problem = p.patch.tuning.problem(); problem.isNotEmpty())
+            fail (p.patch.name, "its tuning cannot be played: " + problem);
         return *this;
     }
 
