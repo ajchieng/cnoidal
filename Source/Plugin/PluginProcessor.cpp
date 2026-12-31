@@ -2283,7 +2283,12 @@ juce::String CnoidalProcessor::copyModule (Module kind, int index) const
     root->removeProperty ("mod");
     if (auto* tables = data["tables"].getDynamicObject())
     {
-        const juce::String table = data["osc"][index]["table"].toString();
+        // Only an oscillator plays a table. (Looked up for any other module, `index` ran past the
+        // three oscillators, and JUCE checks a var's index only in a debug build: a copy of Env 4,
+        // LFO 4 or an effect from Chorus on took the host down.)
+        juce::String table;
+        if (const auto* oscs = data["osc"].getArray(); kind == Module::Osc && oscs != nullptr && juce::isPositiveAndBelow (index, oscs->size()))
+            table = oscs->getReference (index)["table"].toString();
         juce::Array<juce::Identifier> others;
         for (const auto& t : tables->getProperties())
             if (kind != Module::Osc || "user:" + t.name.toString() != table)

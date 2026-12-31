@@ -3200,6 +3200,29 @@ int edits (const juce::StringArray&)
         TableDraft draft;
         draft.setShape (0, cno::wave::Shape::Square);
         expect (proc.applyUserTable (0, "Mine", draft.build ("Mine")).isEmpty(), "(Osc A plays a drawn table)");
+
+        // with a drawn table in the sound, every module copies, and its clip holds the table only
+        // if it is the oscillator that plays it (Env 4, LFO 4 and the effects from Chorus on once
+        // took the host down here)
+        {
+            juce::StringArray wrong;
+            for (const M copied : { M::Osc, M::Filter, M::Env, M::Lfo, M::Seq, M::Fx })
+                for (int i = 0; i < CnoidalProcessor::moduleCount (copied); ++i)
+                {
+                    const juce::String text = proc.copyModule (copied, i);
+                    const juce::var clip = juce::JSON::parse (text);
+                    const auto* tables = clip["tables"].getDynamicObject();
+                    const int kept = tables != nullptr ? tables->getProperties().size() : 0;
+                    const int plays = copied == M::Osc && proc.patch().osc[i].table == "user:Mine" ? 1 : 0;
+                    M read = M::Osc;
+                    int at = -1;
+                    if (! CnoidalProcessor::readModuleClip (text, read, at) || read != copied || at != i || kept != plays)
+                        wrong.add (CnoidalProcessor::moduleName (copied, i) + " (" + juce::String (kept) + " tables)");
+                }
+            expect (wrong.isEmpty(), "copy: with a drawn table playing, every module copies, keeping the table only for its oscillator ("
+                                         + wrong.joinIntoString (", ") + ")");
+        }
+
         const juce::String drawn = proc.copyModule (M::Osc, 0);
         expect (proc.pasteModule (M::Osc, 1, drawn).isEmpty() && proc.patch().osc[1].table == "user:Mine" && proc.patch().userTables.size() == 1,
                 "paste: in its own instance, a drawn table is the one already there, though the clipboard holds it at 16 bits");
