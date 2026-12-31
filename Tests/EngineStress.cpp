@@ -705,13 +705,17 @@ void slowTempo()
 // The host loops a region while the arpeggiator runs (Logic's cycle). After each jump back the
 // arpeggiator finds the grid again, however short the loop: a loop of two steps or less used to
 // leave it waiting for a step the loop never reached (a 1/2 arpeggio on a 1-bar loop played its
-// two notes once, then nothing). Hosts either split a block at the loop's end or give the next
-// block the wrapped position; both are played.
+// two notes once, then nothing), and so did a loop shorter than a step, whose jump back was taken
+// for waiting (a 4-bar arpeggio on a 1-bar loop). Hosts either split a block at the loop's end or
+// give the next block the wrapped position; both are played. Each time round the loop plays the
+// grid lines in it: one, for a loop shorter than a step.
 void arpHostLoop()
 {
     struct Loop { int division; double beats; const char* what; };
     const Loop loops[] = { { 5, 4.0, "1/2 on a 1-bar loop" }, { 8, 2.0, "1/4 on a 2-beat loop" }, { 3, 8.0, "1 bar on a 2-bar loop" },
-                           { 14, 0.5, "1/16 on a half-beat loop" }, { 8, 4.0, "1/4 on a 1-bar loop" } };
+                           { 14, 0.5, "1/16 on a half-beat loop" }, { 8, 4.0, "1/4 on a 1-bar loop" },
+                           { 1, 4.0, "4 bars on a 1-bar loop" }, { 0, 4.0, "8 bars on a 1-bar loop" }, { 2, 2.0, "2 bars on a 2-beat loop" },
+                           { 5, 0.5, "1/2 on a half-beat loop" } };
     constexpr double rate = 48000.0, bpm = 120.0;
     for (const auto& loop : loops)
         for (const bool split : { true, false })
@@ -720,7 +724,9 @@ void arpHostLoop()
             ParamValues p;
             p[pid::ArpOn] = 1.0f;
             p[pid::ArpRate] = (float) loop.division;
-            p[pid::ArpGate] = paramInfo (pid::ArpGate).toValue (0.3f);
+            // (a note that outlasts the loop would run into the next time round, and not be counted)
+            p[pid::ArpGate] = std::max (0.05f, std::min (paramInfo (pid::ArpGate).toValue (0.3f),
+                                                         (float) (0.5 * loop.beats / divisionBeats (loop.division))));
             p[envParam (0, EnvP::Release)] = 0.005f;
             p[pid::ReverbOn] = 0.0f; p[pid::DelayOn] = 0.0f;
             e->params() = p;
@@ -753,7 +759,7 @@ void arpHostLoop()
                     ++pass;
                 }
             }
-            const int expected = (int) std::lround (loop.beats / divisionBeats (loop.division));
+            const int expected = (int) std::ceil (loop.beats / divisionBeats (loop.division) - 1.0e-9);
             std::string counts;
             int total = 0;
             for (int k = 0; k < passes; ++k) { counts += (k > 0 ? " " : "") + num (notes[(size_t) k]); total += notes[(size_t) k]; }

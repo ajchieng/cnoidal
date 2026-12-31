@@ -539,7 +539,7 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             const int cc = msg.getControllerNumber();
             const float v = (float) msg.getControllerValue() / 127.0f;
             if (! controllerMoved (cc, v, target, mpe))               // a learned controller moves its parameter and nothing else
-                push (at, cno::Event::Controller, ch, cc, v, cc == 64 || cc == 120 || cc == 123);
+                push (at, cno::Event::Controller, ch, cc, v, cc == 64 || cc == 120 || cc == 121 || cc == 123);
         }
     }
     midi.clear();
