@@ -180,6 +180,18 @@ fanfare, tubular or ensemble, and the bank refuses one that does.
   Ensemble Dusk Wash and PWM Ensemble PWM Drift. Their notes and the macros of Wood Bars and
   Seventies Pad no longer speak of mallets, nylon or an ensemble where that hints at an instrument.
 
+Ten pads and chords are polished: Silk Pad, Worn Sine Pad, Chorus Glow Pad, Glassy Haze Chords
+and Scoop Chords in Hip-Hop & R&B, Tape Chords, Late Night Chords, Seasick Pad and Wilting Pad
+in Dust, and Prime Air in Core II. Their reverb leaves out what is below 300 Hz and above 5.5 to
+7 kHz and starts 25 ms after the note; seven have less of it and four a shorter tail. Every
+voice drifts on its own by about 2 cents; in the nine with a filter, the filter drifts a little
+too and sits a little higher or lower on every note. Seven more run through the Tape effect
+(gentle saturation and wear, with a touch of wow and flutter in five), and eight have 2 dB less
+around 320 Hz. They were listened to against the old sounds at the same loudness before the
+change, except Tape Chords, which takes the polish on top of its new Tape effect: that pair has
+not been listened to together. Their master volumes are set again, so they play as loud as the
+rest of the bank.
+
 Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
 are levelled on one note, so Reversed Chord and Tape Stop Drop (Hip-Hop & R&B) and Rising Choir
 and Slow Motion (Cinema), whose notes say to play a chord, came out 5 to 7 dB over the rest of
@@ -201,7 +213,7 @@ listened to.
 - Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
   now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
   and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are
-  each used by one sound (see the effects below).
+  each used by at least one sound (see the effects below); Tape by eight.
 - Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
   with vinyl wear, drill and pluggnb sounds and comping chords.
 - The compressed bank inside the plug-in is about 300 KB.

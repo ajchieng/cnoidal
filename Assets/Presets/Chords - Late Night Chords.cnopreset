@@ -3,7 +3,7 @@
   "name": "Late Night Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Soft, warm late-night chords for lo-fi, R&B and neo-soul: triangles with a faint saw edge, a slow tremolo and a long room. Aftertouch opens them, the mod wheel speeds the tremolo, hard notes are a little brighter. M1 cutoff, M2 tremolo, M3 length, M4 space.",
+  "notes": "Soft, warm late-night chords for lo-fi, R&B and neo-soul: triangles with a faint saw edge, a slow tremolo and a soft room. Aftertouch opens them, the mod wheel speeds the tremolo, hard notes are a little brighter. M1 cutoff, M2 tremolo, M3 length, M4 space.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
@@ -18,7 +18,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 2.2,
+    "master_volume": 3.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -117,19 +117,19 @@
     "delay_mix": 0.3,
     "reverb_on": true,
     "reverb_size": 0.6,
-    "reverb_decay": 4.0,
-    "reverb_predelay": 10.0,
-    "reverb_damp": 0.5,
-    "reverb_lowcut": 100.0,
-    "reverb_highcut": 12000.0,
+    "reverb_decay": 2.8,
+    "reverb_predelay": 25.0,
+    "reverb_damp": 0.6,
+    "reverb_lowcut": 300.0,
+    "reverb_highcut": 5500.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.35,
-    "eq_on": false,
+    "reverb_mix": 0.22,
+    "eq_on": true,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
-    "eq_mid_freq": 1000.0,
-    "eq_mid_gain": 0.0,
-    "eq_mid_q": 1.0,
+    "eq_mid_freq": 320.0,
+    "eq_mid_gain": -2.0,
+    "eq_mid_q": 0.9,
     "eq_high_freq": 6000.0,
     "eq_high_gain": 0.0,
     "fxf_on": false,
@@ -339,9 +339,9 @@
     "lfo3_delay": 0.0,
     "lfo3_fade": 0.0,
     "lfo3_smooth": 0.0,
-    "lfo4_type": "Shape",
-    "lfo4_sync": true,
-    "lfo4_rate": 2.0,
+    "lfo4_type": "Smooth Random",
+    "lfo4_sync": false,
+    "lfo4_rate": 0.22,
     "lfo4_div": "1/4",
     "lfo4_mode": "Trigger",
     "lfo4_phase": 0.0,
@@ -385,12 +385,12 @@
     "rot_depth": 0.6,
     "rot_drive": 0.2,
     "rot_mix": 1.0,
-    "tape_on": false,
-    "tape_wow": 0.3,
-    "tape_flutter": 0.2,
+    "tape_on": true,
+    "tape_wow": 0.06,
+    "tape_flutter": 0.03,
     "tape_sat": 0.3,
     "tape_hiss": 0.0,
-    "tape_age": 0.2,
+    "tape_age": 0.25,
     "tape_mix": 1.0,
     "lofi_on": false,
     "lofi_rate": 12000.0,
@@ -480,6 +480,30 @@
       "src": "velocity",
       "dst": "flt1_cutoff",
       "amt": 0.080274396
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscA_fine",
+      "amt": 0.012,
+      "bi": true
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscB_fine",
+      "amt": -0.01,
+      "bi": true
+    },
+    {
+      "src": "lfo4",
+      "dst": "flt1_cutoff",
+      "amt": 0.012041159,
+      "bi": true
+    },
+    {
+      "src": "random",
+      "dst": "flt1_cutoff",
+      "amt": 0.020068599,
+      "bi": true
     },
     {
       "src": "macro1",
@@ -572,30 +596,40 @@
     [
       [
         0.0,
-        0.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.25,
+        1.0,
+        0.2062
       ],
       [
         0.5,
-        1.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.75,
+        0.0,
+        0.2062
       ],
       [
         1.0,
-        0.0,
+        0.5,
         0.0
       ]
     ]
   ],
   "rack": [
     "distortion",
+    "tape",
     "filter",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",
