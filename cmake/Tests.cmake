@@ -9,6 +9,7 @@ file(GLOB CNOIDAL_PRESET_PACKS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Tools/Bank
 juce_add_console_app(CnoidalTool PRODUCT_NAME "CnoidalTool")
 target_sources(CnoidalTool PRIVATE
     Tools/CnoidalTool.cpp
+    Tools/BankQuality.cpp
     Tools/FactoryPresets.cpp
     Tools/PresetsSynth.cpp
     Tools/PresetsSpace.cpp
@@ -143,7 +144,12 @@ add_test(NAME presets-coverage COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool>
 # build folder, so a run after a change hears only the sounds that changed.
 add_test(NAME presets-similar COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> similar
                                       --cache "${CMAKE_BINARY_DIR}/similar-cache.json")
-list(APPEND CNOIDAL_BANK_TESTS presets-reference presets-coverage presets-similar)
+# The checks for sounds made after docs/presets-500-plan.md (Tools/BankQuality.h): each catches a
+# sound built to miss it and passes one built to meet it, and every sound the plan's list says
+# predates it is still in the bank. `check` holds the new sounds to them; `similar` to the novelty gate.
+add_test(NAME presets-quality  COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> quality-check)
+add_test(NAME presets-pre-plan COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> pre-plan)
+list(APPEND CNOIDAL_BANK_TESTS presets-reference presets-coverage presets-similar presets-quality presets-pre-plan)
 set_tests_properties(engine ${CNOIDAL_BANK_TESTS} PROPERTIES TIMEOUT 900)
 
 # The user's own presets (save, list, step, import, session). Runs in a scratch folder inside the

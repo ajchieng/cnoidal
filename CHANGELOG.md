@@ -249,6 +249,33 @@ exception, and gains the octave band its notes promise. Measured, not yet listen
 - Frozen Moment: M1 POSITION slid the grains into the faded end of the sample, 33 dB down at
   full. It now moves them a fifth as far and raises their level as it goes: 5.4 dB down at full.
 
+For whoever writes presets: the checks that come before the 500 new sounds of
+`docs/presets-500-plan.md`. They hold only sounds made after the plan. The 510 shipped sounds,
+listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, never changed.
+
+- `check` holds a new sound to its category's solid limits at its saved settings, with M3 and M4
+  at zero: how soon it speaks, how soon it stops, and for pads, vocals and textures whether it
+  holds under the key. It also measures polish: body at 100–500 Hz, a tone that moves within a
+  held note, three takes of a note that do not sound the same, no fizz at 3–8 kHz, the mono sum
+  and a mono low end, and no single bare oscillator (a bass is not held to the three takes).
+  A miss of either fails the build. The thresholds were set from the shipped bank and the 18
+  dropped sounds still in git, and agreed by the owner on 2026-12-31.
+- `similar` hears how a held note moves as well as its spectrum: the change of its spectrum,
+  the spread of its pitch, its width and pan, and how strongly its level repeats. Two sounds
+  that move apart are no longer near-copies. It also fails a new sound within 4.0 dB of an
+  older one that moves alike, and `novelty "<Pack>"` lists each new sound's nearest older sound
+  by ear and by settings.
+- `audition-page` plays each new sound beside its nearest older one, with two more verdicts,
+  "too close" and "thin / plastic".
+- A new sound's name has no genre, scene or culture word (`genreWords()` in
+  `Source/Plugin/NameRules.h`, every scene the plan names) and promises no instrument it does not
+  play, by the rule ASK's sounds keep.
+- `quality` reports all of this for the whole bank, or for preset files outside it. `pre-plan`
+  writes and checks the list of shipped sounds.
+- Checked by the tests `presets-quality` (each check catches a sound built to miss it and passes
+  one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
+  `docs/design-preset-tuning.md` and `docs/design-new-material.md`.
+
 The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
 thirteen new ones.
 

@@ -406,10 +406,13 @@ next build embeds. When a sound has been renamed or removed, add `--replace`: wi
 folder holding presets the bank does not name is left alone. `--pack <name>` levels one pack
 and keeps the others' levels. Before a new sound joins the bank it has to keep the rules in
 [docs/preset-style-guide.md](docs/preset-style-guide.md), which also describes how a pack goes
-from a brief to the bank. Three commands help with that: `coverage` counts the sounds that use
+from a brief to the bank. Several commands help with that: `coverage` counts the sounds that use
 each part of the engine, `similar` finds sounds that are near-copies by ear or by their
 settings, and `audition-page <pack>` writes a page to listen to a pack on and mark each sound
-keep, fix or drop (`--only "<sound>, <sound>"` for just those, to hear fixes again).
+keep, fix or drop (`--only "<sound>, <sound>"` for just those, to hear fixes again). Sounds made
+after `docs/presets-500-plan.md` are held to more: `novelty <pack>` finds each one's nearest
+older sound, `quality` measures how solid and polished every sound is, and the audition page
+plays each new sound beside its nearest older one.
 `shortlist "<request>"` prints the factory sounds ASK would offer the model for a request.
 
 After changing `docs/MANUAL.md`:

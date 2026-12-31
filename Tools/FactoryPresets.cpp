@@ -1,6 +1,7 @@
 // Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
 // with the additional terms under its section 7 that NOTICE.md sets out.
 
+#include "BankQuality.h"
 #include "PresetBuilder.h"
 #include "PresetTags.h"
 
@@ -89,6 +90,16 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 
     if (const juce::String word = bank::deniedWordIn (patch.name + " " + patch.notes); word.isNotEmpty())
         problems.add ("names a maker, model or artist (\"" + word + "\")");
+
+    // A sound made after docs/presets-500-plan.md is named for what it sounds like: no genre, scene
+    // or culture (rule R3), and no real instrument unless it plays that instrument's sample (the
+    // rule ASK's sounds keep). Names from before the plan stay as they are.
+    if (! quality::predatesPlan (patch.name))
+    {
+        if (const juce::String word = genreWordIn (patch.name); word.isNotEmpty())
+            problems.add ("has a genre, scene or culture word in its name (\"" + word + "\"): say what it sounds like, and put the scene in its tags and notes");
+        problems.addArray (assist::nameProblems (patch, v));
+    }
     if (const juce::String word = cnoidal::refusedNameWordIn (patch.name); word.isNotEmpty())
         problems.add ("has \"" + word + "\" in its name, which hints at an instrument (Plugin/NameRules.h)");
 

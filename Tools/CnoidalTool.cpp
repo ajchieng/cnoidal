@@ -77,6 +77,7 @@
 #include "UI/PluginEditor.h"
 #include "UI/SynthPanels.h"
 
+#include "BankQuality.h"
 #include "FactoryPresets.h"
 #include "PresetBuilder.h"
 #include "PresetTags.h"
@@ -1276,7 +1277,7 @@ int check (const juce::StringArray& args)
     const Shard shard (args);
     Host host;
     const auto& list = host.proc.presets.presets();
-    int problems = 0, tested = 0, ordinal = 0;
+    int problems = 0, tested = 0, ordinal = 0, newSounds = 0;
     double worst = 0.0;
     juce::String worstName;
     float quietest = 100.0f, loudest = -100.0f;
@@ -1353,12 +1354,40 @@ int check (const juce::StringArray& args)
         if (bad || (verbose && std::abs (room) > 0.25f))
             std::cout << (bad ? "FAIL " : "note ") << info.category << " / " << info.name << ": loudness " << loud << " dB, peak " << peak << " dB"
                       << (a.finite ? "" : ", not finite") << std::endl;
+
+        // A sound made after docs/presets-500-plan.md is solid (it speaks, stops and holds within its
+        // category's limits, M3 and M4 at zero) and polished (BankQuality.h); a miss of either fails.
+        if (! quality::predatesPlan (info.name))
+        {
+            ++newSounds;
+            const Patch patch = host.proc.patch();
+            cno::ParamValues values;
+            for (int p = 0; p < cno::kNumParams; ++p) values[p] = host.proc.value (p);
+            const auto verdict = quality::judge (host, patch, values);
+            for (const auto& miss : verdict.solid)
+            {
+                ++problems;
+                std::cout << "FAIL " << info.category << " / " << info.name << " is not solid: " << miss << std::endl;
+            }
+            for (const auto& miss : verdict.polish)
+            {
+                problems += quality::kPolishFails ? 1 : 0;
+                std::cout << (quality::kPolishFails ? "FAIL " : "note ") << info.category << " / " << info.name << " is not polished: " << miss << std::endl;
+            }
+        }
+    }
+    if (quality::prePlanNames().empty())
+    {
+        ++problems;
+        std::cout << "FAIL " << quality::prePlanFile().getFullPathName() << " lists no sounds, so every sound counts as new: "
+                  << "write it with CnoidalTool pre-plan --write" << std::endl;
     }
 
     if (threadSanitizer())
         std::cout << "The sounds' share of a core is not compared with " << kHeaviest << " in a thread-sanitizer build." << std::endl;
     std::cout << tested << " factory presets" << shard.text() << ", " << problems << " problems. Level against the target: " << quietest << " to " << loudest
-              << " dB. Heaviest: " << worstName << " at " << worst * 100.0 << "% of one core." << std::endl;
+              << " dB. Heaviest: " << worstName << " at " << worst * 100.0 << "% of one core. " << newSounds
+              << " made after the plan, held to its solid and polished checks." << std::endl;
     return problems == 0 && tested > 0 ? 0 : 1;
 }
 
@@ -9204,6 +9233,10 @@ struct Heard24
     float band[kBands] {};                       // dB against the loudest band, floored at -60
     float speak = 0.0f, tail = 0.0f;             // seconds
     float centre = 0.0f, balance = 0.0f, clarity = 0.0f;
+    // How one note held for four seconds moves (quality::playLongNote): the spectrum's change every
+    // quarter second (dB), the pitch's spread (semitones), the stereo width (0 mono, 1 unrelated)
+    // and how far the balance wanders (dB), and how strongly the level repeats (0 to 1).
+    float flux = 0.0f, pitchMove = 0.0f, width = 0.0f, stereoMove = 0.0f, rhythm = 0.0f;
 
     juce::var toVar() const
     {
@@ -9213,18 +9246,43 @@ struct Heard24
         auto* o = v.getDynamicObject();
         o->setProperty ("bands", b); o->setProperty ("speak", speak); o->setProperty ("tail", tail);
         o->setProperty ("centre", centre); o->setProperty ("balance", balance); o->setProperty ("clarity", clarity);
+        o->setProperty ("flux", flux); o->setProperty ("pitchMove", pitchMove); o->setProperty ("width", width);
+        o->setProperty ("stereoMove", stereoMove); o->setProperty ("rhythm", rhythm);
         return v;
     }
     static bool fromVar (const juce::var& v, Heard24& h)
     {
         const auto* b = v["bands"].getArray();
-        if (b == nullptr || b->size() != kBands) return false;
+        if (b == nullptr || b->size() != kBands || ! v.hasProperty ("rhythm")) return false;      // (heard before movement was)
         for (int i = 0; i < kBands; ++i) h.band[i] = (float) (double) b->getReference (i);
         h.speak = (float) (double) v["speak"]; h.tail = (float) (double) v["tail"];
         h.centre = (float) (double) v["centre"]; h.balance = (float) (double) v["balance"]; h.clarity = (float) (double) v["clarity"];
+        h.flux = (float) (double) v["flux"]; h.pitchMove = (float) (double) v["pitchMove"]; h.width = (float) (double) v["width"];
+        h.stereoMove = (float) (double) v["stereoMove"]; h.rhythm = (float) (double) v["rhythm"];
         return true;
     }
 };
+
+// Whether two sounds move alike while a note is held, and if not, how they differ (empty: alike).
+// Each measure has to differ by more than a listener would put down to chance: a spread of pitch
+// half a semitone wider (a vibrato against none, a slide against a held note), a repeat in the
+// level 0.3 stronger (a gate against a steady note), a width 0.3 apart or a balance that wanders
+// 2 dB more (auto-pan), or a spectrum that changes more than twice as much (plus 1 dB).
+juce::String movesApart (const Heard24& x, const Heard24& y)
+{
+    juce::StringArray how;
+    if (std::abs (x.pitchMove - y.pitchMove) >= 0.5f)
+        how.add ("pitch moves " + juce::String (x.pitchMove, 2) + " st against " + juce::String (y.pitchMove, 2));
+    if (std::abs (x.rhythm - y.rhythm) >= 0.3f)
+        how.add ("level repeats " + juce::String (x.rhythm, 2) + " against " + juce::String (y.rhythm, 2));
+    if (std::abs (x.width - y.width) >= 0.3f)
+        how.add ("width " + juce::String (x.width, 2) + " against " + juce::String (y.width, 2));
+    if (std::abs (x.stereoMove - y.stereoMove) >= 2.0f)
+        how.add ("balance wanders " + juce::String (x.stereoMove, 1) + " dB against " + juce::String (y.stereoMove, 1));
+    if (std::abs (std::log2 ((x.flux + 1.0f) / (y.flux + 1.0f))) >= 1.0f)
+        how.add ("spectrum changes " + juce::String (x.flux, 1) + " dB against " + juce::String (y.flux, 1));
+    return how.joinIntoString ("; ");
+}
 
 Heard24 hear24 (Host& host, const juce::String& category)
 {
@@ -9258,30 +9316,23 @@ Heard24 hear24 (Host& host, const juce::String& category)
 
     const Measured m = measureNote (host, category, -1);
     h.speak = (float) m.speak; h.tail = (float) m.tail; h.centre = (float) m.centre; h.balance = (float) m.balance; h.clarity = (float) m.clarity;
+
+    const auto held = quality::playLongNote (host, category, false);
+    h.flux = (float) held.flux; h.pitchMove = (float) held.pitchMove; h.width = (float) held.width;
+    h.stereoMove = (float) held.stereoMove; h.rhythm = (float) held.rhythm;
     return h;
 }
 
-int similar (const juce::StringArray& args)
+// Every sound heard, on several threads (one player each), or taken from the cache file, which is
+// then written again with all of them. Sounds that do not load are left as heard silence.
+std::vector<Heard24> hearAll (const std::vector<BankSound>& sounds, const juce::File& cacheFile, int jobs, size_t* heardNow = nullptr)
 {
-    // A pair sounds alike when its spectra differ by under kSoundAlikeDb (the root mean square of
-    // the 24 bands' differences, in dB) and it also speaks, rings and sits in brightness alike.
-    // The closest pair of the first 158 sounds, each designed on its own, is 3.8 dB apart.
-    // A pair is built alike when it has the same sources, routes, shapes and effect order and its
-    // settings differ by under kBuiltAlike of their ranges on average (three controls moved by 40 %
-    // of their range come to about 0.35 %): a copy with a few knobs turned.
-    constexpr double kSoundAlikeDb = 2.5, kBuiltAlike = 0.004;
-    const int show = option (args, "--show", "12").getIntValue();
-    const juce::File cacheFile = args.contains ("--cache") ? juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--cache")) : juce::File();
-
-    Host first;
-    const auto sounds = bankSounds (first.proc);
     std::map<juce::String, juce::var> cached;
     if (cacheFile.existsAsFile())
         if (juce::var c; parseJsonFile (cacheFile, c, kMaxPresetBytes).wasOk())
             if (auto* o = c.getDynamicObject())
                 for (const auto& p : o->getProperties()) cached[p.name.toString()] = p.value;
 
-    // ---- hear each sound (on several threads, one player each), or take it from the cache
     std::vector<Heard24> heard (sounds.size());
     std::vector<juce::String> keys (sounds.size());
     std::vector<size_t> toHear;
@@ -9292,7 +9343,6 @@ int similar (const juce::StringArray& args)
             toHear.push_back (i);
     }
     {
-        const int jobs = juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue());
         std::vector<std::unique_ptr<Host>> hosts;
         for (int j = 0; j < juce::jmin (jobs, (int) toHear.size()); ++j) hosts.push_back (std::make_unique<Host>());
         std::atomic<size_t> next { 0 };
@@ -9315,34 +9365,100 @@ int similar (const juce::StringArray& args)
         for (size_t i = 0; i < sounds.size(); ++i) c.getDynamicObject()->setProperty (juce::Identifier (keys[i]), heard[i].toVar());
         cacheFile.replaceWithText (juce::JSON::toString (c, true));
     }
+    if (heardNow != nullptr) *heardNow = toHear.size();
+    return heard;
+}
+
+// The root mean square of the 24 bands' differences, in dB: how far apart two spectra sound.
+double spectrumDistance (const Heard24& x, const Heard24& y)
+{
+    double sum = 0.0;
+    for (int k = 0; k < Heard24::kBands; ++k) sum += juce::square ((double) x.band[k] - y.band[k]);
+    return std::sqrt (sum / Heard24::kBands);
+}
+
+// How far two sounds' settings are, as an average fraction of each control's range; 1 when they
+// differ in their sources, routes, shapes or effect order (not built from the same parts).
+double settingsDistance (const BankSound& x, const BankSound& y)
+{
+    if (! x.patch.sameAs (y.patch))
+    {
+        Patch px = x.patch, py = y.patch;              // the same but for their words
+        for (auto* p : { &px, &py }) { p->name.clear(); p->notes.clear(); p->category.clear(); p->pack.clear(); p->tags.clear(); p->author.clear(); }
+        if (! px.sameAs (py)) return 1.0;
+    }
+    double sum = 0.0;
+    for (int p = 0; p < cno::kNumParams; ++p)
+        if (p != cno::pid::MasterVolume)
+            sum += std::abs (cno::paramInfo (p).toNorm (x.values[p]) - cno::paramInfo (p).toNorm (y.values[p]));
+    return sum / (double) (cno::kNumParams - 1);
+}
+
+// The plan's gate for a new sound (docs/presets-500-plan.md, "How distinctness is checked"): its
+// nearest sound among those that predate the plan, by ear and by settings. It fails when an old
+// sound is under kNoveltyDb away by ear and also moves alike; a sound that is near in spectrum but
+// moves apart (a slide, a gate, a pan) passes, and says why.
+constexpr double kNoveltyDb = 4.0;
+
+struct Novelty
+{
+    size_t sound = 0;
+    size_t nearest = 0, nearestBuilt = 0;          // indices into the sounds; nearest by ear and by settings
+    double distance = 1.0e9, built = 1.0;
+    size_t blocking = 0;                           // the nearest old sound that is too close and moves alike
+    double blockingDistance = 1.0e9;
+    juce::String apart;                            // how the nearest by ear moves differently, if it does
+    juce::String allowed;                          // the allowance that lets it pass, if one does
+    bool fails() const noexcept                    { return blockingDistance < kNoveltyDb && allowed.isEmpty(); }
+};
+
+Novelty noveltyOf (size_t i, const std::vector<BankSound>& sounds, const std::vector<Heard24>& heard, const std::vector<size_t>& old)
+{
+    Novelty n;
+    n.sound = i;
+    for (size_t j : old)
+    {
+        if (j == i) continue;
+        const double d = spectrumDistance (heard[i], heard[j]);
+        if (d < n.distance) { n.distance = d; n.nearest = j; }
+        if (d < kNoveltyDb && d < n.blockingDistance && movesApart (heard[i], heard[j]).isEmpty()) { n.blockingDistance = d; n.blocking = j; }
+        const double b = settingsDistance (sounds[i], sounds[j]);
+        if (b < n.built) { n.built = b; n.nearestBuilt = j; }
+    }
+    if (n.distance < 1.0e8)
+        n.apart = movesApart (heard[i], heard[n.nearest]);
+    n.allowed = quality::allowance (sounds[i].info.name, "novelty");
+    return n;
+}
+
+int similar (const juce::StringArray& args)
+{
+    // A pair sounds alike when its spectra differ by under kSoundAlikeDb (the root mean square of
+    // the 24 bands' differences, in dB) and it also speaks, rings, sits in brightness and moves
+    // alike (movesApart). The closest pair of the first 158 sounds, each designed on its own, is
+    // 3.8 dB apart.
+    // A pair is built alike when it has the same sources, routes, shapes and effect order and its
+    // settings differ by under kBuiltAlike of their ranges on average (three controls moved by 40 %
+    // of their range come to about 0.35 %): a copy with a few knobs turned.
+    // A sound made after docs/presets-500-plan.md (not in Tests/reference/pre-plan-sounds.txt) is
+    // held to the plan's stricter gate against the sounds that predate it as well (noveltyOf).
+    constexpr double kSoundAlikeDb = 2.5, kBuiltAlike = 0.004;
+    const int show = option (args, "--show", "12").getIntValue();
+    const juce::File cacheFile = args.contains ("--cache") ? juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--cache")) : juce::File();
+    const int jobs = juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue());
+
+    Host first;
+    const auto sounds = bankSounds (first.proc);
+    size_t heardNow = 0;
+    const auto heard = hearAll (sounds, cacheFile, jobs, &heardNow);
 
     // ---- every pair
-    const auto soundDistance = [&] (size_t a, size_t b)
-    {
-        double sum = 0.0;
-        for (int k = 0; k < Heard24::kBands; ++k) sum += juce::square ((double) heard[a].band[k] - heard[b].band[k]);
-        return std::sqrt (sum / Heard24::kBands);
-    };
     const auto behavesAlike = [&] (size_t a, size_t b)
     {
         const auto& x = heard[a]; const auto& y = heard[b];
         return std::abs (std::log2 ((x.speak + 0.005) / (y.speak + 0.005))) < 1.0 && std::abs (std::log2 ((x.tail + 0.05) / (y.tail + 0.05))) < 1.0
-            && std::abs (std::log2 ((x.centre + 50.0) / (y.centre + 50.0))) < 0.25 && std::abs (x.clarity - y.clarity) < 0.2;
-    };
-    const auto builtDistance = [&] (size_t a, size_t b)
-    {
-        const auto& x = sounds[a]; const auto& y = sounds[b];
-        if (! x.patch.sameAs (y.patch))
-        {
-            Patch px = x.patch, py = y.patch;              // the same but for their words
-            for (auto* p : { &px, &py }) { p->name.clear(); p->notes.clear(); p->category.clear(); p->pack.clear(); p->tags.clear(); p->author.clear(); }
-            if (! px.sameAs (py)) return 1.0;
-        }
-        double sum = 0.0;
-        for (int p = 0; p < cno::kNumParams; ++p)
-            if (p != cno::pid::MasterVolume)
-                sum += std::abs (cno::paramInfo (p).toNorm (x.values[p]) - cno::paramInfo (p).toNorm (y.values[p]));
-        return sum / (double) (cno::kNumParams - 1);
+            && std::abs (std::log2 ((x.centre + 50.0) / (y.centre + 50.0))) < 0.25 && std::abs (x.clarity - y.clarity) < 0.2
+            && movesApart (x, y).isEmpty();
     };
 
     struct Pair { double sound, built; size_t a, b; };
@@ -9350,12 +9466,12 @@ int similar (const juce::StringArray& args)
     pairs.reserve (sounds.size() * sounds.size() / 2);
     for (size_t a = 0; a < sounds.size(); ++a)
         for (size_t b = a + 1; b < sounds.size(); ++b)
-            pairs.push_back ({ behavesAlike (a, b) ? soundDistance (a, b) : 1.0e9, builtDistance (a, b), a, b });
+            pairs.push_back ({ behavesAlike (a, b) ? spectrumDistance (heard[a], heard[b]) : 1.0e9, settingsDistance (sounds[a], sounds[b]), a, b });
 
     const auto name = [&] (size_t i) { return sounds[i].info.category + " / " + sounds[i].info.name; };
     int problems = 0;
     std::sort (pairs.begin(), pairs.end(), [] (const Pair& x, const Pair& y) { return x.sound < y.sound; });
-    std::cout << sounds.size() << " sounds (" << toHear.size() << " heard, the rest from the cache). The closest by ear:" << std::endl;
+    std::cout << sounds.size() << " sounds (" << heardNow << " heard, the rest from the cache). The closest by ear:" << std::endl;
     for (size_t k = 0; k < pairs.size() && (int) k < show; ++k)
         if (pairs[k].sound < 1.0e8)
             std::cout << "  " << juce::String (pairs[k].sound, 2).paddedLeft (' ', 6) << " dB  " << name (pairs[k].a) << "  ~  " << name (pairs[k].b) << std::endl;
@@ -9370,8 +9486,431 @@ int similar (const juce::StringArray& args)
     for (const auto& p : pairs)
         if (p.built < kBuiltAlike) { ++problems; std::cout << "FAIL " << name (p.a) << " and " << name (p.b) << " are built alike (" << juce::String (p.built * 100.0, 2) << " % apart)" << std::endl; }
 
+    // ---- the plan's gate for new sounds
+    std::vector<size_t> old, fresh;
+    for (size_t i = 0; i < sounds.size(); ++i)
+        (quality::predatesPlan (sounds[i].info.name) ? old : fresh).push_back (i);
+    if (quality::prePlanNames().empty())
+    {
+        ++problems;
+        std::cout << "FAIL " << quality::prePlanFile().getFullPathName() << " lists no sounds: write it with CnoidalTool pre-plan --write" << std::endl;
+    }
+    else
+    {
+        int near = 0;
+        for (size_t i : fresh)
+        {
+            const Novelty n = noveltyOf (i, sounds, heard, old);
+            if (n.fails())
+            {
+                ++problems; ++near;
+                std::cout << "FAIL " << name (i) << " is " << juce::String (n.blockingDistance, 2) << " dB from " << name (n.blocking)
+                          << ", which predates the plan and moves alike: new sounds keep " << kNoveltyDb << " dB from the old ones" << std::endl;
+            }
+        }
+        std::cout << fresh.size() << " sounds made after the plan, " << near << " too close to an older one." << std::endl;
+    }
+
     std::cout << problems << " near-copies." << std::endl;
     return problems == 0 && ! sounds.empty() ? 0 : 1;
+}
+
+// The plan's distinctness gate for one pack (or --new: every sound made after the plan): each
+// sound's nearest older sound by ear and by settings, and whether it keeps kNoveltyDb from the old
+// ones. --as-new treats the pack's own sounds as new, so that the gate can be tried on a shipped
+// pack (each is then measured against every older sound outside the pack). --json <file> writes
+// the pairs for the audition page. Fails when a sound is too close.
+int novelty (const juce::StringArray& args)
+{
+    const bool everyNew = args.contains ("--new"), asNew = args.contains ("--as-new");
+    const juce::String pack = args.size() > 1 && ! args[1].startsWith ("--") ? args[1] : juce::String();
+    if (pack.isEmpty() && ! everyNew)
+    {
+        std::cout << "usage: CnoidalTool novelty \"<Pack>\" [--as-new] [--cache <file>] [--json <file>] | novelty --new" << std::endl;
+        return 2;
+    }
+    const juce::File cacheFile = juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--cache", "build/similar-cache.json"));
+    const int jobs = juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue());
+
+    Host first;
+    const auto sounds = bankSounds (first.proc);
+    if (quality::prePlanNames().empty())
+    {
+        std::cout << quality::prePlanFile().getFullPathName() << " lists no sounds: write it with CnoidalTool pre-plan --write" << std::endl;
+        return 1;
+    }
+    std::vector<size_t> old, chosen;
+    for (size_t i = 0; i < sounds.size(); ++i)
+    {
+        const bool inPack = pack.isNotEmpty() && sounds[i].info.pack == pack;
+        const bool isNew = ! quality::predatesPlan (sounds[i].info.name) || (asNew && inPack);
+        if (! isNew) old.push_back (i);
+        if (isNew && (everyNew || inPack)) chosen.push_back (i);
+    }
+    if (chosen.empty())
+    {
+        std::cout << (pack.isNotEmpty() ? "No sound of " + pack + " is new" + (asNew ? juce::String() : juce::String (" (add --as-new to treat a shipped pack's sounds as new)"))
+                                        : juce::String ("No sound in the bank was made after the plan")) << "." << std::endl;
+        return pack.isNotEmpty() && ! asNew && std::none_of (sounds.begin(), sounds.end(), [&] (const BankSound& s) { return s.info.pack == pack; }) ? 1 : 0;
+    }
+    size_t heardNow = 0;
+    const auto heard = hearAll (sounds, cacheFile, jobs, &heardNow);
+
+    const auto name = [&] (size_t i) { return sounds[i].info.category + " / " + sounds[i].info.name; };
+    std::cout << chosen.size() << " new sounds against " << old.size() << " older ones (" << heardNow << " heard, the rest from "
+              << cacheFile.getFileName() << "). Each must keep " << kNoveltyDb << " dB from every older sound that moves alike." << std::endl;
+    int problems = 0;
+    juce::Array<juce::var> pairs;
+    for (size_t i : chosen)
+    {
+        const Novelty n = noveltyOf (i, sounds, heard, old);
+        const juce::String verdict = n.fails() ? "FAIL" : (n.allowed.isNotEmpty() && n.blockingDistance < kNoveltyDb ? "allowed" : "ok");
+        if (n.fails()) ++problems;
+        std::cout << verdict.paddedRight (' ', 8) << name (i) << ": nearest by ear " << name (n.nearest) << " at " << juce::String (n.distance, 2) << " dB";
+        if (n.apart.isNotEmpty() && n.distance < kNoveltyDb) std::cout << " (moves apart: " << n.apart << ")";
+        if (n.fails() && n.blocking != n.nearest) std::cout << "; too close to " << name (n.blocking) << " at " << juce::String (n.blockingDistance, 2) << " dB";
+        if (n.allowed.isNotEmpty() && n.blockingDistance < kNoveltyDb) std::cout << " [allowed: " << n.allowed << "]";
+        std::cout << "; by settings " << (n.built < 1.0 ? name (n.nearestBuilt) + " at " + juce::String (n.built * 100.0, 2) + " %" : juce::String ("none built from the same parts"))
+                  << std::endl;
+        juce::var o (new juce::DynamicObject());
+        o.getDynamicObject()->setProperty ("name", sounds[i].info.name);
+        o.getDynamicObject()->setProperty ("category", sounds[i].info.category);
+        o.getDynamicObject()->setProperty ("nearest", sounds[n.nearest].info.name);
+        o.getDynamicObject()->setProperty ("nearestCategory", sounds[n.nearest].info.category);
+        o.getDynamicObject()->setProperty ("distance", std::round (n.distance * 100.0) / 100.0);
+        o.getDynamicObject()->setProperty ("fails", n.fails());
+        pairs.add (o);
+    }
+    if (const juce::String out = option (args, "--json"); out.isNotEmpty())
+        juce::File::getCurrentWorkingDirectory().getChildFile (out).replaceWithText (juce::JSON::toString (juce::var (pairs), false));
+    std::cout << problems << " of " << chosen.size() << " too close to an older sound." << std::endl;
+    return problems == 0 ? 0 : 1;
+}
+
+// The sounds that predate docs/presets-500-plan.md, which keep the bank's older rules: --write
+// records today's bank in Tests/reference/pre-plan-sounds.txt (do it once, before the first new
+// sound goes in); with no option, lists any recorded sound that is no longer in the bank.
+int prePlan (const juce::StringArray& args)
+{
+    Host host;
+    const auto sounds = bankSounds (host.proc);
+    if (args.contains ("--write"))
+    {
+        juce::StringArray lines;
+        for (const auto& s : sounds) lines.add (s.info.category + " / " + s.info.name);
+        lines.sort (true);
+        juce::String text = "# The factory sounds that predate docs/presets-500-plan.md: the plan's solid, polished, novelty and\n"
+                            "# name rules hold every other sound. Written by `CnoidalTool pre-plan --write`; only the name after\n"
+                            "# \" / \" is matched. A sound renamed or dropped later is taken off by hand, or the bank test fails.\n";
+        text << lines.joinIntoString ("\n") << "\n";
+        if (! quality::prePlanFile().replaceWithText (text))
+            return 1;
+        std::cout << sounds.size() << " sounds written to " << quality::prePlanFile().getFullPathName() << std::endl;
+        return 0;
+    }
+    int missing = 0;
+    std::set<juce::String> inBank;
+    for (const auto& s : sounds) inBank.insert (s.info.name);
+    for (const auto& n : quality::prePlanNames())
+        if (inBank.count (n) == 0) { ++missing; std::cout << "FAIL " << n << " is listed as predating the plan and is not in the bank" << std::endl; }
+    std::cout << quality::prePlanNames().size() << " sounds predate the plan; " << (sounds.size() - juce::jmin (sounds.size(), quality::prePlanNames().size()))
+              << " in the bank were made after it." << std::endl;
+    // (reported, never failed: names from before the plan stay, by rule R3)
+    juce::StringArray scenes;
+    for (const auto& s : sounds)
+        if (quality::predatesPlan (s.info.name))
+            if (const juce::String word = genreWordIn (s.info.name); word.isNotEmpty())
+                scenes.add (s.info.name + " (" + word + ")");
+    if (! scenes.isEmpty())
+        std::cout << scenes.size() << " of them carry a genre or scene word, which a new name may not: " << scenes.joinIntoString (", ") << std::endl;
+    return missing == 0 && ! quality::prePlanNames().empty() ? 0 : 1;
+}
+
+// The solid and polished checks (BankQuality.h) over the factory bank as a report: each sound's
+// numbers and misses, then each category's counts and spreads. The shipped sounds are only
+// reported here, never held to the limits. --pack / --category narrow it; --files <folder> adds the
+// .cnopreset files in a folder (sounds no longer in the bank, such as dropped ones); --csv <file>
+// writes every number; --jobs <n> plays on n threads. Always 0 unless nothing could be played.
+int qualityReport (const juce::StringArray& args)
+{
+    struct Item { juce::String name, category, pack, source; Patch patch; cno::ParamValues values; };
+    std::vector<Item> items;
+    Host loader;
+    const juce::String onlyPack = option (args, "--pack"), onlyCategory = option (args, "--category");
+    for (auto& s : bankSounds (loader.proc))
+        if ((onlyPack.isEmpty() || s.info.pack == onlyPack) && (onlyCategory.isEmpty() || s.info.category == onlyCategory))
+            items.push_back ({ s.info.name, s.info.category, s.info.pack, quality::predatesPlan (s.info.name) ? "shipped" : "new", s.patch, s.values });
+    if (const juce::String folder = option (args, "--files"); folder.isNotEmpty())
+        for (const auto& file : juce::File::getCurrentWorkingDirectory().getChildFile (folder).findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
+        {
+            if (const auto error = loader.proc.loadPresetFile (file); error.isNotEmpty())
+            {
+                std::cout << "FAIL " << file.getFileName() << ": " << error << std::endl;
+                continue;
+            }
+            Item item { {}, {}, {}, "file", loader.proc.patch(), {} };
+            for (int p = 0; p < cno::kNumParams; ++p) item.values[p] = loader.proc.value (p);
+            item.name = item.patch.name; item.category = item.patch.category; item.pack = item.patch.pack;
+            if (onlyCategory.isEmpty() || item.category == onlyCategory)
+                items.push_back (std::move (item));
+        }
+    if (items.empty())
+        return 1;
+
+    std::vector<quality::Verdict> verdicts (items.size());
+    {
+        const int jobs = juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue());
+        std::vector<std::unique_ptr<Host>> hosts;
+        for (int j = 0; j < juce::jmin (jobs, (int) items.size()); ++j) hosts.push_back (std::make_unique<Host>());
+        std::atomic<size_t> next { 0 };
+        std::vector<std::thread> workers;
+        for (auto& h : hosts)
+            workers.emplace_back ([&, host = h.get()]
+            {
+                for (size_t k = next++; k < items.size(); k = next++)
+                    if (host->proc.applyState (items[k].patch.toVar (items[k].values.v), true).isEmpty())
+                        verdicts[k] = quality::judge (*host, items[k].patch, items[k].values);
+            });
+        for (auto& w : workers) w.join();
+    }
+
+    const auto& t = quality::thresholds();
+    std::cout << "Solid limits at M3 = M4 = 0, and polish at today's thresholds (body >= " << t.body << " dB, a bass's >= " << t.bodyBass << " dB, moving >= " << t.moving
+              << " oct or flux >= " << t.movingFlux << " dB, twice >= " << t.twice << " dB or " << t.twiceCents << " cents, fizz <= " << t.fizz << " dB, mono loss <= "
+              << t.monoLoss << " dB, side below 200 Hz <= " << t.lowSide << " dB). Shipped sounds are only reported." << std::endl;
+    juce::String csv = "name,category,pack,source,speak_ms,stop_s,hold_db,solid_ok,body_db,centre_start_hz,centre_end_hz,centre_move_oct,flux_db,"
+                       "pitch_move_st,width,stereo_move_db,rhythm,twice_db,twice_cents,fizz_db,mono_loss_db,low_side_db,sources,unison,saturation,recorded,bare,"
+                       "layers,variation,solid_misses,polish_misses\n";
+    const auto quoted = [] (const juce::String& x) { return "\"" + x.replace ("\"", "\"\"") + "\""; };
+    struct Tally { int n = 0, solidApplies = 0, solidOk = 0; std::map<juce::String, int> misses; std::map<juce::String, std::vector<double>> values; };
+    std::map<juce::String, Tally> byCategory;
+    for (size_t k = 0; k < items.size(); ++k)
+    {
+        const auto& item = items[k];
+        const auto& v = verdicts[k];
+        const auto& h = v.held;
+        auto& tally = byCategory[item.category];
+        ++tally.n;
+        if (quality::solidLimits (item.category).applies) { ++tally.solidApplies; tally.solidOk += v.solid.isEmpty() ? 1 : 0; }
+        for (const auto& miss : v.polish) ++tally.misses[miss.upToFirstOccurrenceOf (":", false, false)];
+        for (const auto& [key, value] : std::initializer_list<std::pair<const char*, double>> {
+                 { "body", h.body }, { "move", h.centreMove }, { "flux", h.flux }, { "twice", h.twice }, { "fizz", h.fizz },
+                 { "mono", h.monoLoss }, { "lowside", h.lowSide } })
+            tally.values[key].push_back (value);
+        csv << quoted (item.name) << "," << quoted (item.category) << "," << quoted (item.pack) << "," << item.source << ","
+            << juce::String (v.note.speak * 1000.0, 0) << "," << juce::String (v.note.tail, 2) << "," << juce::String (v.note.fade, 1) << ","
+            << (v.solid.isEmpty() ? 1 : 0) << "," << juce::String (h.body, 2) << "," << juce::String (h.centreStart, 0) << ","
+            << juce::String (h.centreEnd, 0) << "," << juce::String (h.centreMove, 3) << "," << juce::String (h.flux, 2) << ","
+            << juce::String (h.pitchMove, 2) << "," << juce::String (h.width, 3) << "," << juce::String (h.stereoMove, 2) << ","
+            << juce::String (h.rhythm, 2) << "," << juce::String (h.twice, 3) << "," << juce::String (h.twiceCents, 2) << "," << juce::String (h.fizz, 2) << ","
+            << juce::String (h.monoLoss, 2) << "," << juce::String (h.lowSide, 1) << "," << v.layers.sources << "," << (v.layers.unison ? 1 : 0) << ","
+            << (v.layers.saturation ? 1 : 0) << "," << (v.layers.recorded ? 1 : 0) << "," << (v.layers.bare() ? 1 : 0) << ","
+            << quoted (v.layers.text) << "," << quoted (v.variation) << "," << quoted (v.solid.joinIntoString ("; ")) << ","
+            << quoted (v.polish.joinIntoString ("; ")) << "\n";
+        if (args.contains ("--each"))
+        {
+            std::cout << item.category << " / " << item.name << " (" << item.source << "): speaks " << juce::String (v.note.speak * 1000.0, 0) << " ms, stops "
+                      << juce::String (v.note.tail, 2) << " s";
+            for (const auto& miss : v.solid) std::cout << "\n    solid  " << miss;
+            for (const auto& miss : v.polish) std::cout << "\n    polish " << miss;
+            std::cout << std::endl;
+        }
+    }
+
+    const auto spread = [] (std::vector<double> v)
+    {
+        if (v.empty()) return juce::String ("-");
+        std::sort (v.begin(), v.end());
+        const auto at = [&v] (double p) { return v[(size_t) juce::roundToInt (p * (double) (v.size() - 1))]; };
+        return juce::String (at (0.1), 1) + " / " + juce::String (at (0.5), 1) + " / " + juce::String (at (0.9), 1);
+    };
+    std::cout << "\ncategory     n   solid    body  moving  twice   fizz   mono   bare   | 10th / median / 90th: body dB, fizz dB, mono loss dB, twice dB" << std::endl;
+    for (const auto& [category, tally] : byCategory)
+    {
+        const auto count = [&tally] (const char* check) { const auto it = tally.misses.find (check); return juce::String (it == tally.misses.end() ? 0 : it->second); };
+        std::cout << category.paddedRight (' ', 11) << juce::String (tally.n).paddedLeft (' ', 4)
+                  << (tally.solidApplies > 0 ? juce::String (tally.solidOk) + " of " + juce::String (tally.solidApplies) : juce::String ("-")).paddedLeft (' ', 10)
+                  << count ("body").paddedLeft (' ', 6) << count ("moving").paddedLeft (' ', 8) << count ("twice").paddedLeft (' ', 7)
+                  << count ("fizz").paddedLeft (' ', 7) << count ("mono").paddedLeft (' ', 7) << count ("bare").paddedLeft (' ', 7) << "   | "
+                  << spread (tally.values.at ("body")) << ";  " << spread (tally.values.at ("fizz")) << ";  " << spread (tally.values.at ("mono"))
+                  << ";  " << spread (tally.values.at ("twice")) << std::endl;
+    }
+    std::cout << "(solid: sounds within their category's limits; the polish columns count misses where the check applies)" << std::endl;
+    if (const juce::String out = option (args, "--csv"); out.isNotEmpty())
+        juce::File::getCurrentWorkingDirectory().getChildFile (out).replaceWithText (csv);
+    return 0;
+}
+
+// The checks of the plan for new sounds, each shown to catch a sound built to miss it and to pass a
+// sound built to meet it: the solid limits, the polish checks, the novelty gate, and the name rules
+// (genre words, and the instrument and maker words, for a sound made after the plan).
+int qualityChecks (const juce::StringArray&)
+{
+    int checks = 0, problems = 0;
+    const auto expect = [&] (bool ok, const juce::String& what)
+    {
+        ++checks;
+        if (! ok) { ++problems; std::cout << "FAIL " << what << std::endl; }
+    };
+    const auto has = [] (const juce::StringArray& misses, const juce::String& check)
+    {
+        for (const auto& m : misses) if (m.startsWith (check + ":")) return true;
+        return false;
+    };
+    Host host;
+    const auto judged = [&host] (bank::Sound sound)
+    {
+        sound.finishRack();
+        if (const auto error = host.proc.applyState (sound.p.patch.toVar (sound.p.values.v), true); error.isNotEmpty())
+            std::cout << "FAIL " << sound.p.patch.name << " does not load: " << error << std::endl;
+        return quality::judge (host, sound.p.patch, sound.p.values);
+    };
+    // A full, moving, finished pad: saw and a sine an octave down, through a low-pass that an LFO moves,
+    // a per-note random on the cutoff, a little Tube drive, mono below 200 Hz.
+    const auto goodPad = [] (const char* category, const char* name)
+    {
+        bank::Sound s (category, name, "A test sound.");
+        s.wave (bank::A, "Saw", 0.0f, 0.7f).wave (bank::B, "Sine", 0.0f, 0.6f).tune (bank::B, -1).off (bank::C)
+         .filter (0, cno::FilterType::LP24, 2200.0f, 0.15f).env (0, 0.004f, 0.3f, 1.0f, 0.25f)
+         .lfoHz (0, cno::LfoShape::sine(), 0.7f).mod (cno::ModSrc::Lfo1, bank::cut (0), bank::oct (1.0f))
+         .mod (cno::ModSrc::Random, bank::cut (0), bank::oct (0.3f)).dist (cno::DistType::Tube, 0.2f, 0.6f);
+        return s;
+    };
+
+    // ---- solid
+    {
+        const auto good = judged (goodPad ("Pad", "Test Good Pad"));
+        expect (good.solid.isEmpty(), "a quick pad is solid (" + good.solid.joinIntoString ("; ") + ")");
+        expect (good.polish.isEmpty(), "a full, moving, varied pad is polished (" + good.polish.joinIntoString ("; ") + ")");
+        auto slow = goodPad ("Pad", "Test Slow Pad");
+        slow.env (0, 0.8f, 0.3f, 1.0f, 2.5f).set (cno::pid::ReverbOn, 1.0f).set (cno::pid::ReverbMix, 0.4f).set (cno::pid::ReverbDecay, 4.0f);
+        const auto washed = judged (slow);
+        expect (has (washed.solid, "speaks") && has (washed.solid, "stops"),
+                "a pad with a 0.8 s attack, a 2.5 s release and a 4 s reverb is not solid (" + washed.solid.joinIntoString ("; ") + ")");
+        auto fading = goodPad ("Pad", "Test Fading Pad");
+        fading.env (0, 0.004f, 0.8f, 0.0f, 0.25f);
+        expect (has (judged (fading).solid, "holds"), "a pad that dies away under the key does not hold");
+        auto bass = goodPad ("Bass", "Test Long Bass");
+        bass.env (0, 0.002f, 0.3f, 1.0f, 1.5f);
+        expect (has (judged (bass).solid, "stops"), "a bass with a 1.5 s release does not stop within 0.8 s");
+        auto riser = goodPad ("FX", "Test Riser");
+        riser.env (0, 2.0f, 0.3f, 1.0f, 3.0f);
+        expect (judged (riser).solid.isEmpty(), "an effect's slow rise is its gesture: FX has no solid limits");
+    }
+
+    // ---- polish
+    {
+        auto thin = goodPad ("Pad", "Test Thin Pad");
+        thin.off (bank::B).filter (0, cno::FilterType::HP24, 1500.0f, 0.1f);
+        expect (has (judged (thin).polish, "body"), "a pad high-passed at 1.5 kHz has no body");
+
+        bank::Sound bare ("Lead", "Test Bare Lead", "A test sound.");
+        bare.wave (bank::A, "Saw", 0.0f, 0.8f).off (bank::B).off (bank::C).filter (0, cno::FilterType::LP24, 3000.0f, 0.1f).env (0, 0.002f, 0.3f, 1.0f, 0.2f);
+        const auto plain = judged (bare);
+        expect (has (plain.polish, "bare"), "one saw with nothing on it is a bare oscillator");
+        expect (has (plain.polish, "moving"), "a saw held through a fixed filter does not move (" + plain.polish.joinIntoString ("; ") + ")");
+        expect (has (plain.polish, "twice"), "with no drift and no per-note random, two takes of a note are the same");
+        auto warmed = bare;
+        warmed.dist (cno::DistType::Tube, 0.3f, 0.7f);
+        expect (! has (judged (warmed).polish, "bare"), "the same saw through Tube drive is not bare");
+        auto drifting = bare;
+        drifting.lfoHz (1, cno::LfoShape::sine(), 0.3f).lfoRandom (1, true).mod (cno::ModSrc::Lfo2, bank::fine (bank::A), bank::ct (3.0f));
+        const auto drifted = judged (drifting);
+        expect (! has (drifted.polish, "twice"), "a smooth random LFO on the pitch makes two takes differ (" + juce::String (drifted.held.twice, 3) + " dB, "
+                                                 + juce::String (drifted.held.twiceCents, 2) + " cents)");
+        expect (has (plain.polish, "twice") && plain.held.twice < 0.05 && plain.held.twiceCents < 0.2,
+                "a bare saw's two takes, which only start at another phase, sound the same (" + juce::String (plain.held.twice, 3) + " dB, "
+                + juce::String (plain.held.twiceCents, 2) + " cents)");
+
+        bank::Sound fizzy ("Lead", "Test Fizzy Lead", "A test sound.");
+        fizzy.wave (bank::A, "Saw", 0.0f, 0.8f).off (bank::B).off (bank::C).filter (0, cno::FilterType::HP24, 3500.0f, 0.3f)
+             .env (0, 0.002f, 0.3f, 1.0f, 0.2f);
+        expect (has (judged (fizzy).polish, "fizz"), "a saw high-passed at 3.5 kHz fizzes");
+
+        bank::Sound wide ("Bass", "Test Wide Bass", "A test sound.");
+        wide.wave (bank::A, "Sine", 0.0f, 0.8f).pan (bank::A, -1.0f).phase (bank::A, 0.0f, 0.0f)
+            .wave (bank::B, "Sine", 0.0f, 0.8f).pan (bank::B, 1.0f).phase (bank::B, 0.5f, 0.0f).off (bank::C).env (0, 0.002f, 0.3f, 1.0f, 0.1f);
+        const auto opposed = judged (wide);
+        int monoMisses = 0;
+        for (const auto& m : opposed.polish) monoMisses += m.startsWith ("mono:") ? 1 : 0;
+        expect (monoMisses == 2, "a bass whose two sides cancel loses itself in mono and is not mono below 200 Hz (" + opposed.polish.joinIntoString ("; ") + ")");
+        const auto goodBass = judged (goodPad ("Bass", "Test Good Bass"));
+        expect (! has (goodBass.polish, "mono"), "a centred bass survives the mono sum");
+        bank::Sound sub ("Bass", "Test Plain Sub", "A test sound.");
+        sub.wave (bank::A, "Saw", 0.0f, 0.8f).phase (bank::A, 0.0f, 0.0f).wave (bank::B, "Sine", 0.0f, 0.7f).phase (bank::B, 0.0f, 0.0f).tune (bank::B, -1).off (bank::C)
+           .filter (0, cno::FilterType::LP24, 900.0f, 0.1f).env (0, 0.002f, 0.3f, 1.0f, 0.1f);
+        const auto same = judged (sub);
+        expect (same.held.twice < 0.1 && same.held.twiceCents < 0.5 && ! has (same.polish, "twice"),
+                "a bass whose takes are the same is not held to \"not identical twice\" (" + same.polish.joinIntoString ("; ") + ")");
+        auto widePad = goodPad ("Pad", "Test Wide Pad");
+        widePad.unison (bank::A, 5, 0.3f, 0.7f, 1.0f).unison (bank::B, 3, 0.25f, 0.7f, 1.0f);
+        const auto spread = judged (widePad);
+        expect (has (spread.polish, "mono"), "a pad spread by unison down to its root is not mono below 200 Hz (side " + juce::String (spread.held.lowSide, 1) + " dB)");
+        auto narrowed = widePad;
+        narrowed.set (cno::pid::StereoOn, 1.0f).set (cno::pid::StereoMono, 200.0f);
+        const auto centred = judged (narrowed);
+        expect (! has (centred.polish, "mono"), "the same pad with the Stereo effect mono below 200 Hz passes (side " + juce::String (centred.held.lowSide, 1)
+                                                + " dB, mono loss " + juce::String (centred.held.monoLoss, 1) + " dB)");
+
+        bank::Sound bell ("Bells", "Test Bright Bell", "A test sound.");
+        bell.wave (bank::A, "Saw", 0.0f, 0.8f).off (bank::B).off (bank::C).filter (0, cno::FilterType::HP24, 3500.0f, 0.3f)
+            .env (0, 0.002f, 1.0f, 0.0f, 0.5f);
+        expect (! has (judged (bell).polish, "fizz"), "a bell's bright partials are its sound: Bells are not held to the fizz check");
+    }
+
+    // ---- novelty
+    {
+        const auto sounds = bankSounds (host.proc);
+        const auto find = [&sounds] (const juce::String& n) { for (size_t i = 0; i < sounds.size(); ++i) if (sounds[i].info.name == n) return i; return sounds.size(); };
+        const size_t pad = find ("Warm Saw Pad"), kick = find ("Hard Kick");
+        expect (pad < sounds.size() && kick < sounds.size(), "the bank has Warm Saw Pad and Hard Kick to test the gate with");
+        if (pad < sounds.size() && kick < sounds.size())
+        {
+            std::vector<BankSound> trial { sounds[pad], sounds[pad], sounds[kick] };
+            trial[1].info.name = "Test Near Copy";
+            trial[1].values[cno::oscParam (0, cno::OscP::Fine)] += 4.0f;
+            std::vector<Heard24> heard;
+            for (const auto& s : trial)
+            {
+                host.proc.applyState (s.patch.toVar (s.values.v), true);
+                heard.push_back (hear24 (host, s.info.category));
+            }
+            const std::vector<size_t> old { 0 };
+            expect (noveltyOf (1, trial, heard, old).fails(), "a copy of Warm Saw Pad tuned 4 cents up is too close to it");
+            expect (! noveltyOf (2, trial, heard, old).fails(), "a kick is far from a pad");
+            auto moving = heard[1];
+            moving.pitchMove = heard[0].pitchMove + 2.0f;
+            heard[1] = moving;
+            expect (! noveltyOf (1, trial, heard, old).fails(), "a near copy that slides two semitones while the pad holds still moves apart, and passes");
+        }
+    }
+
+    // ---- names
+    {
+        for (const auto& [name, word] : std::initializer_list<std::pair<const char*, const char*>> {
+                 { "Phonk Lead", "phonk" }, { "Lo-Fi Keys", "lo-fi" }, { "R&B Chords", "r&b" }, { "Deep House Chord", "house" }, { "UK Funky Bass", "uk funky" },
+                 { "Dub Siren", "dub" }, { "Two-Step Chord", "two-step" }, { "Hyperpop Squeal", "hyperpop" }, { "Exotic Flute", "exotic" },
+                 { "Reverse Pop", "" }, { "Housefly", "" }, { "Noise Wall", "" }, { "Hex Drone", "" }, { "Ping Glitch", "" }, { "Metal Clank", "" },
+                 { "Tracker Lead", "" }, { "Dubious Pad", "" } })
+            expect (genreWordIn (name) == juce::String (word), juce::String (name) + ": the genre word found is \"" + genreWordIn (name) + "\", not \"" + word + "\"");
+
+        bank::Sound named ("Lead", "Phonk Lead", "A test sound.");
+        named.wave (bank::A, "Saw").p.patch.pack = "Test";
+        const auto ruleSays = [&named] (const char* name, const char* word)
+        {
+            named.p.patch.name = name;
+            for (const auto& problem : factoryRuleProblems (named.p.patch, named.p.values))
+                if (problem.contains (word)) return true;
+            return false;
+        };
+        expect (ruleSays ("Phonk Lead", "phonk"), "a new sound called Phonk Lead breaks the genre rule");
+        expect (quality::predatesPlan ("Rage Lead") && ! ruleSays ("Rage Lead", "rage"), "Rage Lead predates the plan and keeps its name");
+        expect (ruleSays ("Cello Lead", "cello"), "a new synth sound called Cello Lead promises an instrument it is not");
+        expect (! ruleSays ("Cellar Lead", "cello") && ! ruleSays ("Cellar Lead", "genre"), "Cellar Lead breaks no name rule");
+    }
+
+    std::cout << checks << " checks, " << problems << " problem(s)" << std::endl;
+    return problems == 0 ? 0 : 1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -9479,6 +10018,29 @@ int auditionPage (const juce::StringArray& args)
     }
     folder.createDirectory();
 
+    // A sound made after docs/presets-500-plan.md is played beside its nearest older sound (by ear,
+    // as `novelty` finds it), with two more verdicts: too close, and thin or plastic. --paired does
+    // the same for a shipped pack, against the older sounds outside it. The bank is heard through
+    // the cache `similar` keeps (--cache, build/similar-cache.json by default).
+    const bool paired = args.contains ("--paired")
+                     || std::any_of (sounds.begin(), sounds.end(), [] (const BankSound& s) { return ! quality::predatesPlan (s.info.name); });
+    std::map<juce::String, std::pair<BankSound, double>> nearestOf;          // a sound's name -> its nearest older sound and how far
+    if (paired)
+    {
+        const auto all = bankSounds (host.proc);
+        const juce::File cacheFile = juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--cache", "build/similar-cache.json"));
+        const auto heard = hearAll (all, cacheFile, juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2));
+        std::vector<size_t> old;
+        for (size_t i = 0; i < all.size(); ++i)
+            if (quality::predatesPlan (all[i].info.name) && all[i].info.pack != pack) old.push_back (i);
+        for (size_t i = 0; i < all.size(); ++i)
+            if (all[i].info.pack == pack)
+            {
+                const Novelty near = noveltyOf (i, all, heard, old);
+                if (near.distance < 1.0e8) nearestOf.emplace (all[i].info.name, std::make_pair (all[near.nearest], near.distance));
+            }
+    }
+
     juce::String rows;
     int n = 0;
     for (const auto& s : sounds)
@@ -9496,20 +10058,42 @@ int auditionPage (const juce::StringArray& args)
             std::cerr << "could not write " << file << std::endl;
             return 1;
         }
+        juce::String beside;                       // the nearest older sound, played the same way
+        if (const auto it = nearestOf.find (s.info.name); it != nearestOf.end())
+        {
+            const auto& [near, distance] = it->second;
+            std::vector<float> nl, nr;
+            if (host.proc.applyState (near.patch.toVar (near.values.v), true).isEmpty())
+            {
+                playForAudition (host, near, nl, nr);
+                const juce::String nearFile = juce::String (n).paddedLeft ('0', 3) + " nearest " + PresetManager::legalName (near.info.name) + ".wav";
+                if (writeWav (folder.getChildFile (nearFile), nl, nr))
+                    beside << "<p class=meta>Nearest older sound: <b>" << htmlText (near.info.category + " / " + near.info.name) << "</b>, "
+                           << juce::String (distance, 1) << " dB apart by ear" << (distance < kNoveltyDb ? " (under the plan's " + juce::String (kNoveltyDb, 1) + " dB)" : juce::String())
+                           << "</p><audio class=near controls preload=none src=\"" << juce::URL::addEscapeChars (nearFile, false) << "\"></audio>";
+            }
+        }
 
         juce::StringArray macros;
         for (int m = 0; m < cno::kNumMacros; ++m)
             for (int i = 0; i < s.patch.matrix.count; ++i)
                 if (s.patch.matrix.c[i].source == cno::ModSrc::Macro1 + m) { macros.add ("M" + juce::String (m + 1) + " " + s.patch.macroName[m]); break; }
         const juce::String id = juce::String (n);
-        rows << "<section data-name=\"" << htmlText (s.info.name) << "\" data-category=\"" << htmlText (s.info.category) << "\">"
+        const auto nearIt = nearestOf.find (s.info.name);
+        rows << "<section data-name=\"" << htmlText (s.info.name) << "\" data-category=\"" << htmlText (s.info.category) << "\""
+             << (nearIt != nearestOf.end() ? " data-nearest=\"" + htmlText (nearIt->second.first.info.name) + "\" data-distance=\"" + juce::String (nearIt->second.second, 2) + "\""
+                                          : juce::String()) << ">"
              << "<h2><span class=n>" << n << "</span> " << htmlText (s.info.name) << " <span class=c>" << htmlText (s.info.category) << "</span></h2>"
              << "<p>" << htmlText (s.info.notes) << "</p>"
              << "<p class=meta>" << htmlText (s.info.tags.joinIntoString (" \xc2\xb7 ")) << (macros.isEmpty() ? juce::String() : "  |  " + htmlText (macros.joinIntoString (", "))) << "</p>"
              << "<audio controls preload=none src=\"" << juce::URL::addEscapeChars (file, false) << "\"></audio>"
+             << beside
              << "<div class=v>";
         for (const char* v : { "keep", "fix", "drop" })
             rows << "<label><input type=radio name=v" << id << " value=" << v << "> " << v << "</label>";
+        if (paired)
+            for (const auto& [v, label] : { std::pair<const char*, const char*> { "too-close", "too close" }, { "thin-plastic", "thin / plastic" } })
+                rows << "<label><input type=radio name=v" << id << " value=" << v << "> " << label << "</label>";
         rows << "<input class=note placeholder=\"note (what to fix)\"></div></section>\n";
         std::cout << "  " << file << std::endl;
     }
@@ -9523,13 +10107,16 @@ int auditionPage (const juce::StringArray& args)
             "display:flex;gap:12px;align-items:center;border-bottom:1px solid #ddd}button{font:inherit;padding:4px 12px}</style></head><body>"
          << "<h1>" << htmlText (title) << "</h1><p>" << sounds.size() << " sounds. Mark each one keep, fix or drop, add a note for anything to fix, "
             "then save the verdicts. Choices are kept in this browser until then.</p>"
+         << (paired ? "<p>Each sound is played, then the older sound nearest to it by ear. Mark <b>too close</b> when the two do the same job, and "
+                      "<b>thin / plastic</b> when it sounds small, frozen or cheap. Both count as drops toward the plan's 20 % stop rule.</p>"
+                    : "")
          << "<div id=bar><button id=save>Save verdicts</button><span id=count></span></div>\n" << rows
          << "<script>\n"
             "const pack=" << juce::JSON::toString (pack) << ", key='cnoidal-verdicts-'+" << juce::JSON::toString (title) << ";\n"
             "const all=[...document.querySelectorAll('section')];\n"
             "const saved=JSON.parse(localStorage.getItem(key)||'{}');\n"
             "function collect(){return all.map(s=>{const c=s.querySelector('input[type=radio]:checked');return {name:s.dataset.name,category:s.dataset.category,"
-            "verdict:c?c.value:'',note:s.querySelector('.note').value};});}\n"
+            "verdict:c?c.value:'',note:s.querySelector('.note').value,nearest:s.dataset.nearest||'',distance:s.dataset.distance?+s.dataset.distance:null};});}\n"
             "function update(){const v=collect();localStorage.setItem(key,JSON.stringify(Object.fromEntries(v.map(x=>[x.name,x]))));"
             "document.getElementById('count').textContent=v.filter(x=>x.verdict).length+' of '+v.length+' marked';}\n"
             "all.forEach(s=>{const was=saved[s.dataset.name];if(was){const r=s.querySelector('input[value='+was.verdict+']');if(r)r.checked=true;"
@@ -11746,6 +12333,10 @@ static int run (const juce::StringArray& args)
     if (command == "shortlist")    return shortlistFor (args);
     if (command == "coverage")     return coverage (args);
     if (command == "similar")      return similar (args);
+    if (command == "novelty")      return novelty (args);
+    if (command == "pre-plan")     return prePlan (args);
+    if (command == "quality")      return qualityReport (args);
+    if (command == "quality-check") return qualityChecks (args);
     if (command == "audition-page") return auditionPage (args);
     if (command == "assist-check") return assistCheck (args);
     if (command == "ask-bench")    return askBench (args);
@@ -11753,7 +12344,7 @@ static int run (const juce::StringArray& args)
     if (command == "assist-live")  return assistLive (args);
     if (command == "assist-server") return assistServerTests (args);
 
-    std::cout << "usage: CnoidalTool snapshot|render|presets|bank|check|state|user|edits|ui|processor|repeat|fingerprint|survey|icon|ask|chat|ask-batch|ask-score|ask-bench|assist-check|assist-server|assist-show|assist-live ..." << std::endl;
+    std::cout << "usage: CnoidalTool snapshot|render|presets|bank|check|state|user|edits|ui|processor|repeat|fingerprint|survey|similar|novelty|pre-plan|quality|quality-check|icon|ask|chat|ask-batch|ask-score|ask-bench|assist-check|assist-server|assist-show|assist-live ..." << std::endl;
     return 2;
 }
 

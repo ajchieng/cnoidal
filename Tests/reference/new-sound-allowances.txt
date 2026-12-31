@@ -1,0 +1,4 @@
+# Exceptions for factory sounds made after docs/presets-500-plan.md, each with the reason its brief
+# gives. One a line: "Name: check: reason". The checks are novelty (a behaviour the measures cannot
+# hear, such as a tuning), body, moving, twice, fizz, mono and bare (a deliberate pure role).
+# Read by Tools/BankQuality.cpp. Empty until the first pack.
