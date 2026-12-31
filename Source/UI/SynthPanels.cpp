@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "SynthPanels.h"
 
 #include "Plugin/Library.h"
@@ -563,7 +566,7 @@ void OscPanel::showSourceMenu()
         {
             if (ctx.patch().userTables.count (file.getFileNameWithoutExtension()) > 0)
                 continue;
-            user.addItem (file.getFileNameWithoutExtension(), [self, file] { if (self != nullptr) self->report (self->ctx.proc.importWavetable (self->osc, file)); });
+            user.addItem (file.getFileNameWithoutExtension(), [self, file] { if (self != nullptr) self->importTableFile (file); });
         }
         else
         {

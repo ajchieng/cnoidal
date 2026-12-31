@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // The small vocabulary the factory bank is written in. Every call returns the sound, so one
 // preset reads as one chained expression. Mistakes (an unknown wavetable, a value outside its
 // range) stop the tool with a message instead of quietly producing a broken preset.

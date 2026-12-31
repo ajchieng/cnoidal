@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the wavetable editor: draw the frames of a wavetable, shape them by their harmonics,
 // add, remove and reorder frames, and hear the oscillator play the result while you work.
 // It opens over the editor and leaves the on-screen keyboard free. Nothing in the sound changes

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the editor's displays: what the oscillators, filters, envelopes and LFOs are doing.
 #pragma once
 

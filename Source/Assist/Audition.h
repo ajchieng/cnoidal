@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - playing a sound offline and measuring what comes out.
 //
 // The factory bank is levelled and surveyed by playing every preset the way its category usually
@@ -121,7 +124,10 @@ Measured measureNote (Player& player, const juce::String& category, int noteOpti
 double slowStart (const Sound& sound);
 
 // Plays a sound the way the factory bank is levelled and surveyed: its master volume is set to
-// the bank's loudness target, then one held note is measured.
+// the bank's loudness target, then one held note is measured. A sound of a category the bank plays
+// in short notes that takes more than a tenth of a second to arrive (a swell filed under Chords,
+// say) is played with held notes as well, and levelled on whichever is louder, so that held it is
+// not far above the target.
 Heard hear (Player& player, Sound& sound);
 
 } // namespace cnoidal::assist

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 """Turns docs/MANUAL.md into the page the plug-in opens from its menu.
 
     scripts/make-manual.py            writes "Assets/Manual/Cnoidal Manual.html"

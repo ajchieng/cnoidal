@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // The words the factory bank is tagged with, and the names it must not use. docs/preset-tags.md
 // lists the same words for people; `CnoidalTool bank` fails when the two disagree.
 #pragma once

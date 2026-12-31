@@ -15,7 +15,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 8.4,
+    "master_volume": 8.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

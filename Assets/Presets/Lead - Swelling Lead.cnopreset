@@ -20,7 +20,7 @@
     "mono"
   ],
   "params": {
-    "master_volume": 6.0,
+    "master_volume": 6.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

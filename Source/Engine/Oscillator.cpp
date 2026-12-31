@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Oscillator.h"
 
 namespace cno
@@ -132,13 +135,20 @@ void UnisonLayout::compute (int voices, float detune, float blend) noexcept
     const float centreGain = (numSide == 0 ? 1.0f : std::cos (a)) / std::sqrt ((float) numCentre);
     const float sideGain   = numSide == 0 ? 0.0f : std::sin (a) / std::sqrt ((float) numSide);
     const int half = count / 2;
+    // Two copies are both detuned, with no centre one to set their level against, so BLEND sets
+    // how far apart they sit instead: at 70 %, its default, where DETUNE puts them (as they always
+    // did), less draws them in towards the note (at 0 %, on it), more spreads them a little
+    // further. (It did nothing at UNISON 2.)
+    constexpr float defaultBlend = 0.7f;
+    const float spread = numSide > 0 || std::abs (blend - defaultBlend) < 1.0e-6f ? 1.0f
+                                                                                 : std::sin (a) / std::sin (defaultBlend * (kPiF * 0.5f));
 
     for (int u = 0; u < count; ++u)
     {
         const float d = -1.0f + 2.0f * (float) u / (float) (count - 1);
         // Slightly uneven spacing avoids the regular beating of an evenly spread stack.
         const float shaped = (d < 0.0f ? -0.97f : 1.0f) * std::pow (std::abs (d), 1.3f);
-        ratio[u] = std::exp2 (shaped * maxCents / 1200.0f);
+        ratio[u] = std::exp2 (shaped * maxCents * spread / 1200.0f);
 
         int ring;
         bool centre;

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - which MIDI controller moves which parameter ("MIDI learn").
 // The assignments describe the controller on the desk, not a sound, so there is one map for the
 // whole process: every instance follows it, and it is kept in the settings file. Reading it is

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Builds everything with a sanitizer, in a build folder of its own, and runs the tests in it.
 #
 #   scripts/sanitize.sh address      memory errors and undefined behaviour, in ./build-asan
@@ -9,7 +12,8 @@
 # is searched afterwards: any report fails the run, except one raised inside the third-party code
 # that JUCE carries (FLAC, Ogg Vorbis, libpng, libjpeg, zlib, HarfBuzz, SheenBidi), which is
 # counted and shown. A report in JUCE's own code counts: it is most often Cnoidal handing JUCE a
-# bad value.
+# bad value. So does a failed JUCE check (jassert), which this build writes to the log as "JUCE
+# Assertion failure in <file>:<line>" (that third-party code has none of its own).
 #
 # JUCE_PATH names the JUCE folder when it is not ./JUCE.
 set -euo pipefail
@@ -49,17 +53,17 @@ OURS=0
 THEIRS=0
 if [ -f "$LOG" ]; then
     # one line per report: where it happened and what it was
-    REPORTS="$(grep -E 'runtime error:|ERROR: AddressSanitizer|WARNING: ThreadSanitizer|ERROR: ThreadSanitizer' "$LOG" || true)"
+    REPORTS="$(grep -E 'runtime error:|ERROR: AddressSanitizer|WARNING: ThreadSanitizer|ERROR: ThreadSanitizer|JUCE Assertion failure' "$LOG" || true)"
     if [ -n "$REPORTS" ]; then
         THIRD_PARTY='/JUCE/modules/.*/(codecs/flac|codecs/oggvorbis|pnglib|jpglib|zip/zlib|fonts/harfbuzz|unicode/sheenbidi)/'
         THEIRS="$(printf '%s\n' "$REPORTS" | grep -Ec "$THIRD_PARTY" || true)"
         OURS="$(printf '%s\n' "$REPORTS" | grep -Evc "$THIRD_PARTY" || true)"
         echo
-        echo "Sanitizer reports in $LOG:"
+        echo "Sanitizer reports and failed JUCE checks in $LOG:"
         printf '%s\n' "$REPORTS" | sort | uniq -c | sort -rn | head -40 | sed 's/^/    /'
     fi
 fi
 
 echo
-echo "ctest exit status $STATUS; sanitizer reports: $OURS in Cnoidal's or JUCE's own code, $THEIRS inside the third-party code JUCE carries"
+echo "ctest exit status $STATUS; sanitizer reports and failed JUCE checks: $OURS in Cnoidal's or JUCE's own code, $THEIRS inside the third-party code JUCE carries"
 if [ "$STATUS" != 0 ] || [ "$OURS" != 0 ]; then exit 1; fi

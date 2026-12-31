@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Widgets.h"
 
 #include "Plugin/Controllers.h"
@@ -92,6 +95,18 @@ namespace
             v = v.withLeft (juce::jmin (v.getRight() - 12.0f, (labelEnd >= 0.0f ? labelEnd : f.label.getX() + labelWidth (label)) + 6.0f));
         drawValue (g, value, v, valueColour, look == Look::Stacked ? juce::Justification::centredLeft : juce::Justification::centredRight);
     }
+}
+
+// Passed on as if made on the part around: a Panel there opens its module's menu (and the parts
+// that take no right-click do nothing with it). Only the press is passed on, which is all a menu
+// needs; the drag and the release stay where they were, and are left alone there.
+bool passOnMenuClick (juce::Component& on, const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu())
+        return false;
+    if (auto* around = on.getParentComponent())
+        around->mouseDown (e.getEventRelativeTo (around));
+    return true;
 }
 
 // =============================================================================================
@@ -1279,9 +1294,12 @@ void Segmented::mouseMove (const juce::MouseEvent& e)
 
 void Segmented::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu() && onMenu)
+    if (e.mods.isPopupMenu())
     {
-        onMenu();
+        if (onMenu)
+            onMenu();
+        else
+            passOnMenuClick (*this, e);         // (ASK's NEW / CHANGE used to flip)
         return;
     }
     const int i = optionAt (e.position);
@@ -1311,6 +1329,31 @@ FlatButton::FlatButton (const juce::String& text) : juce::Button (text)
 {
     setWantsKeyboardFocus (false);
     setMouseClickGrabsKeyboardFocus (false);
+}
+
+// juce::Button takes a press of any mouse button for a click: a right-click on a route's cross
+// removed the route. Here a right-click asks for a menu, and the button stays up.
+void FlatButton::mouseDown (const juce::MouseEvent& e)
+{
+    menuPress = e.mods.isPopupMenu();
+    if (! menuPress)
+        juce::Button::mouseDown (e);
+    else if (onMenu)
+        onMenu();
+    else
+        passOnMenuClick (*this, e);
+}
+
+void FlatButton::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! menuPress)
+        juce::Button::mouseDrag (e);
+}
+
+void FlatButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (! std::exchange (menuPress, false))
+        juce::Button::mouseUp (e);
 }
 
 void FlatButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
@@ -1452,14 +1495,17 @@ std::unique_ptr<juce::AccessibilityHandler> ModChip::createAccessibilityHandler(
     return std::make_unique<Chip> (*this);
 }
 
-void ModChip::mouseDown (const juce::MouseEvent&)
+// A right-click neither picks the chip (a tab) nor drags it: a right-drag dropped onto a knob used
+// to make a route.
+void ModChip::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
+    menuPress = e.mods.isPopupMenu();
 }
 
 void ModChip::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragStarted || e.getDistanceFromDragStart() < 4)
+    if (menuPress || dragStarted || e.getDistanceFromDragStart() < 4)
         return;
 
     if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
@@ -1474,7 +1520,8 @@ void ModChip::mouseDrag (const juce::MouseEvent& e)
 void ModChip::mouseUp (const juce::MouseEvent&)
 {
     ctx.draggedSource = 0;
-    if (! dragStarted && onClick)
+    const bool menu = std::exchange (menuPress, false);
+    if (! dragStarted && ! menu && onClick)
         onClick();
     dragStarted = false;
 }

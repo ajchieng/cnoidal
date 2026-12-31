@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - what the 500 new factory sounds are held to beyond the bank's usual rules
 // (docs/presets-500-plan.md: "Solid by default", "Polished" and "How distinctness is checked").
 //

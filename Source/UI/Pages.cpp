@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Pages.h"
 
 #include "Plugin/Settings.h"
@@ -1381,6 +1384,10 @@ void FxPool::mouseExit (const juce::MouseEvent&)
 
 void FxPool::mouseUp (const juce::MouseEvent& e)
 {
+    // A right-click picks nothing (it put the effect under it into the selected slot): Copy and
+    // Paste are on the rack's rows above.
+    if (e.mods.isPopupMenu())
+        return;
     const int fx = effectAt (e.getPosition());
     if (fx >= 0 && chip[fx].contains (e.getMouseDownPosition()) && onPick)
         onPick (fx);
@@ -1834,6 +1841,8 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (passOnMenuClick (*this, e))                     // the row's (it selects the route); a right-drag used to set the amount
+            return;
         lastX = e.position.x;
         working = value;
         dragging = true;
@@ -1842,6 +1851,8 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (! dragging)
+            return;
         const float dx = e.position.x - lastX;
         lastX = e.position.x;
         working = juce::jlimit (-1.0f, 1.0f, working + dx / juce::jmax (40.0f, bar().getWidth() * 0.5f) * (e.mods.isShiftDown() ? 0.1f : 1.0f));
@@ -1849,7 +1860,7 @@ public:
     }
 
     void mouseUp (const juce::MouseEvent&) override       { dragging = false; repaint(); }
-    void mouseDoubleClick (const juce::MouseEvent&) override { if (onChange) onChange (0.0f); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu() && onChange) onChange (0.0f); }
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {

@@ -13,7 +13,7 @@
     "sample"
   ],
   "params": {
-    "master_volume": 4.7,
+    "master_volume": 4.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

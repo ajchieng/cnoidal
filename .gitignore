@@ -3,9 +3,17 @@
 /build-*/
 /dist/
 
-# dependencies fetched by scripts/bootstrap.sh
-/JUCE/
-/clap-juce-extensions/
+# dependencies fetched by scripts/bootstrap.sh (no slash at the end, so that a link to a copy kept
+# elsewhere, as a git worktree has, is left out too)
+/JUCE
+/clap-juce-extensions
+
+# kept on this computer only, never published: research, reports, promo sources and the coding
+# assistant's settings and worktrees
+/reports/
+/research_notes/
+/promo/
+/.claude/
 
 # editors and the OS
 .DS_Store

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the effects: a pool of stereo effects, up to eight of them in a rack in any order,
 // plus the master limiter. Everything here runs at the host sample rate.
 #pragma once
@@ -353,11 +356,19 @@ struct Biquad
 // move, so a filter retuned every few samples (by a square LFO, say) does not pump energy into
 // itself as a direct-form biquad does: Vowel's formants and the EQ's mid band, both biquads, ran
 // away to infinity that way.
+//
+// The peak and the band-pass weigh the band by the damping k (m1). When k rises (Q turned down, or
+// the gain of the peak), what the state holds was built up under the smaller k, and the output
+// rose with k at once, up to 27 dB over either end held still, dying away only at the new
+// damping. So when k rises the state is scaled down by as much: the output carries on at the
+// level it had and settles from there. (Never up: that pumps energy in. And both states, as the
+// energy swings between them: scaling the band alone left 20 dB of the jump.)
 struct Svf
 {
     double a1 = 1.0, a2 = 0.0, a3 = 0.0;    // from the frequency and the damping
     double m0 = 1.0, m1 = 0.0, m2 = 0.0;    // how much of the input, the band and the low pass make the output
     double ic1 = 0.0, ic2 = 0.0;
+    double k = 0.0;                         // the damping it is tuned to (0: not yet tuned)
 
     void reset() noexcept { ic1 = ic2 = 0.0; }
     float tick (float x) noexcept
@@ -369,7 +380,7 @@ struct Svf
         ic2 = 2.0 * v2 - ic2;
         return (float) (m0 * v0 + m1 * v1 + m2 * v2);
     }
-    void copyCoefs (const Svf& o) noexcept { a1 = o.a1; a2 = o.a2; a3 = o.a3; m0 = o.m0; m1 = o.m1; m2 = o.m2; }
+    void copyCoefs (const Svf& o) noexcept { damp (o.k); a1 = o.a1; a2 = o.a2; a3 = o.a3; m0 = o.m0; m1 = o.m1; m2 = o.m2; }
 
     void setBandpass (float freq, float q, float sr) noexcept;              // 0 dB at the centre
     void setPeak (float freq, float q, float gainDb, float sr) noexcept;
@@ -377,7 +388,40 @@ struct Svf
     void setHighShelf (float freq, float gainDb, float sr) noexcept;
 
 private:
-    void tune (double g, double k) noexcept;    // g = tan (pi f / rate), k = 1 / q
+    void tune (double g, double damping) noexcept;      // g = tan (pi f / rate), damping = 1 / q
+    void damp (double to) noexcept { if (k > 0.0 && to > k) { ic1 *= k / to; ic2 *= k / to; } k = to; }
+};
+
+// A value that moves to each new setting by the end of the control tick it was set in, however
+// the tick is cut into calls (see FxChain::process): begin() with the setting at the start of each
+// call, next() for each sample, end() after the call.
+struct FxRamp
+{
+    float cur = 0.0f, target = 0.0f, step = 0.0f;
+    bool fresh = true;
+    void begin (float to, int ramp, int n) noexcept
+    {
+        if (fresh || ! std::isfinite (cur)) { cur = to; fresh = false; }
+        target = to;
+        step = (to - cur) / (float) std::max ({ ramp, n, 1 });
+    }
+    float next() noexcept { cur += step; return cur; }
+    void end (int ramp, int n) noexcept { if (ramp <= n) cur = target; }
+};
+
+// A biquad in double, for corners far below the sample rate.
+struct BiquadD
+{
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
+    void butterworth (double freq, double rate, bool high) noexcept;
+    void reset() noexcept { z1 = z2 = 0.0; }
+    double tick (double x) noexcept
+    {
+        const double y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -432,6 +476,7 @@ private:
     float sr = 48000.0f, delayPrev = 0.0f, depthPrev = 0.0f;
     double phase = 0.0;                      // (double: a slow sweep at a high rate moves by less than a float can add)
     DelayLine line[2];
+    BiquadD split[2][2][2];                  // [side][below, above][section]: the crossover at 150 Hz
     bool fresh = true;
 };
 
@@ -440,11 +485,12 @@ class FlangerFx
 public:
     void prepare (float sampleRate);
     void reset() noexcept;
-    void process (float* l, float* r, int n, const float* v) noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp = 0) noexcept;     // ramp: as FxChain::process
 private:
     float sr = 48000.0f;
     double phase = 0.0;                      // (as the chorus's)
     DelayLine line[2];
+    FxRamp depth, offset;                    // (they move where the delay is read: glided, not stepped each tick)
 };
 
 class PhaserFx
@@ -471,7 +517,8 @@ public:
 private:
     float sr = 48000.0f;
     DelayLine line[2];
-    float time[2] {}, lpState[2] {}, hpState[2] {};
+    double time[2] {};                       // (double: a float glide stalled short of a long time, the sum no longer changing)
+    float lpState[2] {}, hpState[2] {};
     bool fresh = true;
 };
 
@@ -540,49 +587,21 @@ class HyperFx
 public:
     void prepare (float sampleRate);
     void reset() noexcept;
-    void process (float* l, float* r, int n, const float* v) noexcept;
+    void process (float* l, float* r, int n, const float* v, int ramp = 0) noexcept;     // ramp: as FxChain::process
 private:
     float sr = 48000.0f;
     DelayLine line[2];
     double phase[7] {};                      // (as the chorus's)
     float dimPhase = 0.0f;
+    FxRamp scale[7];                         // each voice's sweep, in samples (glided: it moves where the voice is read)
+    FxRamp speed;                            // the sweeps' pace, in turns a sample (glided: a step in it is a step in pitch)
+    FxRamp together, apart;                  // the wet's gain where the voices move together (below `low`) and apart (above)
+    float low[2] {};                         // the wet below the frequency where the voices part
 };
 
 // ---------------------------------------------------------------------------------------------
 // The effects that came with the rack (MoreEffects.cpp)
 // ---------------------------------------------------------------------------------------------
-
-// A value that moves to each new setting by the end of the control tick it was set in, however
-// the tick is cut into calls (see FxChain::process): begin() with the setting at the start of each
-// call, next() for each sample, end() after the call.
-struct FxRamp
-{
-    float cur = 0.0f, target = 0.0f, step = 0.0f;
-    bool fresh = true;
-    void begin (float to, int ramp, int n) noexcept
-    {
-        if (fresh || ! std::isfinite (cur)) { cur = to; fresh = false; }
-        target = to;
-        step = (to - cur) / (float) std::max ({ ramp, n, 1 });
-    }
-    float next() noexcept { cur += step; return cur; }
-    void end (int ramp, int n) noexcept { if (ramp <= n) cur = target; }
-};
-
-// A biquad in double, for corners far below the sample rate.
-struct BiquadD
-{
-    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
-    void butterworth (double freq, double rate, bool high) noexcept;
-    void reset() noexcept { z1 = z2 = 0.0; }
-    double tick (double x) noexcept
-    {
-        const double y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
-        z2 = b2 * x - a2 * y;
-        return y;
-    }
-};
 
 class StereoFx
 {
@@ -621,7 +640,7 @@ private:
     double phase[2] {};                     // [drum, horn], in turns
     float speed[2] {};                      // turns a second
     bool fresh = true;
-    FxRamp mix, drive;
+    FxRamp mix, drive, depth;
 };
 
 class TapeFx
@@ -641,7 +660,7 @@ private:
     int wowLeft = 0;
     double wowPhase = 0.0, flutterPhase = 0.0;
     Rng rng;
-    FxRamp sat, mix;
+    FxRamp sat, mix, wowDepth, flutterDepth;
 };
 
 class LofiFx
@@ -738,12 +757,16 @@ public:
     void reset() noexcept;
     void process (float* l, float* r, int n, const float* v, const FxContext& context, int ramp) noexcept;
 private:
-    struct Grain { double back = 0.0; int age = 0, length = 0; float gl = 1.0f, gr = 1.0f; bool live = false; };
+    // (norm: the share of the overlap it was born into, kept for its whole life)
+    struct Grain { double back = 0.0; int age = 0, length = 0; float gl = 1.0f, gr = 1.0f, norm = 1.0f; bool live = false; };
     static constexpr int kMaxGrains = 32;
     float sr = 48000.0f, last[2] {};
     DelayLine line[2];
     Grain grains[kMaxGrains];
     double untilNext = 0.0;
+    float heard = 0.0f;                     // how loud what has gone into the line lately is
+    int heardFor = 0;                       // samples in a row of something heard going into the line (to the line's length)
+    bool held = false;                      // the line holds enough of the sound to freeze
     Rng rng;
     FxRamp mix;
 };
@@ -800,6 +823,8 @@ private:
     int fill = 0;                           // samples since the last frame
     int pos = 0;                            // where the next sample goes in the rings
     bool fresh[2] { true, true };           // no frame analysed yet since the reset
+    int heardFor[2] {};                     // frames in a row whose newest hop held something
+    bool held[2] {};                        // the frame in `mag` is one worth freezing
     FxRamp mix;
 };
 

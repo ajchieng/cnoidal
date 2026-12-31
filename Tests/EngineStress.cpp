@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - engine stress and regression cases. Plain C++ against the engine library, no JUCE.
 //
 // The first half plays random patches far harder than EngineTests does: sample rates from 8 to
@@ -1514,6 +1517,387 @@ void noBigClears()
     expect (tail == 0.0f, "and nothing of what was in them comes back (" + num (tail) + ")");
 }
 
+// ---------------------------------------------------------------------------------------------
+// The engine audit of 31 December, evening (E1 to E8).
+
+struct Take
+{
+    std::vector<float> l, r;
+    float peak (size_t from, size_t to) const
+    {
+        float m = 0.0f;
+        for (size_t i = from; i < std::min (to, l.size()); ++i) m = std::max ({ m, std::abs (l[i]), std::abs (r[i]) });
+        return m;
+    }
+    float step (size_t from, size_t to) const                       // the largest step from one sample to the next
+    {
+        float m = 0.0f;
+        for (size_t i = std::max<size_t> (from, 1); i < std::min (to, l.size()); ++i)
+            m = std::max ({ m, std::abs (l[i] - l[i - 1]), std::abs (r[i] - r[i - 1]) });
+        return m;
+    }
+};
+
+// Plays `total` samples in blocks of `block`; the events carry offsets from the start.
+Take record (Engine& e, std::vector<Event> events, int total, int block = 64, Transport tr = {})
+{
+    Take t;
+    t.l.assign ((size_t) total, 0.0f);
+    t.r.assign ((size_t) total, 0.0f);
+    std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.offset < b.offset; });
+    size_t next = 0;
+    for (int pos = 0; pos < total; pos += block)
+    {
+        const int n = std::min (block, total - pos);
+        std::vector<Event> local;
+        while (next < events.size() && events[next].offset < pos + n) { Event x = events[next++]; x.offset -= pos; local.push_back (x); }
+        e.process (t.l.data() + pos, t.r.data() + pos, n, local.data(), (int) local.size(), tr);
+        if (tr.playing) tr.ppq += n * tr.bpm / (60.0 * e.sampleRate());
+    }
+    return t;
+}
+
+// How far b is from a over [from, to), in dB of a's level there.
+double differenceDb (const Take& a, const Take& b, size_t from, size_t to)
+{
+    double d = 0.0, s = 0.0;
+    for (size_t i = from; i < std::min ({ to, a.l.size(), b.l.size() }); ++i)
+    {
+        d += (double) (a.l[i] - b.l[i]) * (a.l[i] - b.l[i]) + (double) (a.r[i] - b.r[i]) * (a.r[i] - b.r[i]);
+        s += (double) a.l[i] * a.l[i] + (double) a.r[i] * a.r[i];
+    }
+    return 10.0 * std::log10 (std::max (d, 1.0e-30) / std::max (s, 1.0e-30));
+}
+
+// Osc A alone on a sine table, in step (no random phase), no filter, no effects, no limiter. (p
+// is set so too.)
+std::unique_ptr<Engine> sineEngine (ParamValues& p)
+{
+    auto e = std::make_unique<Engine>();
+    e->prepare (48000.0);
+    auto res = std::make_shared<Resources>();
+    for (int i = 0; i < kNumOscs; ++i) { res->table[i] = buildFactoryTable (findFactoryTable ("Sine")); res->sample[i] = buildFactorySample (0); }
+    e->setResources (res);
+    e->setFxRack (FxRack::empty());
+    p[pid::LimiterOn] = 0.0f;
+    p[pid::VelSens] = 0.0f;
+    for (int o = 0; o < kNumOscs; ++o) p[oscParam (o, OscP::PhaseRand)] = 0.0f;
+    for (int f = 0; f < kNumFilters; ++f) p[filterParam (f, FltP::On)] = 0.0f;
+    e->params() = p;
+    return e;
+}
+
+// E1. A free LFO or sequencer routed to the rate of a free LFO: a render that begins with a reset
+// comes out as one from a fresh engine, whatever was played before the reset. (The free
+// modulators kept the output they had when the sound before stopped, and the route read it.)
+void resetStartsModulatorsOver()
+{
+    for (const int source : { (int) ModSrc::Lfo1, (int) ModSrc::Seq1 })
+    {
+        ParamValues p;
+        p[lfoParam (0, LfoP::Mode)] = (float) LfoMode::Free;
+        p[lfoParam (0, LfoP::Sync)] = 0.0f;
+        p[lfoParam (0, LfoP::Rate)] = 3.0f;
+        p[seqParam (0, SeqP::Mode)] = (float) SeqMode::Free;
+        p[seqParam (0, SeqP::Sync)] = 0.0f;
+        p[seqParam (0, SeqP::Rate)] = 7.0f;
+        p[lfoParam (1, LfoP::Mode)] = (float) LfoMode::Free;
+        p[lfoParam (1, LfoP::Sync)] = 0.0f;
+        p[lfoParam (1, LfoP::Rate)] = 2.0f;
+        ModMatrix m;
+        m.add (source, lfoParam (1, LfoP::Rate), 0.6f, true);
+        m.add (ModSrc::Lfo2, oscParam (0, OscP::Fine), 0.5f, true);
+        const std::vector<Event> note { event (Event::NoteOn, 57), event (Event::NoteOff, 57, 0.0f, 36000) };
+
+        auto fresh = sineEngine (p);
+        fresh->setModMatrix (m);
+        const Take a = record (*fresh, note, 48000);
+
+        for (const bool prepare : { false, true })
+        {
+            auto used = sineEngine (p);
+            used->setModMatrix (m);
+            record (*used, { event (Event::NoteOn, 64) }, 30000 + (prepare ? 7777 : 0));         // (left sounding on purpose)
+            if (prepare) used->prepare (48000.0);
+            else         used->requestReset();
+            const Take b = record (*used, note, 48000);
+            const bool same = std::memcmp (a.l.data(), b.l.data(), a.l.size() * sizeof (float)) == 0
+                           && std::memcmp (a.r.data(), b.r.data(), a.r.size() * sizeof (float)) == 0;
+            expect (same, std::string (source == ModSrc::Lfo1 ? "LFO 1" : "S1") + " (free) on the rate of LFO 2 (free): a render after "
+                        + (prepare ? "prepare()" : "a reset") + " is the same as one from a fresh engine (differs by "
+                        + num (differenceDb (a, b, 0, a.l.size())) + " dB)");
+        }
+    }
+}
+
+// E2. With the song playing, the notes that share the sequencers' dice must be together in the
+// song, not only in the engine's time: a note at the start of a loop the host has gone round
+// took the dice of the loop's last note when that was less than 30 ms before the loop's end.
+void loopChordSeed()
+{
+    constexpr double sr = 48000.0, bpm = 120.0, loopBeats = 4.0;
+    const int loopLength = (int) std::lround (loopBeats * 60.0 / bpm * sr);
+    for (const double lastBeat : { 3.95, 3.98, 3.80 })               // (its last note ends before the loop does)
+    {
+        ParamValues p;
+        p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f; p[envParam (0, EnvP::Release)] = 0.001f;
+        // S1 in Trigger mode, in random order, fast and on the pitch: each note's dice show as its tune
+        p[seqParam (0, SeqP::Mode)] = (float) SeqMode::Trigger;
+        p[seqParam (0, SeqP::Dir)] = (float) SeqDir::Random;
+        p[seqParam (0, SeqP::Sync)] = 0.0f;
+        p[seqParam (0, SeqP::Rate)] = 40.0f;
+        auto e = sineEngine (p);
+        ModMatrix m;
+        m.add (ModSrc::Seq1, oscParam (0, OscP::Coarse), 0.25f, true);
+        e->setModMatrix (m);
+        LfoShapes shapes;
+        for (int i = 0; i < kMaxSeqSteps; ++i) shapes.seq[0].value[i] = -1.0f + 2.0f * (float) ((i * 7) % 16) / 15.0f;
+        e->setLfoShapes (shapes);
+
+        const int a = 0, b = (int) std::lround (lastBeat * 60.0 / bpm * sr), lengthA = 12000, lengthB = 400;
+        std::vector<Take> firstNote;
+        Transport tr;
+        tr.bpm = bpm;
+        tr.playing = true;
+        for (int pass = 0; pass < 3; ++pass)
+        {
+            tr.ppq = 0.0;                                                // the host goes back to the loop's start
+            const Take t = record (*e, { event (Event::NoteOn, 60, 0.8f, a), event (Event::NoteOff, 60, 0.0f, a + lengthA),
+                                         event (Event::NoteOn, 67, 0.8f, b), event (Event::NoteOff, 67, 0.0f, b + lengthB) }, loopLength, 512, tr);
+            Take first;
+            first.l.assign (t.l.begin(), t.l.begin() + lengthA);
+            first.r.assign (t.r.begin(), t.r.begin() + lengthA);
+            firstNote.push_back (first);
+        }
+        for (int pass = 1; pass < 3; ++pass)
+        {
+            // (other dice play another tune, as loud: about 0 dB. What is left of the last note in
+            // the output's DC filter, a few milliseconds before, is far below that.)
+            const double d = differenceDb (firstNote[0], firstNote[(size_t) pass], 0, (size_t) lengthA);
+            expect (d < -40.0, "the loop's last note " + num ((loopBeats - lastBeat) * 60000.0 / bpm) + " ms before its end: the note at its start plays the same in pass "
+                        + num (pass + 1) + " as in pass 1 (differs by " + num (d) + " dB)");
+        }
+    }
+}
+
+// E3. A host's reset (stopping, a bypass) leaves the player's hands where they are: a pedal held
+// down still sustains the notes after it, and a bend still bends them, as the wheel already did.
+// Stop all notes still lets the pedal go.
+void resetKeepsHands()
+{
+    ParamValues p;
+    p[pid::BendUp] = 12.0f;
+    p[envParam (0, EnvP::Release)] = 0.01f;
+    auto e = sineEngine (p);
+    Event pedal = event (Event::Controller, 64, 1.0f), bend = event (Event::PitchBend, 0, 1.0f);
+    const Event both[] = { pedal, bend };
+    play (*e, 4, both, 2);
+    e->requestReset();
+    const Event on = event (Event::NoteOn, 57), off = event (Event::NoteOff, 57);
+    play (*e, 4, &on, 1);
+    const float pitch = e->display().pitch.load();
+    const Heard held = play (*e, 10, &off, 1);
+    const Heard later = play (*e, 40);
+    expect (std::abs (pitch - 69.0f) < 0.1f, "a bend held through a reset still bends the next note (it plays at " + num (pitch) + ", 57 bent up 12)");
+    expect (later.last > 0.3 * held.peak && held.peak > 1.0e-3, "a pedal held through a reset still sustains the next note (" + num (later.last)
+                + " half a second after its key came up, against " + num (held.peak) + ")");
+
+    e->requestPanic();
+    play (*e, 4);
+    play (*e, 4, &on, 1);
+    play (*e, 4, &off, 1);
+    const Heard afterPanic = play (*e, 40);
+    expect (afterPanic.last < 1.0e-4, "after Stop all notes the pedal no longer sustains (" + num (afterPanic.last) + ")");
+}
+
+// E4. An oscillator, the sub or a filter switched on or off while a note sounds fades in or out
+// over a few milliseconds, as DIRECT and UNISON changes do (it stepped within one sample).
+void onOffFades()
+{
+    struct Switch { const char* what; int id; float from, to; bool back; };
+    const Switch switches[] = {
+        { "Osc A ON on -> off",                  oscParam (0, OscP::On),    1.0f, 0.0f, false },
+        { "Osc B ON off -> on (a sine too)",     oscParam (1, OscP::On),    0.0f, 1.0f, false },
+        { "Osc B ON on -> off, and on 3 ms later", oscParam (1, OscP::On),  1.0f, 0.0f, true },
+        { "Sub ON off -> on",                    pid::SubOn,                0.0f, 1.0f, false },
+        { "Sub ON on -> off",                    pid::SubOn,                1.0f, 0.0f, false },
+        { "Filter 1 ON off -> on (LP24 300 Hz)", filterParam (0, FltP::On), 0.0f, 1.0f, false },
+        { "Filter 1 ON on -> off (LP24 300 Hz)", filterParam (0, FltP::On), 1.0f, 0.0f, false },
+        { "Filter 1 ON on -> off, and on 3 ms later", filterParam (0, FltP::On), 1.0f, 0.0f, true },
+    };
+    for (const auto& s : switches)
+    {
+        float held = 0.0f, atSwitch = 0.0f;
+        for (int trial = 0; trial < 8; ++trial)                       // the sine in several places at the switch
+        {
+            ParamValues p;
+            p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Decay)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f;
+            p[filterParam (0, FltP::Type)] = (float) FilterType::LP24;
+            p[filterParam (0, FltP::Cutoff)] = 300.0f;
+            auto e = sineEngine (p);
+            e->params()[s.id] = s.from;                                 // (sineEngine switches the filters off)
+            std::vector<float> l (64), r (64);
+            Take t;
+            const int at = 150 + trial * 3;
+            for (int b = 0; b < at + 40; ++b)
+            {
+                if (b == at) e->params()[s.id] = s.to;
+                if (s.back && b == at + 2) e->params()[s.id] = s.from;
+                const Event on = event (Event::NoteOn, 57);
+                e->process (l.data(), r.data(), 64, b == 0 ? &on : nullptr, b == 0 ? 1 : 0, Transport {});
+                t.l.insert (t.l.end(), l.begin(), l.end());
+                t.r.insert (t.r.end(), r.begin(), r.end());
+            }
+            // (a sine switched on next to the one held can add up to twice its steps, once it is in)
+            const size_t from = (size_t) at * 64;
+            held = std::max (held, t.step (from - 1500, from));
+            atSwitch = std::max (atSwitch, t.step (from, from + (s.back ? 64 * 4 : 64)));
+        }
+        expect (held > 1.0e-4f && atSwitch <= 1.5f * held, std::string (s.what) + " while a note sounds: largest step " + num (atSwitch)
+                    + " at the switch, against " + num (held) + " while it was held");
+    }
+}
+
+// E5. MODE Mono restarts the envelopes on every note, the key it falls back to when the top one
+// is let go included (it only slid back, so a plucked sound fell silent); Legato slides back.
+void monoFallsBack()
+{
+    for (const int mode : { (int) VoiceMode::Mono, (int) VoiceMode::Legato })
+    {
+        ParamValues p;
+        p[pid::VoiceMode] = (float) mode;
+        p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Decay)] = 0.15f; p[envParam (0, EnvP::Sustain)] = 0.0f;
+        p[envParam (0, EnvP::Release)] = 0.05f;
+        auto e = sineEngine (p);
+        const Take t = record (*e, { event (Event::NoteOn, 48, 0.8f, 0), event (Event::NoteOn, 50, 0.8f, 14400),
+                                     event (Event::NoteOff, 50, 0.0f, 28800), event (Event::NoteOff, 48, 0.0f, 43200) }, 48000);
+        const float first = t.peak (0, 2400), back = t.peak (28800, 31200);
+        if (mode == VoiceMode::Mono)
+            expect (back > 0.5f * first, "Mono: letting the top key go while another is held plays that key again from the start (level "
+                        + num (back) + " against " + num (first) + " for the first note)");
+        else
+            expect (back < 0.01f * first, "Legato: letting the top key go while another is held slides back without starting again (level "
+                        + num (back) + " against " + num (first) + ")");
+    }
+}
+
+// E6. BLEND moves something at UNISON 2: it sets how far apart the pair sits, from the note itself
+// (0 %, where it plays as with DETUNE at 0) through where DETUNE puts it (70 %, the default, as it
+// always was: the factory sounds at UNISON 2 do not move) to a little further out. (Both copies
+// counted as centre ones, so BLEND did nothing.)
+void blendAtTwo()
+{
+    {
+        const float detune = 0.5f, cents = 100.0f * std::pow (detune, 1.5f);
+        UnisonLayout drawnIn, asSet, further;
+        drawnIn.compute (2, detune, 0.0f);
+        asSet.compute (2, detune, 0.7f);
+        further.compute (2, detune, 1.0f);
+        const float upper = 1200.0f * std::log2 (asSet.ratio[1]);
+        expect (std::abs (upper - cents) < 1.0e-3f && drawnIn.ratio[0] == 1.0f && drawnIn.ratio[1] == 1.0f
+                    && further.ratio[1] > asSet.ratio[1] && further.ratio[0] < asSet.ratio[0],
+                "UNISON 2: the upper copy sits " + num (1200.0f * std::log2 (drawnIn.ratio[1])) + ", " + num (upper) + " and "
+                    + num (1200.0f * std::log2 (further.ratio[1])) + " cents up at BLEND 0, 70 and 100 % (DETUNE puts it " + num (cents) + " up)");
+    }
+
+    const auto take = [] (float detune, float blend)
+    {
+        ParamValues p;
+        p[oscParam (0, OscP::UniVoices)] = 2.0f;
+        p[oscParam (0, OscP::UniDetune)] = detune;
+        p[oscParam (0, OscP::UniBlend)] = blend;
+        auto e = sineEngine (p);
+        return record (*e, { event (Event::NoteOn, 57) }, 48000);
+    };
+    const Take wide = take (0.5f, 1.0f), drawnIn = take (0.5f, 0.0f), onTheNote = take (0.0f, 1.0f), between = take (0.5f, 0.5f);
+    const double moved = differenceDb (wide, drawnIn, 4800, 48000);
+    expect (moved > -10.0, "UNISON 2: BLEND 0 % sounds different from 100 % (differs by " + num (moved) + " dB)");
+    expect (differenceDb (onTheNote, drawnIn, 0, 48000) < -100.0, "UNISON 2, BLEND 0 %: the pair plays on the note, as with DETUNE at 0 (differs by "
+                + num (differenceDb (onTheNote, drawnIn, 0, 48000)) + " dB)");
+    expect (differenceDb (wide, between, 4800, 48000) > -10.0 && differenceDb (drawnIn, between, 4800, 48000) > -10.0,
+            "UNISON 2, BLEND 50 % is between the two");
+}
+
+// E7. A note keeps the same time whatever sample of a control tick it starts on: its first step
+// covers what is left of the tick. (A whole tick's step put its envelopes up to a tick ahead,
+// and a sound with no attack started within one sample when the note fell at the end of a tick.)
+void noteStartInTick()
+{
+    for (const float attack : { 0.002f, 0.0f })
+    {
+        Take reference;
+        double worst = -400.0;
+        int worstAt = 0;
+        float sharpest = 0.0f;
+        int sharpestAt = 0;
+        for (int offset = 0; offset < kControlBlock; ++offset)
+        {
+            ParamValues p;
+            p[envParam (0, EnvP::Attack)] = attack; p[envParam (0, EnvP::Decay)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f;
+            p[oscParam (0, OscP::Phase)] = 0.25f;                       // (the sine starts at its peak)
+            if (attack <= 0.0f) p[pid::Oversample] = 0.0f;              // (at 1x: no decimation filter to soften the onset)
+            auto e = sineEngine (p);
+            const int at = 100 * kControlBlock + offset;               // (a reset starts the ticks at the first sample)
+            const Take t = record (*e, { event (Event::NoteOn, 57, 0.8f, at) }, at + 4800);
+            Take note;
+            note.l.assign (t.l.begin() + at, t.l.end());
+            note.r.assign (t.r.begin() + at, t.r.end());
+            if (offset == 0) reference = note;
+            const double d = differenceDb (reference, note, 0, 4800);
+            if (d > worst) { worst = d; worstAt = offset; }
+            const float first = note.step (0, 32) / std::max (1.0e-9f, note.peak (0, 400));
+            if (first > sharpest) { sharpest = first; sharpestAt = offset; }
+        }
+        if (attack > 0.0f)
+            expect (worst < -45.0, "ATTACK 2 ms: a note sounds the same on every sample of a control tick (differs by up to " + num (worst)
+                        + " dB, " + num (worstAt) + " samples in)");
+        else
+            expect (sharpest < 0.35f, "ATTACK 0: no note reaches its level in a single sample, wherever in a control tick it starts (its largest step is "
+                        + num (sharpest) + " of its peak, " + num (sharpestAt) + " samples in)");
+    }
+}
+
+// E8. More notes stolen at once than there are spare voices: a voice taken over while it still
+// sounds fades out (it was cut off between two samples, which clicked). And the sound still does
+// not depend on the host's block size.
+void manySteals()
+{
+    for (const int chord : { 8, 12, 32, 48 })
+    {
+        ParamValues p;
+        p[pid::PolyVoices] = 32.0f;
+        // (the new notes come in slowly and low, so that their own steps stay small beside the
+        // ones a voice cut off would make)
+        p[envParam (0, EnvP::Attack)] = 0.02f; p[envParam (0, EnvP::Decay)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f;
+        p[envParam (0, EnvP::Release)] = 1.0f;
+        p[oscParam (0, OscP::Level)] = 0.3f;
+        std::vector<Event> events { event (Event::Controller, 64, 1.0f) };
+        for (int k = 0; k < 32; ++k) { events.push_back (event (Event::NoteOn, 40 + k, 0.8f, k * 480)); events.push_back (event (Event::NoteOff, 40 + k, 0.0f, k * 480 + 200)); }
+        const int at = 32 * 480 + 4800, later = at + 96;
+        for (int k = 0; k < std::min (chord, 32); ++k) events.push_back (event (Event::NoteOn, 39 - k, 0.8f, at));
+        for (int k = 32; k < chord; ++k) events.push_back (event (Event::NoteOn, 40 + k, 0.8f, later));     // (a second chord 2 ms later)
+        auto e = sineEngine (p);
+        e->params()[oscParam (0, OscP::PhaseRand)] = 1.0f;
+        const Take t = record (*e, events, at + 9600, 64);
+        const float before = t.step ((size_t) at - 2000, (size_t) at);
+        const float after = std::max (t.step ((size_t) at, (size_t) at + 32), chord > 32 ? t.step ((size_t) later, (size_t) later + 32) : 0.0f);
+        expect (after <= 1.5f * before, "32 notes held by the pedal, then " + std::string (chord > 32 ? "a 32-note chord on one sample and one of " + num (chord - 32) + " notes 2 ms later"
+                                                                                                    : "a " + num (chord) + "-note chord on one sample")
+                    + ": largest step " + num (after) + " against " + num (before) + " before it");
+
+        if (chord == 48)
+            for (const int block : { 1, 17, 4096 })
+            {
+                auto again = sineEngine (p);
+                again->params()[oscParam (0, OscP::PhaseRand)] = 1.0f;
+                const Take u = record (*again, events, at + 9600, block);
+                double worst = 0.0;
+                for (size_t i = 0; i < t.l.size(); ++i) worst = std::max ({ worst, (double) std::abs (t.l[i] - u.l[i]), (double) std::abs (t.r[i] - u.r[i]) });
+                expect (worst <= 1.0e-6 * t.peak (0, t.l.size()), "and the same in blocks of " + num (block) + " (differs by " + num (worst) + ")");
+            }
+    }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -1545,6 +1929,14 @@ const Case cases[] = {
     { "gentle-copy-switches",  gentleCopySwitches,  nullptr },
     { "noise-by-quality",      noiseByQuality,      nullptr },
     { "no-big-clears",         noBigClears,         nullptr },
+    { "reset-starts-modulators-over", resetStartsModulatorsOver, nullptr },
+    { "loop-chord-seed",       loopChordSeed,       nullptr },
+    { "reset-keeps-hands",     resetKeepsHands,     nullptr },
+    { "on-off-fades",          onOffFades,          nullptr },
+    { "mono-falls-back",       monoFallsBack,       nullptr },
+    { "blend-at-two",          blendAtTwo,          nullptr },
+    { "note-start-in-tick",    noteStartInTick,     nullptr },
+    { "many-steals",           manySteals,          nullptr },
 };
 } // namespace
 

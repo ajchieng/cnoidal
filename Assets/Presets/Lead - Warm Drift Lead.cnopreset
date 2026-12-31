@@ -17,7 +17,7 @@
     "mono"
   ],
   "params": {
-    "master_volume": 7.7,
+    "master_volume": 7.4,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

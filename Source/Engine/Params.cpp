@@ -1,9 +1,14 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Params.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <initializer_list>
 #include <unordered_map>
 
@@ -57,11 +62,84 @@ float ParamInfo::toNorm (float value) const noexcept
 }
 
 // ---------------------------------------------------------------------------------------------
+// The C library writes and reads numbers with the decimal mark of the locale the process has set,
+// and a host may set one where it is a comma (GTK and Qt programs on Linux do): a cutoff was shown
+// as "2,50 kHz", which then read back as 20 Hz, and Return on a value box left as it was said "is
+// not a value". So a number is written as printf writes it and then given a point (the mark printf
+// is using is found by writing a half), and read by readDecimal below, which knows only the point.
 static std::string fmt (const char* f, double v)
 {
-    char buf[64];
+    char buf[64], half[16];
     std::snprintf (buf, sizeof (buf), f, v);
-    return buf;
+    std::snprintf (half, sizeof (half), "%.1f", 0.5);
+    std::string s (buf);
+    const size_t length = std::strlen (half);
+    if (length > 2)
+    {
+        const std::string mark (half + 1, length - 2);              // between the 0 and the 5
+        if (const size_t at = s.find (mark); mark != "." && at != std::string::npos)
+            s.replace (at, mark.size(), ".");
+    }
+    return s;
+}
+
+// (see Params.h)
+const char* readDecimal (const char* s, double& out) noexcept
+{
+    const auto isDigit = [] (char c) { return c >= '0' && c <= '9'; };
+    const char* p = s;
+    const bool negative = *p == '-';
+    if (*p == '+' || *p == '-')
+        ++p;
+
+    // up to 18 significant digits, exactly; any more only move the point
+    unsigned long long digits = 0;
+    int significant = 0, exponent = 0, seen = 0;
+    for (; isDigit (*p); ++p, ++seen)
+    {
+        if (significant < 18)
+        {
+            digits = digits * 10 + (unsigned long long) (*p - '0');
+            significant += digits != 0 ? 1 : 0;
+        }
+        else
+            ++exponent;
+    }
+    if (*p == '.')
+        for (++p; isDigit (*p); ++p, ++seen)
+            if (significant < 18)
+            {
+                digits = digits * 10 + (unsigned long long) (*p - '0');
+                significant += digits != 0 ? 1 : 0;
+                --exponent;
+            }
+    if (seen == 0)
+        return s;
+
+    if (*p == 'e' || *p == 'E')
+    {
+        const char* q = p + 1;
+        const bool down = *q == '-';
+        if (*q == '+' || *q == '-')
+            ++q;
+        if (isDigit (*q))
+        {
+            int e = 0;
+            for (; isDigit (*q); ++q)
+                e = std::min (e * 10 + (*q - '0'), 100000);
+            exponent += down ? -e : e;
+            p = q;
+        }
+    }
+
+    // (strtod's own answer for up to 15 digits and powers of ten up to 22, which is everything
+    // anyone types: both are exact, and multiplying or dividing rounds once. A power past a
+    // double's range gives infinity or zero, as strtod does.)
+    double v = (double) digits;
+    if (exponent > 0)      v *= std::pow (10.0, (double) exponent);
+    else if (exponent < 0) v /= std::pow (10.0, (double) -exponent);
+    out = negative ? -v : v;
+    return p;
 }
 
 static std::string noteName (int midi)
@@ -221,8 +299,8 @@ bool ParamInfo::parse (const std::string& text, float& out, bool typed) const
         if (t == "c" || t == "center" || t == "centre") { out = 0.0f; return true; }
     }
 
-    char* end = nullptr;
-    double v = std::strtod (t.c_str(), &end);
+    double v = 0.0;
+    const char* end = readDecimal (t.c_str(), v);
     if (end == t.c_str())
         return false;
     std::string suffix = lowerTrim (std::string (end));

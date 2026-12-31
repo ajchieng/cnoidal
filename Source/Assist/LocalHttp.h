@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - HTTP to a server on this computer, and nowhere else.
 //
 // The model's server listens on 127.0.0.1, so the plug-in needs very little of HTTP: send one

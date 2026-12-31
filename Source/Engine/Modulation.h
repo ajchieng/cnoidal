@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - modulation sources: envelopes, LFOs and the modulation matrix.
 #pragma once
 
@@ -179,10 +182,15 @@ struct LfoState
     bool   primed = false;
     Rng    rng;
 
+    // (The output starts over too: a free LFO is read by the routes to another free LFO before it
+    // has been advanced, and what it had when the sound before stopped made a render that begins
+    // with a reset differ from one in a fresh engine.)
     void trigger (float startPhase, uint32_t seed) noexcept
     {
         phase = startPhase - std::floor (startPhase);
         time = 0.0f;
+        out = 0.5f;
+        fade = 1.0f;
         rng.seed (seed);
         shA = rng.uni(); shB = rng.uni();
         primed = false;
@@ -325,7 +333,8 @@ struct SeqState
     float   out = 0.0f;
     uint32_t seed = 1u;
 
-    void trigger (uint32_t newSeed) noexcept { pos = 0.0; lastK = firedCur = firedPrev = kNone; seed = newSeed; }
+    // (the output and step start over too, as for an LFO: see LfoState::trigger)
+    void trigger (uint32_t newSeed) noexcept { pos = 0.0; lastK = firedCur = firedPrev = kNone; seed = newSeed; out = 0.0f; index = 0; }
 
     // The last step at or before k that fired, looking back no further than minK.
     int64_t lastFired (int64_t k, int64_t minK, const SeqPattern& p, const SeqSettings& s) const noexcept

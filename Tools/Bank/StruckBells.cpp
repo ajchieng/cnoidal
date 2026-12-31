@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Struck & Bells": bells, chimes and struck plucks. It is written to
 // docs/preset-style-guide.md: every sound answers velocity and the mod wheel, about a third answer
 // aftertouch (one is MPE). The only sounds named for a sampled instrument say so (the bell, the
@@ -294,7 +297,7 @@ void addStruckBells (Bank& b)
     // Plucks
     // =========================================================================================
     b.add ("Pluck", "Jangle Pluck", "A bright, jangling, vintage pluck of two slightly detuned tones plucked near their end, with a quieter copy an octave up, for pop riffs. Hard notes pluck nearer the end for more jangle; the mod wheel plucks further in, rounder and darker. M1 pluck point, M2 jangle, M3 length, M4 room.")
-        .wave (A, "Harpsichord", 0.15f).unison (A, 2, 0.06f, 0.6f, 0.7f)
+        .wave (A, "Harpsichord", 0.15f).unison (A, 2, 0.06f, 0.7f, 0.7f)
         .wave (B, "Harpsichord", 0.3f, 0.3f).tune (B, 1)
         .filter (0, FT::LP12, 5500.0f, 0.05f, 0.0f, 0.4f)
         .mod (M::Velocity, pos (A), -0.15f)

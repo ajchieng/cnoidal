@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "SoundSpec.h"
 
 #include "Plugin/SafeJson.h"
@@ -162,6 +165,20 @@ namespace
         return (s == "-0" ? juce::String ("0") : s) + depthUnitText (d);
     }
 
+    // Whether text is one plain number: a sign or none, then digits with at most one point among
+    // them. ("--2" would read as 0, and "1.2.3" as 1.2.)
+    bool isPlainNumber (const juce::String& text)
+    {
+        int digits = 0, points = 0;
+        for (int i = 0; i < text.length(); ++i)
+        {
+            if (juce::CharacterFunctions::isDigit (text[i]))   ++digits;
+            else if (text[i] == '.')                            ++points;
+            else if ((text[i] != '-' && text[i] != '+') || i > 0) return false;
+        }
+        return digits > 0 && points <= 1;
+    }
+
     // A route's depth from a reply, as the fraction it is kept as. A number is that fraction
     // already. Text is a number and a unit, and any destination spaced in octaves, semitones or
     // cents takes any of the three (1 oct is 12 st is 1200 cents). False, with the reason, for
@@ -177,7 +194,7 @@ namespace
         const juce::String number = text.initialSectionContainingOnly ("+-0123456789.");
         const juce::String unit = text.substring (number.length()).trim().toLowerCase();
         const double value = number.getDoubleValue();
-        if (number.isEmpty() || ! number.containsAnyOf ("0123456789") || ! std::isfinite (value))
+        if (! isPlainNumber (number) || ! std::isfinite (value))
         {
             why = "a route to " + juce::String (dest.id) + " has no depth Cnoidal can read (\"" + text + "\")";
             return false;
@@ -1115,6 +1132,13 @@ std::vector<Change> differences (const Sound& before, const Sound& after)
             c.before = shapeName (before.patch.lfos.shape[l]);
             c.after = shapeName (after.patch.lfos.shape[l]);
         }
+    // a route's depth in the units the model writes it in: octaves, semitones or cents where the
+    // destination is spaced in them, a fraction of the range elsewhere
+    const auto depth = [&table] (const cno::ModConnection& route)
+    {
+        const auto& dest = table[(size_t) route.dest];
+        return depthUnit (dest) == Depth::Fraction ? shortNumber (route.amount) : depthText (dest, route.amount);
+    };
     for (int i = 0; i < after.patch.matrix.count; ++i)
     {
         const auto& route = after.patch.matrix.c[i];
@@ -1122,7 +1146,7 @@ std::vector<Change> differences (const Sound& before, const Sound& after)
 
         // (a model that repeats a route it was shown tends to round the depth a little: a depth that
         // still reads the same is not a change)
-        const bool sameDepth = j >= 0 && shortNumber (before.patch.matrix.c[j].amount) == shortNumber (route.amount);
+        const bool sameDepth = j >= 0 && depth (before.patch.matrix.c[j]) == depth (route);
         if (j < 0 || ! sameDepth || before.patch.matrix.c[j].bipolar != route.bipolar || before.patch.matrix.c[j].via != route.via)
         {
             Change& c = add (Change::Kind::Route);
@@ -1130,8 +1154,8 @@ std::vector<Change> differences (const Sound& before, const Sound& after)
             c.param = route.dest;
             c.via = route.via;
             c.bipolar = route.bipolar;
-            c.before = j >= 0 ? shortNumber (before.patch.matrix.c[j].amount) : juce::String();
-            c.after = shortNumber (route.amount);
+            c.before = j >= 0 ? depth (before.patch.matrix.c[j]) : juce::String();
+            c.after = depth (route);
         }
     }
     for (int i = 0; i < before.patch.matrix.count; ++i)
@@ -1140,7 +1164,7 @@ std::vector<Change> differences (const Sound& before, const Sound& after)
             Change& c = add (Change::Kind::RouteRemoved);
             c.source = before.patch.matrix.c[i].source;
             c.param = before.patch.matrix.c[i].dest;
-            c.before = shortNumber (before.patch.matrix.c[i].amount);
+            c.before = depth (before.patch.matrix.c[i]);
         }
     for (int m = 0; m < cno::kNumMacros; ++m)
         if (before.patch.macroName[m] != after.patch.macroName[m])
@@ -1299,8 +1323,9 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                     if (list->getReference (i).getProperty ("src", "").toString() == src && list->getReference (i).getProperty ("dst", "").toString() == dst)
                         existing = i;
 
-                // a route repeated in the rounded units it was shown in keeps the depth it had
-                if (existing >= 0 && m.getProperty ("amt", {}).isString() && depthUnit (destInfo) != Depth::Fraction)
+                // a route repeated in the rounded units it was shown in keeps the depth it had (but 0
+                // removes it, even one so shallow that it was shown as "0 st")
+                if (existing >= 0 && amount != 0.0 && m.getProperty ("amt", {}).isString() && depthUnit (destInfo) != Depth::Fraction)
                 {
                     const double had = numberFrom (list->getReference (existing).getProperty ("amt", 0.0), 0.0, -1.0, 1.0);
                     if (depthText (destInfo, had) == depthText (destInfo, amount))

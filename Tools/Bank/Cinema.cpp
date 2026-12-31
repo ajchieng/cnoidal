@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Cinema": hits, booms, braams, risers, tension beds and pulses for picture, and
 // sound effects. It is written to docs/preset-style-guide.md: Cinematic and FX sounds need no
 // velocity or mod wheel, but nearly every one answers both, and a few answer aftertouch. They are

@@ -14,7 +14,7 @@
     "wavetable"
   ],
   "params": {
-    "master_volume": 2.8,
+    "master_volume": 2.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

@@ -16,7 +16,7 @@
     "fm"
   ],
   "params": {
-    "master_volume": 3.8,
+    "master_volume": 3.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

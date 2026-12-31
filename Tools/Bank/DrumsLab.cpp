@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Drums & Lab": one drum per preset on the sampled kit, leaning toward hip-hop
 // (trap, drill and boom-bap), and three drum patterns from the step sequencer. It is written to
 // docs/preset-style-guide.md: every sound answers velocity, none promises a real instrument beyond

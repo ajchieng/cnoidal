@@ -132,12 +132,13 @@ windows open at from then on.
 | Reset to the default | Double-click, or Cmd-click |
 | Type a value | Alt-click (Option-click), or right-click > Enter value |
 | See everything a control offers | Right-click |
+| Right-click anything else | It never works as a click: on a module's picture or buttons it opens that module's menu (see [Copy and paste](#copy-and-paste)); on tabs, the effect pool, a sound in the browser or the wavetable editor's drawing it does nothing |
 | Modulate a fader | Drag a code from the code bar onto it |
 | Set the modulation depth | Drag the code's tag after the fader's label, left or right |
 | Remove a modulation | Double-click that tag |
 | Take back a change | The undo arrow in the top bar: see [Undo and redo](#undo-and-redo) |
 | Move it from a MIDI controller | Right-click > Learn MIDI controller, then move the knob or fader on the controller: see [MIDI learn](#midi-learn) |
-| Copy a whole oscillator, filter, envelope, LFO, sequencer or effect, or paste one | Right-click its title or an empty part of it: see [Copy and paste](#copy-and-paste) |
+| Copy a whole oscillator, filter, envelope, LFO, sequencer or effect, or paste one | Right-click its title, its picture (wave, filter curve, envelope, LFO shape, steps) or an empty part of it: see [Copy and paste](#copy-and-paste) |
 
 Typed values understand units: `440`, `1.2k`, `250 ms`, `-6`, `C3`, `30 L`.
 
@@ -192,7 +193,7 @@ which one was playing, are saved with the project.
 
 ### Copy and paste
 
-Right-click the title or an empty part of an oscillator, a filter, the envelopes, the LFOs (or
+Right-click the title, the picture or an empty part of an oscillator, a filter, the envelopes, the LFOs (or
 step sequencers), or an effect's row on the EFFECTS page, and choose **Copy**. Then right-click
 another module of the same kind and choose **Paste**: it takes every setting of the one copied.
 
@@ -254,7 +255,7 @@ close the row. Cnoidal remembers which row was open.
 | WARP, AMOUNT | Reshapes the waveform (WARP picks how, AMOUNT how much): see the list below |
 | PHASE | Where in its cycle the wave starts on each note |
 | RND PHASE | How much that start point varies from note to note. 0 % gives every note the same attack; 100 % gives a free-running feel |
-| BLEND | Level of the detuned unison copies against the centre one |
+| BLEND | Level of the detuned unison copies against the centre one. At UNISON 2, with no centre copy, how far apart the two sit: at 70 % where DETUNE puts them, less draws them in towards the note (0 %: on it), more spreads them a little further |
 | WIDTH | Stereo spread of the unison copies |
 
 Warp modes:
@@ -280,9 +281,12 @@ or drop a file onto the oscillator's picture. Cnoidal reads:
 - any short audio file, which is taken as one single cycle.
 
 An imported wavetable is stored inside the preset, so a preset that uses it works on any
-computer. When you import through the list, a copy of the file is also kept in your Wavetables
-folder, so it is in the list next time. A file over 32 MB, or one that does not read as a
-wavetable, is refused with a message, and no copy of it is kept.
+computer. When you import through the list or drop a file on the oscillator, a copy of the file
+is also kept in your Wavetables folder, so it is in the list next time. A file over 32 MB, or one
+that does not read as a wavetable, is refused with a message, and no copy of it is kept. A file
+is read in the background: if you load another sound, switch between A and B or choose another
+table for that oscillator before it has been read, it is not put in, and a message says so (the
+copy is still kept under Source > User).
 
 ### The wavetable editor
 
@@ -401,7 +405,8 @@ reason.
 
 Two filters, each switched on and off by the dot before its name, with its type next to it.
 The picture shows the response; drag in it to change cutoff (left and right) and resonance (up
-and down).
+and down). The dot and the type can be changed while notes sound: the filter fades in or out, or
+from one type to the other, over 5 ms.
 
 | Control | What it does |
 | --- | --- |
@@ -648,8 +653,8 @@ the rack opens with the effects it had switched on, in their old order.
 | --- | --- |
 | **Distortion** | Nine kinds: Soft Clip, Hard Clip, Tube, Tape, Wavefold, Sine Fold, Rectify, Bitcrush, Downsample. DRIVE sets the amount, TONE darkens the result, MIX blends, LEVEL makes up the volume |
 | **Filter** | A third filter, after the voices have been mixed, with the same eighteen types. Sweeping this one moves the whole chord at once |
-| **Hyper** | A unison-style thickener: VOICES copies, spread by DETUNE and moving at RATE. DIMENSION adds a wide stereo doubling |
-| **Chorus** | RATE, DEPTH, DELAY, FEEDBACK, MIX |
+| **Hyper** | A unison-style thickener: VOICES copies, spread by DETUNE and moving at RATE. DIMENSION adds a wide stereo doubling. Its level stays about the same whatever the DETUNE |
+| **Chorus** | RATE, DEPTH, DELAY, FEEDBACK, MIX. It works above 150 Hz; the bass passes as it is |
 | **Flanger** | RATE, DEPTH, FEEDBACK (negative values give a hollower tone), STEREO, MIX |
 | **Phaser** | RATE, DEPTH, FREQ (centre of the sweep), FEEDBACK, STEREO, MIX |
 | **Delay** | SYNC switches TIME between note lengths and milliseconds. FEEDBACK sets the number of repeats. MODE: Stereo, Ping Pong, Wide. LOW CUT and HIGH CUT thin and darken the repeats |
@@ -666,10 +671,10 @@ the rack opens with the effects it had switched on, in their old order.
 | **Shifter** | MODE Shift moves every frequency by the same number of hertz (FREQ, up or down), which makes harmonic sounds clang; Ring multiplies the sound by a sine (both directions at once). FEEDBACK, STEREO (the right side moves the other way), MIX |
 | **Pitch** | A copy SEMI semitones and FINE cents away. GRAIN is the length of the pieces it is cut into (short: grainy and quick; long: smoother but smeared). FEEDBACK sends the copy back in, so it climbs or falls in steps; TONE darkens it. MIX |
 | **Vowel** | Three formant filters that make the sound say A, E, I, O or U (VOWEL, and the shades between). SHIFT moves them up or down, RES sharpens them. RATE and DEPTH move the vowel by an LFO of its own, FOLLOW by how loud the sound is. MIX |
-| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording, so the grains keep playing what they hold |
+| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording once it holds enough of the sound (after a reset it records on until then), so the grains keep playing what they hold |
 | **Stutter** | Time is cut into slices of LENGTH, REPEATS of them to a group. At the start of each group a weighted coin (CHANCE) decides whether it stutters: if it does, the first slice plays and then repeats for the rest of the group, each repeat quieter (DECAY) and lower (DROP). The same place in a song always decides the same way. MIX |
 | **Resonator** | Four tuned strings the sound rings through. FOLLOW Keys tunes them to the key played most recently, Fixed to NOTE. CHORD: Unison, Octave, Fifth, Major, Minor, Sus. DECAY (how long they ring), BRIGHT, MIX |
-| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it, TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
+| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it (once a full window of sound has come in), TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
 
 After the effects comes the **MASTER** volume and then a **limiter** that stops the output
 from clipping. On the VOICE page, an orange line in the output meter (in 03 OUT) grows from the
@@ -682,8 +687,8 @@ In the Play row at the bottom left:
 
 | Control | What it does |
 | --- | --- |
-| MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes |
-| VOICES | The most notes that can sound at once in Poly mode, 1 to 32. When more are played, a note that is already dying away makes room, or else the oldest one |
+| MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note, also on a key still held that it goes back to when the newer one is let go. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes, and slides back the same way |
+| VOICES | The most notes that can sound at once in Poly mode, 1 to 32. When more are played, a note that is already dying away makes room, or else the oldest one; a note that makes room fades out over a few milliseconds |
 | GLIDE | Time to slide from one note's pitch to the next |
 | LEGATO | Glide only between overlapping notes |
 | BEND -, BEND + | Pitch bend range down and up, in semitones |
@@ -863,7 +868,8 @@ it is. Sending another request drops it too.
 **What comes back.** **01 CONVERSATION** shows the model's own account of what it did, the
 name it gave the sound, how many things it changed and how long it took. **02 CHANGES** lists
 each of those: the setting, its old value and its new one. Modulation routes are in orange,
-with the source's code. **03 SOUND** shows the sound that is loaded: its name, the wave of
+with the source's code, and their depths in the units they move by (octaves, semitones, cents)
+where they have them. **03 SOUND** shows the sound that is loaded: its name, the wave of
 oscillator A, its notes, and what the answer measured as:
 
 | Line | What it is |
@@ -876,12 +882,14 @@ oscillator A, its notes, and what the answer measured as:
 | LEVEL | Loudness and peaks, after the level was set |
 
 Before an answer reaches the synth, Cnoidal holds it to the rules the factory sounds follow,
-plays it silently and measures it, and sets its level to match the factory sounds. One of
+plays it silently and measures it, and sets its level to match the factory sounds (a slow
+swell in a kind the bank plays in short notes, such as chords, is also played held, and levelled
+on the louder of the two). One of
 those rules is about names: a synth sound is not named, described or filed (Keys, Strings,
 Brass) as a real instrument such as a piano, a cello or a horn unless it plays a factory sample
-of that instrument, and never after a maker or a model. No factory sample counts as a piano (Felt
-Piano does not sound like one), so ask for a piano and you get a struck, piano-like sound with a
-name of its own. A sound
+of that instrument ("keys" asks for an organ, "strings" for the string ensemble), and never after
+a maker or a model. No factory sample counts as a piano (Felt Piano does not sound like one), so
+ask for a piano and you get a struck, piano-like sound with a name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still
 wrong". A sound that is still silent after that, or cannot be played at all, is not loaded:
@@ -921,7 +929,8 @@ too fast") and it will try again from where the sound is now.
 Almost every control can be automated by the host; the parameters carry the names you see in
 the window ("Filter 1 Cutoff", "Osc A Position"). A few settings that cannot change smoothly
 while a note sounds are left out: oscillator kind, polyphony, bend range, quality, MPE and the
-sample root notes.
+sample root notes. The ON switches of the oscillators, the sub, the noise and the filters are in:
+switched while a note sounds, a source or a filter fades in or out over 5 ms.
 
 Cnoidal responds to:
 
@@ -931,7 +940,7 @@ Cnoidal responds to:
 | Pitch bend | Bends by the BEND range; also the BEND source |
 | Modulation wheel (CC 1) | The WHEEL source |
 | Channel and polyphonic aftertouch | The AFTERTOUCH source |
-| Sustain pedal (CC 64) | Holds notes; holds the arpeggio |
+| Sustain pedal (CC 64) | Holds notes; holds the arpeggio. Like the bend and the wheel, it stays where it is through a host's reset or a bypass; Stop lets it go |
 | CC 74 | The SLIDE source |
 | All notes off, all sound off (CC 123, CC 120) | Stop |
 

@@ -27,7 +27,7 @@ Steps 2 to 4 can overlap; step 1 comes before any of them is judged, and step 5 
 - A local Qwen3.6-27B (4-bit, 16.8 GB) reads a fixed reference of every setting, then answers
   with a JSON difference that a grammar keeps to real setting names. The sound is rendered on a
   private engine, measured for attack, level as the key is let go, tail and brightness, and sent
-  back once if it misses its own stated aim (`docs/ai-panel-plan.md`, "Second pass").
+  back once if it misses its own stated aim (`docs/history/ai-panel-plan.md`, "Second pass").
 - A new sound takes about 21 to 26 seconds and a change 11 to 12.
 - Quality has been scored only on 13 requests (`Tests/ai-expectations.txt`). Nobody has listened
   to the results of the latest version. The wording of the reference was tuned while looking at

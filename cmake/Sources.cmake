@@ -1,3 +1,6 @@
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Source lists. Kept in one place so the plug-in, the tests and the tools agree.
 set(CNOIDAL_ENGINE_SOURCES
     Source/Engine/Params.cpp

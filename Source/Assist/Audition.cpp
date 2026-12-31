@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 #include "Audition.h"
 
 #include "Engine/Fft.h"
@@ -12,6 +15,14 @@ namespace
 {
     constexpr double kRate = Player::kRate;
     constexpr int kBlock = Player::kBlock;
+
+    // The categories the bank plays with held notes (four seconds); the rest are played in short
+    // notes, held a third of a second.
+    bool playedHeld (const juce::String& c)
+    {
+        return c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX"
+            || c == "Cinematic";
+    }
 }
 
 // =============================================================================================
@@ -190,8 +201,7 @@ Audition audition (Player& player, const juce::String& category, double held, bo
 {
     const bool low = category == "Bass" || category == "Drums";
     const bool mono = ! asChord && (low || category == "Lead" || category == "FX" || category == "Cinematic");
-    const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
-                        || category == "Arp" || category == "Sequence" || category == "FX" || category == "Cinematic" || held > 0.0;
+    const bool sustained = playedHeld (category) || held > 0.0;
     const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);
     const int phrase = (int) ((sustained ? juce::jmax (6.0, held * 1.5) : 0.5) * kRate / kBlock);   // two thirds of it held
     const int repeats = sustained ? 1 : 4;
@@ -234,8 +244,7 @@ Audition audition (Player& player, const juce::String& category, double held, bo
 Measured measureNote (Player& player, const juce::String& c, int noteOption)
 {
     const bool low = c == "Bass" || c == "Drums";
-    const bool sustained = c == "Pad" || c == "Strings" || c == "Texture" || c == "Vocal" || c == "Brass" || c == "Arp" || c == "Sequence" || c == "FX"
-                        || c == "Cinematic";
+    const bool sustained = playedHeld (c);
     const int root = noteOption >= 0 ? noteOption : (low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48));
     const double hold = sustained ? 4.0 : 1.0;
 
@@ -377,19 +386,31 @@ Measured measureNote (Player& player, const juce::String& c, int noteOption)
 }
 
 // =============================================================================================
+namespace
+{
+    // How long a note of this sound takes to reach its peak, in seconds, by its envelopes: the
+    // longest delay, attack and hold of the amp envelope and of every other envelope that a route
+    // puts to use.
+    double arrival (const Sound& sound)
+    {
+        using namespace cno;
+        double longest = 0.0;
+        for (int e = 0; e < kNumEnvs; ++e)
+        {
+            bool used = e == 0;
+            for (int i = 0; i < sound.patch.matrix.count; ++i)
+                used = used || sound.patch.matrix.c[i].source == ModSrc::Env1 + e || sound.patch.matrix.c[i].via == ModSrc::Env1 + e;
+            if (used)
+                longest = juce::jmax (longest, (double) sound.values[envParam (e, EnvP::Delay)] + (double) sound.values[envParam (e, EnvP::Attack)]
+                                                 + (double) sound.values[envParam (e, EnvP::Hold)]);
+        }
+        return longest;
+    }
+}
+
 double slowStart (const Sound& sound)
 {
-    using namespace cno;
-    double longest = 0.0;
-    for (int e = 0; e < kNumEnvs; ++e)
-    {
-        bool used = e == 0;
-        for (int i = 0; i < sound.patch.matrix.count; ++i)
-            used = used || sound.patch.matrix.c[i].source == ModSrc::Env1 + e || sound.patch.matrix.c[i].via == ModSrc::Env1 + e;
-        if (used)
-            longest = juce::jmax (longest, (double) sound.values[envParam (e, EnvP::Delay)] + (double) sound.values[envParam (e, EnvP::Attack)]
-                                             + (double) sound.values[envParam (e, EnvP::Hold)]);
-    }
+    const double longest = arrival (sound);
     return longest > 3.5 ? juce::jmin (longest + 0.5, 30.0) : 0.0;
 }
 
@@ -400,18 +421,38 @@ Heard hear (Player& player, Sound& sound)
         return h;
     h.played = true;
 
+    const float targetLoud = juce::Decibels::decibelsToGain (kTargetLoudness);
+    const float targetPeak = juce::Decibels::decibelsToGain (kTargetPeak);
+    const auto gainFor = [&] (const Audition& x) { return juce::jmin (targetLoud / x.loud, targetPeak / x.peak); };
+
     player.setParam (cno::pid::MasterVolume, 0.0f);
     player.setParam (cno::pid::LimiterOn, 0.0f);
-    const Audition a = audition (player, sound.patch.category, slowStart (sound));
+    const juce::String& category = sound.patch.category;
+    const double slow = slowStart (sound);
+    Audition a = audition (player, category, slow);
+
+    // A sound of a category played in short notes that takes longer than a tenth of a second to
+    // arrive (a swell filed under Chords or Lead) is still rising when those notes are let go: on
+    // them alone it measured quiet and was set loud, and played held, as a swell is, it came out up
+    // to 13 dB over the target. It is played with held notes as well, and the louder counts. The
+    // bank's own levelling plays its category's phrase alone, and is not changed by this.
+    if (const double rise = arrival (sound); ! playedHeld (category) && slow <= 0.0 && rise > 0.1 && a.finite && a.loud >= 1.0e-4f
+                                             && ! player.stopping())
+    {
+        const Audition held = audition (player, category, rise + 0.5);
+        if (! held.finite)
+            a.finite = false;
+        else if (held.loud >= 1.0e-4f && gainFor (held) < gainFor (a))
+            a = held;
+    }
+
     h.finite = a.finite;
     h.silent = ! a.finite || a.loud < 1.0e-4f;
     h.stopped = player.stopping();
     if (h.silent || h.stopped)
         return h;
 
-    const float targetLoud = juce::Decibels::decibelsToGain (kTargetLoudness);
-    const float targetPeak = juce::Decibels::decibelsToGain (kTargetPeak);
-    const float wanted = juce::Decibels::gainToDecibels (juce::jmin (targetLoud / a.loud, targetPeak / a.peak));
+    const float wanted = juce::Decibels::gainToDecibels (gainFor (a));
     const float master = std::round (juce::jlimit (-24.0f, cno::paramInfo (cno::pid::MasterVolume).max, wanted) * 10.0f) / 10.0f;
     sound.values[cno::pid::MasterVolume] = master;
     h.loudDb = juce::Decibels::gainToDecibels (a.loud) + master;

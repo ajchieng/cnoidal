@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - how much longer than on a plain build a test may wait for something.
 //
 // Some tests put a limit on how long something takes: a CANCEL is answered within a second, a

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - arpeggiator. Sits between the keyboard and the voices: keys go in, a timed
 // stream of notes comes out. Locks to the host's bar grid while the transport runs and free-runs
 // (starting on the first key) when it is stopped.
