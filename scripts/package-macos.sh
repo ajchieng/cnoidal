@@ -105,7 +105,7 @@ if [ -n "$OTHER_BUILD" ]; then
     STAGE="$BUILD/package"
 fi
 if [ "$RELEASE" = 1 ] && [ -n "$(git status --porcelain)" ]; then
-    git status --short | head -20
+    git status --short | sed -n '1,20p'       # (not `head`: see verify() in scripts/bootstrap.sh)
     stop "the working tree has changes (above). Commit them, or use --not-a-release."
 fi
 

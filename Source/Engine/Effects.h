@@ -595,7 +595,8 @@ private:
     float dimPhase = 0.0f;
     FxRamp scale[7];                         // each voice's sweep, in samples (glided: it moves where the voice is read)
     FxRamp speed;                            // the sweeps' pace, in turns a sample (glided: a step in it is a step in pitch)
-    FxRamp together, apart;                  // the wet's gain where the voices move together (below `low`) and apart (above)
+    FxRamp voiceL[7], voiceR[7];             // each voice's share of the left and of the right (glided: VOICES changes them all)
+    FxRamp wetMix;                           // MIX, which the wet's two gains are worked out from (see Effects.cpp)
     float low[2] {};                         // the wet below the frequency where the voices part
 };
 
@@ -767,6 +768,9 @@ private:
     float heard = 0.0f;                     // how loud what has gone into the line lately is
     int heardFor = 0;                       // samples in a row of something heard going into the line (to the line's length)
     bool held = false;                      // the line holds enough of the sound to freeze
+    float coming = 0.0f;                    // how loud what comes in is (as `heard`, without what is fed back)
+    float comingPeak = 0.0f;                // the loudest `coming` has been over those samples
+    int rising = 0;                         // samples for which a frozen line still takes a louder sound in (see MoreEffects.cpp)
     Rng rng;
     FxRamp mix;
 };
@@ -801,6 +805,8 @@ private:
     float period[kStrings] {}, lp[kStrings] {}, low[kStrings][2] {};   // (low: each string's two DC blockers on the way in)
     float readAt[kStrings] {}, readTo[kStrings] {};     // how far back each line is read, and where that is gliding to
     float tunedFor[kStrings][3] {};                     // the period, low-pass and decay readTo was worked out for
+    BiquadD outHigh[2];                                 // the strings' sum on its way out, rid of what a retuning leaves at 0 Hz
+    float outHighAt = 0.0f;                             // the frequency outHigh is set to (0: not set yet)
     bool fresh = true;
     FxRamp mix;
 };
@@ -816,7 +822,7 @@ public:
     void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
     static int latency() noexcept { return kSize; }
 private:
-    void frame (int channel, const float* v) noexcept;
+    bool frame (int channel, const float* v, bool louder) noexcept;    // true: frozen, it has taken a frame to hold
     float sr = 48000.0f;
     std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq;
     std::vector<std::complex<float>> spec;
@@ -825,6 +831,8 @@ private:
     bool fresh[2] { true, true };           // no frame analysed yet since the reset
     int heardFor[2] {};                     // frames in a row whose newest hop held something
     bool held[2] {};                        // the frame in `mag` is one worth freezing
+    double heldLevel = 0.0;                 // how loud the two windows were when a frozen frame was last taken
+    int rising[2] {};                       // frames for which a louder one still takes a frozen frame's place (see MoreEffects.cpp)
     FxRamp mix;
 };
 

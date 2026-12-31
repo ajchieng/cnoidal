@@ -129,23 +129,39 @@ const std::set<juce::String>& prePlanNames()
 
 bool predatesPlan (const juce::String& name) { return prePlanNames().count (name) > 0; }
 
+namespace
+{
+    using Allowances = std::map<std::pair<juce::String, juce::String>, juce::String>;
+
+    void addAllowance (Allowances& a, const juce::String& line)
+    {
+        const juce::String t = line.trim();
+        if (t.isEmpty() || t.startsWithChar ('#') || ! t.contains (": ")) return;
+        const juce::String who = t.upToFirstOccurrenceOf (": ", false, false).trim(), rest = t.fromFirstOccurrenceOf (": ", false, false);
+        a[{ who, rest.upToFirstOccurrenceOf (":", false, false).trim().toLowerCase() }] = rest.fromFirstOccurrenceOf (":", false, false).trim();
+    }
+
+    Allowances& allowances()
+    {
+        static Allowances allowed = []
+        {
+            Allowances a;
+            for (const auto& line : juce::StringArray::fromLines (sourceFile ("Tests/reference/new-sound-allowances.txt").loadFileAsString()))
+                addAllowance (a, line);
+            return a;
+        }();
+        return allowed;
+    }
+}
+
 juce::String allowance (const juce::String& name, const juce::String& check)
 {
-    static const std::map<std::pair<juce::String, juce::String>, juce::String> allowed = []
-    {
-        std::map<std::pair<juce::String, juce::String>, juce::String> a;
-        for (const auto& line : juce::StringArray::fromLines (sourceFile ("Tests/reference/new-sound-allowances.txt").loadFileAsString()))
-        {
-            const juce::String t = line.trim();
-            if (t.isEmpty() || t.startsWithChar ('#') || ! t.contains (": ")) continue;
-            const juce::String who = t.upToFirstOccurrenceOf (": ", false, false).trim(), rest = t.fromFirstOccurrenceOf (": ", false, false);
-            a[{ who, rest.upToFirstOccurrenceOf (":", false, false).trim().toLowerCase() }] = rest.fromFirstOccurrenceOf (":", false, false).trim();
-        }
-        return a;
-    }();
+    const auto& allowed = allowances();
     const auto it = allowed.find ({ name, check });
     return it == allowed.end() ? juce::String() : (it->second.isNotEmpty() ? it->second : juce::String ("allowed"));
 }
+
+void allowForTests (const juce::String& line) { addAllowance (allowances(), line); }
 
 // =============================================================================================
 SolidLimits solidLimits (const juce::String& c)
@@ -288,21 +304,37 @@ LongNote playLongNote (assist::Player& player, const juce::String& category, boo
         h.stereoMove = std::sqrt (sq / (double) balances.size());
     }
 
-    // ---- the tone at the start and the end of the category's hold
+    // ---- the tone at the start and the end of the category's hold: the first half second against
+    //      the last half second it sounds for. A note that dies sooner has no two half seconds
+    //      apart: the two were then the same frames, and every short sound "stayed put", whatever
+    //      its tone did. The frames it sounds in are cut in two instead, the first half against
+    //      the second.
     {
         const double frameSeconds = (double) N / kRate;
-        const auto centreOf = [&] (double from, double to)
+        std::vector<const Frame*> sounding;                 // loud, and wholly inside the hold
+        for (const auto& f : frames)
+            if (loud (f) && f.start + frameSeconds <= h.hold + 1.0e-9) sounding.push_back (&f);
+        h.soundingFrames = (int) sounding.size();
+        const auto centreOf = [&sounding] (size_t from, size_t to)
         {
             double w = 0.0, t = 0.0;
-            for (const auto& f : frames)
-                if (loud (f) && f.start >= from - 1.0e-9 && f.start + frameSeconds <= to + 1.0e-9) { w += f.weighted; t += f.total; }
+            for (size_t i = from; i < to; ++i) { w += sounding[i]->weighted; t += sounding[i]->total; }
             return t > 0.0 ? w / t : 0.0;
         };
-        double end = h.hold;
-        for (const auto& f : frames)                        // a note that died before the end: its last half second
-            if (loud (f) && f.start + frameSeconds <= h.hold + 1.0e-9) end = f.start + frameSeconds;
-        h.centreStart = centreOf (0.0, 0.5);
-        h.centreEnd = centreOf (juce::jmax (0.0, end - 0.5), end);
+        if (! sounding.empty())
+        {
+            const double end = sounding.back()->start + frameSeconds;
+            size_t first = 0, last = sounding.size();       // the start is the frames before `first`, the end those from `last`
+            while (first < sounding.size() && sounding[first]->start + frameSeconds <= 0.5 + 1.0e-9) ++first;
+            while (last > 0 && sounding[last - 1]->start >= juce::jmax (0.0, end - 0.5) - 1.0e-9) --last;
+            if (last < first)                               // the two share frames: cut in two
+            {
+                first = juce::jmax ((size_t) 1, sounding.size() / 2);    // (one frame alone is both its start and its end)
+                last = sounding.size() - first;
+            }
+            h.centreStart = centreOf (0, first);
+            h.centreEnd = centreOf (last, sounding.size());
+        }
         h.centreMove = h.centreStart > 0.0 && h.centreEnd > 0.0 ? std::abs (std::log2 (h.centreEnd / h.centreStart)) : 0.0;
     }
 
@@ -590,7 +622,8 @@ juce::StringArray polishMisses (const juce::String& category, const juce::String
     };
     if (const double least = category == "Bass" ? t.bodyBass : t.body; h.body < least)
         miss ("body", "has " + num (h.body, 1) + " dB of its sound at 100-500 Hz, under " + num (least, 0) + " dB: thin");
-    if (h.centreMove < t.moving && h.flux < t.movingFlux)
+    // (a note that sounds in one frame alone, a tick, has no start and end to tell apart)
+    if (h.centreMove < t.moving && h.flux < t.movingFlux && h.soundingFrames != 1)
         miss ("moving", "its tone stays put: the centre goes from " + num (h.centreStart, 0) + " to " + num (h.centreEnd, 0)
                         + " Hz over the note, and the spectrum changes " + num (h.flux, 1) + " dB a quarter second");
     if (h.twice < t.twice && h.twiceCents < t.twiceCents)

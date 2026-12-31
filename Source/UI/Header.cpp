@@ -6,6 +6,7 @@
 #include "Plugin/Controllers.h"
 #include "Plugin/Library.h"
 #include "Plugin/SafeFile.h"
+#include "Plugin/SafeJson.h"
 #include "Plugin/Settings.h"
 
 #include <set>
@@ -20,6 +21,16 @@ namespace
         const juce::String home = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName();
         const juce::String path = f.getFullPathName();
         return path.startsWith (home) ? "~" + path.substring (home.length()) : path;
+    }
+
+    // Whether a link in the presets folder leads to a preset: the one kind of link that
+    // PresetManager::save writes through (it refuses any other, a link to nothing included). The
+    // Save dialog says beforehand what SAVE will do, so this has to be that rule.
+    bool leadsToPreset (const juce::File& link)
+    {
+        juce::var there;
+        return parseJsonFile (link, there, kMaxPresetBytes).wasOk() && there.isObject()
+            && (there.hasProperty ("cnoidal") || there.hasProperty ("soliton"));
     }
 
     void styleBox (juce::TextEditor& box, float fontHeight = 13.0f)
@@ -511,16 +522,19 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
             return;
         }
         settled = row;
-        changedByThisClick = true;
+        changedAtClick = juce::Desktop::getInstance().getMouseButtonClickCounter();
         if (onSelect) onSelect (row);
     }
 
     void listBoxItemClicked (int row, const juce::MouseEvent& e) override
     {
-        // clicking the row that is already selected loads it again
+        // Clicking the row that is already selected loads it again: one that this click did not
+        // choose. (Which click chose it is kept, not just that something did: a row chosen by an
+        // arrow key counted as chosen by the next click, and the first click on it did nothing.)
+        const bool changedByThisClick = changedAtClick == juce::Desktop::getInstance().getMouseButtonClickCounter();
         if (! changedByThisClick && ! e.mods.isPopupMenu() && onSelect)
             onSelect (row);
-        changedByThisClick = false;
+        changedAtClick = -1;
     }
 
     juce::String getNameForRow (int row) override
@@ -552,7 +566,8 @@ struct PresetBrowser::List : public juce::ListBox, public juce::ListBoxModel
     std::function<juce::String (int)> nameOf;          // what a screen reader says for a row
     std::function<void (int, juce::Graphics&, int, int, bool)> paintRow;
     std::function<void (int)> onSelect, onDoubleClick;
-    bool quiet = false, changedByThisClick = false;
+    bool quiet = false;
+    int changedAtClick = -1;                            // the press of the mouse (by the desktop's count of them) during which the row last changed
     int settled = -1;                                   // the row chosen last (not by a right-click)
 };
 
@@ -841,18 +856,23 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
         }
         const juce::Colour main = selected ? col::paper : col::ink, faint = selected ? col::paper.withAlpha (0.75f) : col::slate;
 
+        // The name. A user sound's stops a little short of its USER tag (which is at the right of
+        // tagBox): 300 wide as a factory sound's is, a long one was drawn through the tag, and
+        // neither could be read. A user's sound may have a name of 64 letters.
+        const float shapeX = 493.0f;
+        const auto tagBox = r.withX (shapeX - 130.0f - 116.0f).withWidth (110.0f);
+        const float nameRight = p.factory ? 365.0f
+                                          : tagBox.getRight() - fixedTextWidth (false, 9.0f, Weight::Medium, 0.09f, "USER") - 10.0f;
         drawValue (g, number (index), r.withX (9.0f).withWidth (60.0f), faint, juce::Justification::centredLeft, 10.0f);
         g.setColour (main);
         g.setFont (uiFont (13.0f, Weight::Medium));
-        g.drawText (p.name, r.withX (65.0f).withWidth (300.0f), juce::Justification::centredLeft, true);
+        g.drawText (p.name, r.withX (65.0f).withRight (nameRight), juce::Justification::centredLeft, true);
 
         // the category, where the list holds more than one
-        const float shapeX = 493.0f;
         if (rowKind (category) != Row::category || search.getText().trim().isNotEmpty())
             drawLabel (g, p.category, r.withX (shapeX - 130.0f).withWidth (110.0f), faint, juce::Justification::centredRight, 9.0f);
         if (! p.factory)
-            drawLabel (g, "User", r.withX (shapeX - 130.0f - 116.0f).withWidth (110.0f), selected ? col::paper : col::buoyText,
-                       juce::Justification::centredRight, 9.0f);
+            drawLabel (g, "User", tagBox, selected ? col::paper : col::buoyText, juce::Justification::centredRight, 9.0f);     // (drawn in capitals, at 9: as measured above)
 
         if (const auto* shape = shapeFor (index))
             drawShape (g, *shape, juce::Rectangle<float> (shapeX, r.getCentreY() - 8.0f, 96.0f, 16.0f), main, 1.2f);
@@ -877,6 +897,7 @@ PresetBrowser::PresetBrowser (UiContext& c) : ctx (c)
     addAndMakeVisible (*presetList);
 
     styleBox (search);
+    search.setTitle ("Search sounds");                  // (what a screen reader says: without one, only "edit text")
     search.setIndents (34, 7);
     colourTextBox (search, col::ink, col::buoy);
     search.onTextChange = [this] { applyFilter(); };
@@ -949,6 +970,14 @@ void PresetBrowser::visibilityChanged()
     {
         refresh();
         presetList->grabKeyboardFocus();
+
+        // A folder with more of the user's own sounds than the list takes: the rest were left out
+        // without a word. Said once, and again only after the folder has been within the limit.
+        const bool more = ctx.proc.presets.leavesSoundsOut();
+        if (more && ! saidMore && ctx.showMessage)
+            ctx.showMessage ("The presets folder holds more than " + juce::String (PresetManager::kMaxUserPresets) + " of your own sounds: the browser lists "
+                             + juce::String (PresetManager::kMaxUserPresets) + " of them and leaves the rest out.");
+        saidMore = more;
     }
 }
 
@@ -1068,18 +1097,27 @@ void PresetBrowser::paint (juce::Graphics& g)
         g.fillRect (x, plot.getBottom() + 2.0f, w, 1.0f);
     }
 
+    // Nothing of the sound is written below here: the three buttons come next. (Only the notes
+    // stopped here. A sound with a lot in it, eight long macro names say, ran on down over the
+    // buttons and off the page.) What does not fit ends in an ellipsis, or is left out.
+    const float notesBottom = (float) saveButton.getY() - 14.0f;
     float y = 202.0f;
     const float valueX = x + 92.0f, valueW = w - 92.0f;
     const auto row = [&] (const juce::String& label, const juce::StringArray& lines, juce::Colour colour)
     {
+        if (y + 18.0f > notesBottom)
+            return;
         drawLabel (g, label, juce::Rectangle<float> (x, y + 2.0f, 90.0f, 14.0f), col::slate);
         g.setColour (colour);
         g.setFont (uiFont (13.0f, Weight::Medium));
         for (const auto& text : lines)
         {
+            const int room = (int) ((notesBottom - y) / 18.0f);        // the lines there is still room for
+            if (room < 1)
+                break;
             juce::GlyphArrangement wrapped;
             wrapped.addJustifiedText (uiFont (13.0f, Weight::Medium), text, valueX, y + 13.0f, valueW, juce::Justification::left);
-            const int numLines = juce::jmax (1, (int) std::ceil ((wrapped.getBoundingBox (0, -1, true).getHeight() - 1.0f) / 18.0f));
+            const int numLines = juce::jmin (room, juce::jmax (1, (int) std::ceil ((wrapped.getBoundingBox (0, -1, true).getHeight() - 1.0f) / 18.0f)));
             g.drawFittedText (text, juce::Rectangle<float> (valueX, y, valueW, 18.0f * (float) numLines).toNearestInt(),
                               juce::Justification::topLeft, numLines, 1.0f);
             y += 18.0f * (float) numLines;
@@ -1114,7 +1152,6 @@ void PresetBrowser::paint (juce::Graphics& g)
     if (macros.isEmpty()) macros.add ("None named");
     row ("Macros", { macros.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 ")) }, col::ink);
 
-    const float notesBottom = (float) saveButton.getY() - 14.0f;
     if (y + 18.0f < notesBottom)
     {
         drawLabel (g, "Notes", juce::Rectangle<float> (x, y + 2.0f, 90.0f, 14.0f), col::slate);
@@ -1283,6 +1320,9 @@ SaveDialog::SaveDialog (UiContext& c) : ctx (c)
     nameBox.setTextToShowWhenEmpty ("Name", col::slate);
     categoryBox.setTextToShowWhenEmpty ("User", col::slate);
     authorBox.setTextToShowWhenEmpty ("Your name", col::slate);
+    nameBox.setTitle ("Name");                          // (for a screen reader: the words beside the boxes are only painted)
+    categoryBox.setTitle ("Category");
+    authorBox.setTitle ("Author");
     lookAndFeelChanged();
 
     categories.filled = false;
@@ -1371,17 +1411,29 @@ void SaveDialog::updateNote()
     const juce::String name = PresetManager::legalName (nameBox.getText());
     const juce::String category = PresetManager::legalName (categoryBox.getText().isEmpty() ? juce::String ("User") : categoryBox.getText());
     const juce::File folder = Library::presetDir().getChildFile (category);
+    const juce::File file = folder.getChildFile (name + PresetManager::fileExtension());
 
     noteIsError = false;
+    bool saves = true;
     if (name.isEmpty())
         note = "Presets are saved in " + tildePath (Library::presetDir());
-    else if (folder.getChildFile (name + PresetManager::fileExtension()).existsAsFile())
+    else if (file.isSymbolicLink())
+    {
+        // A name that is a link. The sound is saved through one that leads to a preset, and not
+        // saved at all over any other. (Of a link to nothing this said "Will be saved as", and of
+        // one to some other file "Saving will replace it": SAVE then refused both.)
+        saves = leadsToPreset (file);
+        note = saves ? "A link to a preset with this name is already there. Saving will replace the preset it leads to."
+                     : "A link with this name is already there, and it does not lead to a Cnoidal preset: the sound cannot be saved under this name.";
+        noteIsError = ! saves;
+    }
+    else if (file.existsAsFile())
         note = "A preset with this name is already there. Saving will replace it.";
     else
-        note = "Will be saved as " + tildePath (folder.getChildFile (name + PresetManager::fileExtension()));
+        note = "Will be saved as " + tildePath (file);
     // a sound in another tuning keeps it (docs/design-preset-tuning.md)
     const juce::String scale = ctx.proc.scaleName(), map = ctx.proc.keyMapName();
-    if (scale.isNotEmpty() || map.isNotEmpty())
+    if (saves && (scale.isNotEmpty() || map.isNotEmpty()))
         note << " It is saved with its tuning: " << (scale.isNotEmpty() ? scale : juce::String ("12 equal steps"))
              << (map.isNotEmpty() ? ", mapped by " + map : juce::String()) << ".";
     repaint();

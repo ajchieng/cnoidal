@@ -40,12 +40,12 @@ namespace
         return folder;
     }
 
-    // A chip that can also be renamed.
+    // A chip that can also be renamed. (Not by a double right-click, which is no click of the chip either.)
     struct MacroChip : ModChip
     {
         using ModChip::ModChip;
         std::function<void()> onDoubleClick;
-        void mouseDoubleClick (const juce::MouseEvent&) override   { if (onDoubleClick) onDoubleClick(); }
+        void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu() && onDoubleClick) onDoubleClick(); }
     };
 
     cno::LfoShape stairs (int count, bool up)
@@ -1149,6 +1149,7 @@ void MacroPanel::beginRename (int macro)
     renaming = macro;
     closing = false;
     editor = std::make_unique<juce::TextEditor>();
+    editor->setTitle ("Macro " + juce::String (macro + 1) + " name");
     editor->setFont (uiFont (11.0f));
     editor->setJustification (juce::Justification::centred);
     editor->setIndents (2, 2);
@@ -1455,8 +1456,13 @@ void TempoBox::paint (juce::Graphics& g)
     drawValue (g, text(), getLocalBounds().toFloat(), col::ink, juce::Justification::centred);
 }
 
+// A right-click, or a Control-click on a Mac, asks for a menu, and TEMPO has none to offer: it is
+// not a press of the box. Dragged, it changed the tempo; twice, it opened the box to type one in.
 void TempoBox::mouseDown (const juce::MouseEvent& e)
 {
+    menuPress = e.mods.isPopupMenu();
+    if (menuPress)
+        return;
     dragStart = ctx.proc.ownTempo.load();
     if (e.mods.isAltDown())                             // as on every fader
         startTextEntry();
@@ -1464,14 +1470,17 @@ void TempoBox::mouseDown (const juce::MouseEvent& e)
 
 void TempoBox::mouseDrag (const juce::MouseEvent& e)
 {
+    if (menuPress)
+        return;
     const float perPixel = e.mods.isShiftDown() ? 0.1f : 0.5f;     // up is faster
     const float moved = (float) -e.getDistanceFromDragStartY() * perPixel;
     set (e.mods.isShiftDown() ? dragStart + moved : dragStart + std::round (moved));
 }
 
-void TempoBox::mouseDoubleClick (const juce::MouseEvent&)
+void TempoBox::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    startTextEntry();
+    if (! e.mods.isPopupMenu())
+        startTextEntry();
 }
 
 void TempoBox::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
@@ -1488,6 +1497,7 @@ void TempoBox::startTextEntry()
 
     closing = false;
     entry = std::make_unique<juce::TextEditor>();
+    entry->setTitle ("Tempo");                          // (for a screen reader, as every text box has one)
     entry->setFont (monoFont (12.0f));
     entry->setJustification (juce::Justification::centred);
     entry->setIndents (2, 2);

@@ -429,6 +429,7 @@ void ParamControl::startTextEntry()
 
     closing = false;
     entry = std::make_unique<juce::TextEditor>();
+    entry->setTitle (toJuce (info.name));               // (for a screen reader: the control's own name)
     entry->setFont (monoFont (12.0f));
     entry->setJustification (juce::Justification::centred);
     entry->setIndents (2, 2);

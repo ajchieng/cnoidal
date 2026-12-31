@@ -7,8 +7,16 @@
 # it leaves, and when it cannot remove something it says so and exits with status 1.
 #
 #   Tests/uninstall-test.sh <uninstaller> <build folder> <scratch folder>
+#
+# The test works in a folder of its own inside the scratch folder (cnoidal-uninstall-test), and
+# that is all it deletes, before and after: whatever else the folder given holds stays. (It used
+# to delete the folder given, whole: the build folder, given by a slip, was gone.)
 set -uo pipefail
-SCRIPT="$1"; BUILD="$2"; WORK="$3"
+SCRIPT="$1"; BUILD="$2"; GIVEN="$3"
+MADE=0; [ -e "$GIVEN" ] || MADE=1
+mkdir -p "$GIVEN" && GIVEN="$(cd "$GIVEN" && pwd)" || { echo "FAIL  the scratch folder $3 could not be made"; exit 1; }
+WORK="$GIVEN/cnoidal-uninstall-test"
+KEPT="$GIVEN/cnoidal-uninstall-test-keeps-this"       # stands for what a folder given by mistake holds
 ROOT="$WORK/root"; FAKE_HOME="/Users/tester"
 FAILURES=0
 check() { if eval "$1"; then echo "ok    $2"; else echo "FAIL  $2"; FAILURES=$((FAILURES + 1)); fi; }
@@ -17,6 +25,7 @@ run() { HOME="$FAKE_HOME" CNOIDAL_UNINSTALL_ROOT="$ROOT" bash "$SCRIPT" "$BUILD"
 . "$BUILD/cnoidal-identity.sh"
 NAME="$CNOIDAL_PRODUCT_NAME"
 chmod -R u+w "$WORK" 2> /dev/null; rm -rf "$WORK"
+: > "$KEPT"
 U="$ROOT$FAKE_HOME"
 mkdir -p "$U/Library/Audio/Plug-Ins/Components/$NAME.component/Contents" "$U/Library/Audio/Plug-Ins/VST3/$NAME.vst3/Contents" \
          "$U/Library/Audio/Plug-Ins/CLAP/$NAME.clap/Contents" "$ROOT/Library/Audio/Plug-Ins/Components/$NAME.component/Contents" \
@@ -47,5 +56,8 @@ check 'grep -q "COULD NOT REMOVE $ROOT/Applications/$NAME.app" "$WORK/out.txt" &
       "it names what it could not remove, says how to, and does not say Done."
 
 chmod -R u+w "$WORK" 2> /dev/null; rm -rf "$WORK"
+check '[ -f "$KEPT" ]' "what the scratch folder held beside the test's own folder is still there"
+rm -f "$KEPT"
+if [ "$MADE" = 1 ]; then rmdir "$GIVEN" 2> /dev/null; fi       # (made by this test, and only if nothing else is in it)
 echo "$FAILURES failed"
 [ "$FAILURES" = 0 ]

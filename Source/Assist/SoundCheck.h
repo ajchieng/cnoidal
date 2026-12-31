@@ -33,9 +33,15 @@ juce::StringArray designProblems (const Patch& patch, const cno::ParamValues& va
 // A name, category or notes that promise what the sound is not, by the preset style guide's rule
 // (docs/preset-style-guide.md, "No promised instruments"): a real instrument (piano, cello, horn,
 // kick) or the categories Keys, Strings and Brass, unless an oscillator plays a factory sample
-// of that instrument; and never a maker's or a model's name (Plugin/NameRules.h). With `before`,
+// of that instrument; and never a maker's or a model's name (Plugin/NameRules.h), nor, in a
+// name, one of the words that only hint at an instrument (refusedNameWords). With `before`,
 // only what differs from it is checked, so that a small change to a sound is not held to account
-// for the name it already had.
-juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& values, const Patch* before = nullptr);
+// for the name it already had: unless, with `valuesBefore`, the name, notes or category it
+// already had were true of the sound before the change and are not any more (its organ sample
+// was switched for a saw). `asked` is what the musician typed, the earlier requests about this
+// sound included: a name they chose themselves ("call it Midnight Piano") is theirs, and is not
+// checked.
+juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& values, const Patch* before = nullptr,
+                                const cno::ParamValues* valuesBefore = nullptr, const juce::String& asked = {});
 
 } // namespace cnoidal::assist

@@ -44,11 +44,14 @@ Session::Session (const PresetManager& p)
 Session::~Session()
 {
     // The thread stops first: until it has, it may still finish a request and ask for the hand-over.
+    // It is waited for however long it takes. Every wait of its own ends when it is told to stop;
+    // and after a limit (it was 30 s) JUCE "kills" a thread that is still running, which on a
+    // starved machine left it reading the factory sounds in a session that was gone.
     cancelled.store (true);
     client->cancel();
     signalThreadShouldExit();
     notify();
-    stopThread (30000);
+    stopThread (-1);
     cancelPendingUpdate();
     server->leave();                        // the last Cnoidal to close takes a model that START began with it
 }
@@ -463,6 +466,8 @@ bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
     std::vector<CatalogEntry> catalog;
     for (const auto& info : factory)
     {
+        if (threadShouldExit())             // (the session is closing: it does not read the other 500 first)
+            return false;
         juce::String error;
         Sound sound;
         if (Sound::fromVar (presets.load (info, error), sound, error) && ! usesSequencers (sound))
@@ -708,7 +713,8 @@ void Session::performAsk (Job& job)
     setStage ("prepare");
     if (! prepareTools (job.factory))
     {
-        add (entry (Entry::Kind::error, "The factory sounds could not be read."));
+        if (! threadShouldExit())           // (closing is not an error, and nobody is left to read it)
+            add (entry (Entry::Kind::error, "The factory sounds could not be read."));
         finish();
         return;
     }

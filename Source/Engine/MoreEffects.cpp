@@ -167,7 +167,10 @@ namespace
 {
     constexpr float kRotSplitHz = 800.0f;
     constexpr float kRotRate[2][2] = { { 0.67f, 5.7f }, { 0.8f, 6.7f } };      // [drum, horn][slow, fast]
-    constexpr float kRotDelayMs[2] = { 2.0f, 1.5f };
+    // (The same for both: the two bands of the split add back flat only when they are read at the
+    // same delay. With the horn at 1.5 ms, half a millisecond ahead of the drum, they cancelled
+    // around the split: 10 dB down at 800 Hz with DEPTH at 0, where the sound should pass as it is.)
+    constexpr float kRotDelayMs[2] = { 2.0f, 2.0f };
     constexpr float kRotSwingMs[2] = { 0.35f, 1.0f };
     constexpr float kRotAm[2]      = { 0.3f, 0.5f };
 }
@@ -693,6 +696,13 @@ void VowelFx::process (float* l, float* r, int n, const float* v, int ramp) noex
 // as the grains reach back over: it records on, frozen or not, until that much has gone in
 // without a pause. (It used to stop at once, and after any reset, the line forgotten, a sound
 // saved with FREEZE on played silence for good.)
+//
+// A line that filled while it was frozen (after a reset: a sound saved with FREEZE on, reopened
+// or bounced) holds the first of the sound, which with a slow attack is the quiet foot of the
+// note, 13 to 33 dB under what the player had frozen. So for a second after it has filled, a
+// sound more than 1 dB louder than anything in it is taken in as well, as the first was, and the
+// second starts again: the line ends up holding the sound as it was when it stopped growing.
+// Frozen by hand while the sound plays, the line is held as it is.
 // ---------------------------------------------------------------------------------------------
 double GrainsFx::timeSeconds (const float* v, double bpm) noexcept
 {
@@ -716,8 +726,8 @@ void GrainsFx::reset() noexcept
     for (auto& g : grains) g.live = false;
     last[0] = last[1] = 0.0f;
     untilNext = 0.0;
-    heard = 0.0f;
-    heardFor = 0;
+    heard = coming = comingPeak = 0.0f;
+    heardFor = rising = 0;
     held = false;
     rng.seed (0x6A41u);
     mix.fresh = true;
@@ -745,6 +755,7 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
     for (int i = 0; i < n; ++i)
     {
         const bool recording = ! freeze || ! held;
+        coming = std::max ({ std::abs (l[i]), std::abs (r[i]), coming * heardFall });
         if (recording)
         {
             float loudest = 0.0f;
@@ -756,7 +767,14 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
             }
             heard = std::max (loudest, heard * heardFall);
             heardFor = heard > 1.0e-4f ? std::min (heardFor + 1, (int) cap) : 0;
+            comingPeak = heardFor > 0 ? std::max (comingPeak, coming) : 0.0f;
             held = heardFor >= needed;
+            rising = freeze && held ? (int) sr : 0;
+        }
+        else if (rising > 0)
+        {
+            if (coming > 1.122f * comingPeak) { held = false; heardFor = 0; comingPeak = 0.0f; }
+            else                              --rising;
         }
 
         untilNext -= 1.0;
@@ -909,6 +927,14 @@ void StutterFx::process (float* l, float* r, int n, const float* v, const FxCont
 // sharp at BRIGHT 0 %, over +100 cents at note 96), and it did not stop the ring at 0 Hz but
 // moved it up: with chord Octave on note 69, the string on note 93 also rang at 40 Hz, as loud
 // as the strings on their notes (a sine there came out 16 dB up; now 16 dB down).
+//
+// Following the keys, every new key retunes the strings while they ring, and a ringing line read
+// at a moving place is left with a mean that is not zero, which the loop then holds for as long
+// as DECAY (at the defaults an offset 6 dB under the sound itself, at DECAY 10 s nearly full
+// scale, and nothing after the rack takes it out). So the strings' sum goes through a high-pass
+// on its way out, outside the loops, where it changes neither their tuning nor how long they
+// ring: two poles at 20 Hz, or an octave under the lowest string where that is lower, so that no
+// string's own note loses more than a quarter of a decibel.
 // ---------------------------------------------------------------------------------------------
 namespace
 {
@@ -957,6 +983,8 @@ void ResonatorFx::reset() noexcept
     for (auto& s : lp) s = 0.0f;
     for (auto& s : low) s[0] = s[1] = 0.0f;
     for (auto& t : tunedFor) std::fill (t, t + 3, 0.0f);
+    for (auto& h : outHigh) h.reset();
+    outHighAt = 0.0f;
     root = -1.0f;
     fresh = true;
     mix.fresh = true;
@@ -999,6 +1027,12 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
         std::copy (readTo, readTo + kStrings, readAt);
         fresh = false;
     }
+    const float outHighWanted = std::min (20.0f, 0.5f * sr / *std::max_element (target, target + kStrings));
+    if (outHighWanted != outHighAt)
+    {
+        for (auto& h : outHigh) h.butterworth (outHighWanted, sr, true);
+        outHighAt = outHighWanted;
+    }
     float* ch[2] = { l, r };
     mix.begin (clamp01 (v[pid::ResoMix]), ramp, n);
 
@@ -1021,7 +1055,7 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
             out[1] += y * gr[k];
         }
         const float m = mix.next();
-        for (int c = 0; c < 2; ++c) ch[c][i] += m * (out[c] - ch[c][i]);
+        for (int c = 0; c < 2; ++c) ch[c][i] += m * ((float) outHigh[c].tick (out[c]) - ch[c][i]);
     }
     mix.end (ramp, n);
 }
@@ -1035,6 +1069,13 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
 // the bins' frequencies), were full of sound. Until there is one, frozen or not, each frame is taken
 // as it comes. (It used to hold the first frame after a reset, mostly silence, or a quiet frame
 // with every bin mistuned: a sound saved with FREEZE on played silence for good.)
+//
+// A frame taken while frozen (after a reset: a sound saved with FREEZE on, reopened or bounced) is
+// the first that was full of sound, which with a slow attack is the quiet foot of the note, 22 to
+// 42 dB under what the player had frozen. So for a second after it was taken, a full frame more
+// than 1 dB louder (both sides together) takes its place, and the second starts again: what is
+// held in the end is the sound as it was when it stopped growing. Frozen by hand while the sound
+// plays, the frame then held stays.
 // ---------------------------------------------------------------------------------------------
 void SpectralFx::prepare (float sampleRate)
 {
@@ -1070,12 +1111,14 @@ void SpectralFx::reset() noexcept
         fresh[c] = true;
         heardFor[c] = 0;
         held[c] = false;
+        rising[c] = 0;
     }
+    heldLevel = 0.0;
     fill = pos = 0;
     mix.fresh = true;
 }
 
-void SpectralFx::frame (int c, const float* v) noexcept
+bool SpectralFx::frame (int c, const float* v, bool louder) noexcept
 {
     // the last kSize inputs, oldest first (the oldest sits where the next one goes)
     for (int k = 0; k < kSize; ++k)
@@ -1110,8 +1153,10 @@ void SpectralFx::frame (int c, const float* v) noexcept
         hop += (double) x * (double) x;
     }
     heardFor[c] = hop > 1.0e-9 * kHop ? std::min (heardFor[c] + 1, 64) : 0;
+    const bool full = heardFor[c] > kSize / kHop;
+    bool taken = false;
 
-    if (! freeze || ! held[c])
+    if (! freeze || ! held[c] || (louder && full))
     {
         const bool asItComes = fresh[c] || freeze;      // (frozen and waiting: each frame whole, not blurred into silence)
         for (int k = 0; k < kBins; ++k)
@@ -1120,7 +1165,8 @@ void SpectralFx::frame (int c, const float* v) noexcept
             m = asItComes ? newMag[(size_t) k] : newMag[(size_t) k] + blur * (m - newMag[(size_t) k]);
             freq[c][(size_t) k] = newFreq[(size_t) k];
         }
-        held[c] = heardFor[c] > kSize / kHop;
+        held[c] = full;
+        taken = freeze && full;
     }
 
     const bool keepPhase = ! moved && ! freeze;
@@ -1154,6 +1200,7 @@ void SpectralFx::frame (int c, const float* v) noexcept
     for (int k = 0; k < kSize; ++k)
         out[c][(size_t) ((pos + k) & (kSize - 1))] += spec[(size_t) k].real() * window[(size_t) k] * scale;
     fresh[c] = false;
+    return taken;
 }
 
 void SpectralFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
@@ -1173,8 +1220,27 @@ void SpectralFx::process (float* l, float* r, int n, const float* v, int ramp) n
         if (++fill >= kHop)
         {
             fill = 0;
-            frame (0, v);
-            frame (1, v);
+            // Frozen, with no frame held yet or one taken within the last second: how loud the two
+            // windows are now, and whether that is more than 1 dB over the frame held (see above).
+            const bool freeze = v[pid::SpecFreeze] > 0.5f;
+            double level = 0.0;
+            if (freeze && (rising[0] > 0 || rising[1] > 0 || ! held[0] || ! held[1]))
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < kSize; ++k)                 // (through the window, as the frame takes them)
+                    {
+                        const double x = (double) in[c][(size_t) ((pos + k) & (kSize - 1))] * (double) window[(size_t) k];
+                        level += x * x;
+                    }
+            const bool louder = level > 1.2589 * heldLevel;
+            bool taken = false;
+            for (int c = 0; c < 2; ++c)
+            {
+                const bool took = frame (c, v, louder && rising[c] > 0);
+                if (! freeze)            rising[c] = 0;
+                else if (took)           { rising[c] = (int) (sr / (float) kHop); taken = true; }
+                else if (rising[c] > 0)  --rising[c];
+            }
+            if (taken) heldLevel = level;
         }
         float dry, wet;
         blend (mix.next(), dry, wet);

@@ -40,6 +40,12 @@ inline bool isPlainFile (const juce::File& file)
 // text, and the link was gone.) The temporary file is made beside that file, so the last step is a
 // rename within its folder. A chain of more than eight links is not followed to its end, and not
 // written.
+//
+// Only to a plain file that is there already, though: a link to nothing, or to anything else, is
+// not written through. (Every link was. A link is something another person can put in a folder,
+// in a pack of presets say, and saving over one that pointed to no file made that file, wherever
+// the link said.) Whether the file there is of the kind being written is for the caller to look
+// at first, where it matters: see PresetManager::save.
 inline bool replaceFileSafely (const juce::File& target, const void* data, size_t size)
 {
     juce::File file = target;
@@ -49,6 +55,8 @@ inline bool replaceFileSafely (const juce::File& target, const void* data, size_
             return false;
         file = file.getLinkedTarget();
     }
+    if (target.isSymbolicLink() && ! isPlainFile (file))
+        return false;
 
     juce::TemporaryFile temp (file, juce::TemporaryFile::useHiddenFile);
     {

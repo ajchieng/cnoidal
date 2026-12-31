@@ -182,6 +182,22 @@ void MultiFilter::process (float* l, float* r, int n, const Settings& s, int ram
     if (n <= 0)
         return;
 
+    // TYPE changed again while the last change still fades: the new type waits until that fade
+    // has ended, to the sample (5 ms at most), and the filter plays on as it is until then. (The
+    // one fading slot was given to the further change at once: the type that was fading out stopped
+    // within a sample, and the one part-way in began to fade out from full level, a step up to
+    // 15 dB over either type held when TYPE was swept across several.)
+    if (s.type != lastType && fadeLeft > 0 && ! fresh && lastType >= 0)
+    {
+        const int span = rampSamples > n ? rampSamples : n, first = std::min (n, fadeLeft);
+        Settings held = s;
+        held.type = lastType;
+        process (l, r, first, held, span);
+        if (first < n)
+            process (l + first, r + first, n - first, s, span - first);
+        return;
+    }
+
     Coefs cur;
     computeCoefs (s, cur);
     if (s.type != lastType)

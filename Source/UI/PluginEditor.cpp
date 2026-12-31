@@ -192,7 +192,10 @@ public:
         browser.setVisible (open);
         header.setBrowserOpen (open);
         if (open)
+        {
             browser.toFront (true);
+            toast.toFront (false);                      // (a message the browser shows as it opens stays in front of it)
+        }
         numberPlayRow();
     }
 

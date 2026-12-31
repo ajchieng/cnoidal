@@ -36,6 +36,7 @@ bool predatesPlan (const juce::String& name);
 // "Name: check: reason", where check is one of novelty, body, moving, twice, fizz, mono, bare.
 // A sound's brief may call it a deliberate pure role, or name a behaviour the measures cannot hear.
 juce::String allowance (const juce::String& name, const juce::String& check);
+void allowForTests (const juce::String& line);          // as if the file held this line too (quality-check)
 
 // ---- solid ------------------------------------------------------------------------------------
 struct SolidLimits
@@ -65,8 +66,9 @@ struct LongNote
 
     // polish
     double body = 0.0;                  // dB: 100-500 Hz against 40 Hz-16 kHz
-    double centreMove = 0.0;            // octaves: the spectral centre over the last half second against the first
-    double centreStart = 0.0, centreEnd = 0.0;   // Hz
+    double centreMove = 0.0;            // octaves: the spectral centre over the last half second it sounds for against the
+    double centreStart = 0.0, centreEnd = 0.0;   // first (Hz); a note that dies sooner: its second half against its first
+    int soundingFrames = 0;             // the frames (85 ms, one every 43) it is within 30 dB of its loudest in, in the hold
     double fizz = 0.0;                  // dB: the 3-8 kHz bands' mean level against the 0.5-2 kHz bands'
     double monoLoss = 0.0;              // dB: what the mono sum loses against the stereo
     double lowSide = -120.0;            // dB: side against mid below 200 Hz (-120: nothing there to judge)

@@ -190,6 +190,20 @@ juce::String TableDraft::writeWav (const juce::File& file) const
 
     if (! file.getParentDirectory().createDirectory().wasOk())
         return "Could not create the folder " + file.getParentDirectory().getFullPathName();
+    // (a link is written through only to a WAV file that is there already: see replaceFileSafely)
+    if (file.isSymbolicLink())
+    {
+        bool wav = false;
+        if (isPlainFile (file))                         // (looked at first: a pipe is not even opened)
+        {
+            char start[12] {};
+            juce::FileInputStream in (file);
+            wav = in.openedOk() && in.read (start, 12) == 12
+               && std::memcmp (start, "RIFF", 4) == 0 && std::memcmp (start + 8, "WAVE", 4) == 0;
+        }
+        if (! wav)
+            return file.getFileName() + " is a link to something that is not a WAV file, so the wavetable was not saved over it";
+    }
     if (! replaceFileSafely (file, out.getData(), out.getDataSize()))
         return "Could not write " + file.getFileName();
     return {};
