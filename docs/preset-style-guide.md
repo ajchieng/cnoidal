@@ -37,8 +37,10 @@ that can be checked are checked: `CnoidalTool presets` refuses to write a bank t
 - **CPU.** No heavier than the heaviest sound of the first bank, Granular Voices, at QUALITY 2x.
   `check` fails a pack sound that takes more than half again as much of a core as Granular
   Voices takes in the same run.
-- **Level.** Automatic: `presets` sets each sound's master volume by playing it. Never set it by
-  hand.
+- **Level.** Automatic: `presets` sets each sound's master volume by playing it the way its
+  category is played. Never set it by hand. An FX or Cinematic sound meant to be played as a
+  chord says so in its notes and is marked `.playedAsChord()`, so it is levelled on a chord, not
+  one note; the bank refuses one whose notes speak of a chord unless it is marked.
 
 ## A pack, from brief to bank
 
@@ -79,6 +81,7 @@ One pack of about 50 sounds at a time, one session each.
 | Keys, Pluck, Bells, Chords, Templates | four chords |
 | Arp, Sequence | one chord held for four seconds |
 | Drums | four hits, from soft to hard |
-| FX, Cinematic | one long note |
+| FX, Cinematic | one long note, or a long chord for a sound marked `.playedAsChord()` |
 
-A sound with a mod wheel route then holds a last note or chord while the wheel goes from 0 to full.
+A sound with a mod wheel route then holds a last note or chord, as it was played, while the wheel
+goes from 0 to full.

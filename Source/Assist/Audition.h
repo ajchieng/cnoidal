@@ -91,8 +91,9 @@ struct Audition { float peak = 0.0f, rms = 0.0f, loud = 0.0f; double load = 0.0;
 // keys away from the last, which covers sounds whose level moves slowly or changes across the
 // keyboard. `held` (seconds) holds the notes longer than the category's usual phrase, for a sound
 // that is known to take that long to reach its level; 0 is the phrase the factory bank is
-// levelled with.
-Audition audition (Player& player, const juce::String& category, double held = 0.0);
+// levelled with. `asChord` plays a sound of a category played one note at a time (FX, Cinematic)
+// as a four-note chord, for a sound meant to be played as one.
+Audition audition (Player& player, const juce::String& category, double held = 0.0, bool asChord = false);
 
 // What one held note of the sound now loaded measures as: how fast it speaks, whether it holds or
 // dies away under the key, how long it rings, its balance and offset, how bright it is and whether

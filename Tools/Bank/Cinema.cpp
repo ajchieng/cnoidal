@@ -217,6 +217,7 @@ void addCinema (Bank& b)
         .tags ({ "cinematic", "dark", "deep", "noisy", "organic", "sample", "velocity", "mod-wheel" });
 
     b.add ("Cinematic", "Rising Choir", "A choir rising to a climax: the aah and ooh choirs swell in over four seconds while a filter opens and an octave above joins in, so a held chord builds by itself. Hard notes start it further open; aftertouch pushes it to the top sooner; the mod wheel adds the octave. M1 octave, M2 swell, M3 tone, M4 hall.")
+        .playedAsChord()
         .sample (A, "Choir Aah", 0.85f)
         .sample (B, "Choir Ooh", 0.6f)
         .sample (C, "Choir Aah", 0.0f).tune (C, 1)
@@ -274,6 +275,7 @@ void addCinema (Bank& b)
         .tags ({ "cinematic", "eerie", "aggressive", "metallic", "detuned", "unison", "wavetable", "velocity", "mod-wheel" });
 
     b.add ("Cinematic", "Slow Motion", "Time slowing down: a bright chord that sinks a full octave over three seconds as a slow flanger smears it into a vast reverb, as if the scene were dropping into slow motion. Hard notes start brighter; the mod wheel slows the fall. M1 smear, M2 depth, M3 tone, M4 space.")
+        .playedAsChord()
         .wave (A, "Saw", 0.0f).unison (A, 4, 0.15f, 0.7f, 0.9f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, 1)
         .env (1, 0.0f, 3.0f, 0.0f, 1.0f).envShape (1, 0.0f, 0.3f, 0.0f)

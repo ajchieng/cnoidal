@@ -64,6 +64,10 @@ struct Sound
         p.patch.author = "Cnoidal";
     }
 
+    // An FX or Cinematic sound meant to be played as a chord, as its notes say: levelled and
+    // auditioned on a chord instead of one note (FactoryPreset::playedAsChord).
+    Sound& playedAsChord()                      { p.playedAsChord = true; return *this; }
+
     // ---- any parameter -------------------------------------------------------------------
     Sound& set (int id, float v)
     {

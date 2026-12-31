@@ -144,6 +144,25 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
     return problems;
 }
 
+// FX and Cinematic sounds are levelled on one note. One whose notes call it a chord is played as
+// one, and has to say so with playedAsChord(), or it comes out several dB over the bank's level
+// when it is played the way its notes say; and only such a sound may say so.
+juce::String chordRuleProblem (const FactoryPreset& p)
+{
+    const juce::String& c = p.patch.category;
+    const bool oneNote = c == "FX" || c == "Cinematic";
+    juce::StringArray words;
+    words.addTokens (p.patch.notes.toLowerCase(), " \t\n,.;:!?()[]\"'/-", {});
+    const bool saysChord = words.contains ("chord") || words.contains ("chords");
+    if (p.playedAsChord && ! oneNote)
+        return "playedAsChord() is for FX and Cinematic sounds; " + c + " is played as its category is";
+    if (p.playedAsChord && ! saysChord)
+        return "it is levelled as a chord, but its notes do not say to play a chord";
+    if (oneNote && saysChord && ! p.playedAsChord)
+        return "its notes say to play a chord, but it is levelled on one note: add playedAsChord(), or say it is played one note at a time";
+    return {};
+}
+
 // Checks that apply to every sound in the bank, so a slip in one preset cannot ship. The shared
 // rules are those the text-to-sound prototype keeps too (Source/Assist/SoundCheck.h); a sound in a
 // pack is also held to factoryRuleProblems.
@@ -151,6 +170,8 @@ static void validate (const bank::Sound& sound)
 {
     auto problems = assist::bankRuleProblems (sound.p.patch, sound.p.values);
     problems.addArray (factoryRuleProblems (sound.p.patch, sound.p.values));
+    if (const juce::String chord = chordRuleProblem (sound.p); chord.isNotEmpty())
+        problems.add (chord);
     if (! problems.isEmpty())
         bank::fail (sound.p.patch.name, problems[0]);
 }
