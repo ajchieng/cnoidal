@@ -6,6 +6,7 @@
 //                                 --ask puts a prepared conversation or model state on the ASK page; no model is asked
 //                                 nothing is shown on screen while it works; --window uses a real window instead
 //   CnoidalTool render   <preset name | file.cnopreset> <out.wav> [--seconds 4] [--note 60] [--chord]
+//                        [--chords "48,55,58,62;46,53,57,60" [--hold 2.5] [--gap 0.1] [--tail 3] [--velocity 0.8]]
 //   CnoidalTool presets  <output folder> [--replace] [--pack <name>] [--jobs <n>] [--bank <file>]
 //                                                 write the factory bank's review files and the packed bank (built beside
 //                                                 them, swapped in when all of it succeeded); a folder with presets the
@@ -690,14 +691,37 @@ int render (const juce::StringArray& args)
     const int note = option (args, "--note", "60").getIntValue();
     const bool chord = args.contains ("--chord");
     std::vector<float> l, r;
+    const auto blocks = [] (double s) { return (int) (s * kRate / kBlock); };
 
-    host.run (8);
-    host.noteOn (note);
-    if (chord) { host.noteOn (note + 4); host.noteOn (note + 7); host.noteOn (note + 12); }
-    host.run ((int) (seconds * 0.6 * kRate / kBlock), &l, &r);
-    host.noteOff (note);
-    if (chord) { host.noteOff (note + 4); host.noteOff (note + 7); host.noteOff (note + 12); }
-    host.run ((int) (seconds * 0.4 * kRate / kBlock), &l, &r);
+    // --chords "48,55,58,62;46,53,57,60" plays each chord in turn (MIDI notes) for --hold seconds,
+    // --gap seconds apart, at --velocity, then lets it ring for --tail seconds.
+    if (const juce::String chords = option (args, "--chords"); chords.isNotEmpty())
+    {
+        const double hold = option (args, "--hold", "2.5").getDoubleValue();
+        const double gap = option (args, "--gap", "0.1").getDoubleValue();
+        const double tail = option (args, "--tail", "3").getDoubleValue();
+        const float velocity = (float) option (args, "--velocity", "0.8").getDoubleValue();
+        host.run (8);
+        for (const auto& c : juce::StringArray::fromTokens (chords, ";", ""))
+        {
+            const auto notes = juce::StringArray::fromTokens (c, ",", "");
+            for (const auto& n : notes) host.noteOn (n.trim().getIntValue(), velocity);
+            host.run (blocks (hold), &l, &r);
+            for (const auto& n : notes) host.noteOff (n.trim().getIntValue());
+            host.run (blocks (gap), &l, &r);
+        }
+        host.run (blocks (tail), &l, &r);
+    }
+    else
+    {
+        host.run (8);
+        host.noteOn (note);
+        if (chord) { host.noteOn (note + 4); host.noteOn (note + 7); host.noteOn (note + 12); }
+        host.run ((int) (seconds * 0.6 * kRate / kBlock), &l, &r);
+        host.noteOff (note);
+        if (chord) { host.noteOff (note + 4); host.noteOff (note + 7); host.noteOff (note + 12); }
+        host.run ((int) (seconds * 0.4 * kRate / kBlock), &l, &r);
+    }
 
     const Level level = measure (l, r);
     const bool ok = writeWav (juce::File::getCurrentWorkingDirectory().getChildFile (args[2]), l, r);
