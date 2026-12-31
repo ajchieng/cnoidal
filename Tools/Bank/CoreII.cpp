@@ -210,7 +210,7 @@ void addCoreII (Bank& b)
         .tags ({ "organic", "warm", "hollow", "cinematic", "wavetable", "aftertouch", "mod-wheel", "velocity", "glide", "mono" });
 
     b.add ("Lead", "Soliton Lead", "A bright, singing lead from a leaning cnoidal wave, softly synced, for melodies and hooks that cut through a mix. The mod wheel sweeps the sync up for a vocal edge, bending the pitch moves it too, and hard notes start brighter. M1 sync, M2 lean, M3 the octave below, M4 echo.")
-        .wave (A, "Cnoidal Lean", 0.5f).unison (A, 2, 0.1f, 0.6f, 0.5f)
+        .wave (A, "Cnoidal Lean", 0.5f).unison (A, 2, 0.1f, 0.7f, 0.5f)
         .warp (A, WarpMode::SyncSmooth, 0.1f)
         .wave (B, "Cnoidal", 0.3f, 0.35f).tune (B, -1)
         .mod (M::ModWheel, warpOf (A), 0.5f)
