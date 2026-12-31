@@ -11,35 +11,35 @@
 # 31 December 2026. Keep the file fixed.
 
 # Basses
-long 808 with a little saturation | attack<30 held>-8
-> longer slides between notes
-> more distortion | on:dist_on
-sub for an afrobeats track, round and bouncy | tuned
-> shorter
-growling distorted bass for rage | on:dist_on
-> less fizzy | darker
-deep clean sub, no distortion at all | off:dist_on tuned
-> add punch to the start
+short punchy sub for a bouncy trap beat, gone as soon as the note ends | attack<30 tail<0.3 tuned
+> more saturation so it comes through on laptop speakers
+> slide into each note
+warm round bass for a slow neo soul groove | tuned
+> brighter, with a bit more pluck at the start | brighter
+buzzy distorted bass for a hyperpop beat | on:dist_on
+> even more distortion
+soft round sub for a plugg beat | attack<30 tuned
+> let it ring out after i let go | longer
 
 # Pads and chords
-soft dry pad with no reverb, for vocals to sit on | held>-8 off:reverb_on
-> a little more air on top | brighter
-glassy pad for a pluggnb intro | held>-8
-> more shimmer
-> darker | darker
-r&b chords with a slow wobble like an old record
-> more wobble
-dark minor chords for a drill beat
-> shorter, more of a stab | held<-12
-lofi chords with a soft tape wobble
-> less wobble
-> brighter | brighter
-pad like the one in saba's busy / sirens | held>-8
+pad that breathes in and out slowly behind a rap verse | held>-8
+> less movement, steadier
+hazy pad with tape hiss for a cloud rap beat | held>-8
+> less hiss
+> wider
+major seventh chords for a sunny r&b song
+> softer attack
+minor chords with a slow filter sweep for a trap intro
+> faster sweep
+bright plucky chords for an afrobeats track | attack<30
+> add a delay | on:delay_on
+> take the edge off the top end | darker
+muffled underwater pad like a 40 production for drake | held>-8
 
 # Leads, plucks and bells
-airy lead for a melodic rap hook | attack<80 tuned
-> bend into the notes more
-> add vibrato
+detuned lead that sounds slightly drunk, for a southern rap beat
+> less detuned
+> add some delay | on:delay_on
 bright plucky lead for jersey club | attack<20
 > more reverb | longer
 dark bell pluck with a long tail | attack<20
