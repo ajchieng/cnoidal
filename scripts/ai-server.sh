@@ -155,6 +155,10 @@ case "${1:-}" in
         rm -f "$PIDFILE" "$LOG" "$KEYFILE"
         head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$KEYFILE"
         echo >> "$KEYFILE"
+        # The log is made here, closed to everybody else, before the server starts: the server's own
+        # "> $LOG" below is opened by the forked child, which on a busy machine can run after the
+        # process file is written, so that for a moment a running server had no log.
+        : > "$LOG"
 
         # One request at a time, thinking switched off (the reply's own "plan" is where the model
         # reasons), and the sampling the model's makers suggest for answers without thinking.

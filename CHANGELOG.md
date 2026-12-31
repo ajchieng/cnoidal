@@ -652,6 +652,8 @@ Before release.
 - Development: the processor test writes the files it imports in a temporary folder of its own,
   so copies running at the same time (ctest in another build folder or checkout) no longer
   overwrite or delete each other's files.
+- `scripts/ai-server.sh` makes the server's log before it writes the process file, so a running
+  server never shows without its log. (The processor test found one so on a busy CI runner.)
 
 ## 1.1.0
 
