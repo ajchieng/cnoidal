@@ -17,7 +17,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 9.0,
+    "master_volume": 9.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

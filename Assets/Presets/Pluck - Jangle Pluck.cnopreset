@@ -160,7 +160,7 @@
     "oscA_xmod": 0.0,
     "oscA_uni_voices": 2,
     "oscA_uni_detune": 0.06,
-    "oscA_uni_blend": 0.6,
+    "oscA_uni_blend": 0.7,
     "oscA_uni_width": 0.7,
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
