@@ -182,7 +182,7 @@ void RotaryFx::reset() noexcept
     for (auto& d : line) d.forget();
     phase[0] = 0.0; phase[1] = 0.25;
     fresh = true;
-    mix.fresh = drive.fresh = true;
+    mix.fresh = drive.fresh = depth.fresh = true;
 }
 
 void RotaryFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
@@ -196,19 +196,20 @@ void RotaryFx::process (float* l, float* r, int n, const float* v, int ramp) noe
 
     const float balance = clamp01 (v[pid::RotBalance]);
     const float bandGain[2] = { std::min (1.0f, 2.0f * (1.0f - balance)), std::min (1.0f, 2.0f * balance) };
-    const float depth = clamp01 (v[pid::RotDepth]);
     float base[2], swing[2];
     for (int b = 0; b < 2; ++b)
     {
         base[b] = kRotDelayMs[b] * 0.001f * sr;
-        swing[b] = depth * kRotSwingMs[b] * 0.001f * sr;
+        swing[b] = kRotSwingMs[b] * 0.001f * sr;
     }
     mix.begin (clamp01 (v[pid::RotMix]), ramp, n);
     drive.begin (clamp01 (v[pid::RotDrive]), ramp, n);
+    depth.begin (clamp01 (v[pid::RotDepth]), ramp, n);      // (glided: it moves where the rotors are heard from)
 
     for (int i = 0; i < n; ++i)
     {
         const float dv = drive.next(), dg = 1.0f + 6.0f * dv;
+        const float dp = depth.next();
         float x = 0.5f * (l[i] + r[i]);
         x += dv * (fastTanh (x * dg) / std::sqrt (dg) - x);           // (clean with no drive)
 
@@ -223,8 +224,8 @@ void RotaryFx::process (float* l, float* r, int n, const float* v, int ramp) noe
                 const float p = wrap01 ((float) phase[b] + 0.25f * (float) mic);
                 const float toward = sin01 (p);                       // the rotor's speed toward the mic
                 const float facing = sin01 (wrap01 (p + 0.25f));      // how squarely it points at it
-                const float d = std::max (2.0f, base[b] - swing[b] * toward);
-                out[mic] += line[b].readCubic (d) * bandGain[b] * (1.0f - depth * kRotAm[b] * (0.5f - 0.5f * facing));
+                const float d = std::max (2.0f, base[b] - dp * swing[b] * toward);
+                out[mic] += line[b].readCubic (d) * bandGain[b] * (1.0f - dp * kRotAm[b] * (0.5f - 0.5f * facing));
             }
             phase[b] += (double) speed[b] / (double) sr;
             if (phase[b] >= 1.0) phase[b] -= 1.0;
@@ -235,7 +236,7 @@ void RotaryFx::process (float* l, float* r, int n, const float* v, int ramp) noe
         l[i] = l[i] * dry + out[0] * wet;
         r[i] = r[i] * dry + out[1] * wet;
     }
-    mix.end (ramp, n); drive.end (ramp, n);
+    mix.end (ramp, n); drive.end (ramp, n); depth.end (ramp, n);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -270,7 +271,7 @@ void TapeFx::reset() noexcept
     wowLeft = 0;
     wowPhase = flutterPhase = 0.0;
     rng.seed (0x7A9E5u);
-    sat.fresh = mix.fresh = true;
+    sat.fresh = mix.fresh = wowDepth.fresh = flutterDepth.fresh = true;
 }
 
 void TapeFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
@@ -299,8 +300,9 @@ void TapeFx::process (float* l, float* r, int n, const float* v, int ramp) noexc
     const float age = clamp01 (v[pid::TapeAge]);
     const float lossCoef = onePoleCoef (18000.0f * std::pow (0.14f, age), sr);
     for (auto& b : bump) b.setPeak (90.0f, 1.0f, 4.0f * age, sr);
-    const float wowDepth = clamp01 (v[pid::TapeWow]) * kTapeWowMs * 0.001f * sr;
-    const float flutterDepth = clamp01 (v[pid::TapeFlutter]) * kTapeFlutterMs * 0.001f * sr;
+    // (glided: they move where the tape is read)
+    wowDepth.begin (clamp01 (v[pid::TapeWow]) * kTapeWowMs * 0.001f * sr, ramp, n);
+    flutterDepth.begin (clamp01 (v[pid::TapeFlutter]) * kTapeFlutterMs * 0.001f * sr, ramp, n);
     const float base = kTapeDelayMs * 0.001f * sr;
     const float hiss = clamp01 (v[pid::TapeHiss]);
     const float hissGain = hiss * hiss * 0.03f;
@@ -317,7 +319,7 @@ void TapeFx::process (float* l, float* r, int n, const float* v, int ramp) noexc
         const float flutter = sin01 ((float) flutterPhase);
         wowPhase += 0.5 / (double) sr;          if (wowPhase >= 1.0) wowPhase -= 1.0;
         flutterPhase += 7.0 / (double) sr;      if (flutterPhase >= 1.0) flutterPhase -= 1.0;
-        const float d = std::max (2.0f, base + wowDepth * wow + flutterDepth * flutter);
+        const float d = std::max (2.0f, base + wowDepth.next() * wow + flutterDepth.next() * flutter);
 
         env = std::max (std::max (std::abs (dryBuf[0][i]), std::abs (dryBuf[1][i])), env * envFall);
         const float hissNow = hissGain * clamp01 (env * 8.0f);
@@ -337,7 +339,7 @@ void TapeFx::process (float* l, float* r, int n, const float* v, int ramp) noexc
             ch[c][i] = dryBuf[c][i] * dry + y * wet;
         }
     }
-    mix.end (ramp, n);
+    mix.end (ramp, n); wowDepth.end (ramp, n); flutterDepth.end (ramp, n);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -679,6 +681,15 @@ void VowelFx::process (float* l, float* r, int n, const float* v, int ramp) noex
 // Feedback (90 %) of the last one, and the sound always dies away. (The sum used to be fed back
 // as it is heard: DENSITY 60 and SIZE 500 ms gave a loop gain near 3, and FEEDBACK 50 % a drone
 // that never stopped.)
+//
+// Each grain keeps the share of the overlap it was born into for its whole life. (Worked out
+// afresh for every grain from the setting of the moment, SIZE turned down raised the share at
+// once while the long grains already playing went on, 10 to 12 dB louder for some 300 ms.)
+//
+// Freeze holds what the line has taken in, so it waits until the line holds as much of the sound
+// as the grains reach back over: it records on, frozen or not, until that much has gone in
+// without a pause. (It used to stop at once, and after any reset, the line forgotten, a sound
+// saved with FREEZE on played silence for good.)
 // ---------------------------------------------------------------------------------------------
 double GrainsFx::timeSeconds (const float* v, double bpm) noexcept
 {
@@ -702,6 +713,9 @@ void GrainsFx::reset() noexcept
     for (auto& g : grains) g.live = false;
     last[0] = last[1] = 0.0f;
     untilNext = 0.0;
+    heard = 0.0f;
+    heardFor = 0;
+    held = false;
     rng.seed (0x6A41u);
     mix.fresh = true;
 }
@@ -719,13 +733,28 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
     const float norm = 1.0f / std::sqrt (std::max (1.0f, overlap * 0.5f));
     const double cap = (double) line[0].capacity() - 4.0;
     const double gap = (double) sr / (double) density;
+    // (frozen, a grain reads from where it starts towards the newest sample)
+    const int needed = (int) std::min (std::max ((double) back, (double) length * step) + 2.0, cap);
+    const float heardFall = timeCoef (0.05f, sr);
     float* ch[2] = { l, r };
     mix.begin (clamp01 (v[pid::GrainMix]), ramp, n);
 
     for (int i = 0; i < n; ++i)
     {
-        if (! freeze)
-            for (int c = 0; c < 2; ++c) line[c].write (ch[c][i] + fb * fastTanh (last[c]));
+        const bool recording = ! freeze || ! held;
+        if (recording)
+        {
+            float loudest = 0.0f;
+            for (int c = 0; c < 2; ++c)
+            {
+                const float w = ch[c][i] + fb * fastTanh (last[c]);
+                line[c].write (w);
+                loudest = std::max (loudest, std::abs (w));
+            }
+            heard = std::max (loudest, heard * heardFall);
+            heardFor = heard > 1.0e-4f ? std::min (heardFor + 1, (int) cap) : 0;
+            held = heardFor >= needed;
+        }
 
         untilNext -= 1.0;
         if (untilNext <= 0.0)
@@ -736,10 +765,11 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
                 if (g.live) continue;
                 const double start = (double) back * (1.0 - 0.9 * (double) (spray * rng.uni()));
                 // the grain must not run past the newest sample (pitched up) or the oldest (down)
-                const double reach = (double) length * (step - (freeze ? 0.0 : 1.0));
+                const double reach = (double) length * (step - (recording ? 1.0 : 0.0));
                 g.back = clamp ((float) start, (float) std::max (2.0, reach + 2.0), (float) std::max (2.0, cap + std::min (0.0, reach)));
                 g.age = 0;
                 g.length = length;
+                g.norm = norm;
                 panGains (spray * rng.bi(), g.gl, g.gr);
                 g.gl *= 0.70710678f; g.gr *= 0.70710678f;
                 g.live = true;
@@ -754,11 +784,11 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
             const float s = sin01 (0.5f * (float) g.age / (float) g.length);       // sin (pi t)
             const float w = s * s;
             const float d = (float) clamp ((float) g.back, 2.0f, (float) cap);
-            out[0] += line[0].readCubic (d) * w * g.gl;
-            out[1] += line[1].readCubic (d) * w * g.gr;
-            weight[0] += w * g.gl;
-            weight[1] += w * g.gr;
-            g.back += (freeze ? 0.0 : 1.0) - step;
+            out[0] += line[0].readCubic (d) * w * g.gl * g.norm;
+            out[1] += line[1].readCubic (d) * w * g.gr * g.norm;
+            weight[0] += w * g.gl * g.norm;
+            weight[1] += w * g.gr * g.norm;
+            g.back += (recording ? 1.0 : 0.0) - step;
             if (++g.age >= g.length) g.live = false;
         }
 
@@ -766,9 +796,10 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
         blend (mix.next(), dry, wet);
         for (int c = 0; c < 2; ++c)
         {
-            // fed back: the sum as heard, or the grains' average where that is quieter (see above)
-            last[c] = out[c] * (weight[c] * norm > 1.0f ? 1.0f / weight[c] : norm);
-            ch[c][i] = ch[c][i] * dry + out[c] * norm * wet;
+            // fed back: the sum as heard, or the grains' average where that is quieter (see above;
+            // both already carry each grain's share)
+            last[c] = out[c] * (weight[c] > 1.0f ? 1.0f / weight[c] : 1.0f);
+            ch[c][i] = ch[c][i] * dry + out[c] * wet;
         }
     }
     mix.end (ramp, n);
@@ -996,6 +1027,11 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
 // Spectral - each frame's magnitudes are blurred into the last (or held: Freeze), tilted about
 // 1 kHz, and moved up or down (each bin to its new place, its phase running at its new speed).
 // Unmoved and unfrozen, each bin keeps the phase it came with, so a frame comes back as it went.
+//
+// Freeze holds a frame worth holding: one whose window, and the one before it (whose phases give
+// the bins' frequencies), were full of sound. Until there is one, frozen or not, each frame is taken
+// as it comes. (It used to hold the first frame after a reset, mostly silence, or a quiet frame
+// with every bin mistuned: a sound saved with FREEZE on played silence for good.)
 // ---------------------------------------------------------------------------------------------
 void SpectralFx::prepare (float sampleRate)
 {
@@ -1024,7 +1060,13 @@ void SpectralFx::reset() noexcept
         std::fill (in[c].begin(), in[c].end(), 0.0f);
         std::fill (out[c].begin(), out[c].end(), 0.0f);
         std::fill (mag[c].begin(), mag[c].end(), 0.0f);
+        // (and the phases: after a reset the same input must come out the same, SHIFT or FREEZE on)
+        std::fill (freq[c].begin(), freq[c].end(), 0.0f);
+        std::fill (lastPhase[c].begin(), lastPhase[c].end(), 0.0f);
+        std::fill (synthPhase[c].begin(), synthPhase[c].end(), 0.0f);
         fresh[c] = true;
+        heardFor[c] = 0;
+        held[c] = false;
     }
     fill = pos = 0;
     mix.fresh = true;
@@ -1057,14 +1099,25 @@ void SpectralFx::frame (int c, const float* v) noexcept
         newFreq[(size_t) k] = expect * (float) k + dev;
     }
 
-    if (! freeze || fresh[c])
+    // whether the newest hop held anything, and so whether the window, and the one before, are full of it
+    double hop = 0.0;
+    for (int k = 0; k < kHop; ++k)
     {
+        const float x = in[c][(size_t) ((pos - kHop + k) & (kSize - 1))];
+        hop += (double) x * (double) x;
+    }
+    heardFor[c] = hop > 1.0e-9 * kHop ? std::min (heardFor[c] + 1, 64) : 0;
+
+    if (! freeze || ! held[c])
+    {
+        const bool asItComes = fresh[c] || freeze;      // (frozen and waiting: each frame whole, not blurred into silence)
         for (int k = 0; k < kBins; ++k)
         {
             float& m = mag[c][(size_t) k];
-            m = fresh[c] ? newMag[(size_t) k] : newMag[(size_t) k] + blur * (m - newMag[(size_t) k]);
+            m = asItComes ? newMag[(size_t) k] : newMag[(size_t) k] + blur * (m - newMag[(size_t) k]);
             freq[c][(size_t) k] = newFreq[(size_t) k];
         }
+        held[c] = heardFor[c] > kSize / kHop;
     }
 
     const bool keepPhase = ! moved && ! freeze;

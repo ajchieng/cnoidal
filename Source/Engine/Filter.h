@@ -53,16 +53,29 @@ private:
     {
         float g = 0.1f, k = 1.0f, driveGain = 1.0f, driveBlend = 0.0f, driveComp = 1.0f;
         float mixL = 1.0f, mixB = 0.0f, mixH = 0.0f;
-        float delay = 100.0f, fb = 0.0f, damp = 1.0f;
+        float delay = 100.0f, fb = 0.0f, damp = 1.0f;     // (comb: fb is negative for Comb -)
         float fg[3] = { 0.1f, 0.2f, 0.3f };       // formant section g
         float ap[6] = {};                         // phaser all-pass coefficients
     };
 
+    // What the filter remembers apart from the comb's memory (a type that is fading out keeps its
+    // own copy, see process).
+    struct State
+    {
+        float ic1[2][3] {}, ic2[2][3] {};     // state-variable integrators: [channel][section]
+        float lad[2][4] {};                   // ladder stages
+        float apz[2][6] {}, apLast[2] {};     // phaser
+        float combLp[2] {};
+    };
+
     void computeCoefs (const Settings& s, Coefs& c) const noexcept;
     static Coefs between (const Coefs& a, const Coefs& b, float t) noexcept;
+    void run (int type, float* l, float* r, int n, const Coefs& a, const Coefs& b) noexcept;
+    void changeType (int type, Coefs& cur) noexcept;
+    void clearState (bool combMemory) noexcept;
     void processSvf (float* l, float* r, int n, const Coefs& a, const Coefs& b, bool twoStage) noexcept;
     void processLadder (float* l, float* r, int n, const Coefs& a, const Coefs& b, int type) noexcept;
-    void processComb (float* l, float* r, int n, const Coefs& a, const Coefs& b, float sign) noexcept;
+    void processComb (float* l, float* r, int n, const Coefs& a, const Coefs& b) noexcept;
     void processFormant (float* l, float* r, int n, const Coefs& a, const Coefs& b) noexcept;
     void processPhaser (float* l, float* r, int n, const Coefs& a, const Coefs& b) noexcept;
 
@@ -71,13 +84,17 @@ private:
     bool  fresh = true;
     Coefs prev;
 
-    float ic1[2][3] {}, ic2[2][3] {};     // state-variable integrators: [channel][section]
-    float lad[2][4] {};                   // ladder stages
-    float apz[2][6] {}, apLast[2] {};     // phaser
+    State st;
     float* comb[2] = { nullptr, nullptr };
     int   combMask = 0, combPos = 0;
-    float combLp[2] {};
     bool  combDirty = true;               // the comb memory holds audio and must be cleared on reset
+
+    // A change of TYPE: the type it was plays on (from its own copy of the state) and fades out over
+    // 5 ms while the new one fades in.
+    static constexpr int kFadeChunk = 64;
+    State fadeState;
+    Coefs fadePrev;
+    int   fadeType = -1, fadeLeft = 0, fadeLength = 240;
 };
 
 } // namespace cno
