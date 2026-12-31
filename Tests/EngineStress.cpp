@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - engine stress and regression cases. Plain C++ against the engine library, no JUCE.
 //
 // The first half plays random patches far harder than EngineTests does: sample rates from 8 to

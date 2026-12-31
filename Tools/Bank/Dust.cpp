@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Dust": lo-fi and hip-hop chords, warbling pads, plucks, a sampled music box,
 // vinyl and tape beds, two round basses and a hazy lead. It is written to
 // docs/preset-style-guide.md: every sound answers velocity and the mod wheel, about a third answer

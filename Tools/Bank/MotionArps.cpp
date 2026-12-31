@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Motion & Arps": arpeggios, step-sequenced patterns and pads that move in time. It
 // is written to docs/preset-style-guide.md: every sound answers velocity and the mod wheel, eight
 // answer aftertouch, and none promises a real instrument. Names say what the sound does, not a genre it belongs to: the

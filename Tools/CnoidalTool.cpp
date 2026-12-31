@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // CnoidalTool - development helper. Not part of the product.
 //
 //   CnoidalTool snapshot <out.png> [--tab 0|1|2|3] [--browser] [--save] [--scale 1.0] [--preset "Name"] [--silent] [--standalone]

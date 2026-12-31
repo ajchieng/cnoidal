@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Fetches the two source dependencies into the project folder and checks the build tools.
 # Safe to run again: what is already present is kept, and checked to be exactly the pinned commit
 # (with its submodules) with no local changes, so a half-finished fetch, another version or a

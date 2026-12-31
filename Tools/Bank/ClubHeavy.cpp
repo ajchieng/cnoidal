@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Club & Heavy": house, techno and garage chords, drum and bass and dubstep leads,
 // a couple of basses, short techno plucks and two club pads. It is written to
 // docs/preset-style-guide.md: every sound answers velocity, most answer the mod wheel and about

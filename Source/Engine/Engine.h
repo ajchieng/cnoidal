@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the complete instrument: MIDI in, stereo audio out.
 // No framework dependency; the plug-in wrapper and the offline tools both drive this class.
 #pragma once

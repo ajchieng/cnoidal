@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - a patch: everything in a sound that is not a host parameter (modulation routes, LFO
 // shapes, the effects rack, wavetable and sample choices), plus its conversion to and from the JSON
 // used for presets and for the state saved in a session.

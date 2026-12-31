@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Struck & Bells": bells, chimes and struck plucks. It is written to
 // docs/preset-style-guide.md: every sound answers velocity and the mod wheel, about a third answer
 // aftertouch (one is MPE). The only sounds named for a sampled instrument say so (the bell, the

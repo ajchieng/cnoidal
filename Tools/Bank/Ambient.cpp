@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Ambient": slow pads, drones, granular clouds, sampled atmospheres made to ring at
 // the note, and three choirs. It is written to docs/preset-style-guide.md: every sound answers
 // velocity and the mod wheel, about half answer aftertouch (two are MPE). The factory samples are

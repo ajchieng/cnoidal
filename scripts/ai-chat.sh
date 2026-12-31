@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # The text-to-sound prototype as one command: starts the model if it is not running, then opens
 # the conversation in this terminal. Type a description, then follow-ups; /quit ends.
 #

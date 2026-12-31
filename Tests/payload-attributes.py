@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # What the AppleDouble ("._") entries of a package's Payload would put back on the files beside
 # them when it is installed: each extended attribute's name, "Finder info" and "resource fork",
 # one per line, each once. Prints nothing when there are none. Stops with an error on a payload

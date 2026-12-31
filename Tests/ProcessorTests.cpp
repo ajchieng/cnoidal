@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - what the plug-in does with input it did not write: damaged and hostile saved states
 // and presets, audio files whose headers lie, a host clock that is not a number, a process file
 // left behind by something else. Built into CnoidalTool, because it needs the whole plug-in:

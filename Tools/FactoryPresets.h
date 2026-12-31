@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // The factory bank, described in code. `CnoidalTool presets Assets/Presets` writes it out as
 // the .cnopreset files that are built into the plug-in.
 #pragma once

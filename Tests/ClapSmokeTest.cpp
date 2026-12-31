@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - CLAP smoke test. A minimal CLAP host: loads the plug-in binary given on the command
 // line, plays a chord through it and checks the audio, the parameter list, and that a setting the host
 // moved reaches a second instance through the saved state.

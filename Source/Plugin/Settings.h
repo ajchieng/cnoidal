@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - the few settings that belong to the person rather than to a sound or a session:
 // the size a new window opens at, the name that goes into the AUTHOR box and the MIDI
 // controllers that have been assigned to parameters. Shared by every instance and every host.

@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Builds everything with a sanitizer, in a build folder of its own, and runs the tests in it.
 #
 #   scripts/sanitize.sh address      memory errors and undefined behaviour, in ./build-asan

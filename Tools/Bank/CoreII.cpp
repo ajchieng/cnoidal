@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Core II": the pilot of the second thousand sounds, one or more of every category
 // but Keys, Strings and Brass (its synth imitations of real instruments were dropped or renamed
 // after listening, and on 2026-12-31 the last two were renamed and refiled).

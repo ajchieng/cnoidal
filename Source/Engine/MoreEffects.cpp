@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the effects that came with the rack: Stereo, Tremolo, Rotary, Tape, Lo-fi,
 // Transient, Shifter, Pitch, Vowel, Grains, Stutter, Resonator and Spectral.
 //

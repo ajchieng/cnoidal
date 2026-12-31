@@ -1,4 +1,7 @@
 #!/bin/bash
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # The uninstaller (scripts/uninstall-macos.sh), run on a folder that stands in for / and a home
 # folder inside it, so nothing real is touched: it removes every copy and nothing else, says what
 # it leaves, and when it cannot remove something it says so and exits with status 1.

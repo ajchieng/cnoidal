@@ -1,3 +1,6 @@
+# Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+# with the additional terms under its section 7 that NOTICE.md sets out.
+
 # Development tools and tests. None of this ships.
 
 # CnoidalTool: renders the editor to PNG, renders presets to WAV, writes and checks the factory bank.

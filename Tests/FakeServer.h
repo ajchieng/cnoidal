@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - a server on this computer that answers HTTP requests the way a test scripts it: for
 // the tests of the ASK page's side of talking to the model's server. Not part of any product.
 #pragma once

@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Factory pack "Euphoria & Neon": trance and synthwave chords, breakdown and gated pads, plucks
 // and leads. It is written to docs/preset-style-guide.md: every sound answers velocity and the mod
 // wheel, almost half answer aftertouch (one is MPE), and none promises a real instrument (the

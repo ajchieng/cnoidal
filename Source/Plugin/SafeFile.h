@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - writing a file whole, or not at all; and telling a file from a device or a pipe.
 //
 // JUCE's File::replaceWithText and replaceWithData write to a temporary file and then move it

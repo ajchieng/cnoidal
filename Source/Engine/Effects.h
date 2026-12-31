@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal engine - the effects: a pool of stereo effects, up to eight of them in a rack in any order,
 // plus the master limiter. Everything here runs at the host sample rate.
 #pragma once
