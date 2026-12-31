@@ -43,9 +43,10 @@ public:
         int context = 24576;            // how many tokens the model can hold at once
         int idleSeconds = 900;          // the model is unloaded after this long without a request; 0: never
 
-        // CNOIDAL_AI_SERVER, CNOIDAL_AI_MODEL, CNOIDAL_AI_PORT, CNOIDAL_AI_CONTEXT,
-        // CNOIDAL_AI_IDLE_SECONDS and CNOIDAL_AI_RUN_DIR where they are set, otherwise Homebrew's
-        // llama-server, the model file scripts/ai-server.sh expects and the folder it uses.
+        // CNOIDAL_AI_PORT, CNOIDAL_AI_IDLE_SECONDS and CNOIDAL_AI_RUN_DIR where they are set (and in
+        // a development build CNOIDAL_AI_SERVER, CNOIDAL_AI_MODEL and CNOIDAL_AI_CONTEXT too),
+        // otherwise Homebrew's llama-server, the model file scripts/ai-server.sh expects and the
+        // folder it uses.
         static Config fromEnvironment();
 
         juce::File keyFile() const                  { return pidFile.withFileExtension ("key"); }

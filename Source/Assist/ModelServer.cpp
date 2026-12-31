@@ -278,9 +278,14 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
         }
     }
 
+    // Nor the model file it is given to read, or how much room for text it asks for, for the same
+    // reason: the program would parse a file of anyone's choosing, or ask for more memory than the
+    // computer has.
+   #if CNOIDAL_DEVELOPMENT
     if (const juce::String model = environment ("CNOIDAL_AI_MODEL"); model.isNotEmpty())
         c.model = juce::File::createFileWithoutCheckingPath (model);
     else
+   #endif
         c.model = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                      #if JUCE_MAC
                       .getChildFile ("Application Support")
@@ -289,8 +294,10 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
 
     if (const int port = environment ("CNOIDAL_AI_PORT").getIntValue(); port > 0)
         c.port = port;
+   #if CNOIDAL_DEVELOPMENT
     if (const int context = environment ("CNOIDAL_AI_CONTEXT").getIntValue(); context > 0)
         c.context = context;
+   #endif
     if (const juce::String idle = environment ("CNOIDAL_AI_IDLE_SECONDS"); idle.isNotEmpty())
         c.idleSeconds = juce::jmax (0, idle.getIntValue());
 
