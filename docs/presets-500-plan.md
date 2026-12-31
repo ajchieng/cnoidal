@@ -47,7 +47,9 @@ A third followed: every sound polished, never thin, plasticky or cheap (see
   templates) is not counted here, and nothing here repeats it. Weight's slide subs and the
   templates fix measured faults: ASK's thin basses, the 30 ms glide habit, and ASK's starting
   points. **Recommendation: build Weight and the five templates first, as planned. Drop Soft
-  Focus** (decided 2026-12-31), because it mostly refines territory the bank already has. **Fold Worn Edges' new
+  Focus** (decided 2026-12-31), because it mostly refines territory the bank already has.
+  **On 2027-01-01 you brought Soft Focus back** ("start soft focus after weight"), as its own
+  pack after Weight, held to the solid, polish and novelty checks. **Fold Worn Edges' new
   parts into these packs**: the Tape, Lo-fi and Grains beds go to packs 1 and 11, the Stutter
   fills to 1 and 5, and the metal ticks for phonk melodies to 2.
 - **The step-zero work in the research report** comes before any of this: merge the pending
@@ -1077,14 +1079,14 @@ over-served.
 
 ## Prerequisites and tools to build first
 
-**Status on 2026-12-31:**
+**Status on 2027-01-01:**
 - Items 1–4 are on `main` (commit 42766f7 and the merges before it).
-- Item 5, presets that carry a tuning, is built on `claude/preset-tuning` (b2d2063) but not
-  merged. Packs 15 and 16 need it.
+- Item 5, presets that carry a tuning, is on `main` (d27a4be, 2027-01-01).
 - Item 6 is designed in `docs/design-new-material.md`. Each sample is built just before the
-  pack that first needs it; pack 1 needs Tape Loop.
-- The approved polish recipe (`drift()` and `tape()` in `Tools/PresetBuilder.h`) is being
-  merged from `claude/preset-polish`. Every new sound's finishing chain uses those helpers.
+  pack that first needs it. Tape Loop, which pack 1 needs, is on `main` (875ab46), with a
+  `material` check that keeps each new sample at least 4 dB from the others.
+- The approved polish recipe (`drift()` and `tape()` in `Tools/PresetBuilder.h`) is on `main`
+  (fd840f5). Every new sound's finishing chain uses those helpers.
 
 Done once, before pack 1:
 
@@ -1119,8 +1121,11 @@ before. Each pack follows the style guide's seven steps, plus `novelty` and the 
 audition. You hear every pack, and above 20 % drops (counting "too close") the work stops and
 the approach is revised.
 
-Suggested order: the owner's direction first, the newest engine regions next, the
-dance-leaning packs last.
+Before the 20 packs: **Weight and the 5 templates**, then **Soft Focus** (brought back on
+2027-01-01). Both come from the research report and are held to the same checks.
+
+Suggested order for the 20 packs: the owner's direction first, the newest engine regions next,
+the dance-leaning packs last.
 
 1. Slowed Down (pilot for the distinctness gate)
 2. Blown Out
@@ -1151,7 +1156,7 @@ hear them first.
 
 | # | Decision | Decided 2026-12-31 |
 |---|---|---|
-| 1 | The 86-sound top-up: keep, fold in, or drop | **As recommended.** Build Weight and the 5 templates first. Drop Soft Focus. Fold Worn Edges' new parts into packs 1, 2 and 11 |
+| 1 | The 86-sound top-up: keep, fold in, or drop | **As recommended.** Build Weight and the 5 templates first. Drop Soft Focus. Fold Worn Edges' new parts into packs 1, 2 and 11. **Changed 2027-01-01:** Soft Focus comes back, after Weight |
 | 2 | Let a preset carry a tuning (a scale and keyboard map, applied on load, with a "keep my tuning" lock) | **As recommended: yes.** It is a small engine change. It turns 5 sounds in pack 16 from impossible into possible and gives 6 in pack 15 real scales. Without it, pack 16 loses its 5 (T) sounds and pack 15 keeps the quarter-tone wheel |
 | 3 | The 22 sounds marked ⚑ (20 stab chords or chord loops, 2 rolling-16ths basses) | **As recommended.** Approve per pack at the brief, not all now. Approving none turns them into pads, plucks and plain basses |
 | 4 | New genre tags | **As recommended.** Add 8 durable families: `dub`, `industrial`, `garage`, `breakbeat`, `disco`, `latin`, `afro`, `game`. Add one character tag, `microtonal`. Micro-scenes stay in notes, as the research advises |
