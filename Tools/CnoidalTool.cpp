@@ -1173,6 +1173,22 @@ int bankMatchesFiles (const juce::StringArray&)
     return problems == 0 && compared > 0 ? 0 : 1;
 }
 
+// Whether this is a thread-sanitizer build (CNOIDAL_SANITIZE=thread).
+constexpr bool threadSanitizer()
+{
+   #if defined (__SANITIZE_THREAD__)
+    return true;
+   #elif defined (__has_feature)
+    #if __has_feature (thread_sanitizer)
+     return true;
+    #else
+     return false;
+    #endif
+   #else
+    return false;
+   #endif
+}
+
 // Plays every factory preset as it ships and checks its level against the bank's targets.
 int check (const juce::StringArray& args)
 {
@@ -1186,12 +1202,31 @@ int check (const juce::StringArray& args)
     float quietest = 100.0f, loudest = -100.0f;
 
     // A sound in a pack may take at most half as much again of a core as the heaviest sound of
-    // the first bank, Granular Voices, played here in the same run (so on this machine, as busy
-    // as it is now).
+    // the first bank, Granular Voices, played here in the same run (so on this machine). Time on
+    // the wall clock also counts whatever else the machine does meanwhile: a busy CI runner, the
+    // other tests under ctest -j, a move to a slower core. One take of Granular Voices at the
+    // start, against sounds played minutes later, failed sounds that take at most a quarter more
+    // than it. So a sound that seems over the limit, against the quickest take of Granular Voices
+    // so far, is played four times more, turn about with Granular Voices, and judged against those
+    // four takes of Granular Voices alone, by the quickest take of each: other work only ever adds
+    // time, and a sound that really is that much heavier is so in every take. (On a busy Mac,
+    // Granular Voices took from 3.4 % to 6.0 % of a core from one take to the next: one pair of
+    // takes decides nothing.)
+    // Not in a thread-sanitizer build: every sound takes more than a whole core there, and five
+    // takes of Granular Voices in a row came to anything from 109 % to 173 % of one, a spread as
+    // wide as the limit.
     constexpr const char* kHeaviest = "Granular Voices";
-    double heaviestLoad = 0.0;
-    if (const int h = host.proc.presets.indexOf (kHeaviest, {}); h >= 0 && host.proc.loadPreset (h).isEmpty())
-        heaviestLoad = audition (host, list.getReference (h).category).load;
+    constexpr double kMostAgain = 1.5;
+    constexpr int kRounds = 4;                          // more takes of each, for a sound that seems over the limit
+    const int heaviest = threadSanitizer() ? -1 : host.proc.presets.indexOf (kHeaviest, {});
+    const auto loadOf = [&host, &list] (int index)      // one audition's share of a core (0: the preset did not load)
+    {
+        return host.proc.loadPreset (index).isEmpty() ? audition (host, list.getReference (index).category).load : 0.0;
+    };
+    const auto quicker = [] (double best, double take) { return take > 0.0 && (best <= 0.0 || take < best) ? take : best; };
+    double heaviestLoad = 0.0;                          // its quickest take so far, of three to begin with
+    for (int take = 0; take < 3 && heaviest >= 0; ++take)
+        heaviestLoad = quicker (heaviestLoad, loadOf (heaviest));
 
     for (int i = 0; i < list.size(); ++i)
     {
@@ -1214,13 +1249,25 @@ int check (const juce::StringArray& args)
         const float room = juce::jmin (kTargetLoudness - loud, kTargetPeak - peak);
         const bool bad = ! a.finite || a.loud < 1.0e-4f || room > 1.0f || room < -0.5f;
         if (bad) ++problems;
-        if (info.pack != "Core" && heaviestLoad > 0.0 && a.load > 1.5 * heaviestLoad)
+        double load = a.load;
+        if (info.pack != "Core" && heaviestLoad > 0.0 && load > kMostAgain * heaviestLoad)
         {
-            ++problems;
-            std::cout << "FAIL " << info.category << " / " << info.name << ": takes " << juce::String (a.load * 100.0, 2) << " % of a core, more than half again as much as "
-                      << kHeaviest << " (" << juce::String (heaviestLoad * 100.0, 2) << " %)" << std::endl;
+            double beside = 0.0;                        // Granular Voices, played turn about with this sound
+            for (int round = 0; round < kRounds; ++round)
+            {
+                beside = quicker (beside, loadOf (heaviest));
+                load = quicker (load, loadOf (i));
+            }
+            heaviestLoad = quicker (heaviestLoad, beside);
+            if (beside > 0.0 && load > kMostAgain * beside)
+            {
+                ++problems;
+                std::cout << "FAIL " << info.category << " / " << info.name << ": takes " << juce::String (load * 100.0, 2) << " % of a core (its quickest of "
+                          << kRounds + 1 << " takes), more than half again as much as " << kHeaviest << " played turn about with it ("
+                          << juce::String (beside * 100.0, 2) << " %, its quickest of " << kRounds << ")" << std::endl;
+            }
         }
-        if (a.load > worst) { worst = a.load; worstName = info.name; }
+        if (load > worst) { worst = load; worstName = info.name; }
         quietest = juce::jmin (quietest, -room);
         loudest = juce::jmax (loudest, -room);
         if (bad || (verbose && std::abs (room) > 0.25f))
@@ -1228,6 +1275,8 @@ int check (const juce::StringArray& args)
                       << (a.finite ? "" : ", not finite") << std::endl;
     }
 
+    if (threadSanitizer())
+        std::cout << "The sounds' share of a core is not compared with " << kHeaviest << " in a thread-sanitizer build." << std::endl;
     std::cout << tested << " factory presets" << shard.text() << ", " << problems << " problems. Level against the target: " << quietest << " to " << loudest
               << " dB. Heaviest: " << worstName << " at " << worst * 100.0 << "% of one core." << std::endl;
     return problems == 0 && tested > 0 ? 0 : 1;

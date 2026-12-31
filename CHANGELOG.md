@@ -654,6 +654,11 @@ Before release.
   overwrite or delete each other's files.
 - `scripts/ai-server.sh` makes the server's log before it writes the process file, so a running
   server never shows without its log. (The processor test found one so on a busy CI runner.)
+- Development: the level check's comparison of CPU load holds on a busy machine. A pack sound
+  that seems to take too much of a core is played four times more, turn about with Granular
+  Voices, and the quickest take of each is compared, instead of one take of Granular Voices
+  from minutes before. It is skipped in a thread-sanitizer build, where the figures swing as
+  far as the limit.
 
 ## 1.1.0
 
