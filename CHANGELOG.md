@@ -712,6 +712,17 @@ Before release.
 - The installer puts the licence texts in `/Library/Application Support/Cnoidal/Licences`, and
   each plug-in and the application carry them too. Its first page names the version of the
   source and the trademarks it mentions. Hosts are given the project's web address.
+- Copy on Env 4, LFO 4 or an effect from Chorus on no longer takes the host down while a drawn or
+  imported wavetable is in the sound. It looked up an oscillator's table for every kind of module
+  and read past the end of the list. Checked by the edits test, which copies every module while a
+  drawn table plays.
+- A/B: a switch keeps the undo history and is instant, drawn and imported wavetables and all.
+  Each switch used to read the other side's tables in again, which took up to half a second and
+  let earlier steps of undo go (with three such tables, five steps became one).
+- Vowel and the EQ no longer run away when moved quickly. SHIFT on a fast square LFO could drive
+  Vowel up to the output guard, which then silenced the held note, and the EQ's mid band swept
+  the same way could blow up at 22.05 kHz. Both now use state-variable filters; held still they
+  sound as before.
 - Development: the processor test writes the files it imports in a temporary folder of its own,
   so copies running at the same time (ctest in another build folder or checkout) no longer
   overwrite or delete each other's files.
