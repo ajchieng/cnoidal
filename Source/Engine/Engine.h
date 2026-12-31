@@ -244,6 +244,12 @@ private:
     Voice voices[kNumPhysicalVoices];
     std::vector<float> combMemory;
     int   combSize = 0;
+    // What voices taken over by a new note while they still sounded had left to play, fading out
+    // (see allocateVoice), at the engine's rate: a ring whose entry tailPos is the sample now due.
+    static constexpr float kTakeOverFade = 0.004f;          // seconds, as long as a stolen note's own fade
+    std::vector<float> tailL, tailR;
+    int   tailMask = 0, tailPos = 0, tailLeft = 0;
+    void  clearTail() noexcept;
     VoiceContext ctx;
     ChannelState global, channel[16];
     LfoState freeLfo[kNumLfos];
@@ -257,6 +263,8 @@ private:
     Rng      seqRng { kSeqSeed };
     int64_t  seqNoteCounter = 0;
     uint64_t tickCount = 0, seqSeedTick = ~0ull;
+    double   seqSeedPpq = 0.0;                      // where in the song the notes sharing the seed began
+    bool     seqSeedPlaying = false;                // ... and whether it was playing
     ModSources globalSrc;
     float modWheel = 0.0f, modWheelTarget = 0.0f, bendSmoothed = 0.0f;
     bool  sustainDown = false;
