@@ -32,9 +32,10 @@ on:
 permissions:
   contents: read
 
-# One run per branch or pull request at a time: a newer push stops the older run.
+# One run per pull request or branch at a time: a newer push stops the older run. A pull request
+# goes by its number, not its branch's name, which two forks can share (patch-1, main).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
