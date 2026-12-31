@@ -14,6 +14,7 @@
 
 #include "Assist/ModelServer.h"
 #include "Assist/SoundSpec.h"
+#include "Engine/Scala.h"
 #include "Engine/WavetableFactory.h"
 #include "Plugin/Controllers.h"
 #include "Plugin/FactoryBank.h"
@@ -996,6 +997,9 @@ void untrustedJson()
              && parseJson ("[" + repeated ("[],", 1000) + "[]]", v, kMaxPresetBytes).wasOk(),
             juce::String (kMaxJsonValues) + " values are refused, a thousand are read");
     expect (parseJson ("[\"" + repeated ("[],", kMaxJsonValues) + "\"]", v, kMaxPresetBytes).wasOk(), "commas and brackets inside a name are not values");
+    expect (parseJson ("[-5, - 2, 1e-3, \"-x\"]", v, kMaxPresetBytes).wasOk() && juce::exactlyEqual ((double) v[1], -2.0)
+             && parseJson ("[-x]", v, kMaxPresetBytes).failed() && parseJson ("{\"a\": - }", v, kMaxPresetBytes).failed(),
+            "a minus sign starts a number, or the text is refused (JUCE's reader took what followed it for digits)");
 
     // ---- a project's state
     Rig rig;
@@ -3610,6 +3614,15 @@ void commaLocale()
         float v = 0.0f;
         const bool ok = cno::paramInfo (cno::filterParam (0, cno::FltP::Cutoff)).parse (typed, v, true);
         expect (ok && (std::abs (v - 2500.0f) < 1.0f || std::abs (v - 1500.0f) < 1.0f), juce::String ("\"") + typed + "\" is typed in (" + juce::String (v) + ")");
+    }
+
+    // a Scala scale's steps in cents, which are written with a point (strtod stopped at it)
+    {
+        cno::Scale scale;
+        std::string error;
+        const bool read = cno::parseScale ("just\n3\n386.3137\n701.955\n2/1\n", scale, error);
+        expect (read && scale.cents.size() == 3 && std::abs (scale.cents[0] - 386.3137) < 1.0e-6 && std::abs (scale.cents[1] - 701.955) < 1.0e-6,
+                "a Scala scale's steps in cents are read with their point (" + juce::String (read ? juce::String (scale.cents.empty() ? 0.0 : scale.cents[0]) : juce::String (error)) + ")");
     }
     std::setlocale (LC_NUMERIC, before.c_str());
 }

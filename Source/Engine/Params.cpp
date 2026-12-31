@@ -66,7 +66,7 @@ float ParamInfo::toNorm (float value) const noexcept
 // and a host may set one where it is a comma (GTK and Qt programs on Linux do): a cutoff was shown
 // as "2,50 kHz", which then read back as 20 Hz, and Return on a value box left as it was said "is
 // not a value". So a number is written as printf writes it and then given a point (the mark printf
-// is using is found by writing a half), and read by readNumber below, which knows only the point.
+// is using is found by writing a half), and read by readDecimal below, which knows only the point.
 static std::string fmt (const char* f, double v)
 {
     char buf[64], half[16];
@@ -83,9 +83,8 @@ static std::string fmt (const char* f, double v)
     return s;
 }
 
-// A decimal number at the start of `s`: a sign, digits with a point among them or not, and an
-// exponent ("1e3"), in any locale. The end of the number, or `s` itself if there is none.
-static const char* readNumber (const char* s, double& out)
+// (see Params.h)
+const char* readDecimal (const char* s, double& out) noexcept
 {
     const auto isDigit = [] (char c) { return c >= '0' && c <= '9'; };
     const char* p = s;
@@ -301,7 +300,7 @@ bool ParamInfo::parse (const std::string& text, float& out, bool typed) const
     }
 
     double v = 0.0;
-    const char* end = readNumber (t.c_str(), v);
+    const char* end = readDecimal (t.c_str(), v);
     if (end == t.c_str())
         return false;
     std::string suffix = lowerTrim (std::string (end));

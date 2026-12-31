@@ -1431,10 +1431,10 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (! readTextUpTo (unzip, json, kMaxStateBytes))
             return;
     }
-    else if ((size_t) sizeInBytes <= kMaxStateBytes)
+    else if ((size_t) sizeInBytes <= kMaxStateBytes && juce::CharPointer_UTF8::isValidString (bytes, sizeInBytes))
         json = juce::String::fromUTF8 (bytes, sizeInBytes);          // a preset file, as plain text
     else
-        return;
+        return;                                                     // (too long, or bytes that are not text)
 
     juce::var parsed;
     if (parseJson (json, parsed, kMaxStateBytes).failed())

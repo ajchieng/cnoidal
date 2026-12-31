@@ -64,6 +64,11 @@ struct ParamInfo
     bool parse (const std::string& text, float& valueOut, bool typed = false) const;
 };
 
+// A decimal number at the start of `s`: a sign, digits with a point among them or not, and an
+// exponent ("1e3"), read with a point in any locale (strtod reads with the locale's mark, which a
+// host may have made a comma). Returns the end of the number, or `s` itself if there is none.
+const char* readDecimal (const char* s, double& out) noexcept;
+
 // --------------------------------------------------------------------------------------------
 constexpr int kParamRelease = 2;                  // see ParamInfo::since: raise it with the first parameter added after a release
 

@@ -75,8 +75,9 @@ constexpr size_t kMaxReplyBytes    = 1024u * 1024u;                 // anything 
 // colon is counted: JUCE takes one only after a name). Strings are skipped the way JUCE's reader
 // skips them (either kind of quote, a backslash takes the next character with it), so brackets in
 // a name do not count and the two cannot disagree about where a string ends before the reader has
-// given up on the text anyway.
-enum class JsonShape { fine, tooDeep, tooMany, tooManyNames };
+// given up on the text anyway. A minus sign must start a number (JUCE's reader takes what follows
+// it, after any spaces, for digits, and a failed check of its own says so when it is not).
+enum class JsonShape { fine, tooDeep, tooMany, tooManyNames, notJson };
 
 inline JsonShape jsonShape (const juce::String& text, const JsonLimits& limits = {})
 {
@@ -116,6 +117,14 @@ inline JsonShape jsonShape (const juce::String& text, const JsonLimits& limits =
             if (++membersAt[(size_t) depth] > limits.objectMembers || ++members > limits.members)
                 return JsonShape::tooManyNames;
         }
+        else if (c == '-')
+        {
+            auto next = p;
+            while (juce::CharacterFunctions::isWhitespace (*next))
+                ++next;
+            if (! juce::CharacterFunctions::isDigit (*next))
+                return JsonShape::notJson;
+        }
         else if ((c == ']' || c == '}') && depth > 0)
             --depth;
     }
@@ -131,6 +140,7 @@ inline juce::Result parseJson (const juce::String& text, juce::var& result, size
         case JsonShape::tooDeep:      return juce::Result::fail ("The text is nested too deeply.");
         case JsonShape::tooMany:      return juce::Result::fail ("The text holds too many values.");
         case JsonShape::tooManyNames: return juce::Result::fail ("The text holds too many names.");
+        case JsonShape::notJson:      return juce::Result::fail ("The text is not JSON.");
         case JsonShape::fine:         break;
     }
     return juce::JSON::parse (text, result);
@@ -167,7 +177,8 @@ inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, si
 }
 
 // Text from a stream that says nothing true about its length (packed data, a reply from a
-// server): read until it ends, or false as soon as there turns out to be more than `maxBytes`.
+// server): read until it ends, or false as soon as there turns out to be more than `maxBytes`,
+// or if it is not UTF-8.
 inline bool readTextUpTo (juce::InputStream& in, juce::String& text, size_t maxBytes)
 {
     juce::MemoryOutputStream out;
@@ -181,6 +192,9 @@ inline bool readTextUpTo (juce::InputStream& in, juce::String& text, size_t maxB
             return false;
         out.write (piece.getData(), (size_t) got);
     }
+    // (bytes that are not UTF-8 are not text Cnoidal wrote: refused, not turned into some text)
+    if (! juce::CharPointer_UTF8::isValidString (static_cast<const char*> (out.getData()), (int) out.getDataSize()))
+        return false;
     text = out.toUTF8();
     return true;
 }

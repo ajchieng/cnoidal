@@ -720,9 +720,11 @@ WavetableEditor::~WavetableEditor()
     }
 }
 
+// (Only once it is on the screen: addAndMakeVisible makes it visible before it has a parent, and
+// the window may not be up yet. parentHierarchyChanged takes the keyboard then.)
 void WavetableEditor::visibilityChanged()
 {
-    if (isVisible())
+    if (isShowing() && ! hasKeyboardFocus (true))
         grabKeyboardFocus();
 }
 

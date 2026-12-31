@@ -226,7 +226,8 @@ public:
         tableEditor->setBounds (0, kHeaderHeight, getWidth(), kPlayTop - kHeaderHeight);
         addAndMakeVisible (*tableEditor);
         toast.toFront (false);
-        tableEditor->grabKeyboardFocus();
+        if (tableEditor->isShowing())                       // (else it takes the keyboard once the window is up)
+            tableEditor->grabKeyboardFocus();
         numberPlayRow();
     }
 
