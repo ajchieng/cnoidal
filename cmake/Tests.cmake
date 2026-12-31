@@ -31,6 +31,9 @@ target_compile_definitions(CnoidalTool PRIVATE
     CNOIDAL_PRODUCT_NAME="${CNOIDAL_PRODUCT_NAME}"
     CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}"
     CNOIDAL_SOURCE_URL="${CNOIDAL_SOURCE_URL}"
+    # JUCE's own checks (jassert), which a Release build leaves out: here a failed one writes
+    # "JUCE Assertion failure in <file>:<line>" and the test goes on (scripts/sanitize.sh counts them)
+    JUCE_LOG_ASSERTIONS=1
     # whether the CLAP format, and so its licences, are in this build (the test in Licences.cmake)
     CNOIDAL_HAS_CLAP=$<TARGET_EXISTS:Cnoidal_CLAP>)
 target_link_libraries(CnoidalTool

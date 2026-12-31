@@ -75,6 +75,9 @@ if(CNOIDAL_SANITIZE)
     endif()
     add_compile_options(${CNOIDAL_SANITIZE_FLAGS} -fno-omit-frame-pointer -g)
     add_link_options(${CNOIDAL_SANITIZE_FLAGS})
+    # JUCE's own checks (jassert) as well, which a build that is not Debug leaves out: a failed one
+    # writes "JUCE Assertion failure in <file>:<line>" and goes on, and scripts/sanitize.sh counts it
+    add_compile_definitions(JUCE_LOG_ASSERTIONS=1)
 endif()
 
 # JUCE lives in ./JUCE (see scripts/bootstrap.sh). Override with -DJUCE_PATH=/path/to/JUCE.
