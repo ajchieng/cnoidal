@@ -173,6 +173,16 @@ loads unchanged and keeps the name it was saved under.
   Theory Fading Partials. Rain Room, Basic Sampler, Dream Sequence, Garage Donk, Old Radio and
   Shredder keep their names; their notes no longer speak of a piano, an organ or a guitar.
 
+Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
+are levelled on one note, so Reversed Chord and Tape Stop Drop (Hip-Hop & R&B) and Rising Choir
+and Slow Motion (Cinema), whose notes say to play a chord, came out 5 to 7 dB over the rest of
+the bank when played that way. They are now 6.6, 6.0, 6.2 and 5.9 dB quieter: a chord sits at
+the bank's level, and one note is that much under it. `playedAsChord()` marks such a sound in
+the bank's code, and the bank refuses an effect or cinematic sound whose notes speak of a chord
+unless it is marked. The audition page plays the four as chords, and holds one note, not a
+chord, for the mod wheel sweep of every other effect and cinematic sound. Measured, not yet
+listened to.
+
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
   and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
   are made for MPE, where none were.

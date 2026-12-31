@@ -734,6 +734,22 @@ juce::String listedPack (const Patch& patch)
     return patch.pack.isNotEmpty() ? patch.pack : juce::String ("Core");
 }
 
+// Whether the factory sound of this name is levelled and auditioned as a chord though its
+// category is played one note at a time (FactoryPreset::playedAsChord). The bank built into the
+// plug-in does not carry this, so it is read from the bank's code; factory names are unique.
+bool playedAsChord (const juce::String& factoryName)
+{
+    static const std::set<juce::String> names = []
+    {
+        std::set<juce::String> chords;
+        for (const auto& preset : buildFactoryPresets())
+            if (preset.playedAsChord)
+                chords.insert (preset.patch.name);
+        return chords;
+    }();
+    return names.count (factoryName) > 0;
+}
+
 // Which part of the factory bank a test runs on: "--shard k/n" takes every n-th factory sound
 // starting from the k-th (so every part holds a little of each category). No option: all of it.
 struct Shard
@@ -863,7 +879,7 @@ int writePresets (const juce::StringArray& given)
                         continue;
                     host->proc.setValue (cno::pid::MasterVolume, 0.0f);
                     host->proc.setValue (cno::pid::LimiterOn, 0.0f);
-                    level.a = audition (*host, preset.patch.category);
+                    level.a = audition (*host, preset.patch.category, 0.0, preset.playedAsChord);
                     if (! level.a.finite || level.a.loud < 1.0e-4f)
                     {
                         level.error = level.a.finite ? "silent" : "not finite";
@@ -1106,6 +1122,23 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     }
     { Make m; m.category = "FX"; m.velocity = false;
       if (make (m).joinIntoString ("; ").containsIgnoreCase ("velocity")) fail ("the factory rules ask an FX sound for velocity"); }
+
+    // an effect played as a chord is levelled as one (playedAsChord), and only such a sound
+    const auto chordRule = [] (const char* category, const char* notes, bool marked)
+    {
+        Sound s (category, "Test Sound", notes);
+        if (marked) s.playedAsChord();
+        return chordRuleProblem (s.p);
+    };
+    if (chordRule ("FX", "A chord that swells up. M1 opens the filter.", true).isNotEmpty()
+        || chordRule ("Cinematic", "A rising whine. M1 opens the filter.", false).isNotEmpty())
+        fail ("the chord rule turns away an effect that keeps it");
+    if (chordRule ("FX", "A chord that swells up. M1 opens the filter.", false).isEmpty())
+        fail ("the factory rules let through an effect whose notes call it a chord, levelled on one note");
+    if (chordRule ("Cinematic", "A rising whine. M1 opens the filter.", true).isEmpty())
+        fail ("the factory rules let through a sound levelled as a chord whose notes do not say to play one");
+    if (chordRule ("Lead", "Play it in chords. M1 opens the filter.", true).isEmpty())
+        fail ("the factory rules let a lead be levelled as a chord");
 }
 
 // The factory bank as Tools/Presets*.cpp describe it, built here with the bank's rules, against the
@@ -1257,7 +1290,7 @@ int check (const juce::StringArray& args)
         }
 
         ++tested;
-        const Audition a = audition (host, info.category);
+        const Audition a = audition (host, info.category, 0.0, playedAsChord (info.name));
         const float loud = juce::Decibels::gainToDecibels (a.loud), peak = juce::Decibels::gainToDecibels (a.peak);
 
         // how much more gain the preset could take before it reaches one of the two targets
@@ -8639,7 +8672,8 @@ int similar (const juce::StringArray& args)
 // ---------------------------------------------------------------------------------------------
 // A page to listen to one pack on: every sound played the way its category is played (a line for
 // basses and leads, chords for keys and pads, a held chord for arps and sequences, hits at four
-// strengths for drums, one long note for effects), with the mod wheel swept over a last held note
+// strengths for drums, one long note for effects, or a long chord for an effect meant to be played
+// as one), with the mod wheel swept over a last held note or chord, as the sound was played,
 // where the sound has a mod wheel route. Each has keep / fix / drop and a note; "Save verdicts"
 // downloads verdicts.json. Writes build/audition/<pack>/ (or --out <folder>). Opens nothing.
 void playForAudition (Host& host, const BankSound& s, std::vector<float>& l, std::vector<float>& r)
@@ -8655,13 +8689,17 @@ void playForAudition (Host& host, const BankSound& s, std::vector<float>& l, std
     };
     const bool low = c == "Bass";
     const int root = low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48);
+    const bool effect = c == "FX" || c == "Cinematic";
+    const bool asChord = effect && playedAsChord (s.info.name);
 
     host.proc.reset();
     host.controller (1, 0);
     host.run (8);
     if (c == "Drums")
         for (float v : { 0.4f, 0.6f, 0.8f, 1.0f }) play ({ 0 }, 60, 0.25, 0.35, v);
-    else if (c == "FX" || c == "Cinematic")
+    else if (asChord)
+        play ({ 0, 7, 12, 16 }, 48, 3.0, 0.0);
+    else if (effect)
         play ({ 0 }, 48, 3.0, 0.0);
     else if (low || c == "Lead")
     {
@@ -8686,7 +8724,7 @@ void playForAudition (Host& host, const BankSound& s, std::vector<float>& l, std
 
     if (routedFrom (s.patch, cno::ModSrc::ModWheel) && c != "Drums")
     {
-        const bool mono = low || c == "Lead";
+        const bool mono = low || c == "Lead" || (effect && ! asChord);
         host.run (blocks (0.5), &l, &r);
         const std::vector<int> notes = mono ? std::vector<int> { 0 } : std::vector<int> { 0, 7, 12, 16 };
         for (int n : notes) host.noteOn (root + n, 0.8f);

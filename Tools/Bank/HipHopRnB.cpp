@@ -800,6 +800,7 @@ void addHipHopRnB (Bank& b)
         .tags ({ "hip-hop", "warm", "punchy", "analog", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
     b.add ("FX", "Reversed Chord", "A chord that plays as if reversed, for the bar before a drop: it swells up from nothing, faster and faster, opening as it comes, and cuts off dead at the top, with only a little room. Hold the chord for about a second. Hard notes swell brighter; the mod wheel stretches the swell. M1 swell, M2 tone, M3 space, M4 crackle.")
+        .playedAsChord()
         .wave (A, "Even Bloom", 0.3f, 0.85f)
         .wave (B, "Triangle", 0.0f, 0.3f).tune (B, 1)
         .filter (0, FT::LP12, 500.0f, 0.1f, 0.0f, 0.4f)
@@ -816,6 +817,7 @@ void addHipHopRnB (Bank& b)
         .tags ({ "hip-hop", "experimental", "warm", "wavetable", "velocity", "mod-wheel" });
 
     b.add ("FX", "Tape Stop Drop", "A chord that grinds to a halt like a tape machine switched off: it starts at pitch, then slows, gently at first and then all at once, sinking two octaves and darkening as it dies, for the moment before a beat drops back in. Hard notes start brighter; the mod wheel slows the stop. M1 stop, M2 tone, M3 space.")
+        .playedAsChord()
         .wave (A, "Tri to Saw", 0.3f, 0.65f)
         .wave (B, "Sine", 0.0f, 0.35f).tune (B, -1)
         .filter (0, FT::LP12, 3000.0f, 0.1f, 0.0f, 0.3f)
