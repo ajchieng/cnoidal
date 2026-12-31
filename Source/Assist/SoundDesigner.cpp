@@ -89,19 +89,22 @@ std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& a
         // A tail that was to change clearly from the one before (by half as much again, or to two
         // thirds) and has gone less than half the way there, counted as ratios: the listening of
         // 30 December found such changes too small to hear ("less reverb" from 5.9 to 3.7 s).
-        // Both notes must still sound as the key is let go, or there is no tail to compare.
+        // Both notes must still sound as the key is let go, or there is no tail to compare. An aim
+        // under 0.3 s counts as 0.3 s, which the reference calls tight and dry already: aimed at 0
+        // ("dry", "no tail"), every tail at all would be "only a little less" than wanted.
         const double b = before.tailSeconds;
         const bool compares = before.played && ! before.silent && b > 0.05 && b < 14.9 && m < 14.9 && before.heldDb > -20.0 && after.heldDb > -20.0;
-        const double wanted = compares ? a / b : 1.0, got = compares ? m / b : 1.0;
+        const double dry = juce::jmax (a, 0.3);
+        const double wanted = compares ? dry / b : 1.0, got = compares ? m / b : 1.0;
         const juce::String change = "(" + secs (m) + ", was " + secs (b) + ", aim " + secs (a) + ")";
 
         if (m > 2.5 * a && m - a > 0.4)
             misses.push_back ({ "rings longer after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
         else if (a > 2.5 * m && a - m > 0.4 && m < 14.9 && after.heldDb > -20.0)
             misses.push_back ({ "stops sooner after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
-        else if (wanted >= 1.5 && a - b > 0.3 && got < std::sqrt (wanted))
+        else if (wanted >= 1.5 && dry - b > 0.3 && got < std::sqrt (wanted))
             misses.push_back ({ "rings on only a little longer than before " + change, figures + " A longer tail has to be heard at once: at least double what makes it." });
-        else if (wanted <= 1.0 / 1.5 && b - a > 0.3 && got > std::sqrt (wanted))
+        else if (wanted <= 1.0 / 1.5 && b - dry > 0.3 && got > std::sqrt (wanted))
             misses.push_back ({ "rings on only a little less than before " + change, figures + " A shorter tail has to be heard at once: at least halve what makes it, or switch it off." });
     }
 

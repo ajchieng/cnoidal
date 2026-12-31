@@ -7752,8 +7752,9 @@ int assistCheck (const juce::StringArray& args)
                                                      "{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": 0.25}]}", changed, report, error);
             const auto list = assist::differences (*warm, changed);
             expect (applied && list.size() == 1 && list[0].kind == assist::Change::Kind::Route && list[0].source == cno::ModSrc::Env2
-                        && list[0].before == "0.18062" && list[0].after == "0.25",
-                    "a repeated route with a rounded depth is not a change, a deeper one is (" + juce::String ((int) list.size()) + " listed" + (error.isNotEmpty() ? ", " + error : juce::String()) + ")");
+                        && list[0].before == "1.8 oct" && list[0].after == "2.491 oct",
+                    "a repeated route with a rounded depth is not a change, a deeper one is, shown in octaves (" + juce::String ((int) list.size()) + " listed"
+                        + (list.empty() ? juce::String() : ": " + list[0].before + " to " + list[0].after) + (error.isNotEmpty() ? ", " + error : juce::String()) + ")");
 
             // shown to the model in octaves, and repeated in those rounded octaves it keeps its depth exactly
             const juce::String shown = assist::describe (*warm);
@@ -7802,6 +7803,57 @@ int assistCheck (const juce::StringArray& args)
                     + refused.dropped.joinIntoString ("; ") + ")");
     }
 
+    // ---- a route too shallow to show in hundredths of a semitone reads "0 st", and "0 st" removes it,
+    //      as amt 0 removes any route; depth text that is not one number is refused, not read as 0 or
+    //      as the number it starts with; and what changed is listed in the units the model writes
+    {
+        const int cutoff = cno::filterParam (0, cno::FltP::Cutoff), coarse = cno::oscParam (0, cno::OscP::Coarse);
+        assist::Sound before;
+        assist::ApplyReport report;
+        juce::String error;
+        assist::applyReply ("{\"mod\": [{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": \"2 oct\"}]}", before, report, error);
+        before.patch.matrix.add (cno::ModSrc::Lfo2, coarse, 0.00004f, true);              // 0.0038 st
+        const int opens = before.patch.matrix.find (cno::ModSrc::Env2, cutoff);
+        expect (opens >= 0 && assist::describe (before).contains ("\"0 st\""), "(a route of 0.0038 st is shown to the model as \"0 st\")");
+
+        assist::Sound removed = before;
+        assist::ApplyReport gone;
+        assist::applyReply ("{\"mod\": [{\"src\": \"lfo2\", \"dst\": \"oscA_coarse\", \"amt\": \"0 st\"}]}", removed, gone, error);
+        expect (removed.patch.matrix.count == 1 && removed.patch.matrix.find (cno::ModSrc::Lfo2, coarse) < 0,
+                "a route shown as \"0 st\" is removed by \"0 st\" (" + juce::String (removed.patch.matrix.count) + " routes left)");
+
+        for (const char* amt : { "--2 oct", "+-3 st", "1.2.3 oct", "2-3 oct" })
+        {
+            assist::Sound kept = before;
+            assist::ApplyReport refused;
+            assist::applyReply ("{\"mod\": [{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": \"" + juce::String (amt) + "\"}]}", kept, refused, error);
+            const int i = kept.patch.matrix.find (cno::ModSrc::Env2, cutoff);
+            expect (opens >= 0 && i >= 0 && juce::exactlyEqual (kept.patch.matrix.c[i].amount, before.patch.matrix.c[opens].amount)
+                        && refused.dropped.size() == 1 && refused.dropped[0].contains ("no depth Cnoidal can read"),
+                    "the depth \"" + juce::String (amt) + "\" is refused with a reason, and the route keeps its own (" + refused.dropped.joinIntoString ("; ") + ")");
+        }
+        for (const char* amt : { "-.5 oct", "+2 oct", "2. oct" })
+        {
+            assist::Sound read = before;
+            assist::ApplyReport taken;
+            assist::applyReply ("{\"mod\": [{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": \"" + juce::String (amt) + "\"}]}", read, taken, error);
+            expect (taken.dropped.isEmpty() && read.patch.matrix.find (cno::ModSrc::Env2, cutoff) >= 0, "the depth \"" + juce::String (amt) + "\" is read");
+        }
+
+        assist::Sound changed = before;
+        assist::ApplyReport moved;
+        assist::applyReply ("{\"mod\": [{\"src\": \"env2\", \"dst\": \"flt1_cutoff\", \"amt\": \"3 oct\"}, {\"src\": \"lfo1\", \"dst\": \"oscA_coarse\", \"amt\": \"0.4 st\", \"bi\": true}, "
+                            "{\"src\": \"env3\", \"dst\": \"oscA_fine\", \"amt\": \"-10 cents\"}, {\"src\": \"lfo3\", \"dst\": \"amp_level\", \"amt\": 0.25}]}", changed, moved, error);
+        juce::StringArray shown;
+        for (const auto& c : assist::differences (before, changed))
+            if (c.kind == assist::Change::Kind::Route)
+                shown.add (juce::String (cno::modSourceId (c.source)) + " " + (c.before.isEmpty() ? juce::String() : c.before + " to ") + c.after);
+        expect (shown.joinIntoString (", ") == "env2 2 oct to 3 oct, lfo1 0.4 st, env3 -10 cents, lfo3 0.25"
+                    && moved.changes.joinIntoString ("\n").contains ("route env2 -> flt1_cutoff: 3 oct"),
+                "what changed lists a route's depth in octaves, semitones or cents, as the model writes it, and a fraction elsewhere ("
+                    + shown.joinIntoString (", ") + ")");
+    }
+
     // ---- a name, category or notes that promise a real instrument, or use a maker's or a model's
     //      name, are sent back; one built on a factory sample of the instrument may say so
     {
@@ -7833,6 +7885,78 @@ int assistCheck (const juce::StringArray& args)
         changedOnly.patch.notes = "Struck and warm, now darker.";
         expect (assist::nameProblems (changedOnly.patch, changedOnly.values, &kept.patch).isEmpty(),
                 "a change to a sound is not held to account for the name and category it already had");
+    }
+
+    // ---- the name check reads words, not letters: in the notes, the keyboard's keys, a vibrato that
+    //      kicks in, the resonator's tuned strings and the track's kick named by a bass are no
+    //      instruments, while "keys" said of the sound, "piano keys", a drum's own kick and anything
+    //      in a name still are; a maker's or a model's name in a
+    //      plural, run into letters or made an adjective is still that name; and only a sample of the
+    //      instrument itself, on an oscillator that is heard, vouches for it
+    {
+        const auto problemsWith = [] (const juce::String& name, const juce::String& category, const juce::String& notes,
+                                      const char* sample = nullptr, float level = 0.8f)
+        {
+            assist::Sound s;
+            s.patch.name = name; s.patch.category = category; s.patch.notes = notes;
+            if (sample != nullptr)
+            {
+                s.values[cno::oscParam (0, cno::OscP::On)] = 1.0f;
+                s.values[cno::oscParam (0, cno::OscP::Type)] = (float) cno::OscType::Sample;
+                s.values[cno::oscParam (0, cno::OscP::Level)] = level;
+                s.patch.osc[0].sample = juce::String ("factory:") + sample;
+            }
+            return assist::nameProblems (s.patch, s.values);
+        };
+
+        for (const char* notes : { "A soft pad that is brighter on the higher keys. M1 cutoff, M2 space.",
+                                   "Follows the keys played, and keeps the tone the same across the keys.",
+                                   "Press into the keys (aftertouch) to brighten it.",
+                                   "Low keys make a big fire, high keys a small one; hold one or two keys and let it play.",
+                                   "A warm pad; the vibrato kicks in late. M1 vibrato.",
+                                   "A glassy pad that rings through tuned strings." })
+        {
+            const auto found = problemsWith ("Glass Drift", "Pad", notes);
+            expect (found.isEmpty(), "notes that say \"" + juce::String (notes) + "\" promise no instrument (" + found.joinIntoString ("; ") + ")");
+        }
+        for (const char* notes : { "Warm keys for late-night ballads.", "Soft piano keys with a long tail.", "Lush strings for slow chords." })
+        {
+            const auto found = problemsWith ("Glass Drift", "Pad", notes);
+            expect (found.size() == 1, "notes that say \"" + juce::String (notes) + "\" still promise one (" + found.joinIntoString ("; ") + ")");
+        }
+        // a drum in the notes of a drum is that drum; in a bass's, the track's
+        expect (problemsWith ("Dull Thud", "Drums", "A punchy kick for trap.").size() == 1, "a synth drum described as a kick still promises one");
+        expect (problemsWith ("Low Line", "Bass", "A sub bass that stays out of the kick's way, under a separate snare.").isEmpty(),
+                "a bass that names the track's kick and snare does not");
+        for (const char* name : { "Higher Keys", "Tuned Strings" })
+            expect (problemsWith (name, "Pad", "A soft pad.").size() == 1, "a name is held to every word in it: \"" + juce::String (name) + "\"");
+
+        for (const char* name : { "Deep 808s", "TR808 Boom", "TR-808 Boom", "Moogy Bass", "Rhodesy Glow", "Junoish Pad", "Big 808 Slide" })
+        {
+            const auto found = problemsWith (name, "Pad", "A plain pad.");
+            expect (found.size() == 1 && found[0].contains ("the name of a maker"), "\"" + juce::String (name) + "\" uses a maker's or a model's name ("
+                                                                                       + found.joinIntoString ("; ") + ")");
+        }
+        expect (cnoidal::deniedWordIn ("808s") == "808" && cnoidal::deniedWordIn ("tr808") == "808" && cnoidal::deniedWordIn ("Moogy") == "moog"
+                    && cnoidal::deniedWordIn ("Rhodes-ish keys") == "rhodes" && cnoidal::deniedWordIn ("a 909-style hat") == "909",
+                "and the denied word it finds is the name itself (" + cnoidal::deniedWordIn ("808s") + ", " + cnoidal::deniedWordIn ("tr808") + ", "
+                    + cnoidal::deniedWordIn ("Moogy") + ")");
+        for (const char* text : { "Nordic Air", "Prophetic Glow", "Tuned to 1808 Hz, or 8080." })
+            expect (cnoidal::deniedWordIn (text).isEmpty(), "\"" + juce::String (text) + "\" uses no denied word (" + cnoidal::deniedWordIn (text) + ")");
+
+        expect (problemsWith ("Silk Strings", "Strings", "Lush strings for slow chords.", "Plucked String").size() == 3,
+                "the plucked string sample does not make a sound strings, in its name, its category or its notes");
+        expect (problemsWith ("Nylon Glow", "Pluck", "A soft nylon-string pluck.", "Plucked String").isEmpty(), "but it may be called a plucked string");
+        expect (problemsWith ("Silk Strings", "Strings", "Lush strings for slow chords.", "Analog Strings").isEmpty(), "the string ensemble's sample makes a sound strings");
+        {
+            const auto kalimba = problemsWith ("Velvet Keys", "Keys", "Soft keys for slow chords.", "Kalimba");
+            expect (kalimba.size() == 2 && ! kalimba.joinIntoString (" ").contains ("category"),
+                    "a kalimba is no keys, in the name or the notes, though a Keys sample files it under Keys (" + kalimba.joinIntoString ("; ") + ")");
+        }
+        expect (problemsWith ("Electric Keys", "Keys", "Bright and glassy.", "Glass Hit").size() == 1, "nor is a glass hit");
+        expect (problemsWith ("Organ Keys", "Keys", "A warm organ that swells.", "Organ Hall").isEmpty(), "the organ's sample may be called an organ, and keys");
+        expect (problemsWith ("Gospel Organ", "Keys", "A warm organ that swells.", "Organ Hall", 0.0f).size() == 3,
+                "but not on an oscillator turned all the way down");
     }
 
     // ---- the step sequencers are kept from the model: no routes from them, no settings of theirs, no sounds that use them
@@ -8116,6 +8240,23 @@ int assistCheck (const juce::StringArray& args)
         is.centreHz = 1000.0; aim.given = false; is.tailSeconds = 9.0;
         expect (missing().isEmpty(), "a reply with no aim is held to none");
 
+        // a tail that was to change from the one before: aimed at 0 s ("dry"), any tail too short to
+        // be called one is not "only a little less", however long the tail before it was
+        aim.given = true; aim.attackMs = 5.0; aim.heldDb = 0.0; aim.brighter = 0; aim.tailSeconds = 0.0;
+        was.tailSeconds = 3.0; was.heldDb = 0.0; is.speakMs = 5.0; is.heldDb = 0.0;
+        for (const double m : { 0.05, 0.2, 0.35, 0.4 })
+        {
+            is.tailSeconds = m;
+            expect (missing().isEmpty(), "a tail of " + juce::String (m, 2) + " s, from 3 s, meets an aim of 0 s (" + missing() + ")");
+        }
+        is.tailSeconds = 0.6;
+        expect (missing().contains ("rings longer after the key"), "one of 0.6 s rings longer than that aim");
+        aim.tailSeconds = 1.0; is.tailSeconds = 2.0;
+        expect (missing().contains ("rings on only a little less than before"), "a tail cut from 3 s to 2 s, aimed at 1 s, is only a little less (" + missing() + ")");
+        aim.tailSeconds = 6.0; is.tailSeconds = 3.5;
+        expect (missing().contains ("rings on only a little longer than before"), "and one lengthened to 3.5 s, aimed at 6 s, only a little longer (" + missing() + ")");
+        was.tailSeconds = 0.0; is.tailSeconds = 0.3; aim.tailSeconds = 0.3;
+
         // a reply that misses its aim is sent back once, with the figures, and held to the aim it gave first
         const auto init = std::find_if (catalog.begin(), catalog.end(), [] (const assist::CatalogEntry& e) { return e.name == "Init"; });
         expect (init != catalog.end(), "the factory bank has the Init these checks start from");
@@ -8263,6 +8404,60 @@ int assistCheck (const juce::StringArray& args)
         }
     }
 
+    // ---- a swell filed under a category the bank plays in short notes (Chords, here) is levelled on
+    //      held notes too, so held it sits at the bank's level, not far above it; one that speaks at
+    //      once is levelled on the short notes alone, exactly as the bank levels such a sound
+    {
+        const auto init = std::find_if (catalog.begin(), catalog.end(), [] (const assist::CatalogEntry& e) { return e.name == "Init"; });
+        expect (init != catalog.end(), "the factory bank has the Init this check starts from");
+        if (init != catalog.end())
+        {
+            assist::Sound swell = init->sound;
+            swell.patch.category = "Chords";
+            swell.values[cno::envParam (0, cno::EnvP::Attack)] = 0.8f;
+            swell.values[cno::envParam (0, cno::EnvP::Sustain)] = 1.0f;
+            swell.values[cno::envParam (0, cno::EnvP::Release)] = 0.3f;
+            const assist::Heard heard = hear (host, swell);
+
+            // played as a swell is: a chord held for four seconds
+            float loudest = 0.0f, peak = 0.0f;
+            if (heard.played && host.proc.applyState (swell.toVar(), true).isEmpty())
+            {
+                host.proc.setValue (cno::pid::LimiterOn, 0.0f);
+                std::vector<float> l, r;
+                host.proc.reset();
+                host.run (8);
+                for (int n : { 48, 55, 60, 64 }) host.noteOn (n, 0.8f);
+                host.run ((int) (4.0 * kRate / kBlock), &l, &r);
+                for (int n : { 48, 55, 60, 64 }) host.noteOff (n);
+                host.run ((int) (1.0 * kRate / kBlock), &l, &r);
+                loudest = juce::Decibels::gainToDecibels (assist::loudness (l, r));
+                peak = juce::Decibels::gainToDecibels (measure (l, r).peak);
+            }
+            expect (heard.played && ! heard.silent && loudest < kTargetLoudness + 1.5f && loudest > kTargetLoudness - 3.0f && peak < kTargetPeak + 0.5f
+                        && std::abs (heard.loudDb - loudest) < 1.5f,
+                    "a Chords sound with a 0.8 s attack, held, sits at the bank's level, and its level reads what it plays at ("
+                        + juce::String (loudest, 1) + " dB, peaks " + juce::String (peak, 1) + " dB, read as " + juce::String (heard.loudDb, 1) + " dB)");
+
+            assist::Sound quick = swell;
+            quick.values[cno::envParam (0, cno::EnvP::Attack)] = 0.005f;
+            hear (host, quick);
+            float bankMaster = 99.0f;
+            if (host.proc.applyState (quick.toVar(), true).isEmpty())
+            {
+                host.proc.setValue (cno::pid::MasterVolume, 0.0f);
+                host.proc.setValue (cno::pid::LimiterOn, 0.0f);
+                const Audition a = audition (host, "Chords");
+                const float wanted = juce::Decibels::gainToDecibels (juce::jmin (juce::Decibels::decibelsToGain (kTargetLoudness) / a.loud,
+                                                                                  juce::Decibels::decibelsToGain (kTargetPeak) / a.peak));
+                bankMaster = std::round (juce::jlimit (-24.0f, cno::paramInfo (cno::pid::MasterVolume).max, wanted) * 10.0f) / 10.0f;
+            }
+            expect (juce::exactlyEqual (quick.values[cno::pid::MasterVolume], bankMaster),
+                    "the same sound with a quick attack is levelled as the bank levels a Chords sound (" + juce::String (quick.values[cno::pid::MasterVolume], 1)
+                        + " dB, the bank's way " + juce::String (bankMaster, 1) + " dB)");
+        }
+    }
+
     // ---- the engine alone (what the plug-in listens with, in the background) plays what the whole plug-in plays
     {
         assist::EnginePlayer alone;
@@ -8341,6 +8536,28 @@ int assistCheck (const juce::StringArray& args)
             expect (never.size() == words.size() - 2 && ! never.contains ("--sleep-idle-seconds"), "told never to let go of the model, START leaves that option out");
             expect (words.contains ("--api-key-file") && words[words.indexOf ("--api-key-file") + 1] == config.pidFile.getSiblingFile ("cnoidal-ai-server.key").getFullPathName(),
                     "and both give it a key in a file beside the process file");
+        }
+
+        // Only a development build lets the environment choose the program START runs, the model
+        // file it gives it to read or how much room for text it asks for: in the product, whatever
+        // can set a variable for the host could otherwise choose them. These tools are a development
+        // build, so what the product leaves out cannot run here: the code is read instead.
+        {
+            const juce::String code = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Source/Assist/ModelServer.cpp").loadFileAsString();
+            juce::StringArray ungated;
+            for (const char* name : { "CNOIDAL_AI_SERVER", "CNOIDAL_AI_MODEL", "CNOIDAL_AI_CONTEXT" })
+            {
+                const juce::String quoted = juce::String (name).quoted();
+                const int at = code.indexOf (quoted);
+                const juce::String before = code.substring (0, at);
+                const int gate = before.lastIndexOf ("#if CNOIDAL_DEVELOPMENT");
+                if (at < 0 || gate < 0 || before.substring (gate).contains ("#endif") || before.substring (gate).contains ("#else")
+                    || code.indexOf (at + 1, quoted) >= 0)
+                    ungated.add (name);
+            }
+            expect (code.contains ("Config::fromEnvironment()") && ungated.isEmpty(),
+                    "only a development build reads the model's program, its model file and its room for text from the environment"
+                        + (ungated.isEmpty() ? juce::String() : " (not so: " + ungated.joinIntoString (", ") + ")"));
         }
 
         if (! assist::ModelServer::canStart()) std::cout << "SKIP  START with a stand-in model: this system cannot start the model's program" << std::endl;

@@ -892,9 +892,12 @@ void pumpFor (int ms)
     juce::MessageManager::getInstance()->runDispatchLoopUntil (ms);
 }
 
+// Waits up to `ms` for `done`, a limit stretched for a slow build like every other limit here: a
+// session that reads the factory sounds first can take longer than 15 s on a sanitizer build that
+// shares the machine.
 bool waitFor (const std::function<bool()>& done, int ms)
 {
-    for (int waited = 0; waited < ms; waited += 10)
+    for (double waited = 0.0; waited < test::timeLimit ((double) ms); waited += 10.0)
     {
         if (done()) return true;
         pumpFor (10);

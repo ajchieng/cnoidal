@@ -124,7 +124,10 @@ Measured measureNote (Player& player, const juce::String& category, int noteOpti
 double slowStart (const Sound& sound);
 
 // Plays a sound the way the factory bank is levelled and surveyed: its master volume is set to
-// the bank's loudness target, then one held note is measured.
+// the bank's loudness target, then one held note is measured. A sound of a category the bank plays
+// in short notes that takes more than a tenth of a second to arrive (a swell filed under Chords,
+// say) is played with held notes as well, and levelled on whichever is louder, so that held it is
+// not far above the target.
 Heard hear (Player& player, Sound& sound);
 
 } // namespace cnoidal::assist
