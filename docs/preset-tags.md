@@ -6,8 +6,8 @@ matches them, and ASK uses them to pick the factory sounds a request starts from
 The list lives in code in `Tools/PresetTags.h`. `CnoidalTool bank` (the `presets-code` test)
 fails when this page and the code disagree, so change both together.
 
-- **genre:** `techno`, `house`, `trance`, `dnb`, `dubstep`, `hip-hop`, `lo-fi`, `synthwave`, `ambient`, `cinematic`, `pop`, `experimental`, `electro`, `downtempo`, `chiptune`
-- **character:** `warm`, `bright`, `dark`, `wide`, `gritty`, `clean`, `evolving`, `plucky`, `airy`, `metallic`, `soft`, `punchy`, `glassy`, `hollow`, `lush`, `deep`, `thin`, `dirty`, `detuned`, `analog`, `digital`, `vintage`, `organic`, `noisy`, `glitchy`, `smooth`, `aggressive`, `dreamy`, `eerie`, `percussive`, `rhythmic`, `sub`, `short`, `long`
+- **genre:** `techno`, `house`, `trance`, `dnb`, `dubstep`, `hip-hop`, `lo-fi`, `synthwave`, `ambient`, `cinematic`, `pop`, `experimental`, `electro`, `downtempo`, `chiptune`, `dub`, `industrial`, `garage`, `breakbeat`, `disco`, `latin`, `afro`, `game`
+- **character:** `warm`, `bright`, `dark`, `wide`, `gritty`, `clean`, `evolving`, `plucky`, `airy`, `metallic`, `soft`, `punchy`, `glassy`, `hollow`, `lush`, `deep`, `thin`, `dirty`, `detuned`, `analog`, `digital`, `vintage`, `organic`, `noisy`, `glitchy`, `smooth`, `aggressive`, `dreamy`, `eerie`, `percussive`, `rhythmic`, `sub`, `short`, `long`, `microtonal`
 - **expression:** `velocity`, `mod-wheel`, `aftertouch`, `mpe`
 - **engine:** `wavetable`, `sample`, `granular`, `fm`, `warp`, `parallel-filter`, `sequencer`, `arp`, `unison`, `cnoidal`
 
@@ -32,3 +32,15 @@ are facts, and the bank refuses a sound whose tag is not true of it:
 | `cnoidal` | play a table from the Cnoidal group |
 
 A route counts whether the source drives the destination itself or scales another route (`via`).
+
+The eight genre families added for the 500 new sounds of `docs/presets-500-plan.md` are broad
+and lasting, and each covers several scenes. `dub` covers roots dub, steppers, dub techno and
+ambient dub. `industrial` covers EBM, hard techno, schranz, noise and coldwave. `garage` covers
+UK garage, 2-step, speed garage, bassline, grime and UK funky. `breakbeat` covers breakbeat
+hardcore, jungle, darkcore and breakcore. `disco` covers Italo, hi-NRG, boogie, nu-disco and
+filter house. `latin` covers reggaeton, dembow, moombahton, cumbia and dancehall. `afro` covers
+amapiano, gqom, afro house, kwaito, kuduro and the synth roles of Afrobeats. `game` covers
+console, handheld and tracker sounds. The micro-scenes themselves (phonk, plugg, jerk and the
+rest) stay in a sound's notes, and no genre or scene word goes in a new sound's name
+(`genreWords()` in `Source/Plugin/NameRules.h`). `microtonal` marks a sound that plays off the 12
+equal steps, through a tuning or oscillators tuned in cents.

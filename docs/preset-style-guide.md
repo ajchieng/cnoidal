@@ -70,6 +70,41 @@ One pack of about 50 sounds at a time, one session each.
    fingerprints again after any change.
 7. **Commit** the pack when asked to.
 
+## Sounds made after the 500-sound plan
+
+`docs/presets-500-plan.md` holds every sound made after it to more than the rules above. A sound
+counts as new when its name is not in `Tests/reference/pre-plan-sounds.txt` (the 510 sounds of
+the bank when the plan was made, written once by `CnoidalTool pre-plan --write`; the
+`presets-pre-plan` test fails if one of them leaves the bank). The shipped sounds keep their
+names and settings.
+
+- **Names.** No genre, scene or culture word (`genreWords()` in `Source/Plugin/NameRules.h`,
+  rule R3), and no real instrument unless the sound plays that instrument's sample (the rule
+  ASK's sounds keep). The bank refuses the sound when it is written.
+- **Solid.** `check` plays each new sound at its saved settings, with M3 and M4 at zero, and fails
+  it when it speaks, stops or holds outside its category's limits (the plan's "Solid by default"
+  table; `quality::solidLimits` in `Tools/BankQuality.cpp`).
+- **Polished.** `check` also measures body (100–500 Hz) for Pad, Chords, Bass and Vocal, a tone
+  that moves inside a held note, three takes of a note that do not sound the same, no fizz at
+  3–8 kHz above 0.5–2 kHz, the mono sum and the low end below 200 Hz, and no single bare
+  oscillator, at the limits in `quality::Thresholds` (`Tools/BankQuality.h`). A miss fails the
+  build, as a solid miss does. Drums, FX and Cinematic are held only to the mono check, Bells are
+  not held to fizz, and a Bass is not held to "not identical twice" (a sub hits the same way every
+  time).
+- **Novel.** `CnoidalTool novelty "<Pack>"` lists each new sound's nearest older sound by ear
+  and by settings, and fails one under 4.0 dB from an older sound that also moves alike (the
+  same spread of pitch, repeat in the level, width and pan, and change in its spectrum).
+  `similar` holds every new sound to the same gate, so the `presets-similar` test fails it too.
+  `novelty "<Pack>" --as-new` tries the gate on a shipped pack.
+- **Allowed exceptions** go in `Tests/reference/new-sound-allowances.txt`, one a line, with the
+  reason the brief gives: a deliberate pure role for `bare`, a tuning the measures cannot hear
+  for `novelty`.
+- **Measure the whole bank** with `CnoidalTool quality` (`--csv <file>` for every number,
+  `--files <folder>` for preset files outside the bank). It only reports.
+- **Listen in pairs.** `audition-page "<Pack>"` plays each new sound and then its nearest older
+  sound, and adds two verdicts, "too close" and "thin / plastic". Both count as drops toward the
+  plan's 20 % stop rule. `--paired` does the same for a shipped pack.
+
 ## How each category is played on the audition page
 
 | Category | Played as |

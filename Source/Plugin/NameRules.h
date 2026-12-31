@@ -36,4 +36,85 @@ inline juce::String deniedWordIn (const juce::String& text)
     return {};
 }
 
+// Genres, scenes and cultures: a new factory sound's name says what it sounds like, and the scene
+// it is for goes in its tags and notes (the preset research's rule R3, widened by
+// docs/presets-500-plan.md to every scene that plan names). Names made before that plan keep
+// theirs. Words that are also plain descriptions of a sound are left out, because the plan's own
+// names use them that way: drone, noise, glitch, wave, pop, metal, cold, deep, step, chant, cloud,
+// city, acid, club, bounce, chip, tracker, skank, bassline, spectral, minimal, tape. A phrase
+// counts as whole words in a row: "lo-fi", "lo fi" and "Lo-Fi" are one, and "&" reads as "and".
+inline const juce::StringArray& genreWords()
+{
+    static const juce::StringArray words {
+        // the bank's genre tags (Tools/PresetTags.h), and their other spellings
+        "techno", "house", "trance", "dnb", "drum and bass", "drum n bass", "dubstep", "hip-hop", "hiphop", "lo-fi", "lofi",
+        "synthwave", "ambient", "electro", "downtempo", "chiptune", "r&b", "rnb", "trap", "drill",
+        "dub", "industrial", "garage", "breakbeat", "disco", "latin", "afro",
+        // hip-hop and R&B micro-scenes (the preset research)
+        "plugg", "pluggnb", "rage", "jerk", "phonk", "detroit", "boom bap", "boombap", "g-funk", "trip-hop", "neo-soul", "soul",
+        // 1 Slowed Down
+        "screwed", "chopped and screwed", "memphis", "cloud rap", "vaporwave", "mallsoft", "witch house", "bedroom pop",
+        // 2 Blown Out
+        "funk", "baile", "mandelao", "mandelão", "bruxaria", "automotivo", "digicore",
+        // 3 Knock & Shuffle
+        "amapiano", "private school", "gqom", "kwaito", "kuduro", "singeli", "afrobeats", "afrobeat", "alte", "alté",
+        // 4 Club Rap & Footwork
+        "jersey club", "baltimore club", "philly club", "footwork", "juke", "ghettotech", "miami bass", "crunk", "hyphy",
+        // 5 Rave Science
+        "hardcore", "jungle", "darkcore", "gabber", "frenchcore", "speedcore", "breakcore", "psytrance", "psy", "goa", "rave",
+        // 6 Grime & Garage
+        "grime", "eskibeat", "eski", "2-step", "two-step", "uk funky", "speed garage",
+        // 7 Concrete & Steel
+        "ebm", "schranz", "power electronics", "coldwave", "darkwave", "post-punk", "punk", "minimal wave",
+        // 8 Dub Chambers
+        "steppers", "dubwise", "roots dub",
+        // 9 Wall of Fuzz
+        "shoegaze", "blackgaze", "dream pop", "post-rock", "slowcore", "doom metal", "drone metal", "noise pop", "grunge",
+        // 10 Tape Workshop
+        "radiophonic", "musique concrete", "musique concrète", "kosmische", "krautrock", "berlin school", "library music",
+        // 11 Microsound
+        "clicks and cuts", "idm", "braindance", "microsound",
+        // 12 Console Era
+        "demoscene", "vgm", "video game",
+        // 13 Mirrorball
+        "italo", "hi-nrg", "eurobeat", "freestyle", "boogie", "nu-disco", "city pop", "future funk",
+        // 14 Latin Pulse
+        "reggaeton", "dembow", "dancehall", "moombahton", "cumbia", "guaracha", "soca", "riddim", "reggae",
+        // 15 Drone & Ornament: no scene and no culture in a name, and no "exotic" words
+        "bollywood", "desi", "mahraganat", "rai", "raï", "arabesk", "chaabi", "ethio", "arabic", "arabian", "indian", "persian",
+        "turkish", "african", "oriental", "exotic", "ethnic", "tribal",
+        // 16 Between the Keys
+        "xenharmonic", "new age",
+        // 19 Gloss Pop
+        "hyperpop", "bubblegum", "glitchcore", "nightcore", "k-pop", "kpop", "j-pop", "anime",
+        // scenes the bank already serves, which a new name has no more reason to carry
+        "edm", "big room", "future bass", "hardstyle", "eurodance", "jazz", "blues", "gospel", "rock", "country", "ska", "salsa",
+        "bossa", "samba", "tango", "flamenco",
+    };
+    return words;
+}
+
+namespace names
+{
+    // Lower case, "&" as " and ", every other mark a space, single spaces, a space at each end.
+    inline juce::String spaced (const juce::String& text)
+    {
+        juce::String out (" ");
+        for (auto c : text.toLowerCase().replace ("&", " and "))
+            out << (juce::CharacterFunctions::isLetterOrDigit (c) ? juce::String::charToString (c) : juce::String (" "));
+        while (out.contains ("  ")) out = out.replace ("  ", " ");
+        return out.endsWithChar (' ') ? out : out + " ";
+    }
+}
+
+// The genre, scene or culture word that `name` contains, as the list spells it, or empty.
+inline juce::String genreWordIn (const juce::String& name)
+{
+    const juce::String text = names::spaced (name);
+    for (const auto& w : genreWords())
+        if (text.contains (names::spaced (w)))
+            return w;
+    return {};
+}
+
 } // namespace cnoidal

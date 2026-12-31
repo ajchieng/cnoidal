@@ -19,11 +19,13 @@ inline const std::vector<TagGroup>& tagGroups()
 {
     static const std::vector<TagGroup> groups {
         { "genre",      { "techno", "house", "trance", "dnb", "dubstep", "hip-hop", "lo-fi", "synthwave", "ambient", "cinematic",
-                          "pop", "experimental", "electro", "downtempo", "chiptune" } },
+                          "pop", "experimental", "electro", "downtempo", "chiptune",
+                          // the eight families of docs/presets-500-plan.md (decision 4)
+                          "dub", "industrial", "garage", "breakbeat", "disco", "latin", "afro", "game" } },
         { "character",  { "warm", "bright", "dark", "wide", "gritty", "clean", "evolving", "plucky", "airy", "metallic",
                           "soft", "punchy", "glassy", "hollow", "lush", "deep", "thin", "dirty", "detuned", "analog",
                           "digital", "vintage", "organic", "noisy", "glitchy", "smooth", "aggressive", "dreamy", "eerie",
-                          "percussive", "rhythmic", "sub", "short", "long" } },
+                          "percussive", "rhythmic", "sub", "short", "long", "microtonal" } },
         // a sound tagged with one of these has to do it: see `claims` in Tools/FactoryPresets.cpp
         { "expression", { "velocity", "mod-wheel", "aftertouch", "mpe" } },
         { "engine",     { "wavetable", "sample", "granular", "fm", "warp", "parallel-filter", "sequencer", "arp", "unison",
