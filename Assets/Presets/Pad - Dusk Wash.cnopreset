@@ -1,23 +1,22 @@
 {
   "cnoidal": 1,
-  "name": "Mallet Roll",
+  "name": "Dusk Wash",
   "author": "Cnoidal",
-  "category": "Bells",
-  "notes": "Wooden bars rolled with two mallets while the key is held: the sampled wooden bar strikes first, then a mallet tone repeats under it in a fast roll. Hard notes open the tone; the mod wheel rolls faster; aftertouch rolls louder. M1 roll, M2 speed, M3 wood, M4 room.",
-  "pack": "Struck & Bells",
+  "category": "Pad",
+  "notes": "A slow, warm, faded string-machine pad, many voices thick, through a slow phaser and soft low-pass, with a quiet octave fading in late, for ambient and film score. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.",
+  "pack": "Ambient",
   "tags": [
-    "organic",
+    "ambient",
+    "vintage",
+    "lush",
     "warm",
-    "percussive",
-    "rhythmic",
+    "long",
     "sample",
-    "wavetable",
     "velocity",
-    "mod-wheel",
-    "aftertouch"
+    "mod-wheel"
   ],
   "params": {
-    "master_volume": 6.8,
+    "master_volume": 7.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -34,7 +33,7 @@
     "mpe_on": false,
     "mpe_bend": 48,
     "filter_routing": 1.0,
-    "macro1": 0.8,
+    "macro1": 0.0,
     "macro2": 0.0,
     "macro3": 0.0,
     "macro4": 0.0,
@@ -98,13 +97,13 @@
     "flanger_fb": 0.5,
     "flanger_stereo": 0.5,
     "flanger_mix": 0.5,
-    "phaser_on": false,
-    "phaser_rate": 0.4,
+    "phaser_on": true,
+    "phaser_rate": 0.08,
     "phaser_depth": 0.6,
-    "phaser_freq": 800.0,
-    "phaser_fb": 0.4,
-    "phaser_stereo": 0.5,
-    "phaser_mix": 0.5,
+    "phaser_freq": 700.0,
+    "phaser_fb": 0.5,
+    "phaser_stereo": 0.6,
+    "phaser_mix": 0.45,
     "delay_on": false,
     "delay_sync": true,
     "delay_time": 300.0,
@@ -115,14 +114,14 @@
     "delay_highcut": 8000.0,
     "delay_mix": 0.3,
     "reverb_on": true,
-    "reverb_size": 0.6,
-    "reverb_decay": 1.8,
+    "reverb_size": 0.8,
+    "reverb_decay": 5.0,
     "reverb_predelay": 10.0,
     "reverb_damp": 0.5,
     "reverb_lowcut": 100.0,
     "reverb_highcut": 12000.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.22,
+    "reverb_mix": 0.4,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -146,7 +145,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Sample",
-    "oscA_level": 0.6,
+    "oscA_level": 0.8,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -166,12 +165,12 @@
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
     "oscA_keytrack": true,
-    "oscA_smp_loop": "One Shot",
+    "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,
     "oscA_smp_loop_end": 1.0,
     "oscA_smp_xfade": 0.1,
     "oscA_smp_reverse": false,
-    "oscA_smp_root": 60,
+    "oscA_smp_root": 48,
     "oscA_grn_size": 0.12,
     "oscA_grn_density": 25.0,
     "oscA_grn_spray": 0.1,
@@ -182,14 +181,14 @@
     "oscA_grn_reverse": 0.0,
     "oscA_direct": false,
     "oscB_on": true,
-    "oscB_type": "Wavetable",
-    "oscB_level": 0.2,
+    "oscB_type": "Sample",
+    "oscB_level": 0.0,
     "oscB_pan": 0.0,
-    "oscB_octave": 0,
+    "oscB_octave": 1,
     "oscB_semi": 0,
     "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
-    "oscB_pos": 0.3,
+    "oscB_pos": 0.2,
     "oscB_warp_mode": "Off",
     "oscB_warp": 0.0,
     "oscB_xmod_mode": "Off",
@@ -208,7 +207,7 @@
     "oscB_smp_loop_end": 1.0,
     "oscB_smp_xfade": 0.1,
     "oscB_smp_reverse": false,
-    "oscB_smp_root": 60,
+    "oscB_smp_root": 48,
     "oscB_grn_size": 0.12,
     "oscB_grn_density": 25.0,
     "oscB_grn_spray": 0.1,
@@ -257,11 +256,11 @@
     "oscC_direct": false,
     "flt1_on": true,
     "flt1_type": "LP 12",
-    "flt1_cutoff": 3500.0,
+    "flt1_cutoff": 2200.0,
     "flt1_res": 0.1,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
-    "flt1_keytrack": 0.5,
+    "flt1_keytrack": 0.3,
     "flt1_mix": 1.0,
     "flt1_level": 0.0,
     "flt1_pan": 0.0,
@@ -276,20 +275,20 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.001,
+    "env1_attack": 1.0,
     "env1_hold": 0.0,
-    "env1_decay": 1.2,
-    "env1_sustain": 0.6,
-    "env1_release": 0.4,
+    "env1_decay": 2.0,
+    "env1_sustain": 0.9,
+    "env1_release": 3.0,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
     "env1_rel_curve": -0.45,
     "env2_delay": 0.0,
-    "env2_attack": 0.001,
+    "env2_attack": 3.0,
     "env2_hold": 0.0,
-    "env2_decay": 0.4,
-    "env2_sustain": 0.0,
-    "env2_release": 0.25,
+    "env2_decay": 1.0,
+    "env2_sustain": 1.0,
+    "env2_release": 2.5,
     "env2_atk_curve": 0.0,
     "env2_dec_curve": -0.45,
     "env2_rel_curve": -0.45,
@@ -312,8 +311,8 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": false,
-    "lfo1_rate": 13.0,
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
     "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
@@ -459,53 +458,57 @@
   },
   "mod": [
     {
-      "src": "lfo1",
-      "dst": "oscB_level",
-      "amt": 0.5,
-      "via": "macro1"
-    },
-    {
-      "src": "modwheel",
-      "dst": "lfo1_rate",
-      "amt": 0.075257
-    },
-    {
-      "src": "aftertouch",
+      "src": "env2",
       "dst": "oscB_level",
       "amt": 0.3
     },
     {
       "src": "velocity",
       "dst": "flt1_cutoff",
-      "amt": 0.100343
+      "amt": 0.080274396
+    },
+    {
+      "src": "modwheel",
+      "dst": "phaser_depth",
+      "amt": 0.3
+    },
+    {
+      "src": "macro1",
+      "dst": "phaser_mix",
+      "amt": 0.4
     },
     {
       "src": "macro2",
-      "dst": "lfo1_rate",
-      "amt": 0.075257
+      "dst": "oscB_level",
+      "amt": 0.3
     },
     {
       "src": "macro3",
-      "dst": "oscB_pos",
-      "amt": 0.4
+      "dst": "flt1_cutoff",
+      "amt": 0.1505145
     },
     {
       "src": "macro4",
       "dst": "reverb_mix",
-      "amt": 0.35
+      "amt": 0.3
     },
     {
       "src": "macro4",
-      "dst": "reverb_size",
-      "amt": 0.3
+      "dst": "reverb_decay",
+      "amt": 0.15
     }
   ],
   "lfo": [
     [
       [
         0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
         1.0,
-        -0.5
+        0.0
       ],
       [
         1.0,
@@ -591,10 +594,10 @@
   "osc": [
     {
       "table": "factory:Basic Shapes",
-      "sample": "factory:Marimba"
+      "sample": "factory:Analog Strings"
     },
     {
-      "table": "factory:Mallet Decay",
+      "table": "factory:Basic Shapes",
       "sample": "factory:Analog Strings"
     },
     {
@@ -603,10 +606,10 @@
     }
   ],
   "macros": [
-    "ROLL",
-    "SPEED",
-    "WOOD",
-    "ROOM",
+    "PHASE",
+    "OCTAVE",
+    "TONE",
+    "SPACE",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

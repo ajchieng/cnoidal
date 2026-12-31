@@ -3,12 +3,14 @@
   "name": "Hearth",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A fire crackling in a room while gusts of wind pass outside. Low keys make a big fire, high keys a small one. M1 flames, M2 wind, M3 warmth.",
+  "notes": "A warm, organic texture of a fire crackling in a room while gusts of wind pass outside, for cosy lo-fi beats, intros and ambient beds. Low keys make a big fire, high keys a small one. M1 flames, M2 wind, M3 warmth.",
   "pack": "Core II",
   "tags": [
     "organic",
     "noisy",
     "warm",
+    "lo-fi",
+    "ambient",
     "sample"
   ],
   "params": {

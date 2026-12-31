@@ -3,15 +3,19 @@
   "name": "Cascade Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "Three FM operators in a cascade as a bass: a growl that gets denser as each note's envelope rises, settling into a tight buzz. Hard notes get denser; aftertouch adds growl while held; the mod wheel opens the filter. M1 density, M2 rise time, M3 cutoff.",
+  "notes": "An aggressive, buzzing FM bass: three operators in a cascade make a growl that gets denser as each note rises, settling into a tight buzz. Hard notes get denser; aftertouch adds growl while held; the mod wheel opens the filter. M1 density, M2 rise time, M3 cutoff.",
   "pack": "Low End",
   "tags": [
     "digital",
     "aggressive",
+    "dubstep",
+    "gritty",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 5.1,

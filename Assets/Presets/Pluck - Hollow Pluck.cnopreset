@@ -3,12 +3,14 @@
   "name": "Hollow Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "Noise struck into a negative comb filter: a hollow string of odd harmonics only, like a plucked tube. Play hard for a brighter strike. M1 damping, M2 pick, M3 room.",
+  "notes": "A bright, hollow pluck: noise struck into a negative comb filter, ringing with odd harmonics only, like a plucked tube. Play hard for a brighter strike. M1 damping, M2 pick, M3 room.",
   "pack": "Core II",
   "tags": [
     "hollow",
     "plucky",
     "organic",
+    "bright",
+    "short",
     "velocity"
   ],
   "params": {

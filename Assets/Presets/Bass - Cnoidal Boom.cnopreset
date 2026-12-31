@@ -3,15 +3,20 @@
   "name": "Cnoidal Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A boom from the cnoidal wave: a round sub when played softly, a sharp crest on every cycle when played hard, with a drop in pitch at the front. The mod wheel sharpens the crest. M1 crest, M2 tail, M3 knock.",
+  "notes": "A punchy, round boom with a pitch drop at the front: a soft sub when played gently, a sharp crest on every cycle when played hard. The mod wheel sharpens the crest. M1 crest, M2 tail, M3 knock.",
   "pack": "Low End",
   "tags": [
-    "cnoidal",
     "punchy",
     "long",
+    "hip-hop",
+    "sub",
+    "deep",
+    "dry",
+    "cnoidal",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 9.9,

@@ -3,7 +3,7 @@
   "name": "Rounded Vowel",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, rounded pad with a faint closed vowel in it: a low, nasal tone with almost nothing on top, over a sine an octave below, that opens toward \"ah\" as you press into the keys, on a slowly wowing record with a little crackle. Hard notes start slightly more open; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 vowel, M4 age.",
+  "notes": "A soft, rounded lo-fi pad with a closed vowel that opens toward \"ah\" as you press down, over a sine an octave below, on crackling vinyl, for hip-hop. Hard notes start slightly more open; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 vowel, M4 age.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "lo-fi",
@@ -11,6 +11,7 @@
     "soft",
     "warm",
     "hollow",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",

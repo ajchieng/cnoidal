@@ -3,20 +3,21 @@
   "name": "Vaulted Voices",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "Voices under a high stone vault: the bass choir with the aah choir an octave above it, arriving late into a very long reverb. Hard notes bring the upper voices forward; the mod wheel makes the vault bigger; aftertouch swells the voices. M1 upper, M2 low, M3 tone, M4 vault.",
+  "notes": "A dark, lush cathedral choir under a stone vault: low voices with an aah choir an octave above, swelling late into a very long reverb, for film score. Hard notes bring the upper voices forward; the mod wheel makes the vault bigger; aftertouch swells the voices. M1 upper, M2 low, M3 tone, M4 vault.",
   "pack": "Ambient",
   "tags": [
     "ambient",
     "cinematic",
     "dark",
     "lush",
+    "long",
     "sample",
     "velocity",
     "mod-wheel",
     "aftertouch"
   ],
   "params": {
-    "master_volume": 7.3,
+    "master_volume": 11.199999999999999,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -26,7 +27,7 @@
     "bend_up": 2,
     "bend_down": 2,
     "vel_sens": 0.5,
-    "amp_level": 1.0,
+    "amp_level": 0.8,
     "voice_pan": 0.0,
     "limiter_on": true,
     "oversample": "2x",
@@ -470,7 +471,7 @@
     {
       "src": "aftertouch",
       "dst": "amp_level",
-      "amt": 0.25
+      "amt": 0.2
     },
     {
       "src": "macro1",

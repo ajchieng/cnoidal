@@ -3,14 +3,17 @@
   "name": "Dusty Kick",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled kick muffled and crunched by a low sample rate and tape, like a kick taken from an old record. Every key plays the same drum. Hard hits are louder and brighter. M1 dust, M2 tone, M3 length, M4 room.",
+  "notes": "A dusty, warm kick muffled and crunched by a low sample rate and tape, as if lifted from an old record, for boom bap and lo-fi hip-hop. Every key plays the same drum. Hard hits are louder and brighter. M1 dust, M2 tone, M3 length, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "lo-fi",
     "hip-hop",
     "vintage",
+    "warm",
+    "dry",
     "sample",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 10.1,

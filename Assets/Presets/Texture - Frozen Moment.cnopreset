@@ -3,7 +3,14 @@
   "name": "Frozen Moment",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "One moment of a struck note, held still and smeared into a pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.",
+  "notes": "One moment of a struck note frozen and smeared into a soft, still pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.",
+  "tags": [
+    "ambient",
+    "evolving",
+    "soft",
+    "dreamy",
+    "granular"
+  ],
   "params": {
     "master_volume": 9.300000000000001,
     "master_tune": 0.0,
@@ -455,7 +462,12 @@
     {
       "src": "macro1",
       "dst": "oscA_pos",
-      "amt": 0.5
+      "amt": 0.1
+    },
+    {
+      "src": "macro1",
+      "dst": "oscA_level",
+      "amt": 0.2
     },
     {
       "src": "macro2",

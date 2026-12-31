@@ -3,13 +3,14 @@
   "name": "Distant Bell",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "The sampled bell heard from across a valley: its top rolled off, its low end thinned, arriving late into a long, wide space with a faint echo. Hard notes bring it a little nearer; the mod wheel carries it further away. M1 distance, M2 echo, M3 length, M4 size.",
+  "notes": "A dark, distant bell heard from across a valley, its top rolled off, into a long, wide space with a faint echo, for film score and ambient intros. Hard notes bring it a little nearer; the mod wheel carries it further away. M1 distance, M2 echo, M3 length, M4 size.",
   "pack": "Struck & Bells",
   "tags": [
     "cinematic",
     "ambient",
     "dark",
     "long",
+    "wide",
     "sample",
     "velocity",
     "mod-wheel"

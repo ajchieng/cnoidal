@@ -3,9 +3,10 @@
   "name": "Hum Open",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A choir humming with closed lips; the mod wheel opens their mouths to \"ah\", and hard notes start more open. M1 open, M2 choir, M3 space.",
+  "notes": "A soft, airy choir humming with closed lips, for R&B and ambient beds; the mod wheel opens their mouths to \"ah\" and hard notes start more open. M1 open, M2 choir, M3 space.",
   "pack": "Core II",
   "tags": [
+    "r&b",
     "airy",
     "soft",
     "unison",

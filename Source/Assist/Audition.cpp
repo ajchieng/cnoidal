@@ -186,10 +186,10 @@ float loudness (const std::vector<float>& l, const std::vector<float>& r)
     return (float) std::sqrt (best);
 }
 
-Audition audition (Player& player, const juce::String& category, double held)
+Audition audition (Player& player, const juce::String& category, double held, bool asChord)
 {
     const bool low = category == "Bass" || category == "Drums";
-    const bool mono = low || category == "Lead" || category == "FX" || category == "Cinematic";
+    const bool mono = ! asChord && (low || category == "Lead" || category == "FX" || category == "Cinematic");
     const bool sustained = category == "Pad" || category == "Strings" || category == "Texture" || category == "Vocal" || category == "Brass"
                         || category == "Arp" || category == "Sequence" || category == "FX" || category == "Cinematic" || held > 0.0;
     const int root = low ? 36 : (category == "Lead" || category == "Bells" || category == "Pluck" ? 60 : 48);

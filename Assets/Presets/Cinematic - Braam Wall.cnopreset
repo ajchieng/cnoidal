@@ -3,12 +3,13 @@
   "name": "Braam Wall",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A huge braam for a trailer: the braam and a low choir swell together, an impact hits at the start, and Env 4 slowly opens the filter. Play around C3. M1 slower swell, M2 choir, M3 impact, M4 hall.",
+  "notes": "A huge, dark trailer braam and low choir swelling together over an impact at the start, the filter slowly opening, for film score and epic intros. Play around C3. M1 slower swell, M2 choir, M3 impact, M4 hall.",
   "pack": "Core II",
   "tags": [
     "cinematic",
     "dark",
     "aggressive",
+    "long",
     "sample"
   ],
   "params": {

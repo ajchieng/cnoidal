@@ -3,16 +3,19 @@
   "name": "Pocket Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A short, punchy sub for house: a quick drop in pitch at the front and a fast decay that keeps it out of the kick's way. Hard notes punch longer; the mod wheel lengthens the note. M1 punch, M2 decay, M3 grit.",
+  "notes": "A short, punchy sub for house, with a quick pitch drop at the front and a fast decay that stays out of the kick's way. Hard notes punch longer; the mod wheel lengthens the note. M1 punch, M2 decay, M3 grit.",
   "pack": "Low End",
   "tags": [
     "sub",
     "punchy",
     "short",
     "house",
+    "deep",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 8.5,

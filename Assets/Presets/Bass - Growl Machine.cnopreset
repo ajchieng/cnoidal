@@ -3,7 +3,19 @@
   "name": "Growl Machine",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A talking mid-range bass over a clean sub. The mod wheel and M1 move the growl, M2 adds bite, M3 squashes it.",
+  "notes": "A talking, growling dubstep bass: a moving mid-range snarl over a clean sub. The mod wheel and M1 move the growl, M2 adds bite, M3 squashes it.",
+  "tags": [
+    "dnb",
+    "dubstep",
+    "gritty",
+    "aggressive",
+    "sub",
+    "dry",
+    "mod-wheel",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": -3.9,
     "master_tune": 0.0,

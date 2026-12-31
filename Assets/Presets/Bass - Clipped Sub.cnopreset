@@ -3,14 +3,19 @@
   "name": "Clipped Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A sine sub clipped flatter the harder you play, so it grows a warm buzz on top while the floor stays round. The mod wheel clips it further. M1 clip, M2 darker, M3 shorter.",
+  "notes": "A warm, buzzing sub: a sine clipped flatter the harder you play, so it grows a warm buzz on top while the floor stays round. The mod wheel clips it further. M1 clip, M2 darker, M3 shorter.",
   "pack": "Low End",
   "tags": [
     "sub",
     "warm",
+    "hip-hop",
+    "gritty",
+    "deep",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 7.6,

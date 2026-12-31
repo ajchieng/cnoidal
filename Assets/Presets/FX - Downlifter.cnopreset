@@ -3,7 +3,16 @@
   "name": "Downlifter",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Hit a key: a bright burst falls two octaves and closes down over four seconds. M1 longer, M2 noise, M3 space.",
+  "notes": "A falling downlifter for the end of a section: hit a key and a bright burst drops two octaves and closes down over four seconds. M1 longer, M2 noise, M3 space.",
+  "tags": [
+    "trance",
+    "electro",
+    "bright",
+    "long",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": 3.6,
     "master_tune": 0.0,

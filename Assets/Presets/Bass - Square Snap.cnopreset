@@ -3,14 +3,17 @@
   "name": "Square Snap",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A plucked bass from the synced-square table: each note starts with a bright synced snarl that falls back to a plain square. Hard notes snarl more; the mod wheel holds the snarl. M1 snarl, M2 snap length, M3 darker.",
+  "notes": "A plucky, snarling square bass: each note starts with a bright synced snarl that falls back to a plain square. Hard notes snarl more; the mod wheel holds the snarl. M1 snarl, M2 snap length, M3 darker.",
   "pack": "Low End",
   "tags": [
     "analog",
     "plucky",
+    "punchy",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 9.800000000000001,

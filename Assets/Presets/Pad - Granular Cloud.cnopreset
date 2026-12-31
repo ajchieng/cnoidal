@@ -3,7 +3,15 @@
   "name": "Granular Cloud",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A cloud of grains drifting through a glass pad. M1 position, M2 scatter, M3 grain size, M4 space.",
+  "notes": "A soft, drifting cloud of grains through a glass pad, airy and textured. M1 position, M2 scatter, M3 grain size, M4 space.",
+  "tags": [
+    "ambient",
+    "evolving",
+    "airy",
+    "glassy",
+    "wavetable",
+    "granular"
+  ],
   "params": {
     "master_volume": 5.5,
     "master_tune": 0.0,

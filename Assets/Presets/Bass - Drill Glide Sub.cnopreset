@@ -3,16 +3,22 @@
   "name": "Drill Glide Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A distorted sub for drill slides: every note glides into the next over a fifth of a second, legato or not, and it holds as long as the key does. A knock at the front and a faint octave above make it read on small speakers. Hard notes are dirtier; the mod wheel opens it up. M1 drive, M2 octave, M3 tone, M4 short.",
+  "notes": "A distorted, gliding sub for drill and trap slides: every note glides into the next over a fifth of a second, legato or not, and holds as long as the key does. A knock at the front and a faint octave above make it read on small speakers. Hard notes are dirtier; the mod wheel opens it up. M1 drive, M2 octave, M3 tone, M4 short.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "trap",
+    "drill",
     "sub",
     "gritty",
     "deep",
+    "dirty",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 0.6,

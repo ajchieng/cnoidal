@@ -3,7 +3,14 @@
   "name": "Vocal Mist",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "Wordless voices and breath, dissolving into echo. M1 breath, M2 echo, M3 space.",
+  "notes": "Wordless, breathy voices dissolving into echo, airy and dreamy. M1 breath, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "airy",
+    "soft",
+    "dreamy",
+    "sample"
+  ],
   "params": {
     "master_volume": 5.9,
     "master_tune": 0.0,

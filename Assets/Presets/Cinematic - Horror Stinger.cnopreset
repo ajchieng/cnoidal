@@ -3,7 +3,7 @@
   "name": "Horror Stinger",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A horror stinger: a dissonant, screeching cluster that hits all at once and slides down, ring-modulated and metallic, with a long scream of reverb behind it. Hard notes screech more; the mod wheel makes the slide longer. M1 screech, M2 slide, M3 thin, M4 space.",
+  "notes": "A bright, screeching horror stinger: a dissonant, metallic ring-modulated cluster that hits at once and slides down into a long scream of reverb, for thrillers and jump scares. Hard notes screech more; the mod wheel makes the slide longer. M1 screech, M2 slide, M3 thin, M4 space.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
@@ -11,6 +11,8 @@
     "aggressive",
     "metallic",
     "detuned",
+    "bright",
+    "long",
     "unison",
     "wavetable",
     "velocity",

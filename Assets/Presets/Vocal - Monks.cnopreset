@@ -3,7 +3,15 @@
   "name": "Monks",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "Low male voices chanting in a stone hall. Vibrato arrives slowly. M1 vowel, M2 tone, M3 space.",
+  "notes": "Low, dark male voices chanting in a stone hall, solemn and ancient. Vibrato arrives slowly. M1 vowel, M2 tone, M3 space.",
+  "tags": [
+    "cinematic",
+    "dark",
+    "deep",
+    "eerie",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -3.3,
     "master_tune": 0.0,

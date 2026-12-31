@@ -40,7 +40,7 @@ void addAmbient (Bank& b)
     // =========================================================================================
     // Pads
     // =========================================================================================
-    b.add ("Pad", "Soliton Drift", "A pad of lone wave crests: a train of narrow soliton pulses whose spacing drifts slowly and at random, two voices wide, with a copy an octave up drifting the other way, under a slowly breathing filter. Hard notes start brighter; the mod wheel speeds the drift. M1 drift, M2 width, M3 tone, M4 space.")
+    b.add ("Pad", "Soliton Drift", "A wide, evolving ambient pad of narrow soliton pulses whose spacing drifts slowly at random, an octave copy drifting the other way, under a slowly breathing filter. Hard notes start brighter; the mod wheel speeds the drift. M1 drift, M2 width, M3 tone, M4 space.")
         .wave (A, "Soliton Train", 0.3f).unison (A, 2, 0.05f, 0.7f, 0.9f)
         .wave (B, "Soliton Train", 0.6f, 0.35f).tune (B, 1, 0, -5.0f)
         .lfoHz (0, LfoShape::sine(), 0.12f, LfoMode::Free).lfoRandom (0, true)
@@ -55,9 +55,9 @@ void addAmbient (Bank& b)
         .macro (1, "WIDTH").mod (M::Macro2, detuneOf (A), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "evolving", "wide", "cnoidal", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "evolving", "wide", "long", "cnoidal", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Hoarfrost", "Frost forming on glass: the Glass Pad sample with a thin, high shimmer a twelfth above that creeps in over several seconds, and a faint crackle of ice. Hard notes bring the shimmer in sooner; aftertouch and the mod wheel add more of it. M1 shimmer, M2 frost, M3 thin, M4 space.")
+    b.add ("Pad", "Hoarfrost", "A slow, cold, glassy ambient pad: glass with a thin, high shimmer a twelfth above creeping in over several seconds, and a faint icy crackle. Hard notes bring the shimmer in sooner; aftertouch and the mod wheel add more of it. M1 shimmer, M2 frost, M3 thin, M4 space.")
         .sample (A, "Glass Pad", 0.7f)
         .wave (B, "Shimmer", 0.6f, 0.0f).tune (B, 1, 7)
         .env (1, 4.0f, 1.0f, 1.0f, 3.0f).mod (M::Env2, level (B), 0.2f)
@@ -72,9 +72,9 @@ void addAmbient (Bank& b)
         .macro (1, "FROST").mod (M::Macro2, pid::NoiseLevel, 0.06f)
         .macro (2, "THIN").mod (M::Macro3, cut (0), oct (2.0f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "glassy", "airy", "evolving", "sample", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "glassy", "airy", "evolving", "long", "sample", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Bowed Haze", "The bowed-metal sample stretched into a haze: two copies, one a fifth up and quieter, slowly swapping places in the stereo field, under a resonant filter that wanders at random. Hard notes open it; the mod wheel makes the wandering faster. M1 fifth, M2 wander, M3 tone, M4 space.")
+    b.add ("Pad", "Bowed Haze", "A slow, eerie, metallic ambient pad of stretched bowed metal, a quieter fifth above swapping sides under a wandering resonant filter, for film score tension. Hard notes open it; the mod wheel makes the wandering faster. M1 fifth, M2 wander, M3 tone, M4 space.")
         .sample (A, "Bowed Metal", 0.6f)
         .sample (B, "Bowed Metal", 0.45f, 0.3f).tune (B, 0, 7)
         .lfoHz (0, LfoShape::sine(), 0.2f, LfoMode::Free).modBi (M::Lfo1, panOf (A), 0.3f).modBi (M::Lfo1, panOf (B), -0.3f)
@@ -88,9 +88,9 @@ void addAmbient (Bank& b)
         .macro (1, "WANDER", 0.6f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "eerie", "metallic", "evolving", "wide", "sample", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "eerie", "metallic", "evolving", "wide", "cinematic", "long", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Hollow Fog", "A fog of hollow, breathy tone: a breathy sample blurred into long grains that drift and overlap, over a soft triangle that carries the note. Hard notes thicken the fog; the mod wheel scatters the grains further; aftertouch brightens it. M1 scatter, M2 grain size, M3 tone, M4 space.")
+    b.add ("Pad", "Hollow Fog", "A soft, hollow, breathy ambient pad: a breathy sample blurred into long drifting granular grains, over a soft triangle that carries the note. Hard notes thicken the fog; the mod wheel scatters the grains further; aftertouch brightens it. M1 scatter, M2 grain size, M3 tone, M4 space.")
         .grain (A, "Hollow Reed", 0.3f, 0.15f, 18.0f, 0.9f).cloud (A, 0.4f, 0.0f, 0.1f, 0.9f)
         .wave (B, "Triangle", 0.0f, 0.3f)
         .mod (M::Velocity, oscParam (A, OscP::GrnDensity), 0.2f)
@@ -105,7 +105,7 @@ void addAmbient (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "soft", "airy", "hollow", "granular", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Ember Swell", "A dark, slow swell that glows rather than speaks: an ensemble sample filtered far down, swelling in over a couple of seconds with a soft saturation, and a sine an octave below. Hard notes and aftertouch let more of it through; the mod wheel slows the swell. M1 glow, M2 warmth, M3 sub, M4 space.")
+    b.add ("Pad", "Ember Swell", "A dark, warm, slow swell that glows rather than speaks: an ensemble sample filtered far down, with soft saturation and a sine an octave below. Hard notes and aftertouch let more of it through; the mod wheel slows the swell. M1 glow, M2 warmth, M3 sub, M4 space.")
         .sample (A, "Brass Ensemble", 0.8f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .filter (0, FT::LP24, 700.0f, 0.1f, 0.0f, 0.3f)
@@ -119,9 +119,9 @@ void addAmbient (Bank& b)
         .macro (1, "WARMTH").mod (M::Macro2, pid::DistDrive, 0.4f)
         .macro (2, "SUB").mod (M::Macro3, level (B), 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "warm", "dark", "soft", "sample", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "cinematic", "warm", "dark", "soft", "long", "sample", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Dusk Ensemble", "A slow, faded ensemble pad, many voices thick, through a very slow phaser and a soft low-pass, with a quiet octave above that fades in late. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.")
+    b.add ("Pad", "Dusk Wash", "A slow, warm, faded string-machine pad, many voices thick, through a slow phaser and soft low-pass, with a quiet octave fading in late, for ambient and film score. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.")
         .sample (A, "Analog Strings", 0.8f)
         .sample (B, "Analog Strings", 0.0f, 0.2f).tune (B, 1)
         .env (1, 3.0f, 1.0f, 1.0f, 2.5f).mod (M::Env2, level (B), 0.3f)
@@ -135,9 +135,9 @@ void addAmbient (Bank& b)
         .macro (1, "OCTAVE").mod (M::Macro2, level (B), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "vintage", "lush", "warm", "sample", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "vintage", "lush", "warm", "long", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Undertow", "A deep, slow pull underneath everything: the Deep Drone sample with a sine sub, its low-pass opening and closing over about twelve seconds like a tide. Hard notes start it more open; the mod wheel quickens the tide. M1 tide, M2 sub, M3 tone, M4 space.")
+    b.add ("Pad", "Undertow", "A dark, deep ambient drone pad with a sine sub, its low-pass opening and closing like a tide over twelve seconds, for film score and tense intros. Hard notes start it more open; the mod wheel quickens the tide. M1 tide, M2 sub, M3 tone, M4 space.")
         .sample (A, "Deep Drone", 0.8f)
         .sub (SubShape::Sine, -1, 0.35f)
         .filter (0, FT::LP24, 600.0f, 0.15f, 0.0f, 0.3f)
@@ -150,9 +150,9 @@ void addAmbient (Bank& b)
         .macro (1, "SUB").mod (M::Macro2, pid::SubLevel, 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "dark", "deep", "evolving", "sample", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "cinematic", "dark", "deep", "evolving", "sub", "long", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Opening Sky", "A pad that opens like the sky clearing: a saw's harmonics swept in one by one over about five seconds, from a dull hum to a bright, wide chord, four voices wide. Hard notes start further along; the mod wheel holds it open; aftertouch pushes it brighter. M1 speed, M2 width, M3 tone, M4 space.")
+    b.add ("Pad", "Opening Sky", "A slowly opening, evolving ambient pad: a saw's harmonics sweep in over five seconds, from a dull hum to a bright, wide chord, for cinematic intros and build-ups. Hard notes start further along; the mod wheel holds it open; aftertouch pushes it brighter. M1 speed, M2 width, M3 tone, M4 space.")
         .wave (A, "Harmonic Sweep", 0.0f).unison (A, 4, 0.12f, 0.7f, 0.9f)
         .env (1, 5.0f, 2.0f, 1.0f, 3.0f).mod (M::Env2, pos (A), 0.8f)
         .mod (M::Velocity, pos (A), 0.15f)
@@ -165,9 +165,9 @@ void addAmbient (Bank& b)
         .macro (1, "WIDTH").mod (M::Macro2, detuneOf (A), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), -oct (2.0f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "bright", "evolving", "wide", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "cinematic", "bright", "evolving", "wide", "long", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Grain Halo", "A halo over a soft pad: the Warm Pad sample, and over it the same sample an octave up broken into scattered, overlapping grains that hover like a ring of light. Hard notes thicken the halo; aftertouch scatters it wider; the mod wheel spreads the grains in pitch. M1 halo, M2 density, M3 tone, M4 space.")
+    b.add ("Pad", "Grain Halo", "A warm, lush, airy ambient pad with a granular halo: the same pad an octave up broken into scattered grains that hover like a ring of light. Hard notes thicken the halo; aftertouch scatters it wider; the mod wheel spreads the grains in pitch. M1 halo, M2 density, M3 tone, M4 space.")
         .sample (A, "Warm Pad", 0.6f)
         .grain (B, "Warm Pad", 0.4f, 0.2f, 16.0f, 0.5f).cloud (B, 0.5f, 0.0f, 0.05f, 0.8f).tune (B, 1)
         .mod (M::Velocity, oscParam (B, OscP::GrnDensity), 0.2f)
@@ -180,9 +180,9 @@ void addAmbient (Bank& b)
         .macro (1, "DENSITY").mod (M::Macro2, oscParam (B, OscP::GrnDensity), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "lush", "warm", "airy", "sample", "granular", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "lush", "warm", "airy", "long", "sample", "granular", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Glacier", "Something vast moving very slowly: the Shimmer sample, its fifths and thirds ringing high, over an odd-harmonic tone that blooms over five seconds, into a long, dark, frozen reverb. Hard notes bloom further; the mod wheel slows the bloom. M1 bloom, M2 shimmer, M3 tone, M4 space.")
+    b.add ("Pad", "Glacier", "A vast, dark, slowly evolving ambient pad: shimmer ringing fifths and thirds up high over a tone that blooms over five seconds, smeared by a spectral blur into a long frozen reverb. Hard notes bloom further; the mod wheel slows the bloom. M1 bloom, M2 shimmer, M3 tone, M4 space.")
         .sample (A, "Shimmer", 0.6f)
         .wave (B, "Odd Bloom", 0.1f, 0.5f)
         .env (1, 5.0f, 2.0f, 1.0f, 4.0f).mod (M::Env2, pos (B), 0.5f)
@@ -190,6 +190,7 @@ void addAmbient (Bank& b)
         .mod (M::ModWheel, envP (1, EnvP::Attack), 0.3f)
         .filter (0, FT::LP12, 3000.0f, 0.1f, 0.0f, 0.3f)
         .env (0, 2.0f, 2.0f, 0.9f, 5.0f)
+        .spectral (0.6f, 0.35f, -0.3f)
         .reverb (0.5f, 9.0f, 0.9f, 0.7f)
         .macro (0, "BLOOM").mod (M::Macro1, pos (B), 0.3f)
         .macro (1, "SHIMMER").mod (M::Macro2, level (A), 0.3f)
@@ -197,7 +198,7 @@ void addAmbient (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "cinematic", "dark", "evolving", "long", "sample", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Weightless", "A weightless pad of soft sines: a sine and its octaves drifting gently out of tune with one another, spread wide, with a breath of air and no attack to speak of. Hard notes add the octaves; aftertouch adds a slow vibrato; the mod wheel spreads it wider. M1 drift, M2 octaves, M3 air, M4 space.")
+    b.add ("Pad", "Weightless", "A weightless, soft, airy ambient pad of sines and their octaves drifting gently out of tune, spread wide with a breath of air and a slow fade-in. Hard notes add the octaves; aftertouch adds a slow vibrato; the mod wheel spreads it wider. M1 drift, M2 octaves, M3 air, M4 space.")
         .wave (A, "Sine", 0.0f, 0.6f).unison (A, 3, 0.06f, 0.7f, 0.9f)
         .wave (B, "Sine Octaves", 0.4f, 0.35f).unison (B, 2, 0.08f, 0.7f, 1.0f)
         .mod (M::Velocity, level (B), 0.2f)
@@ -212,15 +213,14 @@ void addAmbient (Bank& b)
         .macro (1, "OCTAVES").mod (M::Macro2, level (B), 0.3f)
         .macro (2, "AIR").mod (M::Macro3, pid::NoiseLevel, 0.06f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "soft", "airy", "wide", "smooth", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "soft", "airy", "wide", "smooth", "long", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Held Breath", "A pad you play by pressing: it sits dark and still until pressure opens it, a formant tone and a pulse breathing through a band filter. MPE: each note opens on its own as you press, and sliding up the key moves its vowel. On an ordinary keyboard aftertouch opens it and the mod wheel moves the vowel. Hard notes start a little open. M1 open, M2 vowel, M3 breath, M4 space.")
+    b.add ("Pad", "Held Breath", "A dark, breathy ambient pad you play by pressing: it sits still until pressure opens it, a formant tone and a pulse breathing through a band filter. MPE: each note opens on its own as you press, and sliding up the key moves its vowel. On an ordinary keyboard aftertouch opens it and the mod wheel moves the vowel. Hard notes start a little open. M1 open, M2 vowel, M3 breath, M4 space.")
         .wave (A, "Dual Formant", 0.3f).unison (A, 2, 0.08f, 0.7f, 0.8f)
         .wave (B, "Pulse Width", 0.5f, 0.4f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::BP12, 600.0f, 0.3f, 0.0f, 0.3f)
         .mod (M::Aftertouch, cut (0), oct (2.0f))
-        .modUni (M::Aftertouch, pid::AmpLevel, 0.3f)
         .mod (M::Slide, pos (A), 0.5f)
         .mod (M::ModWheel, pos (A), 0.5f)
         .mod (M::Velocity, cut (0), oct (0.6f))
@@ -233,7 +233,7 @@ void addAmbient (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "dark", "evolving", "soft", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
 
-    b.add ("Pad", "Long Shadows", "A dark, slow pad for long shadows: a spectrum tilted toward its low harmonics, three voices wide, with a triangle an octave down and a low-pass that breathes in and out over many seconds. Hard notes and aftertouch lighten it; the mod wheel tilts it brighter. M1 breath, M2 width, M3 tone, M4 space.")
+    b.add ("Pad", "Long Shadows", "A dark, deep, slow ambient pad tilted toward low harmonics, a triangle an octave down and a low-pass breathing over many seconds, for film score and moody intros. Hard notes and aftertouch lighten it; the mod wheel tilts it brighter. M1 breath, M2 width, M3 tone, M4 space.")
         .wave (A, "Spectral Tilt", 0.35f).unison (A, 3, 0.1f, 0.7f, 0.85f)
         .wave (B, "Triangle", 0.0f, 0.2f).tune (B, -1)
         .filter (0, FT::LP24, 1400.0f, 0.15f, 0.0f, 0.3f)
@@ -246,9 +246,9 @@ void addAmbient (Bank& b)
         .macro (1, "WIDTH").mod (M::Macro2, detuneOf (A), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "dark", "deep", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "cinematic", "dark", "deep", "long", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Cloud Chamber", "A cloud of glassy grains, some of them played backwards: the Glass Pad sample scattered wide in short grains that drift through the sample, so it glitters and never repeats, over a faint sine. Hard notes thicken the cloud; the mod wheel turns more grains around. M1 reverse, M2 drift, M3 tone, M4 space.")
+    b.add ("Pad", "Cloud Chamber", "A glittering, glassy granular pad, some grains played backwards, scattered wide so it never repeats, over a faint sine, for ambient beds and film score. Hard notes thicken the cloud; the mod wheel turns more grains around. M1 reverse, M2 drift, M3 tone, M4 space.")
         .grain (A, "Glass Pad", 0.3f, 0.09f, 24.0f, 0.9f).cloud (A, 0.6f, 0.0f, 0.15f, 1.0f, 0.4f)
         .wave (B, "Sine", 0.0f, 0.25f)
         .mod (M::Velocity, oscParam (A, OscP::GrnDensity), 0.25f)
@@ -260,9 +260,9 @@ void addAmbient (Bank& b)
         .macro (1, "DRIFT").mod (M::Macro2, oscParam (A, OscP::GrnSpeed), 0.2f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), -oct (2.0f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "glassy", "glitchy", "evolving", "wide", "granular", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "glassy", "glitchy", "evolving", "wide", "long", "granular", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Bending Light", "A soft pad whose round wave is slowly bent out of shape and back: phase distortion sweeps it from round to bright and buzzy over several seconds, with a copy an octave up bending the other way. Hard notes bend it further; the mod wheel quickens the bending. M1 bend, M2 speed, M3 tone, M4 space.")
+    b.add ("Pad", "Bending Light", "A soft, evolving ambient pad: phase distortion slowly bends its round wave to bright and buzzy and back, with an octave above bending the other way. Hard notes bend it further; the mod wheel quickens the bending. M1 bend, M2 speed, M3 tone, M4 space.")
         .wave (A, "Phase Distortion", 0.4f).unison (A, 2, 0.1f, 0.7f, 0.9f)
         .wave (B, "Phase Distortion", 0.5f, 0.45f).tune (B, 1, 0, 3.0f)
         .lfoHz (0, LfoShape::triangle(), 0.1f, LfoMode::Trigger)
@@ -276,9 +276,9 @@ void addAmbient (Bank& b)
         .macro (1, "SPEED").mod (M::Macro2, lfoRate (0), rateX2)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "soft", "evolving", "digital", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "soft", "evolving", "digital", "long", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Altitude", "A pad that changes with height: low notes are dark and round, high notes thin out into air, because the key you play moves its wave and its breath. Every note slowly brightens as it is held. Hard notes open the filter; the mod wheel blooms the wave further. M1 air, M2 rise, M3 tone, M4 space.")
+    b.add ("Pad", "Altitude", "A slow, airy, evolving ambient pad that changes with pitch: low notes dark and round, high notes thinning out into air, for film score and ambient beds. Every note slowly brightens as it is held. Hard notes open the filter; the mod wheel blooms the wave further. M1 air, M2 rise, M3 tone, M4 space.")
         .wave (A, "Even Bloom", 0.2f).unison (A, 3, 0.1f, 0.7f, 0.85f)
         .mod (M::KeyTrack, pos (A), 0.5f)
         .noise (NoiseType::Pink, 0.0f, 0.5f)
@@ -293,12 +293,12 @@ void addAmbient (Bank& b)
         .macro (1, "RISE").mod (M::Macro2, envP (3, EnvP::Attack), -0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "airy", "evolving", "smooth", "unison", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "airy", "evolving", "smooth", "long", "unison", "wavetable", "velocity", "mod-wheel" });
 
     // =========================================================================================
     // Texture
     // =========================================================================================
-    b.add ("Texture", "Sea Cave", "The sea heard inside a cave: the Ocean sample ringing in a comb filter tuned to the note you hold, so the surf sings faintly at that pitch, with the open sea underneath. Hard notes ring the cave more; the mod wheel and aftertouch make it ring longer. M1 ring, M2 sea, M3 tone, M4 space.")
+    b.add ("Texture", "Sea Cave", "An organic, evolving ocean texture: surf ringing in a comb filter tuned to the held note so the waves sing faintly in tune, for ambient and film score. Hard notes ring the cave more; the mod wheel and aftertouch make it ring longer. M1 ring, M2 sea, M3 tone, M4 space.")
         .sample (A, "Ocean", 0.9f).fixedPitch (A)
         .sample (B, "Ocean", 0.3f, 0.5f).fixedPitch (B).direct (B)
         .filter (0, FT::CombPlus, 261.63f, 0.88f, 0.0f, 1.0f).morph (0, 0.3f)
@@ -311,10 +311,10 @@ void addAmbient (Bank& b)
         .macro (1, "SEA").mod (M::Macro2, level (B), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (1), oct (1.0f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "organic", "evolving", "sample", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "organic", "evolving", "cinematic", "sample", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Texture", "Singing Wind", "Wind across an open bottle: the Wind sample through two narrow band filters side by side, tuned to the note and its octave, so the gusts whistle in tune, with a little raw wind beside them. Hard notes whistle louder; aftertouch narrows the bands to a purer whistle; the mod wheel lets more raw wind through. M1 whistle, M2 wind, M3 upper, M4 space.")
-        .sample (A, "Wind", 1.0f).fixedPitch (A)
+    b.add ("Texture", "Singing Wind", "An airy, eerie wind texture that whistles in tune, like wind across an open bottle: gusts through narrow band filters tuned to the note and its octave. Hard notes whistle louder; aftertouch narrows the bands to a purer whistle; the mod wheel lets more raw wind through. M1 whistle, M2 wind, M3 upper, M4 space.")
+        .sample (A, "Wind", 0.8f).fixedPitch (A).toFilter2 (A, 0.1f)   // a tenth to the octave band (the wind is ~14 dB louder there); room for velocity
         .sample (B, "Wind Gusts", 0.15f).fixedPitch (B).direct (B)
         .filter (0, FT::BP24, 261.63f, 0.85f, 0.0f, 1.0f)
         .filter (1, FT::BP24, 523.25f, 0.85f, 0.0f, 1.0f)
@@ -330,7 +330,7 @@ void addAmbient (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "airy", "eerie", "parallel-filter", "sample", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Texture", "Dust Motes", "Dust drifting in a sunbeam: sparse, tiny glassy grains and a faint crackle, high and scattered wide, over a barely-there tone at the note, echoing softly. Hard notes stir more motes; the mod wheel lets them drift an octave lower. M1 motes, M2 crackle, M3 hum, M4 space.")
+    b.add ("Texture", "Dust Motes", "A sparse, airy, glassy texture of tiny scattered grains and faint crackle drifting high and wide over a barely-there tone, echoing softly, for ambient and lo-fi intros. Hard notes stir more motes; the mod wheel lets them drift an octave lower. M1 motes, M2 crackle, M3 hum, M4 space.")
         .grain (A, "Glass Hit", 0.1f, 0.03f, 6.0f, 1.0f).cloud (A, 0.9f, 0.2f, 0.3f, 1.0f).tune (A, 1)
         .noise (NoiseType::Crackle, 0.04f, 0.5f)
         .wave (B, "Sine", 0.0f, 0.2f).tune (B, 1)
@@ -342,9 +342,9 @@ void addAmbient (Bank& b)
         .macro (1, "CRACKLE").mod (M::Macro2, pid::NoiseLevel, 0.06f)
         .macro (2, "HUM").mod (M::Macro3, level (B), 0.2f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "airy", "glassy", "noisy", "granular", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "airy", "glassy", "noisy", "wide", "granular", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Texture", "Deep Current", "A slow current far below: pitched noise an octave down and brown noise moving through a low band that drifts back and forth at random, every note on its own current, with a sine sub. Hard notes stir it up; the mod wheel speeds the current. M1 current, M2 rumble, M3 tone, M4 space.")
+    b.add ("Texture", "Deep Current", "A dark, deep, rumbling noise texture: pitched and brown noise moving through a low band that drifts at random, with a sine sub, for film score tension. Hard notes stir it up; the mod wheel speeds the current. M1 current, M2 rumble, M3 tone, M4 space.")
         .wave (A, "Noise Wave", 0.3f, 0.7f).tune (A, -1)
         .noise (NoiseType::Brown, 0.25f, -0.5f)
         .filter (0, FT::BP12, 300.0f, 0.3f, 0.0f, 0.5f)
@@ -359,9 +359,9 @@ void addAmbient (Bank& b)
         .macro (1, "RUMBLE").mod (M::Macro2, pid::SubLevel, 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "dark", "deep", "noisy", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "cinematic", "dark", "deep", "noisy", "sub", "long", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Texture", "Talking Wind", "Gusts that almost speak: the Wind Gusts sample through a formant filter whose vowel drifts at random, with a faint voiced tone at the note moving with it. Hard notes shift the vowels higher; the mod wheel makes the wind talk faster. M1 speak, M2 voice, M3 shift, M4 space.")
+    b.add ("Texture", "Talking Wind", "An eerie, airy wind texture whose gusts almost speak: wind through a formant filter drifting between vowels at random, with a faint voiced tone at the note. Hard notes shift the vowels higher; the mod wheel makes the wind talk faster. M1 speak, M2 voice, M3 shift, M4 space.")
         .sample (A, "Wind Gusts", 0.9f).fixedPitch (A)
         .wave (B, "Vowels", 0.4f, 0.15f)
         .filter (0, FT::Formant, 1000.0f, 0.5f, 0.0f, 0.0f).morph (0, 0.3f)
@@ -377,7 +377,7 @@ void addAmbient (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "eerie", "airy", "evolving", "sample", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Texture", "Ice Shelf", "An ice shelf settling: the bowed-metal sample an octave down, broken into slow grains that creak and bend in pitch, with sharp cracks of crackle. Hard notes creak more often; the mod wheel adds more cracks; aftertouch bends the creaks further. M1 creak, M2 crack, M3 tone, M4 space.")
+    b.add ("Texture", "Ice Shelf", "An eerie, cold, metallic texture of bowed metal broken into slow granular creaks that bend in pitch, with sharp icy cracks, for dark film score tension. Hard notes creak more often; the mod wheel adds more cracks; aftertouch bends the creaks further. M1 creak, M2 crack, M3 tone, M4 space.")
         .grain (A, "Bowed Metal", 0.5f, 0.3f, 8.0f, 0.9f).cloud (A, 0.6f, 0.1f, 0.05f, 1.0f).tune (A, -1)
         .noise (NoiseType::Crackle, 0.05f, -0.3f)
         .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.3f)
@@ -390,10 +390,10 @@ void addAmbient (Bank& b)
         .macro (1, "CRACK").mod (M::Macro2, pid::NoiseLevel, 0.08f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "eerie", "metallic", "granular", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "cinematic", "eerie", "metallic", "long", "granular", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Texture", "Sleeping Giant", "Something huge breathing slowly in its sleep: the Breath sample, dark and wide, with a faint hum at the note that opens and closes slowly. Hard notes breathe louder; the mod wheel opens the hum. M1 hum, M2 breath, M3 tone, M4 space.")
-        .sample (A, "Breath", 1.0f).fixedPitch (A)
+    b.add ("Texture", "Sleeping Giant", "A dark, wide, slow breathing texture of something huge asleep, with a faint hum at the note slowly opening and closing, for film score and eerie intros. Hard notes breathe louder; the mod wheel opens the hum. M1 hum, M2 breath, M3 tone, M4 space.")
+        .sample (A, "Breath", 0.8f).fixedPitch (A)                      // room for velocity to raise it
         .wave (B, "Hum to Ah", 0.2f, 0.25f)
         .lfoHz (0, LfoShape::sine(), 0.2f, LfoMode::Trigger).modBi (M::Lfo1, pos (B), 0.2f)
         .mod (M::ModWheel, pos (B), 0.4f)
@@ -405,9 +405,9 @@ void addAmbient (Bank& b)
         .macro (1, "BREATH").mod (M::Macro2, level (A), -0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "dark", "organic", "soft", "sample", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "dark", "organic", "soft", "cinematic", "eerie", "sample", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Texture", "Static Bloom", "Static between stations opening into a tone: digital noise and a crushed wave through a band filter that sweeps slowly up and back down, lightly bit-crushed. Hard notes open it further; the mod wheel lets the tone through the static. M1 sweep, M2 crush, M3 tone, M4 space.")
+    b.add ("Texture", "Static Bloom", "A gritty, glitchy radio-static texture that opens into a tone: digital noise and a bit-crushed wave through a slowly sweeping band filter, for transitions and experimental intros. Hard notes open it further; the mod wheel lets the tone through the static. M1 sweep, M2 crush, M3 tone, M4 space.")
         .noise (NoiseType::Digital, 0.4f, 0.0f)
         .wave (A, "Bit Crush", 0.3f, 0.3f)
         .filter (0, FT::BP12, 800.0f, 0.5f, 0.0f, 0.6f)
@@ -421,12 +421,12 @@ void addAmbient (Bank& b)
         .macro (1, "CRUSH").mod (M::Macro2, pid::DistDrive, 0.4f)
         .macro (2, "TONE").mod (M::Macro3, level (A), 0.3f)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "experimental", "noisy", "digital", "glitchy", "wavetable", "velocity", "mod-wheel" });
+        .tags ({ "ambient", "experimental", "noisy", "digital", "glitchy", "gritty", "wavetable", "velocity", "mod-wheel" });
 
     // =========================================================================================
     // Voices
     // =========================================================================================
-    b.add ("Vocal", "Overtone Whistle", "A held voice that whistles its own overtones: its formant slowly picks out one harmonic after another, over a plain sine. MPE: sliding up the key moves to higher overtones and pressing brightens it. On an ordinary keyboard the mod wheel moves the overtones and aftertouch brightens it. Hard notes are brighter. M1 drift, M2 body, M3 tone, M4 space.")
+    b.add ("Vocal", "Overtone Whistle", "An eerie, evolving overtone voice that whistles its own harmonics, its formant slowly picking out one after another over a plain sine, for ambient and film score. MPE: sliding up the key moves to higher overtones and pressing brightens it. On an ordinary keyboard the mod wheel moves the overtones and aftertouch brightens it. Hard notes are brighter. M1 drift, M2 body, M3 tone, M4 space.")
         .wave (A, "Overtone Singer", 0.2f)
         .wave (B, "Sine", 0.0f, 0.3f)
         .set (pid::MpeOn, 1.0f)
@@ -443,9 +443,9 @@ void addAmbient (Bank& b)
         .macro (1, "BODY").mod (M::Macro2, level (B), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "eerie", "evolving", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
+        .tags ({ "ambient", "eerie", "evolving", "cinematic", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity" });
 
-    b.add ("Vocal", "Drifting Vowels", "A choir that slowly changes its vowel: the eeh and ohh choirs crossfading back and forth over several seconds. Hard notes bring the choir in brighter; aftertouch leans it toward the brighter eeh; the mod wheel drifts faster. M1 drift, M2 ohh, M3 tone, M4 space.")
+    b.add ("Vocal", "Drifting Vowels", "A soft, lush, evolving ambient choir that slowly changes its vowel, eeh and ohh voices crossfading back and forth over several seconds, for film score and intros. Hard notes bring the choir in brighter; aftertouch leans it toward the brighter eeh; the mod wheel drifts faster. M1 drift, M2 ohh, M3 tone, M4 space.")
         .sample (A, "Choir Eeh", 0.6f)
         .sample (B, "Choir Ohh", 0.6f)
         .lfoHz (0, LfoShape::sine(), 0.12f, LfoMode::Trigger)
@@ -460,14 +460,14 @@ void addAmbient (Bank& b)
         .macro (1, "OHH").mod (M::Macro2, level (B), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "lush", "soft", "evolving", "sample", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "lush", "soft", "evolving", "long", "sample", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Vocal", "Vaulted Voices", "Voices under a high stone vault: the bass choir with the aah choir an octave above it, arriving late into a very long reverb. Hard notes bring the upper voices forward; the mod wheel makes the vault bigger; aftertouch swells the voices. M1 upper, M2 low, M3 tone, M4 vault.")
+    b.add ("Vocal", "Vaulted Voices", "A dark, lush cathedral choir under a stone vault: low voices with an aah choir an octave above, swelling late into a very long reverb, for film score. Hard notes bring the upper voices forward; the mod wheel makes the vault bigger; aftertouch swells the voices. M1 upper, M2 low, M3 tone, M4 vault.")
         .sample (A, "Bass Choir", 0.7f).tune (A, -1)
         .sample (B, "Choir Aah", 0.35f)
         .mod (M::Velocity, level (B), 0.25f)
         .mod (M::ModWheel, pid::ReverbSize, 0.3f)
-        .modUni (M::Aftertouch, pid::AmpLevel, 0.25f)
+        .amp (0.8f).modUni (M::Aftertouch, pid::AmpLevel, 0.2f)        // room for pressure to swell it
         .filter (0, FT::LP12, 2500.0f, 0.05f, 0.0f, 0.3f)
         .env (0, 1.0f, 2.0f, 0.9f, 3.5f)
         .reverb (0.55f, 8.0f, 0.95f, 0.6f)
@@ -476,7 +476,7 @@ void addAmbient (Bank& b)
         .macro (1, "LOW").mod (M::Macro2, level (A), 0.3f)
         .macro (2, "TONE").mod (M::Macro3, cut (0), oct (1.5f))
         .macro (3, "VAULT").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
-        .tags ({ "ambient", "cinematic", "dark", "lush", "sample", "velocity", "mod-wheel", "aftertouch" });
+        .tags ({ "ambient", "cinematic", "dark", "lush", "long", "sample", "velocity", "mod-wheel", "aftertouch" });
 }
 
 } // namespace cnoidal::bank

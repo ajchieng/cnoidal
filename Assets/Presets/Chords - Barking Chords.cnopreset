@@ -3,9 +3,18 @@
   "name": "Barking Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Warm, round chords that bark when you dig in, with a slow stereo tremolo. M1 bark, M2 tremolo, M3 chorus, M4 room.",
+  "notes": "Warm, round, mellow chords that bark when you dig in, with a slow stereo tremolo, for neo-soul, R&B and lo-fi. M1 bark, M2 tremolo, M3 chorus, M4 room.",
+  "tags": [
+    "hip-hop",
+    "lo-fi",
+    "r&b",
+    "warm",
+    "vintage",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
-    "master_volume": 0.4,
+    "master_volume": 2.8,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -300,10 +309,10 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": false,
-    "lfo1_rate": 4.2,
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
-    "lfo1_mode": "Free",
+    "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
     "lfo1_delay": 0.0,
     "lfo1_fade": 0.0,
@@ -358,13 +367,13 @@
     "stereo_mono": 0.0,
     "stereo_pan": 0.0,
     "stereo_out": 0.0,
-    "trem_on": false,
-    "trem_sync": true,
-    "trem_rate": 4.0,
+    "trem_on": true,
+    "trem_sync": false,
+    "trem_rate": 4.2,
     "trem_div": "1/8",
-    "trem_depth": 0.5,
-    "trem_shape": 0.0,
-    "trem_stereo": 0.0,
+    "trem_depth": 0.0,
+    "trem_shape": 0.15,
+    "trem_stereo": 1.0,
     "rot_on": false,
     "rot_speed": "Slow",
     "rot_accel": 1.5,
@@ -457,16 +466,14 @@
       "amt": 0.3
     },
     {
-      "src": "lfo1",
-      "dst": "voice_pan",
-      "amt": 0.6,
-      "bi": true,
-      "via": "macro2"
-    },
-    {
       "src": "macro1",
       "dst": "oscA_pos",
       "amt": 0.3
+    },
+    {
+      "src": "macro2",
+      "dst": "trem_depth",
+      "amt": 1.0
     },
     {
       "src": "macro3",
@@ -483,27 +490,17 @@
     [
       [
         0.0,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.25,
-        1.0,
-        0.2062
-      ],
-      [
-        0.5,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.75,
         0.0,
-        0.2062
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
       ],
       [
         1.0,
-        0.5,
+        0.0,
         0.0
       ]
     ],
@@ -564,10 +561,10 @@
     "filter",
     "chorus",
     "phaser",
+    "tremolo",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

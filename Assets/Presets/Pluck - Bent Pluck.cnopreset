@@ -3,11 +3,12 @@
   "name": "Bent Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A plucked tone through a filter that snaps shut, made for bending: with MPE each note bends on its own, so one note of a chord can slide while the others hold. MPE: sliding up a key brightens the tone; pressing makes the filter ring. On an ordinary keyboard the mod wheel brightens it and aftertouch rings it. Hard notes are brighter. M1 tone, M2 ring, M3 length, M4 echo.",
+  "notes": "A short, warm pluck through a filter that snaps shut, made for bending: with MPE one note of a chord can slide while the others hold. MPE: sliding up a key brightens the tone; pressing makes the filter ring. On an ordinary keyboard the mod wheel brightens it and aftertouch rings it. Hard notes are brighter. M1 tone, M2 ring, M3 length, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "plucky",
     "rhythmic",
+    "short",
     "mpe",
     "aftertouch",
     "wavetable",

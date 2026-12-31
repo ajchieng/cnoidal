@@ -3,9 +3,18 @@
   "name": "Formant Pad",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "Saws sung through a vowel filter that drifts between vowels. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.",
+  "notes": "A singing, vowel-shaped pad of saws drifting between vowels, like a synthetic choir. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.",
+  "tags": [
+    "ambient",
+    "evolving",
+    "hollow",
+    "smooth",
+    "mod-wheel",
+    "wavetable",
+    "unison"
+  ],
   "params": {
-    "master_volume": -2.6,
+    "master_volume": -4.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -244,11 +253,11 @@
     "oscC_grn_reverse": 0.0,
     "oscC_direct": false,
     "flt1_on": true,
-    "flt1_type": "Formant",
-    "flt1_cutoff": 1000.0,
-    "flt1_res": 0.5,
+    "flt1_type": "LP 12",
+    "flt1_cutoff": 3500.0,
+    "flt1_res": 0.1,
     "flt1_drive": 0.0,
-    "flt1_morph": 0.2,
+    "flt1_morph": 0.0,
     "flt1_keytrack": 0.0,
     "flt1_mix": 1.0,
     "flt1_level": 0.0,
@@ -300,10 +309,10 @@
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
     "lfo1_type": "Shape",
-    "lfo1_sync": false,
-    "lfo1_rate": 0.12,
+    "lfo1_sync": true,
+    "lfo1_rate": 2.0,
     "lfo1_div": "1/4",
-    "lfo1_mode": "Free",
+    "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
     "lfo1_delay": 0.0,
     "lfo1_fade": 0.0,
@@ -405,12 +414,12 @@
     "pitch_fb": 0.0,
     "pitch_tone": 1.0,
     "pitch_mix": 0.5,
-    "vowel_on": false,
-    "vowel_vowel": 0.0,
+    "vowel_on": true,
+    "vowel_vowel": 0.8,
     "vowel_shift": 0.0,
-    "vowel_res": 0.5,
-    "vowel_rate": 0.5,
-    "vowel_depth": 0.0,
+    "vowel_res": 0.65,
+    "vowel_rate": 0.12,
+    "vowel_depth": 0.25,
     "vowel_follow": 0.0,
     "vowel_mix": 1.0,
     "grain_on": false,
@@ -447,25 +456,19 @@
   },
   "mod": [
     {
-      "src": "lfo1",
-      "dst": "flt1_morph",
-      "amt": 0.2,
-      "bi": true
-    },
-    {
       "src": "modwheel",
-      "dst": "flt1_morph",
+      "dst": "vowel_vowel",
       "amt": 0.6
     },
     {
       "src": "macro1",
-      "dst": "flt1_morph",
+      "dst": "vowel_vowel",
       "amt": 0.6
     },
     {
       "src": "macro2",
-      "dst": "flt1_cutoff",
-      "amt": -0.100343
+      "dst": "vowel_shift",
+      "amt": -0.25
     },
     {
       "src": "macro3",
@@ -477,27 +480,17 @@
     [
       [
         0.0,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.25,
-        1.0,
-        0.2062
-      ],
-      [
-        0.5,
-        0.5,
-        -0.2062
-      ],
-      [
-        0.75,
         0.0,
-        0.2062
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
       ],
       [
         1.0,
-        0.5,
+        0.0,
         0.0
       ]
     ],
@@ -556,12 +549,12 @@
   "rack": [
     "distortion",
     "filter",
+    "vowel",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",

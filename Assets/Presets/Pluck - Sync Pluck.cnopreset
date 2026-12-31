@@ -3,7 +3,15 @@
   "name": "Sync Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A hard-sync pluck with a vocal, zippy attack. M1 sync depth, M2 decay, M3 echo.",
+  "notes": "A zippy hard-sync pluck with a vocal, biting attack. M1 sync depth, M2 decay, M3 echo.",
+  "tags": [
+    "electro",
+    "bright",
+    "plucky",
+    "digital",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": 2.2,
     "master_tune": 0.0,

@@ -3,7 +3,7 @@
   "name": "Distant Thunder",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "Thunder rolling in the distance: a burst of low noise that rumbles on unevenly and fades over several seconds, with the sampled impact far down under it. Hard notes bring it closer and brighter; the mod wheel lengthens the roll. M1 rumble, M2 crack, M3 tone, M4 space.",
+  "notes": "Dark, deep thunder rolling in the distance, a burst of low noise rumbling unevenly and fading over several seconds, for film scenes, ambient intros and transitions. Hard notes bring it closer and brighter; the mod wheel lengthens the roll. M1 rumble, M2 crack, M3 tone, M4 space.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
@@ -11,6 +11,7 @@
     "deep",
     "noisy",
     "organic",
+    "ambient",
     "sample",
     "velocity",
     "mod-wheel"

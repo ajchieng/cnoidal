@@ -3,13 +3,16 @@
   "name": "Golden Chime",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A soft chime built only from Fibonacci harmonics (1, 2, 3, 5, 8, 13 and up), with a second, brighter copy an octave above; the balance between their high and low partials drifts slowly while it rings, so it shimmers. Hard notes are brighter; the mod wheel lets the upper copy drift too. M1 tone, M2 drift speed, M3 length, M4 space.",
+  "notes": "A soft, shimmering chime of Fibonacci harmonics with a brighter copy an octave above, its partials drifting slowly as it rings, for ambient, film and dreamy R&B. Hard notes are brighter; the mod wheel lets the upper copy drift too. M1 tone, M2 drift speed, M3 length, M4 space.",
   "pack": "Struck & Bells",
   "tags": [
     "ambient",
+    "r&b",
     "soft",
     "glassy",
     "evolving",
+    "long",
+    "dreamy",
     "wavetable",
     "velocity",
     "mod-wheel"

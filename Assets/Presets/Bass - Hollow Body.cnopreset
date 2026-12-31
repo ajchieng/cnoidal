@@ -3,7 +3,16 @@
   "name": "Hollow Body",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A hollow, woody bass for deep and garage house. M1 changes how hollow it is, M2 opens the filter.",
+  "notes": "A hollow, woody, rounded bass for deep house and UK garage. M1 changes how hollow it is, M2 opens the filter.",
+  "tags": [
+    "house",
+    "warm",
+    "hollow",
+    "deep",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 4.1,
     "master_tune": 0.0,

@@ -3,14 +3,17 @@
   "name": "Two Op Punch",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "Two-operator FM with the modulator at three times the pitch: a nasal, punchy attack that settles into a woody tone. Hard notes punch harder; the mod wheel keeps some punch in the held note. M1 index, M2 punch length, M3 ratio.",
+  "notes": "A nasal, punchy FM bass that settles into a woody tone: two operators, the modulator at three times the pitch. Hard notes punch harder; the mod wheel keeps some punch in the held note. M1 index, M2 punch length, M3 ratio.",
   "pack": "Low End",
   "tags": [
-    "fm",
     "punchy",
+    "dry",
+    "electro",
+    "fm",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 8.0,

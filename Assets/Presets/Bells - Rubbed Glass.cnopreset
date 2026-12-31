@@ -3,20 +3,22 @@
   "name": "Rubbed Glass",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A wet finger run round the rim of a glass: two glassy tones a few cents apart swell in slowly and beat against each other while the key is held. Hard notes change which partials ring; the mod wheel makes the beating faster; aftertouch presses harder and it swells louder. M1 glass, M2 beat, M3 swell, M4 space.",
+  "notes": "A soft, glassy swell, a wet finger round the edge of a glass: two close tones beating against each other while held, for ambient and dreamy intros. Hard notes change which partials ring; the mod wheel makes the beating faster; aftertouch presses harder and it swells louder. M1 glass, M2 beat, M3 swell, M4 space.",
   "pack": "Struck & Bells",
   "tags": [
     "ambient",
     "glassy",
     "soft",
     "evolving",
+    "long",
+    "dreamy",
     "wavetable",
     "velocity",
     "mod-wheel",
     "aftertouch"
   ],
   "params": {
-    "master_volume": 0.4,
+    "master_volume": 4.2,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -26,7 +28,7 @@
     "bend_up": 2,
     "bend_down": 2,
     "vel_sens": 0.5,
-    "amp_level": 1.0,
+    "amp_level": 0.8,
     "voice_pan": 0.0,
     "limiter_on": true,
     "oversample": "2x",
@@ -475,7 +477,7 @@
     {
       "src": "aftertouch",
       "dst": "amp_level",
-      "amt": 0.3
+      "amt": 0.2
     },
     {
       "src": "macro1",

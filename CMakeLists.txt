@@ -144,6 +144,10 @@ if(CNOIDAL_ASSIST)
     set(CNOIDAL_PLIST_EXTRA "<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>")
 endif()
 
+# JUCE turns the icon into the app's AppIcon.icns (and icon.ico) while CMake configures, not
+# while it builds, so a changed icon has to configure again or old build folders keep the old one.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Icon/Cnoidal.png")
+
 juce_add_plugin(Cnoidal
     VERSION                     ${PROJECT_VERSION}
     COMPANY_NAME                "${CNOIDAL_COMPANY_NAME}"

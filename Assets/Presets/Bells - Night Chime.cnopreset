@@ -3,10 +3,12 @@
   "name": "Night Chime",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A dark, glassy chime for drill melodies: a high sine struck with a quick, uneven FM glint over a soft triangle an octave below, darkened, with a dim ping-pong echo and a modest room. Hard notes glint harder; the mod wheel lengthens the echoes. M1 glint, M2 echo, M3 tone, M4 space.",
+  "notes": "A dark, glassy FM chime for drill and dark trap melodies: a high sine struck with an uneven glint over a soft triangle, with a dim ping-pong echo. Hard notes glint harder; the mod wheel lengthens the echoes. M1 glint, M2 echo, M3 tone, M4 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "trap",
+    "drill",
     "dark",
     "glassy",
     "eerie",

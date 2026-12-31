@@ -3,7 +3,13 @@
   "name": "Wood Block",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A short, hollow knock. M1 decay, M2 pitch, M3 room.",
+  "notes": "A short, hollow, dry knock for percussion loops, ticks and off-beat accents. M1 decay, M2 pitch, M3 room.",
+  "tags": [
+    "hollow",
+    "percussive",
+    "short",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 7.1,
     "master_tune": 0.0,

@@ -3,12 +3,13 @@
   "name": "Cricket Field",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A summer night: insects in drifting granular clouds over a soft wind, never quite repeating. The mod wheel thickens the insects. M1 density, M2 wind, M3 space.",
+  "notes": "An airy summer-night texture of crickets and insects in drifting granular clouds over a soft wind, never quite repeating, for ambient beds, intros and interludes. The mod wheel thickens the insects. M1 density, M2 wind, M3 space.",
   "pack": "Core II",
   "tags": [
     "ambient",
     "organic",
     "airy",
+    "evolving",
     "granular",
     "sample",
     "mod-wheel"

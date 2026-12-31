@@ -3,7 +3,7 @@
   "name": "Singing Wind",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Wind across an open bottle: the Wind sample through two narrow band filters side by side, tuned to the note and its octave, so the gusts whistle in tune, with a little raw wind beside them. Hard notes whistle louder; aftertouch narrows the bands to a purer whistle; the mod wheel lets more raw wind through. M1 whistle, M2 wind, M3 upper, M4 space.",
+  "notes": "An airy, eerie wind texture that whistles in tune, like wind across an open bottle: gusts through narrow band filters tuned to the note and its octave. Hard notes whistle louder; aftertouch narrows the bands to a purer whistle; the mod wheel lets more raw wind through. M1 whistle, M2 wind, M3 upper, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -16,7 +16,7 @@
     "aftertouch"
   ],
   "params": {
-    "master_volume": 7.3,
+    "master_volume": 8.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -145,7 +145,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Sample",
-    "oscA_level": 1.0,
+    "oscA_level": 0.8,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -163,7 +163,7 @@
     "oscA_uni_width": 0.9,
     "oscA_phase": 0.0,
     "oscA_phase_rand": 1.0,
-    "oscA_filter_bal": 0.0,
+    "oscA_filter_bal": 0.1,
     "oscA_keytrack": false,
     "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,

@@ -3,7 +3,15 @@
   "name": "Wave Stepper",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a note: the oscillator jumps to a different waveform on every sixteenth. M1 depth, M2 glide between steps, M3 echo.",
+  "notes": "A glitchy, digital tone that jumps to a different waveform on every sixteenth while you hold a note. M1 depth, M2 glide between steps, M3 echo.",
+  "tags": [
+    "experimental",
+    "bright",
+    "digital",
+    "glitchy",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -0.3,
     "master_tune": 0.0,

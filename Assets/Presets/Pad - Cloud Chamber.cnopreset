@@ -3,7 +3,7 @@
   "name": "Cloud Chamber",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A cloud of glassy grains, some of them played backwards: the Glass Pad sample scattered wide in short grains that drift through the sample, so it glitters and never repeats, over a faint sine. Hard notes thicken the cloud; the mod wheel turns more grains around. M1 reverse, M2 drift, M3 tone, M4 space.",
+  "notes": "A glittering, glassy granular pad, some grains played backwards, scattered wide so it never repeats, over a faint sine, for ambient beds and film score. Hard notes thicken the cloud; the mod wheel turns more grains around. M1 reverse, M2 drift, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -11,6 +11,7 @@
     "glitchy",
     "evolving",
     "wide",
+    "long",
     "granular",
     "wavetable",
     "velocity",

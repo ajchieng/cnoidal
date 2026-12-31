@@ -3,7 +3,15 @@
   "name": "Crash",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A washy cymbal made of noise and ringing metal. M1 decay, M2 tone, M3 room.",
+  "notes": "A washy electronic crash cymbal of noise and ringing metal, for transitions and big downbeats. M1 decay, M2 tone, M3 room.",
+  "tags": [
+    "electro",
+    "bright",
+    "metallic",
+    "noisy",
+    "percussive",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 6.5,
     "master_tune": 0.0,

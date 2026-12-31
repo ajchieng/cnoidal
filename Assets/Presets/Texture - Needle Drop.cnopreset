@@ -3,12 +3,13 @@
   "name": "Needle Drop",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A record left spinning: a soft, even surface crackle with the held note humming quietly underneath. The mod wheel brings the hum up; hard notes hum louder. M1 crackle, M2 hum, M3 wear, M4 warmth.",
+  "notes": "Dusty vinyl crackle from a record left spinning: a soft, even surface noise with the held note humming quietly underneath, for lo-fi hip-hop and boom bap. The mod wheel brings the hum up; hard notes hum louder. M1 crackle, M2 hum, M3 wear, M4 warmth.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "vintage",
     "noisy",
+    "hip-hop",
     "wavetable",
     "velocity",
     "mod-wheel"

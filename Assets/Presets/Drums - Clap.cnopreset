@@ -3,7 +3,16 @@
   "name": "Clap",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "Three quick bursts and a tail, like several pairs of hands. The shape is LFO 1: redraw it to change the flam. M1 tail length, M2 tone, M3 room.",
+  "notes": "A crisp, snappy electronic clap: three quick bursts and a tail, like several pairs of hands. The shape is LFO 1: redraw it to change the flam. M1 tail length, M2 tone, M3 room.",
+  "tags": [
+    "house",
+    "hip-hop",
+    "punchy",
+    "noisy",
+    "percussive",
+    "short",
+    "mono"
+  ],
   "params": {
     "master_volume": 7.4,
     "master_tune": 0.0,

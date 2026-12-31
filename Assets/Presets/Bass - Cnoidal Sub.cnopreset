@@ -3,15 +3,18 @@
   "name": "Cnoidal Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A round sub that grows the sharp crests of a cnoidal wave the harder you play. The mod wheel and M1 push it toward a train of crests, M2 adds drive, M3 shortens the note.",
+  "notes": "A round, deep sub that grows the sharp crests of a cnoidal wave the harder you play. The mod wheel and M1 push it toward a train of crests, M2 adds drive, M3 shortens the note.",
   "pack": "Core II",
   "tags": [
     "sub",
     "deep",
+    "dry",
+    "hip-hop",
     "cnoidal",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 9.6,

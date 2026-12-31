@@ -3,19 +3,20 @@
   "name": "Rising Choir",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A choir rising to a climax: the aah and ooh choirs swell in over four seconds while a filter opens and an octave above joins in, so a held chord builds by itself. Hard notes start it further open; aftertouch pushes it to the top sooner; the mod wheel adds the octave. M1 octave, M2 swell, M3 tone, M4 hall.",
+  "notes": "A lush, rising cinematic choir: hold a chord and aah and ooh voices swell in over four seconds, opening to a climax as an octave above joins. Hard notes start it further open; aftertouch pushes it to the top sooner; the mod wheel adds the octave. M1 octave, M2 swell, M3 tone, M4 hall.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
     "lush",
     "evolving",
+    "long",
     "sample",
     "velocity",
     "mod-wheel",
     "aftertouch"
   ],
   "params": {
-    "master_volume": 10.199999999999999,
+    "master_volume": 4.0,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

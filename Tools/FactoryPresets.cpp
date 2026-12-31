@@ -65,6 +65,8 @@ namespace
         else if (tag == "sequencer")        does = routed (patch, ModSrc::Seq1) || routed (patch, ModSrc::Seq2);
         else if (tag == "arp")              does = v[pid::ArpOn] > 0.5f;
         else if (tag == "unison")           does = anyOsc (v, [&v] (int o) { return juce::roundToInt (v[oscParam (o, OscP::UniVoices)]) > 1; });
+        else if (tag == "glide")            does = v[pid::GlideTime] >= 0.0595f;     // 60 ms or more: a slide you hear, not a smoothing
+        else if (tag == "mono")             does = juce::roundToInt (v[pid::VoiceMode]) != VoiceMode::Poly;
         else if (tag == "cnoidal")          does = anyOsc (v, [&] (int o)
                                             {
                                                 const int t = findFactoryTable (patch.osc[o].table.fromFirstOccurrenceOf ("factory:", false, false).toStdString());
@@ -75,7 +77,8 @@ namespace
     }
 }
 
-// The rules for a sound in a pack, on top of the ones every sound in the bank keeps. They are the
+// The rules for a factory sound, on top of the ones every sound in the bank keeps: no denied words
+// and no false or unknown tags for every sound, and the rest for a sound in a pack. They are the
 // checkable half of docs/preset-style-guide.md.
 juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 {
@@ -94,6 +97,17 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
             problems.add ("has a genre, scene or culture word in its name (\"" + word + "\"): say what it sounds like, and put the scene in its tags and notes");
         problems.addArray (assist::nameProblems (patch, v));
     }
+    if (const juce::String word = cnoidal::refusedNameWordIn (patch.name); word.isNotEmpty())
+        problems.add ("has \"" + word + "\" in its name, which hints at an instrument (Plugin/NameRules.h)");
+
+    // ---- tags: any tag a sound carries is from the list and true of it, in a pack or not
+    for (const auto& tag : patch.tags)
+    {
+        if (! bank::isKnownTag (tag))
+            problems.add ("has the tag \"" + tag + "\", which is not in docs/preset-tags.md");
+        else if (const auto claim = claimProblem (tag, patch, v); claim.isNotEmpty())
+            problems.add (claim);
+    }
     if (patch.pack.isEmpty())
         return problems;
 
@@ -106,16 +120,8 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
     if (patch.notes.isEmpty())
         problems.add ("has no notes");
 
-    // ---- tags
     if (patch.tags.size() < 2)
         problems.add ("has fewer than two tags");
-    for (const auto& tag : patch.tags)
-    {
-        if (! bank::isKnownTag (tag))
-            problems.add ("has the tag \"" + tag + "\", which is not in docs/preset-tags.md");
-        else if (const auto claim = claimProblem (tag, patch, v); claim.isNotEmpty())
-            problems.add (claim);
-    }
 
     // ---- what every factory sound starts with
     if (juce::roundToInt (v[pid::Oversample]) != 1)
@@ -155,13 +161,34 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
     return problems;
 }
 
+// FX and Cinematic sounds are levelled on one note. One whose notes call it a chord is played as
+// one, and has to say so with playedAsChord(), or it comes out several dB over the bank's level
+// when it is played the way its notes say; and only such a sound may say so.
+juce::String chordRuleProblem (const FactoryPreset& p)
+{
+    const juce::String& c = p.patch.category;
+    const bool oneNote = c == "FX" || c == "Cinematic";
+    juce::StringArray words;
+    words.addTokens (p.patch.notes.toLowerCase(), " \t\n,.;:!?()[]\"'/-", {});
+    const bool saysChord = words.contains ("chord") || words.contains ("chords");
+    if (p.playedAsChord && ! oneNote)
+        return "playedAsChord() is for FX and Cinematic sounds; " + c + " is played as its category is";
+    if (p.playedAsChord && ! saysChord)
+        return "it is levelled as a chord, but its notes do not say to play a chord";
+    if (oneNote && saysChord && ! p.playedAsChord)
+        return "its notes say to play a chord, but it is levelled on one note: add playedAsChord(), or say it is played one note at a time";
+    return {};
+}
+
 // Checks that apply to every sound in the bank, so a slip in one preset cannot ship. The shared
-// rules are those the text-to-sound prototype keeps too (Source/Assist/SoundCheck.h); a sound in a
-// pack is also held to factoryRuleProblems.
+// rules are those the text-to-sound prototype keeps too (Source/Assist/SoundCheck.h); every sound
+// is also held to factoryRuleProblems, and a sound in a pack to all of it.
 static void validate (const bank::Sound& sound)
 {
     auto problems = assist::bankRuleProblems (sound.p.patch, sound.p.values);
     problems.addArray (factoryRuleProblems (sound.p.patch, sound.p.values));
+    if (const juce::String chord = chordRuleProblem (sound.p); chord.isNotEmpty())
+        problems.add (chord);
     if (! problems.isEmpty())
         bank::fail (sound.p.patch.name, problems[0]);
 }

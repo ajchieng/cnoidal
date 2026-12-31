@@ -3,7 +3,7 @@
   "name": "Bending Phase",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A phase-distortion lead that goes from a near sine to a bright, nasal peak as you press. MPE: pressing a key brightens its peak; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both brighten it. Hard notes start brighter. M1 peak, M2 tone, M3 space, M4 echo.",
+  "notes": "A digital phase-distortion lead that goes from a dark, near-sine tone to a bright, nasal peak as you press, for expressive melodies and hooks. MPE: pressing a key brightens its peak; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both brighten it. Hard notes start brighter. M1 peak, M2 tone, M3 space, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "digital",
@@ -12,7 +12,8 @@
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 6.1,

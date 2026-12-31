@@ -34,6 +34,9 @@ struct Tuning
     static constexpr float lowest = -64.0f, highest = 192.0f;       // the pitches the voices can play (0.2 Hz to 536 kHz)
     float pitch[128];
     bool silent[128] {};
+    // Keys from one note of the scale to the same note a round higher (one period of the scale or
+    // of the keyboard mapping: an octave, mostly). The arpeggiator's OCTAVES move by this many keys.
+    int keysPerRound = 12;
     Tuning() noexcept { for (int i = 0; i < 128; ++i) pitch[i] = (float) i; }
 };
 
@@ -161,6 +164,7 @@ public:
         Tuning safe = t;
         for (int i = 0; i < 128; ++i)
             safe.pitch[i] = std::isfinite (safe.pitch[i]) ? std::clamp (safe.pitch[i], Tuning::lowest, Tuning::highest) : (float) i;
+        safe.keysPerRound = std::clamp (safe.keysPerRound, 1, 127);
         tuningBox.post (safe);
     }
     void setResources (std::shared_ptr<const Resources> r) { resources.set (std::move (r)); }
@@ -184,6 +188,8 @@ private:
     void pullSharedState() noexcept;
     void updateParams() noexcept;
     void setOversample (int factor) noexcept;
+    void switchOversample (int factor) noexcept;
+    void pedalUp() noexcept;
     void beginTick() noexcept;
     void restSources() noexcept;                    // globalSrc as it is with no voice sounding
     void renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& eventIndex) noexcept;
@@ -195,12 +201,17 @@ private:
     void noteOff (int channel, int note, bool pedalHolds = true) noexcept;
     void releaseAll (bool immediately) noexcept;
     Voice* currentMonoVoice() noexcept;
+    int    monoFallBack() const noexcept;
     Voice* allocateVoice() noexcept;
     void updateDisplay (int numSamples) noexcept;
 
     double sr = 48000.0;
     int    os = 0;                                   // oversampling factor in use (0 = not set up yet)
     int    maxOs = 4;
+    // QUALITY changed while notes sound: the voices fade out, are set up again for the new rate,
+    // and the notes that were held start again (see switchOversample).
+    int    osPending = 0;                            // the factor that waits for the fade (0: none)
+    float  osGain = 1.0f, osFadeStep = 1.0f / 240.0f;
     const ParamInfo* info = nullptr;
 
     // parameters
@@ -256,6 +267,10 @@ private:
     float lastPitch = -1.0f;
     int   numHeld = 0;                              // keys held down: counted from `keyIsDown`, not from messages
     bool  keyIsDown[16][128] {};
+    // Each key as it was last pressed, so the keys held when ARP is switched can be handed over.
+    float    keyVelocity[16][128] {};
+    uint32_t keyOrder[16][128] {};
+    uint32_t keyCounter = 0;
     int   numActive = 0;
     Voice* newest = nullptr;
 

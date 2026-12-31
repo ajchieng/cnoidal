@@ -3,7 +3,16 @@
   "name": "Robot Voice",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A vocoder-like voice stepping through eight syllables per half bar. M1 talk speed, M2 slur, M3 crush.",
+  "notes": "A robotic, vocoder-style voice stepping through eight syllables per half bar. M1 talk speed, M2 slur, M3 crush.",
+  "tags": [
+    "electro",
+    "digital",
+    "glitchy",
+    "rhythmic",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": 5.1,
     "master_tune": 0.0,

@@ -3,7 +3,18 @@
   "name": "Talk Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A vowel lead that talks by itself; the mod wheel takes over the mouth. M1 vowel, M2 talk speed, M3 drive.",
+  "notes": "A talking vowel lead in the talk-box style, for funk, G-funk and R&B hooks; the mod wheel takes over the mouth. M1 vowel, M2 talk speed, M3 drive.",
+  "tags": [
+    "hip-hop",
+    "r&b",
+    "bright",
+    "vintage",
+    "mod-wheel",
+    "wavetable",
+    "unison",
+    "glide",
+    "mono"
+  ],
   "params": {
     "master_volume": 0.9,
     "master_tune": 0.0,

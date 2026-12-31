@@ -3,7 +3,16 @@
   "name": "Stone Nave",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A huge held chord heard from the back of a stone nave. M1 upper layer, M2 low layer an octave down, M3 space.",
+  "notes": "A huge, hollow, reverent chord held in a vast stone hall and heard from far away, for slow intros and church-like moments. M1 upper layer, M2 low layer an octave down, M3 space.",
+  "tags": [
+    "ambient",
+    "cinematic",
+    "dark",
+    "hollow",
+    "long",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 3.8,
     "master_tune": 0.0,

@@ -117,4 +117,24 @@ inline juce::String genreWordIn (const juce::String& name)
     return {};
 }
 
+// Words a sound's name may not use, whatever it is made from, though its notes may: each hints at
+// an instrument (tine, mallet, nylon, finger, fanfare, tubular, ensemble). Whole words, ignoring
+// case; a plural counts.
+inline const juce::StringArray& refusedNameWords()
+{
+    static const juce::StringArray words { "tine", "mallet", "nylon", "finger", "fanfare", "tubular", "ensemble" };
+    return words;
+}
+
+// The refused word that a name uses, as it is written there, or empty.
+inline juce::String refusedNameWordIn (const juce::String& name)
+{
+    juce::StringArray words;
+    words.addTokens (name.toLowerCase(), " \t\n,.;:!?()[]\"'/-", {});
+    for (const auto& w : words)
+        if (refusedNameWords().contains (w) || (w.endsWithChar ('s') && refusedNameWords().contains (w.dropLastCharacters (1))))
+            return w;
+    return {};
+}
+
 } // namespace cnoidal

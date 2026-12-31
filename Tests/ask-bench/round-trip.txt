@@ -45,18 +45,18 @@ Mirror Reese | dark reese bass for dnb
 Mirror Reese | thick detuned saw bass that slowly phases, drum and bass style
 
 # Bells
-Wood Mallets | Sampled wooden bars over a mallet tone: soft notes are woody, hard ones ring brighter.
-Wood Mallets | woody marimba-like mallets
-Wood Mallets | soft wooden bar percussion that gets brighter when you hit harder
+Wood Bars | Sampled wooden bars over a mallet tone: soft notes are woody, hard ones ring brighter.
+Wood Bars | woody marimba-like mallets
+Wood Bars | soft wooden bar percussion that gets brighter when you hit harder
 Cluster Chime | Wind-chime clusters: a metallic table amplitude-modulated by a high partner, so each strike shimmers.
 Cluster Chime | shimmery metallic wind chimes
 Cluster Chime | clangy chime hits that shimmer as they ring
 FM Bell | A clear FM bell: bright when struck, pure as it rings.
 FM Bell | clean bright bell
 FM Bell | a pure, clear bell that's bright on the hit and mellows as it rings
-Pulsing Mallet | A vibraphone with its motor running.
-Pulsing Mallet | vibraphone with tremolo
-Pulsing Mallet | jazzy vibes with that wobbling motor sound
+Lounge Pulse | A vibraphone with its motor running.
+Lounge Pulse | vibraphone with tremolo
+Lounge Pulse | jazzy vibes with that wobbling motor sound
 
 # Brass
 Warm Distance | Warm, distant horns with a slow breath of an attack.
@@ -65,9 +65,9 @@ Warm Distance | soft, far-away horn section that breathes in
 Brass Section | A sampled brass ensemble reinforced with a brass wavetable.
 Brass Section | big brass section
 Brass Section | full brass ensemble for stabs and swells
-Fanfare | Bright trumpets whose tone opens with each note.
-Fanfare | bright trumpet fanfare
-Fanfare | heroic trumpets that brighten as each note starts
+Regal Chords | Bright trumpets whose tone opens with each note.
+Regal Chords | bright trumpet fanfare
+Regal Chords | heroic trumpets that brighten as each note starts
 Poly Punch | The classic analogue synth brass.
 Poly Punch | 80s analog synth brass
 Poly Punch | old-school poly synth brass, warm and punchy
@@ -154,9 +154,9 @@ Woody Lead | woodwind-ish reedy lead for melodies
 Bloom Pad | Odd harmonics bloom on the left and even ones on the right, through two filters set halfway between serial and parallel.
 Bloom Pad | wide blooming stereo pad
 Bloom Pad | pad that opens up differently in the left and right speakers
-PWM Ensemble | Two pulse waves with slowly moving widths: the classic string-machine pad.
-PWM Ensemble | classic pwm pad
-PWM Ensemble | warm vintage string machine pad that slowly moves
+PWM Drift | Two pulse waves with slowly moving widths: the classic string-machine pad.
+PWM Drift | classic pwm pad
+PWM Drift | warm vintage string machine pad that slowly moves
 Phaser Dawn | Detuned saws through the phaser filter, whose notches drift slowly like a morning haze.
 Phaser Dawn | phasey saw pad
 Phaser Dawn | hazy detuned pad with a slow phaser sweep
@@ -171,9 +171,9 @@ Barking Bend | struck tone that barks and keeps ringing
 Rubber Pluck | An FM pluck with a rubbery bend: the modulator's depth and the note's pitch drop together at the start.
 Rubber Pluck | rubbery fm pluck
 Rubber Pluck | bouncy pluck with a little pitch drop at the start
-Soft Mallet | A marimba with a soft triangle underneath.
-Soft Mallet | soft marimba
-Soft Mallet | gentle mallet pluck, round and warm
+Soft Wood Pluck | A marimba with a soft triangle underneath.
+Soft Wood Pluck | soft marimba
+Soft Wood Pluck | gentle mallet pluck, round and warm
 Kalimba Dream | A thumb piano with a sine an octave above and a wash of echo.
 Kalimba Dream | kalimba with echo
 Kalimba Dream | dreamy thumb piano pluck with delay
@@ -193,9 +193,9 @@ Sample Hold Filter | random sample and hold filter
 Sample Hold Filter | bleepy random resonant filter steps, old sci-fi computer style
 
 # Strings
-Seventies Ensemble | Saws through a thick triple chorus: the seventies string ensemble.
-Seventies Ensemble | 70s string ensemble
-Seventies Ensemble | lush chorused string machine
+Seventies Pad | Saws through a thick triple chorus: the seventies string ensemble.
+Seventies Pad | 70s string ensemble
+Seventies Pad | lush chorused string machine
 Silk Drift | A slow, dark ensemble of sampled strings and pulse waves whose widths drift, thinned by a high-pass ladder; it fades in and lingers.
 Silk Drift | slow dark strings that fade in
 Silk Drift | soft string ensemble with a slow attack and long release

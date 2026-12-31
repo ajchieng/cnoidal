@@ -598,7 +598,7 @@ at a time in step with the host's tempo.
 | --- | --- |
 | MODE | Up, Down, Up / Down, Down / Up, Random, As Played (the order you pressed the keys), Chord (all notes together, repeated) |
 | RATE | Step length, 8 bars to 1/64, with dotted and triplet lengths |
-| OCTAVES | Repeats the pattern over 1 to 4 octaves |
+| OCTAVES | Repeats the pattern over 1 to 4 octaves. Under a [tuning](#tuning) an octave is a round of its scale: 19 keys in 19 equal steps, a tritave in Bohlen-Pierce |
 | GATE | Length of each note as a share of the step. Short is plucky, 100 % is legato |
 | SWING | Delays every second step |
 | HOLD | Keeps playing after you let go, until you play a new chord. The sustain pedal does the same |
@@ -693,7 +693,7 @@ In 03 GLOBAL on the ROUTING page:
 
 | Control | What it does |
 | --- | --- |
-| QUALITY | Oversampling of the voices: 1x, 2x or 4x. Higher is cleaner in the top octaves, especially with FM, sync and filter drive, and costs proportionally more processing |
+| QUALITY | Oversampling of the voices: 1x, 2x or 4x. Higher is cleaner in the top octaves, especially with FM, sync and filter drive, and costs proportionally more processing. Changed while notes sound, it fades them out for a moment and plays the held notes again |
 | LIMITER | The output limiter |
 | TUNE | Master tuning, ±100 cents |
 | TRANSPOSE | ±24 semitones |
@@ -723,7 +723,7 @@ the usual twelve equal steps.
 Like the MPE settings, the tuning belongs to what you are playing rather than to a sound: it
 stays as it is while you change presets, both sides of [A/B](#ab-compare) play in it, and it is
 saved with the project, not with presets. Choosing a tuning is not a step of undo. TUNE and
-TRANSPOSE still move every key, and pitch bend and glide work as before. A file that cannot be
+TRANSPOSE still move every key, and pitch bend and glide work as before. Notes held while the tuning changes move to their new pitch; one on a key the new tuning leaves out ends, as if let go. A file that cannot be
 read is refused with a note saying why, and the tuning stays as it was. MTS-ESP is not
 supported.
 
@@ -879,8 +879,9 @@ Before an answer reaches the synth, Cnoidal holds it to the rules the factory so
 plays it silently and measures it, and sets its level to match the factory sounds. One of
 those rules is about names: a synth sound is not named, described or filed (Keys, Strings,
 Brass) as a real instrument such as a piano, a cello or a horn unless it plays a factory sample
-of that instrument, and never after a maker or a model. Ask for a piano and you get a struck,
-piano-like sound with a name of its own. A sound
+of that instrument, and never after a maker or a model. No factory sample counts as a piano (Felt
+Piano does not sound like one), so ask for a piano and you get a struck, piano-like sound with a
+name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still
 wrong". A sound that is still silent after that, or cannot be played at all, is not loaded:

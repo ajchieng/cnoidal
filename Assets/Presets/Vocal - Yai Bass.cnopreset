@@ -3,7 +3,16 @@
   "name": "Yai Bass",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A bass that says \"yai\" on every note. M1 mouth, M2 word length, M3 drive.",
+  "notes": "A funky talking bass that says \"yai\" on every note, for electro, funk and dubstep. M1 mouth, M2 word length, M3 drive.",
+  "tags": [
+    "dubstep",
+    "electro",
+    "punchy",
+    "hollow",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": -2.1,
     "master_tune": 0.0,

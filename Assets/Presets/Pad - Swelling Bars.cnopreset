@@ -3,7 +3,7 @@
   "name": "Swelling Bars",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm pad that swells up through each bar and falls back at the start of the next, restarting with every chord, so changes land on the low point and bloom from there. Hard notes are brighter; the mod wheel opens the filter at the top of each swell. Aftertouch opens the filter. M1 depth, M2 tone, M3 length, M4 space.",
+  "notes": "A warm, lush pad that swells up through each bar and falls back at the next, restarting with every chord so changes bloom from the low point. Hard notes are brighter; the mod wheel opens the filter at the top of each swell. Aftertouch opens the filter. M1 depth, M2 tone, M3 length, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "warm",

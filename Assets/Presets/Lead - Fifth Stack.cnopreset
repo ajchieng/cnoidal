@@ -3,7 +3,17 @@
   "name": "Fifth Stack",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "Saws stacked a fifth apart for big single-finger riffs. M1 cutoff, M2 drive, M3 echo.",
+  "notes": "A big, bold lead of saws stacked a fifth apart, for single-finger riffs in house, rave and trance. M1 cutoff, M2 drive, M3 echo.",
+  "tags": [
+    "house",
+    "trance",
+    "bright",
+    "wide",
+    "mod-wheel",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": -1.7,
     "master_tune": 0.0,

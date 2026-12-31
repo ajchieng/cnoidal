@@ -3,15 +3,20 @@
   "name": "Long Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A long, booming sub bass for trap and hip-hop: a drop in pitch at the front, tube saturation, and a tail that rings for seconds. Notes played legato slide. Hard notes knock longer; the mod wheel adds drive. M1 tail, M2 knock, M3 drive.",
+  "notes": "A long, booming trap sub with a pitch drop at the front, tube saturation and a tail that rings for seconds. Notes played legato slide. Hard notes knock longer; the mod wheel adds drive. M1 tail, M2 knock, M3 drive.",
   "pack": "Low End",
   "tags": [
     "long",
     "deep",
     "hip-hop",
+    "trap",
+    "sub",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 4.7,

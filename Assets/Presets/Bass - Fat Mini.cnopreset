@@ -3,7 +3,18 @@
   "name": "Fat Mini",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "Three oscillators into a ladder filter, in the classic style. M1 cutoff, M2 emphasis, M3 filter drive.",
+  "notes": "A fat, warm analog mono bass: three oscillators into a ladder filter, in the classic style. M1 cutoff, M2 emphasis, M3 filter drive.",
+  "tags": [
+    "synthwave",
+    "electro",
+    "warm",
+    "punchy",
+    "deep",
+    "analog",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 7.2,
     "master_tune": 0.0,

@@ -3,7 +3,16 @@
   "name": "Metal Fog",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Slow, half-reversed grains of bowed metal in a huge space. M1 pitch drift, M2 edge, M3 flanger, M4 space.",
+  "notes": "Slow, half-reversed grains of bowed metal in a huge space, cold and unsettling. M1 pitch drift, M2 edge, M3 flanger, M4 space.",
+  "tags": [
+    "ambient",
+    "cinematic",
+    "metallic",
+    "eerie",
+    "long",
+    "wavetable",
+    "granular"
+  ],
   "params": {
     "master_volume": 7.4,
     "master_tune": 0.0,

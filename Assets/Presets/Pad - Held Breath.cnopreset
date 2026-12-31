@@ -3,7 +3,7 @@
   "name": "Held Breath",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A pad you play by pressing: it sits dark and still until pressure opens it, a formant tone and a pulse breathing through a band filter. MPE: each note opens on its own as you press, and sliding up the key moves its vowel. On an ordinary keyboard aftertouch opens it and the mod wheel moves the vowel. Hard notes start a little open. M1 open, M2 vowel, M3 breath, M4 space.",
+  "notes": "A dark, breathy ambient pad you play by pressing: it sits still until pressure opens it, a formant tone and a pulse breathing through a band filter. MPE: each note opens on its own as you press, and sliding up the key moves its vowel. On an ordinary keyboard aftertouch opens it and the mod wheel moves the vowel. Hard notes start a little open. M1 open, M2 vowel, M3 breath, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -463,11 +463,6 @@
       "src": "aftertouch",
       "dst": "flt1_cutoff",
       "amt": 0.200686
-    },
-    {
-      "src": "aftertouch",
-      "dst": "amp_level",
-      "amt": 0.3
     },
     {
       "src": "slide",

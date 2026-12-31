@@ -3,17 +3,24 @@
   "name": "Night Air Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft, hollow, breathy lead for dark melodies, its vibrato arriving late and a little air under every note. MPE: sliding up a key hollows the tone; pressing adds breath. On an ordinary keyboard the mod wheel adds breath and aftertouch adds more. Hard notes are brighter. M1 breath, M2 tone, M3 vibrato, M4 space.",
+  "notes": "A soft, hollow, breathy lead for dark trap, drill and R&B melodies, its vibrato arriving late, with a little air under every note. MPE: sliding up a key hollows the tone; pressing adds breath. On an ordinary keyboard the mod wheel adds breath and aftertouch adds more. Hard notes are brighter. M1 breath, M2 tone, M3 vibrato, M4 space.",
   "pack": "Leads & Expressive",
   "tags": [
     "airy",
     "soft",
     "dark",
+    "hollow",
+    "hip-hop",
+    "trap",
+    "drill",
+    "r&b",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 4.5,

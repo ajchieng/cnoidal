@@ -3,7 +3,15 @@
   "name": "Pitch Pattern",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold one key: LFO 1 plays an eight-note riff from it and LFO 2 plucks the filter on every step. M1 cutoff, M2 pluck depth, M3 echo.",
+  "notes": "Hold one key and it plays a plucky eight-note riff by itself, the filter snapping on every step. M1 cutoff, M2 pluck depth, M3 echo.",
+  "tags": [
+    "techno",
+    "electro",
+    "plucky",
+    "rhythmic",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": -2.0,
     "master_tune": 0.0,

@@ -340,7 +340,7 @@ using assist::kTargetLoudness, assist::kTargetPeak, assist::slowStart, assist::h
 // back for repair.
 namespace prepared
 {
-    const char* const start = "{\"start\": \"Seventies Ensemble\"}";
+    const char* const start = "{\"start\": \"Seventies Pad\"}";
     const char* const pad =
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
@@ -735,6 +735,22 @@ juce::String listedPack (const Patch& patch)
     return patch.pack.isNotEmpty() ? patch.pack : juce::String ("Core");
 }
 
+// Whether the factory sound of this name is levelled and auditioned as a chord though its
+// category is played one note at a time (FactoryPreset::playedAsChord). The bank built into the
+// plug-in does not carry this, so it is read from the bank's code; factory names are unique.
+bool playedAsChord (const juce::String& factoryName)
+{
+    static const std::set<juce::String> names = []
+    {
+        std::set<juce::String> chords;
+        for (const auto& preset : buildFactoryPresets())
+            if (preset.playedAsChord)
+                chords.insert (preset.patch.name);
+        return chords;
+    }();
+    return names.count (factoryName) > 0;
+}
+
 // Which part of the factory bank a test runs on: "--shard k/n" takes every n-th factory sound
 // starting from the k-th (so every part holds a little of each category). No option: all of it.
 struct Shard
@@ -864,7 +880,7 @@ int writePresets (const juce::StringArray& given)
                         continue;
                     host->proc.setValue (cno::pid::MasterVolume, 0.0f);
                     host->proc.setValue (cno::pid::LimiterOn, 0.0f);
-                    level.a = audition (*host, preset.patch.category);
+                    level.a = audition (*host, preset.patch.category, 0.0, preset.playedAsChord);
                     if (! level.a.finite || level.a.loud < 1.0e-4f)
                     {
                         level.error = level.a.finite ? "silent" : "not finite";
@@ -1087,6 +1103,8 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     { Make m; m.tags = { "warm", "fluffy" };          expectCaught (m, "a tag that is not in the list", "not in docs/preset-tags.md"); }
     { Make m; m.tags = { "warm", "granular" };        expectCaught (m, "a sound tagged granular that plays no grains", "tagged granular"); }
     { Make m; m.tags = { "warm", "aftertouch" };      expectCaught (m, "a sound tagged aftertouch with no aftertouch route", "tagged aftertouch"); }
+    { Make m; m.tags = { "warm", "glide" };           expectCaught (m, "a sound tagged glide with no glide time", "tagged glide"); }
+    { Make m; m.tags = { "warm", "mono" };            expectCaught (m, "a sound tagged mono that plays chords", "tagged mono"); }
     { Make m; m.velocity = false;                     expectCaught (m, "a lead that ignores velocity", "velocity"); }
     { Make m; m.wheel = false;                        expectCaught (m, "a lead with no mod wheel route", "mod wheel"); }
     { Make m; m.macroMix = true; m.notes = "Test. M1 opens the filter, M2 adds space.";
@@ -1095,6 +1113,9 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     { Make m; m.name = "Moog Lead";                   expectCaught (m, "a maker's name", "moog"); }
     { Make m; m.notes = "A TB-303-style line. M1 opens the filter."; expectCaught (m, "a model's name in the notes", "303"); }
     { Make m; m.name = "Very Long Lead Name";         expectCaught (m, "a name of four words", "three words"); }
+    { Make m; m.name = "Soft Mallets";                expectCaught (m, "a name with a word refused in names", "mallets"); }
+    { Make m; m.notes = "Opens under your fingers. M1 opens the filter.";
+      if (! make (m).isEmpty()) fail ("the factory rules refuse a word in the notes that is refused only in names"); }
     {
         Sound s ("Lead", "Test Lead", "A test sound. M1 opens the filter.");
         s.p.patch.pack = "Test";
@@ -1107,6 +1128,44 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     }
     { Make m; m.category = "FX"; m.velocity = false;
       if (make (m).joinIntoString ("; ").containsIgnoreCase ("velocity")) fail ("the factory rules ask an FX sound for velocity"); }
+
+    // an effect played as a chord is levelled as one (playedAsChord), and only such a sound
+    const auto chordRule = [] (const char* category, const char* notes, bool marked)
+    {
+        Sound s (category, "Test Sound", notes);
+        if (marked) s.playedAsChord();
+        return chordRuleProblem (s.p);
+    };
+    if (chordRule ("FX", "A chord that swells up. M1 opens the filter.", true).isNotEmpty()
+        || chordRule ("Cinematic", "A rising whine. M1 opens the filter.", false).isNotEmpty())
+        fail ("the chord rule turns away an effect that keeps it");
+    if (chordRule ("FX", "A chord that swells up. M1 opens the filter.", false).isEmpty())
+        fail ("the factory rules let through an effect whose notes call it a chord, levelled on one note");
+    if (chordRule ("Cinematic", "A rising whine. M1 opens the filter.", true).isEmpty())
+        fail ("the factory rules let through a sound levelled as a chord whose notes do not say to play one");
+    if (chordRule ("Lead", "Play it in chords. M1 opens the filter.", true).isEmpty())
+        fail ("the factory rules let a lead be levelled as a chord");
+    {
+        // A Core sound (no pack) keeps the pack-only rules out, but its tags are still checked.
+        Sound s ("Pad", "Test Pad", "A test sound.");
+        s.wave (A, "Basic Shapes").tags ({ "granular" });
+        const auto problems = factoryRuleProblems (s.p.patch, s.p.values).joinIntoString ("; ");
+        if (! problems.contains ("tagged granular"))
+            fail ("the factory rules let through a Core sound tagged granular that plays no grains (" + problems + ")");
+        if (problems.contains ("fewer than two tags") || problems.contains ("velocity"))
+            fail ("the factory rules hold a Core sound to the pack rules (" + problems + ")");
+    }
+    {
+        // glide is a slide of 60 ms or more; mono is the Mono or Legato voice mode
+        Sound slides ("Bass", "Test Bass", "A test sound.");
+        slides.wave (A, "Basic Shapes").mono (0.06f).tags ({ "glide", "mono" });
+        if (const auto problems = factoryRuleProblems (slides.p.patch, slides.p.values); ! problems.isEmpty())
+            fail ("the factory rules turn away a mono sound with a 60 ms glide tagged glide and mono (" + problems.joinIntoString ("; ") + ")");
+        Sound smooths ("Bass", "Test Bass", "A test sound.");
+        smooths.wave (A, "Basic Shapes").mono (0.03f).tags ({ "glide" });
+        if (! factoryRuleProblems (smooths.p.patch, smooths.p.values).joinIntoString ("; ").contains ("tagged glide"))
+            fail ("the factory rules let through a sound tagged glide with only a 30 ms glide");
+    }
 }
 
 // The factory bank as Tools/Presets*.cpp describe it, built here with the bank's rules, against the
@@ -1258,7 +1317,7 @@ int check (const juce::StringArray& args)
         }
 
         ++tested;
-        const Audition a = audition (host, info.category);
+        const Audition a = audition (host, info.category, 0.0, playedAsChord (info.name));
         const float loud = juce::Decibels::gainToDecibels (a.loud), peak = juce::Decibels::gainToDecibels (a.peak);
 
         // how much more gain the preset could take before it reaches one of the two targets
@@ -2000,11 +2059,14 @@ int survey (const juce::StringArray& args)
     return 0;
 }
 
-// Draws the application icon (the logo on a dark rounded tile) as a 1024 x 1024 PNG.
+// Draws the application icon as a 1024 x 1024 PNG, in the editor's Tide chart colours: the header's
+// mark (three cnoidal crests) in ink on a paper tile, over a fader with its orange value cap.
 int appIcon (const juce::StringArray& args)
 {
     if (args.size() < 2)
         return 2;
+
+    applyPalette (false);                   // the light chart, whatever the saved settings say
 
     const int size = 1024;
     juce::Image image (juce::Image::ARGB, size, size, true);
@@ -2014,36 +2076,37 @@ int appIcon (const juce::StringArray& args)
         juce::Path shape;
         shape.addRoundedRectangle (tile, tile.getWidth() * 0.225f);
 
-        g.setGradientFill (juce::ColourGradient (col::controlHi, tile.getCentreX(), tile.getY(),
-                                                 col::bg.darker (0.35f), tile.getCentreX(), tile.getBottom(), false));
+        // a soft shadow under the tile, as under the other icons in the Dock
+        juce::DropShadow (juce::Colours::black.withAlpha (0.30f), 28, { 0, 12 }).drawForPath (g, shape);
+
+        // paper, a shade lighter at the top, with a hairline edge so it holds on a white window
+        g.setGradientFill (juce::ColourGradient (col::paper.interpolatedWith (juce::Colours::white, 0.30f), tile.getCentreX(), tile.getY(),
+                                                 col::paper, tile.getCentreX(), tile.getBottom(), false));
         g.fillPath (shape);
-
-        g.saveState();
-        g.reduceClipRegion (shape);
-        g.setGradientFill (juce::ColourGradient (col::accent.withAlpha (0.20f), tile.getCentreX(), tile.getCentreY() + 40.0f,
-                                                 col::accent.withAlpha (0.0f), tile.getCentreX(), tile.getY(), true));
-        g.fillRect (tile);
-        g.restoreState();
-
-        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.setColour (col::rule (0.22f));
         g.strokePath (shape, juce::PathStrokeType (3.0f));
 
-        // the mark, as in the header: one crest of a cnoidal wave, sech^2 (x)
-        const auto a = tile.reduced (tile.getWidth() * 0.16f, tile.getHeight() * 0.28f);
-        juce::Path wave;
-        const int steps = 160;
-        for (int i = 0; i <= steps; ++i)
+        // the mark, drawn by the same code as the header's and in its proportions (56 x 20)
+        const float thickness = 32.0f;
+        const float markW = 640.0f, markH = markW / 2.8f;
+        const auto mark = juce::Rectangle<float> (tile.getCentreX() - markW * 0.5f, tile.getCentreY() - markH * 0.5f - 78.0f, markW, markH);
+        icon::logo (g, mark, col::ink, thickness);
+
+        // a fader as on every page: ink up to the value, the orange cap, then the track and its ticks
+        const float y = mark.getBottom() + 92.0f;
+        const float x0 = mark.getX() + thickness * 0.5f, x1 = mark.getRight() - thickness * 0.5f;
+        const float value = x0 + (x1 - x0) * 0.62f;
+        g.setColour (col::rule (0.34f));
+        for (int i = 0; i <= 10; ++i)
         {
-            const float t = (float) i / (float) steps;
-            const float sech = 1.0f / std::cosh ((t - 0.5f) * 7.0f);
-            const float px = a.getX() + t * a.getWidth(), py = a.getBottom() - sech * sech * a.getHeight();
-            if (i == 0) wave.startNewSubPath (px, py); else wave.lineTo (px, py);
+            const float x = x0 + (x1 - x0) * (float) i / 10.0f;
+            g.fillRect (juce::Rectangle<float> (x - 3.0f, y + 10.0f, 6.0f, 24.0f));
         }
-        const juce::PathStrokeType stroke (46.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-        g.setColour (col::accent.withAlpha (0.22f));
-        g.strokePath (wave, juce::PathStrokeType (96.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setGradientFill (juce::ColourGradient (col::accent.brighter (0.5f), a.getCentreX(), a.getY(), col::accent, a.getCentreX(), a.getBottom(), false));
-        g.strokePath (wave, stroke);
+        g.fillRect (juce::Rectangle<float> (value, y - 4.0f, x1 - value, 8.0f));
+        g.setColour (col::ink);
+        g.fillRoundedRectangle (juce::Rectangle<float> (x0, y - 7.0f, value - x0, 14.0f), 7.0f);
+        g.setColour (col::buoy);
+        g.fillRoundedRectangle (juce::Rectangle<float> (value - 11.0f, y - 38.0f, 22.0f, 76.0f), 4.0f);
     }
 
     const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
@@ -5971,7 +6034,7 @@ int interfaceChecks (const juce::StringArray& args)
         expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
         replies->delayMs = 400;                         // (time to see the starting sound in the synth while the changes are "written")
         expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
-        expect (waitFor ([&] { return proc.currentPatchName() == "Seventies Ensemble" && (bool) shows ("busy"); }),
+        expect (waitFor ([&] { return proc.currentPatchName() == "Seventies Pad" && (bool) shows ("busy"); }),
                 "the starting sound goes into the synth as soon as it is chosen, while the changes are still being written" + state());
         expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth" + state());
         replies->delayMs = 0;
@@ -7340,12 +7403,23 @@ int assistCheck (const juce::StringArray& args)
         assist::Sound sampled = s;
         sampled.values[cno::oscParam (0, cno::OscP::On)] = 1.0f;
         sampled.values[cno::oscParam (0, cno::OscP::Type)] = (float) cno::OscType::Sample;
-        sampled.patch.osc[0].sample = "factory:Felt Piano";
-        sampled.patch.name = "Felt Piano Glow"; sampled.patch.category = "Keys"; sampled.patch.notes = "Felt piano with a long tail.";
-        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "a sound that plays the factory piano may be called a piano and filed under Keys ("
+        sampled.patch.osc[0].sample = "factory:Organ Hall";
+        sampled.patch.name = "Gospel Organ"; sampled.patch.category = "Keys"; sampled.patch.notes = "A warm organ that swells.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "a sound that plays the factory organ may be called an organ and filed under Keys ("
                                                                                     + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
         sampled.values[cno::oscParam (0, cno::OscP::On)] = 0.0f;
         expect (assist::nameProblems (sampled.patch, sampled.values).size() == 3, "but not once that oscillator is off");
+
+        // Felt Piano was listened to and does not sound like a piano: it makes nothing true.
+        sampled.values[cno::oscParam (0, cno::OscP::On)] = 1.0f;
+        sampled.patch.osc[0].sample = "factory:Felt Piano";
+        sampled.patch.name = "Felt Piano Glow"; sampled.patch.category = "Keys"; sampled.patch.notes = "Felt piano with a long tail.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).size() == 3, "the Felt Piano sample does not make a sound a piano, or keys ("
+                                                                                     + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
+        sampled.patch.osc[0].sample = "factory:Music Box";
+        sampled.patch.name = "Tin Lullaby"; sampled.patch.notes = "A small, bright lullaby.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "another Keys sample still files a sound under Keys ("
+                                                                                    + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
 
         assist::Sound kept = s;
         kept.patch.name = "Grand Piano"; kept.patch.category = "Keys";
@@ -7462,9 +7536,11 @@ int assistCheck (const juce::StringArray& args)
             for (const auto* e : vague) categories.insert (e->category);
             expect ((int) vague.size() == assist::SoundDesigner::kShortlist + 1 && (int) categories.size() >= 10,
                     "a request with no telling words is offered one of each category in turn (" + juce::String ((int) categories.size()) + " categories)");
+            // Only Init is tagged here (the bank's own sounds carry these tags too), so only its
+            // tags can put it first.
             auto withTags = catalog;
             for (auto& e : withTags)
-                if (e.name == "Init") e.tags = { "hip-hop", "gritty" };
+                e.tags = e.name == "Init" ? juce::StringArray { "hip-hop", "gritty" } : juce::StringArray();
             const assist::SoundDesigner tagged (nobody, withTags, {});     // (the shortlist points into its copy of the bank: it has to outlive the list)
             const auto byTag = tagged.shortlist ("gritty hiphop beat");
             expect (! byTag.empty() && byTag.front()->name == "Init", "tags count, hyphens or none");
@@ -7936,7 +8012,7 @@ int assistCheck (const juce::StringArray& args)
         for (int waited = 0; waited < 20000 && session.view().busy; waited += 5)
         {
             pump (5);
-            playingShown = playingShown || session.view().playing == "Seventies Ensemble";
+            playingShown = playingShown || session.view().playing == "Seventies Pad";
         }
         expect (waitUntilIdle (session), "it finishes");
         replies->delayMs = 0;
@@ -7944,10 +8020,10 @@ int assistCheck (const juce::StringArray& args)
         auto view = session.view();
         expect (steps.size() == 1 && steps[0] == "Ask: warm pad that opens slowly" && got.has_value() && got->patch.name == "Slow Harbour",
                 "the finished sound is handed over on the message thread, with a name for the undo step");
-        expect (loaded.joinIntoString (", ") == "Seventies Ensemble, Slow Harbour (same step)" && playingShown && view.playing.isEmpty(),
+        expect (loaded.joinIntoString (", ") == "Seventies Pad, Slow Harbour (same step)" && playingShown && view.playing.isEmpty(),
                 "the starting sound is handed over first, as soon as it is chosen, and the finished sound replaces it in the same step ("
                     + loaded.joinIntoString (", ") + ")");
-        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Seventies Ensemble"
+        expect (view.log.size() == 2 && view.log[0].kind == Kind::request && view.log[1].kind == Kind::reply && view.log[1].startedFrom == "Seventies Pad"
                     && view.log[1].text.startsWith ("Slowed the attack") && view.log[1].repairs == 0 && view.log[1].problems.isEmpty() && ! view.busy,
                 "the conversation holds the request and the reply: where it began and what the model says it did");
         bool levelListed = false, attackListed = false, routeListed = false;
@@ -8082,7 +8158,7 @@ int assistCheck (const juce::StringArray& args)
                     for (int waited = 0; waited < 20000; waited += 5)
                     {
                         pump (5);
-                        if (session.view().playing == "Seventies Ensemble")
+                        if (session.view().playing == "Seventies Pad")
                             return true;
                     }
                     return false;
@@ -8110,7 +8186,7 @@ int assistCheck (const juce::StringArray& args)
                     session.cancel();
                     idle = waitUntilIdle (session);
                     const auto last = session.view().log.back();
-                    expect (startIn && idle && last.kind == Kind::note && last.text.contains ("The starting sound, Seventies Ensemble, stays in the synth"),
+                    expect (startIn && idle && last.kind == Kind::note && last.text.contains ("The starting sound, Seventies Pad, stays in the synth"),
                             "a new sound called off after its starting sound went in says that sound stays, and how to go back (" + last.text + ")");
                 }
                 replies->delayMs = 0;
@@ -9174,7 +9250,8 @@ int qualityChecks (const juce::StringArray&)
 // ---------------------------------------------------------------------------------------------
 // A page to listen to one pack on: every sound played the way its category is played (a line for
 // basses and leads, chords for keys and pads, a held chord for arps and sequences, hits at four
-// strengths for drums, one long note for effects), with the mod wheel swept over a last held note
+// strengths for drums, one long note for effects, or a long chord for an effect meant to be played
+// as one), with the mod wheel swept over a last held note or chord, as the sound was played,
 // where the sound has a mod wheel route. Each has keep / fix / drop and a note; "Save verdicts"
 // downloads verdicts.json. Writes build/audition/<pack>/ (or --out <folder>). Opens nothing.
 void playForAudition (Host& host, const BankSound& s, std::vector<float>& l, std::vector<float>& r)
@@ -9190,13 +9267,17 @@ void playForAudition (Host& host, const BankSound& s, std::vector<float>& l, std
     };
     const bool low = c == "Bass";
     const int root = low ? 36 : (c == "Lead" || c == "Bells" || c == "Pluck" ? 60 : 48);
+    const bool effect = c == "FX" || c == "Cinematic";
+    const bool asChord = effect && playedAsChord (s.info.name);
 
     host.proc.reset();
     host.controller (1, 0);
     host.run (8);
     if (c == "Drums")
         for (float v : { 0.4f, 0.6f, 0.8f, 1.0f }) play ({ 0 }, 60, 0.25, 0.35, v);
-    else if (c == "FX" || c == "Cinematic")
+    else if (asChord)
+        play ({ 0, 7, 12, 16 }, 48, 3.0, 0.0);
+    else if (effect)
         play ({ 0 }, 48, 3.0, 0.0);
     else if (low || c == "Lead")
     {
@@ -9221,7 +9302,7 @@ void playForAudition (Host& host, const BankSound& s, std::vector<float>& l, std
 
     if (routedFrom (s.patch, cno::ModSrc::ModWheel) && c != "Drums")
     {
-        const bool mono = low || c == "Lead";
+        const bool mono = low || c == "Lead" || (effect && ! asChord);
         host.run (blocks (0.5), &l, &r);
         const std::vector<int> notes = mono ? std::vector<int> { 0 } : std::vector<int> { 0, 7, 12, 16 };
         for (int n : notes) host.noteOn (root + n, 0.8f);
@@ -11339,7 +11420,7 @@ namespace bench
             const juce::var r = runner.run (line, 7, true, nullptr);
             expect ((bool) r["ok"], "a prepared round trip fails: " + r["error"].toString());
             expect ((int) r["rank"] >= 1 && (int) r["rank"] <= (int) bank.sounds.size(), "a prepared round trip has no rank");
-            expect (r["startedFrom"].toString() == "Seventies Ensemble" && r.hasProperty ("startRank"), "a prepared round trip does not say where it started");
+            expect (r["startedFrom"].toString() == "Seventies Pad" && r.hasProperty ("startRank"), "a prepared round trip does not say where it started");
             expect (scratch.getChildFile ("sounds").getChildFile ("rt-001-s7.wav").existsAsFile(), "a prepared round trip writes no sound to listen to");
             expect (replies.seen.size() == 2, "a prepared round trip asked the model " + juce::String ((int) replies.seen.size()) + " times, not twice");
             for (const auto& q : replies.seen)

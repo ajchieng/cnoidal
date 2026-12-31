@@ -46,7 +46,6 @@ Bass / Drill Glide Sub
 Bass / Driven Ladder
 Bass / Fat Mini
 Bass / Feedback Bass
-Bass / Finger Bass
 Bass / FM Bass
 Bass / Folded Pluck
 Bass / Folded Sine
@@ -88,6 +87,7 @@ Bass / Sliding Sub
 Bass / Soft Boom
 Bass / Soft Fold
 Bass / Soliton Bass
+Bass / Soul Pluck Bass
 Bass / Square Boom
 Bass / Square Snap
 Bass / Square Squelch
@@ -102,36 +102,36 @@ Bass / Two Op Punch
 Bass / Wide Pulse Mono
 Bass / Wobble Bass
 Bass / Zap Bass
-Bells / Celesta
+Bells / Bronze Clang
 Bells / Chime Garden
 Bells / Cluster Chime
 Bells / Crystal
 Bells / Deep Bell
 Bells / Distant Bell
 Bells / FM Bell
-Bells / Gamelan
 Bells / Glass Bells
 Bells / Glass Drops
 Bells / Golden Chime
 Bells / Haunted Bell
 Bells / Humming Ring
 Bells / Ice Bells
-Bells / Mallet Roll
+Bells / Lounge Pulse
+Bells / Lullaby Bell
 Bells / Night Chime
 Bells / Prime Chime
-Bells / Pulsing Mallet
 Bells / Ring Bell
+Bells / Rolling Wood
 Bells / Rubbed Glass
 Bells / Scatter Chime
 Bells / Shivering Ring
 Bells / Singing Bell
-Bells / Steel Pan
 Bells / Struck Tube
 Bells / Sugar Bell
 Bells / Tiny Bells
-Bells / Tubular
+Bells / Tower Bell
+Bells / Tropic Ping
 Bells / Wind Chime
-Bells / Wood Mallets
+Bells / Wood Bars
 Brass / Brass Section
 Chords / Band Chord
 Chords / Barking Chords
@@ -145,7 +145,6 @@ Chords / Digital Glint
 Chords / Dream Chords
 Chords / Drifting Poly
 Chords / Driven Tremolo
-Chords / Fanfare
 Chords / Glass Comp Chords
 Chords / Glassy FM
 Chords / Glassy Haze Chords
@@ -161,6 +160,7 @@ Chords / Power Stab
 Chords / Pulse Comp Chords
 Chords / Pumping Chords
 Chords / Rage Chords
+Chords / Regal Chords
 Chords / Round Comp Chords
 Chords / Scoop Chords
 Chords / Sinking Stab
@@ -281,6 +281,7 @@ Lead / Rage Lead
 Lead / Rave Drive
 Lead / Riff Lead
 Lead / Ring Lead
+Lead / Sci-Fi Glide
 Lead / Scoop Lead
 Lead / Screamer
 Lead / Shredder
@@ -297,7 +298,6 @@ Lead / Talk Lead
 Lead / Talking Ladder
 Lead / Tape Wobble Lead
 Lead / Tearing Lead
-Lead / Theremin
 Lead / Tube Triangle
 Lead / Twisted Lead
 Lead / Velvet Square
@@ -325,7 +325,7 @@ Pad / Collision Glow
 Pad / Crumbling Pad
 Pad / Dark Matter
 Pad / Deep Space
-Pad / Dusk Ensemble
+Pad / Dusk Wash
 Pad / Dusty Memory
 Pad / Ember Swell
 Pad / Evolving Tables
@@ -355,14 +355,14 @@ Pad / Phaser Dawn
 Pad / Prime Air
 Pad / Pulsing Haze
 Pad / Pure Fifths
-Pad / PWM Ensemble
+Pad / PWM Drift
 Pad / Quick Wax Pad
 Pad / Rainy Window
 Pad / Rounded Vowel
 Pad / Scoring Stage
 Pad / Seasick Pad
 Pad / Settling Glint
-Pad / Seventies Ensemble
+Pad / Seventies Pad
 Pad / Shimmer Rise
 Pad / Silk Drift
 Pad / Silk Pad
@@ -389,6 +389,7 @@ Pluck / Backward Pluck
 Pluck / Barking Bend
 Pluck / Bent Pluck
 Pluck / Bit Pluck
+Pluck / Bossa Pluck
 Pluck / Bouncy Pluck
 Pluck / Brittle Pluck
 Pluck / Buzzing Pluck
@@ -411,7 +412,6 @@ Pluck / Midnight Pluck
 Pluck / Muted Glass
 Pluck / Muted Tap
 Pluck / Neon Pluck
-Pluck / Nylon
 Pluck / Overtone Pluck
 Pluck / Pixel Pluck
 Pluck / Pressure Pluck
@@ -421,8 +421,8 @@ Pluck / Quick Pick
 Pluck / Rubber Pluck
 Pluck / Shard Pluck
 Pluck / Shuffle Pluck
-Pluck / Soft Mallet
 Pluck / Soft Ping
+Pluck / Soft Wood Pluck
 Pluck / Stutter Pluck
 Pluck / Sync Pluck
 Pluck / Tape Kalimba

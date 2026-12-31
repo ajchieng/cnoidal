@@ -3,17 +3,19 @@
   "name": "Tape Wobble Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft pulse lead on a worn tape: the pitch drifts slowly, a little saturation rounds it off, and it glides between held notes. The mod wheel adds a faster flutter; aftertouch opens the filter; hard notes are brighter. M1 wow, M2 tone, M3 drive, M4 room.",
+  "notes": "A soft, warm, wobbly pulse lead on worn tape, its pitch drifting slowly, rounded by a little saturation and gliding between held notes, for lo-fi hip-hop. The mod wheel adds a faster flutter; aftertouch opens the filter; hard notes are brighter. M1 wow, M2 tone, M3 drive, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
     "lo-fi",
     "hip-hop",
     "vintage",
     "warm",
+    "soft",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 5.7,

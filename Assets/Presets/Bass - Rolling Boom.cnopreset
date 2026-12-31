@@ -3,15 +3,19 @@
   "name": "Rolling Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "The sampled sub boom played up and down the keys as a bass, folded by a sine shaper until it buzzes, with a sine an octave up for small speakers. Hard notes boom louder; the mod wheel lengthens the tail. M1 boom, M2 octave, M3 drive.",
+  "notes": "A deep, rolling sub boom played up and down the keys as a bass, folded until it buzzes, with a sine an octave up for small speakers. Hard notes boom louder; the mod wheel lengthens the tail. M1 boom, M2 octave, M3 drive.",
   "pack": "Low End",
   "tags": [
     "deep",
     "long",
+    "hip-hop",
+    "sub",
+    "dry",
     "sample",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 0.2,

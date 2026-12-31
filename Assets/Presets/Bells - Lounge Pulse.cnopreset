@@ -1,9 +1,17 @@
 {
   "cnoidal": 1,
-  "name": "Pulsing Mallet",
+  "name": "Lounge Pulse",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A soft, round mallet tone with a pulsing tremolo. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.",
+  "notes": "A soft, round, mellow struck tone with a pulsing tremolo, for lounge, lo-fi and neo-soul chords. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.",
+  "tags": [
+    "lo-fi",
+    "downtempo",
+    "warm",
+    "soft",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 0.9,
     "master_tune": 0.0,

@@ -3,15 +3,18 @@
   "name": "Nasal Band",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A narrow, nasal bass from the band-sweep table: a band of harmonics rises through each note and settles, cutting through a busy mix where a sub cannot. Hard notes rise further; aftertouch and the mod wheel lift the band. M1 band, M2 rise time, M3 sub.",
+  "notes": "A narrow, nasal bass that cuts through a busy mix where a sub cannot: a band of harmonics rises through each note and settles. Hard notes rise further; aftertouch and the mod wheel lift the band. M1 band, M2 rise time, M3 sub.",
   "pack": "Low End",
   "tags": [
     "thin",
     "hollow",
+    "digital",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 7.1,

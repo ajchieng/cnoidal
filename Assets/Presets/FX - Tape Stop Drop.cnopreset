@@ -3,18 +3,20 @@
   "name": "Tape Stop Drop",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A chord that grinds to a halt like a tape machine switched off: it starts at pitch, then slows, gently at first and then all at once, sinking two octaves and darkening as it dies, for the moment before a beat drops back in. Hard notes start brighter; the mod wheel slows the stop. M1 stop, M2 tone, M3 space.",
+  "notes": "A warm chord tape stop that grinds to a halt, sinking two octaves and darkening as it dies, for the moment before a hip-hop beat drops back in. Hard notes start brighter; the mod wheel slows the stop. M1 stop, M2 tone, M3 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
     "experimental",
     "lo-fi",
+    "warm",
+    "dry",
     "wavetable",
     "velocity",
     "mod-wheel"
   ],
   "params": {
-    "master_volume": 9.1,
+    "master_volume": 3.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,

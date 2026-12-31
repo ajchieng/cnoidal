@@ -3,7 +3,18 @@
   "name": "Digi Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A glassy FM pluck. Play harder for more edge. M1 edge, M2 decay, M3 echo, M4 space.",
+  "notes": "A glassy, bright digital FM pluck for pop, future bass and R&B melodies. Play harder for more edge. M1 edge, M2 decay, M3 echo, M4 space.",
+  "tags": [
+    "pop",
+    "r&b",
+    "bright",
+    "plucky",
+    "glassy",
+    "digital",
+    "velocity",
+    "wavetable",
+    "fm"
+  ],
   "params": {
     "master_volume": 3.8,
     "master_tune": 0.0,

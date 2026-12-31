@@ -3,9 +3,18 @@
   "name": "Shimmer Rise",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A pad whose high sparkle blooms a few seconds into each chord. M1 sparkle, M2 width, M3 space.",
+  "notes": "A bright, airy pad whose high sparkle blooms a few seconds into each chord, with octaves climbing up into its hall. M1 sparkle, M2 width, M3 space.",
+  "tags": [
+    "ambient",
+    "bright",
+    "evolving",
+    "airy",
+    "dreamy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
-    "master_volume": 3.6,
+    "master_volume": 3.7,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -398,13 +407,13 @@
     "shift_fb": 0.0,
     "shift_stereo": 0.0,
     "shift_mix": 0.5,
-    "pitch_on": false,
+    "pitch_on": true,
     "pitch_semis": 12,
     "pitch_fine": 0.0,
-    "pitch_grain": 60.0,
-    "pitch_fb": 0.0,
-    "pitch_tone": 1.0,
-    "pitch_mix": 0.5,
+    "pitch_grain": 90.0,
+    "pitch_fb": 0.35,
+    "pitch_tone": 0.6,
+    "pitch_mix": 0.18,
     "vowel_on": false,
     "vowel_vowel": 0.0,
     "vowel_shift": 0.0,
@@ -460,6 +469,11 @@
       "src": "macro1",
       "dst": "reverb_highcut",
       "amt": 0.2
+    },
+    {
+      "src": "macro1",
+      "dst": "pitch_mix",
+      "amt": 0.25
     },
     {
       "src": "macro2",
@@ -545,12 +559,12 @@
   "rack": [
     "distortion",
     "filter",
+    "pitch",
     "hyper",
     "chorus",
     "phaser",
     "delay",
-    "reverb",
-    "eq"
+    "reverb"
   ],
   "fx": [
     "distortion",

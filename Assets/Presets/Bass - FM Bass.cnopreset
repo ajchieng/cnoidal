@@ -3,7 +3,18 @@
   "name": "FM Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "The classic rubbery FM bass. Play harder for more bite. M1 adds bite, M2 retunes the modulator.",
+  "notes": "The classic rubbery, punchy FM bass for funk, synth-pop and electro. Play harder for more bite. M1 adds bite, M2 retunes the modulator.",
+  "tags": [
+    "pop",
+    "electro",
+    "punchy",
+    "digital",
+    "dry",
+    "velocity",
+    "wavetable",
+    "fm",
+    "mono"
+  ],
   "params": {
     "master_volume": 10.199999999999999,
     "master_tune": 0.0,

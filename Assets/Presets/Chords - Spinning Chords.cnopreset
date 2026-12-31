@@ -3,9 +3,16 @@
   "name": "Spinning Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Steady, buzzing chords with a percussive click on the third harmonic and a chorus that spins like a rotating speaker. M1 spins it fast, M2 adds upper harmonics, M3 click, M4 drive.",
+  "notes": "Steady, buzzing gospel-style chords with a percussive click, through a rotating speaker turning slowly (switch the Rotary's SPEED to Fast for the quick spin), for soul, funk and R&B. M1 swirl, M2 adds upper harmonics, M3 click, M4 drive.",
+  "tags": [
+    "hip-hop",
+    "r&b",
+    "warm",
+    "vintage",
+    "wavetable"
+  ],
   "params": {
-    "master_volume": -3.7,
+    "master_volume": -2.9,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -74,10 +81,10 @@
     "mb_mid": 0.0,
     "mb_high": 0.0,
     "mb_out": 0.0,
-    "chorus_on": true,
-    "chorus_rate": 0.8,
-    "chorus_depth": 0.35,
-    "chorus_delay": 6.0,
+    "chorus_on": false,
+    "chorus_rate": 0.6,
+    "chorus_depth": 0.5,
+    "chorus_delay": 8.0,
     "chorus_fb": 0.1,
     "chorus_mix": 0.5,
     "flanger_on": false,
@@ -365,12 +372,12 @@
     "trem_depth": 0.5,
     "trem_shape": 0.0,
     "trem_stereo": 0.0,
-    "rot_on": false,
+    "rot_on": true,
     "rot_speed": "Slow",
-    "rot_accel": 1.5,
+    "rot_accel": 1.2,
     "rot_balance": 0.5,
-    "rot_depth": 0.6,
-    "rot_drive": 0.2,
+    "rot_depth": 0.55,
+    "rot_drive": 0.1,
     "rot_mix": 1.0,
     "tape_on": false,
     "tape_wow": 0.3,
@@ -454,8 +461,8 @@
     },
     {
       "src": "macro1",
-      "dst": "chorus_rate",
-      "amt": 0.337
+      "dst": "rot_depth",
+      "amt": 0.4
     },
     {
       "src": "macro2",
@@ -466,6 +473,11 @@
       "src": "macro4",
       "dst": "dist_drive",
       "amt": 0.5
+    },
+    {
+      "src": "macro4",
+      "dst": "rot_drive",
+      "amt": 0.4
     }
   ],
   "lfo": [
@@ -543,10 +555,10 @@
     "filter",
     "chorus",
     "phaser",
+    "rotary",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "eq"
   ],
   "fx": [
     "distortion",
@@ -576,7 +588,7 @@
     }
   ],
   "macros": [
-    "SPIN",
+    "SWIRL",
     "UPPER",
     "CLICK",
     "DRIVE",

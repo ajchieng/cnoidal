@@ -3,16 +3,19 @@
   "name": "Pressed Vowel",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A talking lead on a table of vowel shapes, for funk and R&B lines that seem to say something. MPE: sliding up a key moves it through the vowels; pressing opens it up. On an ordinary keyboard the mod wheel moves the vowel and aftertouch opens it. Hard notes are brighter. M1 vowel, M2 tone, M3 echo, M4 space.",
+  "notes": "A bright, hollow, talking vowel lead for funk and R&B lines that seem to say something, built on a table of vowel shapes. MPE: sliding up a key moves it through the vowels; pressing opens it up. On an ordinary keyboard the mod wheel moves the vowel and aftertouch opens it. Hard notes are brighter. M1 vowel, M2 tone, M3 echo, M4 space.",
   "pack": "Leads & Expressive",
   "tags": [
+    "r&b",
     "vintage",
     "hollow",
+    "bright",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 8.199999999999999,
