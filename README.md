@@ -220,9 +220,9 @@ scripts read all but the first as well):
 | Variable | What it sets | Default |
 | --- | --- | --- |
 | `CNOIDAL_AI_SERVER` | the `llama-server` program (debug builds and the tools only) | looked for in `/opt/homebrew/bin` and `/usr/local/bin` on macOS; `/usr/local/bin`, `/usr/bin` and `~/.local/bin` on Linux |
-| `CNOIDAL_AI_MODEL` | the model file | the path above |
+| `CNOIDAL_AI_MODEL` | the model file (debug builds and the tools only) | the path above |
 | `CNOIDAL_AI_PORT` | the port tried first | 8090 |
-| `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once | 24576 |
+| `CNOIDAL_AI_CONTEXT` | how many tokens the model holds at once (debug builds and the tools only) | 24576 |
 | `CNOIDAL_AI_IDLE_SECONDS` | idle time before the model unloads (0: never) | 900 |
 | `CNOIDAL_AI_RUN_DIR` | the folder for the process file and the log | `~/Library/Application Support/Cnoidal/Run` |
 
