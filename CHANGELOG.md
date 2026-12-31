@@ -799,6 +799,114 @@ Fixes from a fourth read of the whole code (2026-12-30).
   refuse `--real-user-folder` and a `CNOIDAL_USER_DIR` that is not an empty folder, and every
   `CnoidalTool` command refuses a `CNOIDAL_USER_DIR` that is not a full path.
 
+Fixes from a fifth read of the whole code (2026-12-31). Two change factory sounds on purpose: the
+Chorus no longer cuts a notch into the bass, so the 76 sounds that use it play their bass as it
+is, and Hyper's level no longer climbs as DETUNE comes down. The sounds that use either were
+levelled again, most by 0.4 dB or less: Singing Bell is 1.7 dB quieter, Velvet Pluck 1.5, Neon
+Pluck 1.1 and Barking Chords 0.8 (their peaks had gone past the target), and Velvet Square and
+Crest Pluck 0.5 dB louder. Acid Arp is 0.1 dB quieter, from the fix to note timing. Soliton Lead
+and Jangle Pluck have BLEND 70 % instead of 60 %, so the new meaning of BLEND at UNISON 2 leaves
+them as they were. No other factory sound changes. A project or preset of your own that uses
+the Chorus, Hyper, or BLEND at UNISON 2 away from 70 % will sound somewhat different.
+
+Sound:
+
+- Turning resonance down no longer makes a spike. Turned down fast (by an envelope, an LFO or
+  automation), the resonance already ringing in a filter was heard at once with the new
+  weighting, up to 14 dB over the filter held at either end: RES on the voice filters and the
+  FX Filter (BP, Notch, Peak, Morph, Formant), Q on the EQ's mid band (up to 27 dB) and RES on
+  Vowel. It now carries on at the level it had and dies away. The comb filters too (6 dB).
+- Changing a filter's type while a note sounds crossfades over 5 ms. The filter started the new
+  type from silence, a step five times the sound's own, even from LP24 to LP12.
+- The ON switches of the oscillators, the sub, the noise and the filters fade over 5 ms while a
+  note sounds, and a voice that makes room for a new note fades out over 4 ms. Both stepped
+  within a sample and clicked.
+- Chorus: it works above 150 Hz, and the bass passes as it is. Low down its three taps cancelled
+  into one still copy that cut a notch against the dry sound, 23 dB deep at 62.5 Hz at the
+  default DELAY (the fundamental of B1 to C2).
+- Hyper: its level stays about the same whatever the DETUNE. At DETUNE 0 it came out 7 to 9 dB
+  too loud, and its bass 5.5 dB too loud at the default DETUNE.
+- FREEZE on Grains and Spectral works after a reset, a bounce, or when switched on with the
+  effect. A sound saved with FREEZE on played silence for good, or with Spectral a quiet,
+  mistuned frame.
+- Grains: SIZE turned down no longer makes a burst 10 to 12 dB louder for some 300 ms.
+- No more zipper from automating Hyper DETUNE and RATE, Flanger DEPTH and STEREO, Tape WOW and
+  FLUTTER, or Rotary DEPTH.
+- Delay: a long time changed by a little lands where it is set. From 2000 to 1990 ms it stopped
+  15 samples short.
+- A host's reset or bypass leaves the sustain pedal, the bend and the wheel where the player has
+  them; Stop still lets the pedal go. The notes after a reset were neither sustained nor bent
+  until the pedal or the wheel moved again, and a pedal let go during a bypass stayed down.
+- Mono restarts the envelopes on a key still held that it goes back to; with a plucked envelope,
+  that key was silent. Legato still slides back.
+- BLEND at UNISON 2, where it did nothing, sets how far apart the two copies sit: at 70 %, the
+  default, as before; less draws them in towards the note; more spreads them a little further.
+- A note keeps its timing wherever in the engine's control step it starts. Its envelopes and
+  LFOs started up to a step ahead, and its onset sharper or softer, by where it fell.
+- LFOs and sequencers start over at a reset, so a render after one plays as in a fresh plug-in.
+- In a song that loops, the first note of each pass takes the dice (chance, random order) of its
+  place in the song. It took those of the note before the loop point.
+
+The plug-in:
+
+- A preset, project or pasted text stuffed with made-up names is refused at once. One of 2.6 MB
+  took 26 seconds to read, with the host stopped.
+- A wavetable whose file is read only after the sound has changed (another preset, A/B, New
+  sound, another table for that oscillator, the host) is no longer put into the new sound; a
+  message says so and the copy stays under Source > User. A file dropped on an oscillator is
+  read in the background as Import does, refused over 32 MB, and kept under Source > User.
+- A learned MIDI controller no longer jumps back to its previous value for up to 33 ms while it
+  is moved.
+- Saving over a preset or the settings file when it is a link writes to the file the link points
+  to. The link was replaced by a file, and the file it pointed to kept the old text.
+- A category or name typed or pasted with accents keeps the browser's place.
+- Where the host has made the decimal mark a comma, values are shown and read with a point:
+  "2,50 kHz" read back as 20 Hz. Scala scales' cents too.
+- A damaged project state that is not text, or JSON with a minus sign that starts no number, is
+  refused before JUCE reads it.
+
+The window:
+
+- A right-click or Control-click never acts as a click. On a module's picture or buttons it opens
+  that module's Copy and Paste menu; on tabs, the effect pool, the browser's list and the
+  wavetable editor's drawing it does nothing. It removed routes and rack effects, flipped
+  bipolar, drew, put an effect into a slot, and loaded the sound under it in the browser,
+  dropping unsaved changes.
+- The browser's pictures of your own sounds that carry wavetables unpack only the frame they
+  draw. Every table was built, 600 to 800 ms each, in the background.
+- About says the rack holds 24 effects. It said eleven.
+- The wavetable editor takes the keyboard only once it is on the screen.
+
+ASK:
+
+- A slow swell in a kind the bank plays in short notes (chords, for one) is also played held, and
+  levelled on the louder of the two. Held, such a chord swell came out 12 dB over the level the
+  page showed, its peaks over 0 dBFS.
+- The name check reads words. In notes, the keyboard's keys ("the higher keys"), a vibrato that
+  kicks in, the resonator's tuned strings and a drum named by a sound that is not a drum no
+  longer count as instruments. "808s", "Moogy" and "TR808" are caught. "Keys" needs an organ
+  sample and "strings" the string ensemble, and an oscillator turned below 5 % vouches for
+  nothing.
+- An aim for a tail under 0.3 s counts as 0.3 s, so a short tail aimed at 0 is no longer a miss.
+- A route written with an amount of 0 is removed, a depth that is not one plain number is refused
+  with a reason, and CHANGES shows route depths in octaves, semitones or cents, leaving out one
+  that reads the same.
+- The plug-in no longer reads `CNOIDAL_AI_MODEL` or `CNOIDAL_AI_CONTEXT`; debug builds and the
+  tools still do.
+
+Development:
+
+- `CnoidalTool ask` and `chat` keep what they make in the real user folder (`AI Sessions`, and
+  `/save` into Presets). They saved into a scratch folder that was deleted when they ended.
+- JUCE's assertions are logged in the test tool and the sanitizer builds, and
+  `scripts/sanitize.sh` counts them as reports.
+- CI: the thread sanitizer runs the tests where threads meet (with the whole suite it was
+  stopped at 180 minutes); a pull request's runs are keyed on its number.
+- Tests freeze the order VST3 hosts get the parameters in; the model server tests' waits scale
+  with `CNOIDAL_TEST_TIME_SCALE`.
+- `.gitignore` covers the private folders and the worktrees' links; every source file names its
+  licence and points to `NOTICE.md`; three stale lines in the development docs.
+
 Before release.
 
 - Built with JUCE 8.0.18-security (was 8.0.13), which hardens reading VST3 state, JSON, text,
