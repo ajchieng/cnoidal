@@ -167,8 +167,9 @@ scripts/sanitize.sh thread     # data races, in ./build-tsan
 build everything with a sanitizer in a build folder of its own, run the same tests there and
 fail if any report comes from Cnoidal's own code. The tools need no window and read and write
 only a scratch folder: every `CnoidalTool` command leaves the real `~/Music/Cnoidal` and its
-settings alone unless it is given `--real-user-folder` or a `CNOIDAL_USER_DIR`. The tests,
-which save and delete presets, samples and settings, go further: under ctest they ignore a
+settings alone unless it is given `--real-user-folder` or a `CNOIDAL_USER_DIR`, except `ask`
+and `chat` (text to sound, below), which keep the sounds they make there. The tests, which save
+and delete presets, samples and settings, go further: under ctest they ignore a
 `CNOIDAL_USER_DIR` exported in your shell, and run by hand they refuse `--real-user-folder` and
 any `CNOIDAL_USER_DIR` that is not an empty folder.
 
@@ -239,10 +240,11 @@ scripts/ai-chat.sh
 ```
 
 starts the model if it is not running and opens the same conversation in the terminal. Each
-reply is written as a preset and a short audio file. `/play` plays the last one, `/save` files
-it in your own presets under AI, `/undo` takes back the last change, `/new` starts another
-sound. A model started this way lets go of its memory after 15 minutes without a request, as
-one started with START does, and `scripts/ai-server.sh stop` ends it at once.
+reply is written as a preset and a short audio file in `~/Music/Cnoidal/AI Sessions`, in a
+folder named for the date and time (`--out <folder>` names another). `/play` plays the last
+one, `/save` files it in your own presets under AI, `/undo` takes back the last change, `/new`
+starts another sound. A model started this way lets go of its memory after 15 minutes without
+a request, as one started with START does, and `scripts/ai-server.sh stop` ends it at once.
 
 **How it works.** The model never produces audio. It picks a factory sound to start from and
 replies with the settings to change, in a form generated from the parameter table, so it can

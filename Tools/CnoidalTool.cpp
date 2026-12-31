@@ -29,13 +29,16 @@
 //   CnoidalTool icon <out.png>                    draw the application icon
 //
 // Every command works in a scratch user folder of its own and leaves the real ~/Music/Cnoidal and
-// its settings alone. Add --real-user-folder to use the real one (to render a sound of your own,
-// say), or set CNOIDAL_USER_DIR to name another folder.
+// its settings alone, except ask and chat, which keep the sounds they make there. Add
+// --real-user-folder to use the real one (to render a sound of your own, say), or set
+// CNOIDAL_USER_DIR to name another folder.
 //
 // Text to sound (a development prototype; needs the model server from scripts/ai-server.sh):
 //   CnoidalTool ask "<description>" [--from "<preset>"] [--out <folder>]
-//                                                 one sound from a description: a preset and an audio file
-//   CnoidalTool chat [--out <folder>]             the same as a conversation: describe, then "brighter", "less reverb" ...
+//                                                 one sound from a description: a preset and an audio file, in
+//                                                 ~/Music/Cnoidal/AI Sessions/<date and time> unless --out names a folder
+//   CnoidalTool chat [--out <folder>]             the same as a conversation: describe, then "brighter", "less reverb" ...;
+//                                                 /save files the sound in your own presets under AI
 //   CnoidalTool ask-batch <descriptions file> <out folder>
 //                                                 every line of the file (> continues the sound before); timings and a page to listen from
 //   CnoidalTool assist-check [--verbose]          the same code checked on prepared replies; needs no model
@@ -10953,9 +10956,20 @@ static bool isTestCommand (const juce::String& command)
     return juce::StringArray { "user", "edits", "ui", "processor", "assist-check", "assist-server" }.contains (command);
 }
 
+// The commands that make sounds for someone to keep: `ask` and `chat` write every sound as a
+// preset and an audio file in the user folder's AI Sessions (unless given --out), and chat's
+// /save files one in the user's own presets under AI. A scratch folder is deleted when the tool
+// ends, and those sounds with it, so they work in the real user folder (or the one
+// CNOIDAL_USER_DIR names). They ask the model, so they find its real server too (asksModel).
+static bool keepsWhatItMakes (const juce::String& command)
+{
+    return juce::StringArray { "ask", "chat" }.contains (command);
+}
+
 // Every command works in a scratch user folder of its own, so that no test and no picture reads or
-// writes the real ~/Music/Cnoidal and its settings. CNOIDAL_USER_DIR names another folder (the
-// tests that write are given one); --real-user-folder asks for the real one.
+// writes the real ~/Music/Cnoidal and its settings; only ask and chat (keepsWhatItMakes) use the
+// real one. CNOIDAL_USER_DIR names another folder (the tests that write are given one);
+// --real-user-folder asks for the real one.
 //
 // A test never works in a folder that holds anything: not the real one, and not one that
 // CNOIDAL_USER_DIR names, which may be the library of someone who keeps it on another disk and
@@ -10999,7 +11013,7 @@ static juce::File scratchUserFolder (juce::StringArray& args)
     const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
                                   .getChildFile ("CnoidalTool-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
     const auto unset = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}).isEmpty(); };
-    const bool userFolder = ! real && given.isEmpty();
+    const bool userFolder = ! real && given.isEmpty() && ! keepsWhatItMakes (args[0]);
     const bool runFolder = ! real && ! asksModel (args) && (test || unset ("CNOIDAL_AI_RUN_DIR"));
     if (! userFolder && ! runFolder)
         return {};

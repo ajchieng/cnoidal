@@ -4,6 +4,9 @@
 #
 #   scripts/ai-chat.sh [--out <folder>]
 #
+# Every reply is kept as a preset and an audio file in ~/Music/Cnoidal/AI Sessions (or the folder
+# --out names), and /save files the sound in your own presets under AI.
+#
 # The model stays loaded afterwards so the next chat starts at once. It lets go of its memory
 # after 15 minutes without a request, or at once with: scripts/ai-server.sh stop
 set -euo pipefail
