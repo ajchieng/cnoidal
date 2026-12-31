@@ -7374,12 +7374,23 @@ int assistCheck (const juce::StringArray& args)
         assist::Sound sampled = s;
         sampled.values[cno::oscParam (0, cno::OscP::On)] = 1.0f;
         sampled.values[cno::oscParam (0, cno::OscP::Type)] = (float) cno::OscType::Sample;
-        sampled.patch.osc[0].sample = "factory:Felt Piano";
-        sampled.patch.name = "Felt Piano Glow"; sampled.patch.category = "Keys"; sampled.patch.notes = "Felt piano with a long tail.";
-        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "a sound that plays the factory piano may be called a piano and filed under Keys ("
+        sampled.patch.osc[0].sample = "factory:Organ Hall";
+        sampled.patch.name = "Gospel Organ"; sampled.patch.category = "Keys"; sampled.patch.notes = "A warm organ that swells.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "a sound that plays the factory organ may be called an organ and filed under Keys ("
                                                                                     + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
         sampled.values[cno::oscParam (0, cno::OscP::On)] = 0.0f;
         expect (assist::nameProblems (sampled.patch, sampled.values).size() == 3, "but not once that oscillator is off");
+
+        // Felt Piano was listened to and does not sound like a piano: it makes nothing true.
+        sampled.values[cno::oscParam (0, cno::OscP::On)] = 1.0f;
+        sampled.patch.osc[0].sample = "factory:Felt Piano";
+        sampled.patch.name = "Felt Piano Glow"; sampled.patch.category = "Keys"; sampled.patch.notes = "Felt piano with a long tail.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).size() == 3, "the Felt Piano sample does not make a sound a piano, or keys ("
+                                                                                     + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
+        sampled.patch.osc[0].sample = "factory:Music Box";
+        sampled.patch.name = "Tin Lullaby"; sampled.patch.notes = "A small, bright lullaby.";
+        expect (assist::nameProblems (sampled.patch, sampled.values).isEmpty(), "another Keys sample still files a sound under Keys ("
+                                                                                    + assist::nameProblems (sampled.patch, sampled.values).joinIntoString ("; ") + ")");
 
         assist::Sound kept = s;
         kept.patch.name = "Grand Piano"; kept.patch.category = "Keys";

@@ -391,12 +391,20 @@ first run was listened to).
   or a tail meant to be clearly longer or shorter that went less than half the way.
 - A name, category or notes that promise a real instrument (piano, cello, horn, kick, the
   categories Keys, Strings and Brass) go back to the model unless an oscillator plays a factory
-  sample of that instrument, by the preset style guide's rule; so do a maker's or a model's name
+  sample of that instrument, by the preset style guide's rule (the Felt Piano sample does not
+  count: it does not sound like a piano); so do a maker's or a model's name
   (808, Juno, Rhodes), from the same list the factory bank is held to, which now lives in
   `Source/Plugin/NameRules.h`. A change to a sound is held only to the name it gives, not to the
   one it already had.
 - Checked by `assist-check`: the unit each destination's grammar takes, each unit's depth, the
   units refused, the octaves the model is shown and a route repeated in them, and the names.
+- On the bench against 1.2.0's own bank (60 lines of each list, two seeds), new sounds came 4 s
+  sooner (40 s) and changes 2 s sooner (11 s); replies named after an instrument went from 44 to
+  15, each of those 15 on a sample of it; the round trip ranked the right sound a little nearer
+  (median 77 against 87, within the spread); held-out expectations met went from 24 to 23 of 27
+  in each seed. Fewer round-trip answers were filed in the bank's own category (68% against
+  79%), all of it from three wavetable sounds that bank still filed as Brass or Keys, which the
+  bank has since been refiled to match.
 
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
