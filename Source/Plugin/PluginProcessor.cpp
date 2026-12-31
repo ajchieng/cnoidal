@@ -251,6 +251,7 @@ CnoidalProcessor::CnoidalProcessor()
     heldIds.reserve (n);
     heldValue.assign (n, 0.0f);
     heldRaw.assign (n, 0.0f);
+    heldWrites.assign (n, 0);
     isHeld.assign (n, 0);
     controllerOpen.reserve (n);
     controllerIsOpen.assign (n, 0);
@@ -455,12 +456,38 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     // (that happens on the message thread, a moment later), or until something else moves the
     // parameter: automation or a restored state must not be held off for good where the message
     // thread is not running (an offline render, a host with no window).
+    //
+    // The message thread passing on an earlier value of the same controller is not something
+    // else: a value that came while it was doing so used to be let go for that earlier one, which
+    // then played until the next tick (a learned filter type or wave stepped back for up to
+    // 33 ms). Its writes are told apart (see ControllerValue): one that is under way, or that has
+    // been made since the controller moved and left the parameter as it is now, keeps the hold.
+    // (The parameter is read first: it is written between `writing` going up and the count.)
     for (size_t k = 0; k < heldIds.size();)
     {
         const int id = heldIds[k];
-        const auto& c = controllerValues[(size_t) id];
-        if (c.taken.load (std::memory_order_acquire) == c.posted.load (std::memory_order_relaxed)
-             || ! juce::exactlyEqual (target.v[id], heldRaw[(size_t) id]))
+        const auto at = (size_t) id;
+        const auto& c = controllerValues[at];
+        bool moved = false;
+        if (const float now = raw[at]->load (std::memory_order_acquire); ! juce::exactlyEqual (now, heldRaw[at]))
+        {
+            if (c.writing.load (std::memory_order_acquire))
+            {
+                // (what it leaves is looked at in the next block)
+            }
+            else if (const juce::uint32 writes = c.writes.load (std::memory_order_acquire);
+                     writes != heldWrites[at] && juce::exactlyEqual (now, c.wrote.load (std::memory_order_relaxed)))
+            {
+                heldRaw[at] = now;
+                heldWrites[at] = writes;
+            }
+            else
+            {
+                moved = true;                               // automation, a restored state, the panel
+                target.v[id] = now;
+            }
+        }
+        if (moved || c.taken.load (std::memory_order_acquire) == c.posted.load (std::memory_order_relaxed))
         {
             isHeld[(size_t) id] = 0;
             heldIds[k] = heldIds.back();
@@ -946,16 +973,48 @@ void CnoidalProcessor::importWavetableSoon (int osc, const juce::File& file, std
 
     juce::String name = file.getFileNameWithoutExtension().trim().substring (0, 48);
     if (name.isEmpty()) name = "Imported";
+
+    // What the oscillator played, and in which sound, when the import was asked for. The file may
+    // take seconds to read (32 MB from a slow disk), and the table used to go into whatever was
+    // there by then: the other side after a click on B, the next preset, a fresh Init, a project
+    // the host had just restored.
+    const int request = ++tableImports[osc];
+    const int epoch = stateEpoch.load(), slot = compareAt.load();
+    juce::String tableWas;
+    {
+        const juce::ScopedLock sl (patchLock);
+        tableWas = current.osc[osc].table;
+    }
+
     std::weak_ptr<std::atomic<bool>> stillHere = alive;
-    loaderPool().addJob ([this, osc, file, name, stillHere, then]
+    loaderPool().addJob ([this, osc, file, name, stillHere, then, request, epoch, slot, tableWas]
     {
         auto read = Library::instance().importTableFile (file);             // the slow part, off the message thread
-        juce::MessageManager::callAsync ([this, osc, name, stillHere, then, imported = std::move (read)]
+        juce::MessageManager::callAsync ([this, osc, file, name, stillHere, then, request, epoch, slot, tableWas, imported = std::move (read)]
         {
             const auto here = stillHere.lock();
             if (here == nullptr || ! here->load())
                 return;
-            const juce::String problem = imported.table == nullptr ? imported.error : applyUserTable (osc, name, imported.table);
+            juce::String problem = imported.error;
+            if (imported.table != nullptr)
+            {
+                juce::String tableNow;
+                {
+                    const juce::ScopedLock sl (patchLock);
+                    tableNow = current.osc[osc].table;
+                }
+                if (request != tableImports[osc])
+                    problem = {};                                   // another import into this oscillator came after it: that one is put in
+                else if (epoch != stateEpoch.load() || slot != compareAt.load() || tableNow != tableWas)
+                {
+                    const juce::File folder = Library::wavetableDir();
+                    const bool listed = imported.kept != juce::File() || file.isAChildOf (folder) || folder.getChildFile (file.getFileName()).existsAsFile();
+                    problem = "The sound changed while " + file.getFileName() + " was being read, so it was not put in"
+                            + juce::String (listed ? ": it is under Source > User" : "");
+                }
+                else
+                    problem = applyUserTable (osc, name, imported.table);
+            }
             if (then) then (problem);
         });
     });
@@ -1855,7 +1914,9 @@ bool CnoidalProcessor::controllerMoved (int controller, float value01, cno::Para
 
     const float real = cno::paramInfo (id).toValue (value01);
     const auto at = (size_t) id;
-    heldRaw[at] = raw[at]->load (std::memory_order_relaxed);    // the parameter as the controller found it
+    auto& c = controllerValues[at];
+    heldWrites[at] = c.writes.load (std::memory_order_acquire);  // (counted before the parameter is read: see processBlock)
+    heldRaw[at] = raw[at]->load (std::memory_order_acquire);     // the parameter as the controller found it
     target.v[id] = real;                                 // heard at once ...
     heldValue[at] = real;
     if (! isHeld[at])
@@ -1864,7 +1925,7 @@ bool CnoidalProcessor::controllerMoved (int controller, float value01, cno::Para
         heldIds.push_back (id);
     }
 
-    auto& c = controllerValues[at];                      // ... and passed on to the parameter, the host and the panel
+    // ... and passed on to the parameter, the host and the panel
     c.norm.store (value01, std::memory_order_relaxed);
     c.posted.fetch_add (1, std::memory_order_release);
     controllersDirty.store (true, std::memory_order_release);
@@ -1928,7 +1989,14 @@ void CnoidalProcessor::serviceControllers()
                 controllerOpen.push_back (id);
             }
             if (! juce::exactlyEqual (norm, prm.getValue()))
+            {
+                // marked, so that a newer value the audio thread is holding is not let go for this one
+                c.writing.store (true, std::memory_order_seq_cst);
                 prm.setValueNotifyingHost (norm);
+                c.wrote.store (raw[at]->load (std::memory_order_relaxed), std::memory_order_relaxed);
+                c.writes.fetch_add (1, std::memory_order_release);
+                c.writing.store (false, std::memory_order_release);
+            }
             controllerTouched[at] = now;
             c.taken.store (seq, std::memory_order_release);
         }

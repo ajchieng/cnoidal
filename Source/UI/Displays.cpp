@@ -358,7 +358,20 @@ void OscDisplay::filesDropped (const juce::StringArray& files, int, int)
         if (! f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;m4a;caf;w64;bwf"))
             continue;
         const bool wavetable = juce::roundToInt (p (cno::OscP::Type)) == cno::OscType::Wavetable;
-        const juce::String error = wavetable ? ctx.proc.importWavetable (osc, f) : ctx.proc.importSample (osc, f);
+        if (wavetable)
+        {
+            // checked, read and kept in the Wavetables folder on a thread of its own, as Import
+            // wavetable... does (a dropped file used to be read here, with no limit on its size,
+            // and was not kept)
+            juce::Component::SafePointer<OscDisplay> self (this);
+            ctx.proc.importWavetableSoon (osc, f, [self] (const juce::String& error)
+            {
+                if (self != nullptr && error.isNotEmpty() && self->ctx.showMessage)
+                    self->ctx.showMessage (error);
+            });
+            break;
+        }
+        const juce::String error = ctx.proc.importSample (osc, f);
         if (error.isNotEmpty() && ctx.showMessage)
             ctx.showMessage (error);
         break;

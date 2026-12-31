@@ -13,6 +13,12 @@ namespace
     constexpr char kMagic[8] = { 'C', 'N', 'O', 'B', 'A', 'N', 'K', '1' };
     constexpr size_t kMaxUnpacked = 64u << 20;          // a group or the index, unpacked: far beyond any real one
 
+    // The index is the plug-in's own, but it is read through the same parseJson as text from
+    // anywhere else, and holds far more names than any sound: ten for each preset (4,991 for the
+    // 510 there are now, in objects of ten). The limits for other text would leave the list empty
+    // at about 1,600 presets, so it has its own, far beyond any bank there will be.
+    constexpr JsonLimits kIndexLimits { kMaxJsonDepth, 1024 * 1024, 16384, 256 * 1024 };
+
     juce::MemoryBlock unpack (const void* data, size_t size)
     {
         juce::MemoryBlock out;
@@ -142,7 +148,7 @@ bool FactoryBank::open (const void* data, size_t size)
 
     const auto indexBytes = unpack (bytes + indexAt, indexSize);
     juce::var index;
-    if (indexBytes.isEmpty() || parseJson (indexBytes.toString(), index, kMaxUnpacked).failed() || ! index.isObject()
+    if (indexBytes.isEmpty() || parseJson (indexBytes.toString(), index, kMaxUnpacked, kIndexLimits).failed() || ! index.isObject()
         || intFrom (index["cnobank"], 0, 0, 1000) != 1)
         return false;
 

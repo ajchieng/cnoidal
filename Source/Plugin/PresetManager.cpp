@@ -35,6 +35,23 @@ namespace
        #endif
     }
 
+    // A name as macOS compares it. Unicode spells an accented letter two ways (one character, or
+    // the plain letter with the accent after it), and the file systems of macOS find a file by
+    // either; JUCE lists every name there in the first, whatever the disk holds. A category or a
+    // name typed or pasted in the second (as some programs give it) was saved into the folder or
+    // over the file it named, and then not found as the preset it was saved as, since
+    // juce::String takes the two for different names: the browser lost its place. Elsewhere they
+    // are two different files, and the name is left as it is.
+    juce::String normalForm (const juce::String& name)
+    {
+       #if JUCE_MAC
+        for (auto p = name.toRawUTF8(); *p != 0; ++p)
+            if ((unsigned char) *p >= 0x80)                 // (plain ASCII has only the one spelling)
+                return name.convertToPrecomposedUnicode();
+       #endif
+        return name;
+    }
+
     // Display order of the factory categories; anything else follows alphabetically.
     const char* const kCategoryOrder[] = { "Templates", "Bass", "Lead", "Pad", "Pluck", "Keys", "Chords", "Strings", "Brass",
                                            "Bells", "Arp", "Sequence", "Texture", "Cinematic", "FX", "Vocal", "Drums", "User" };
@@ -236,10 +253,14 @@ int PresetManager::indexOf (const juce::String& name, const juce::String& catego
 {
     scanOnce();
     int other = -1;
+    const juce::String wantedName = normalForm (name), wantedCategory = normalForm (category);
     for (int i = 0; i < list.size(); ++i)
     {
         const auto& p = list.getReference (i);
-        if (p.name != name || (category.isNotEmpty() && ! p.category.equalsIgnoreCase (category)))     // (see matchSpelling)
+        // (see matchSpelling; the names listed are in the spelling normalForm gives already, as
+        // JUCE lists them, so only the one asked for is put into it)
+        if ((p.name != name && p.name != wantedName)
+             || (category.isNotEmpty() && ! p.category.equalsIgnoreCase (category) && ! p.category.equalsIgnoreCase (wantedCategory)))
             continue;
         if (p.factory != preferUser)
             return i;
@@ -314,9 +335,11 @@ juce::String PresetManager::legalName (const juce::String& name)
 
 void PresetManager::matchSpelling (juce::String& name, juce::String& category)
 {
-    // the one spelled exactly the same wins (a file system that minds capitals may hold both)
+    // the one spelled exactly the same wins (a file system that minds capitals may hold both); on
+    // macOS that includes one whose accents are spelled the other way (see normalForm)
     const auto closest = [] (const juce::File& folder, const juce::String& wanted, int what, const juce::String& pattern) -> juce::String
     {
+        const juce::String wantedForm = normalForm (wanted);
         juce::String other;
         int looked = 0;
         for (const auto& entry : juce::RangedDirectoryIterator (folder, false, pattern, what))
@@ -325,9 +348,10 @@ void PresetManager::matchSpelling (juce::String& name, juce::String& category)
                 break;
             const juce::File f = entry.getFile();
             const juce::String n = what == juce::File::findDirectories ? f.getFileName() : f.getFileNameWithoutExtension();
-            if (n == wanted)
+            const juce::String form = normalForm (n);
+            if (n == wanted || form == wantedForm)
                 return n;
-            if (other.isEmpty() && n.equalsIgnoreCase (wanted))
+            if (other.isEmpty() && form.equalsIgnoreCase (wantedForm))
                 other = n;
         }
         return other.isNotEmpty() ? other : wanted;
