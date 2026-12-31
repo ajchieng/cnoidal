@@ -3,7 +3,19 @@
   "name": "Hat Closed",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A tight metallic hi-hat. Its pitch is fixed, so every key plays the same hat. M1 decay, M2 tone, M3 metal.",
+  "notes": "A tight, crisp, metallic closed hi-hat for trap rolls and house grooves. Its pitch is fixed, so every key plays the same hat. M1 decay, M2 tone, M3 metal.",
+  "tags": [
+    "house",
+    "hip-hop",
+    "trap",
+    "bright",
+    "metallic",
+    "percussive",
+    "short",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 11.300000000000001,
     "master_tune": 0.0,

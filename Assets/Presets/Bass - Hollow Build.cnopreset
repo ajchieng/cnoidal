@@ -3,14 +3,17 @@
   "name": "Hollow Build",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A square built from its odd harmonics a few at a time: hollow and woody at the bottom of the table, buzzing at the top. Hard notes start fuller and thin out; the mod wheel fills it in. M1 harmonics, M2 decay, M3 drive.",
+  "notes": "A hollow, woody square bass built from its odd harmonics a few at a time, buzzing at the top of the table. Hard notes start fuller and thin out; the mod wheel fills it in. M1 harmonics, M2 decay, M3 drive.",
   "pack": "Low End",
   "tags": [
     "hollow",
     "warm",
+    "deep",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 6.7,

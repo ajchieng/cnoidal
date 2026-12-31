@@ -3,7 +3,18 @@
   "name": "Dirt Saw",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "An aggressive, folded saw bass. M1 opens the filter, M2 folds harder, M3 squashes it.",
+  "notes": "An aggressive, gritty, folded saw bass for dubstep, riddim and heavy electro. M1 opens the filter, M2 folds harder, M3 squashes it.",
+  "tags": [
+    "dubstep",
+    "electro",
+    "gritty",
+    "dirty",
+    "aggressive",
+    "dry",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": -2.5,
     "master_tune": 0.0,

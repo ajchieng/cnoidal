@@ -3,15 +3,19 @@
   "name": "Gallop Bass",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a note: a galloping bass, a short hit, a rest and two quick hits over and over, with the filter snapping open on each first hit. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 resonance, M3 drive.",
+  "notes": "A galloping, driving bass sequence: hold a note for a short hit, a rest and two quick hits over and over, the filter snapping open on each first hit. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 resonance, M3 drive.",
   "pack": "Low End",
   "tags": [
-    "sequencer",
     "rhythmic",
     "electro",
+    "synthwave",
+    "punchy",
+    "dry",
+    "sequencer",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": -2.7,

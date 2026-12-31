@@ -3,12 +3,13 @@
   "name": "Neon Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A warm synthwave pluck: a square and its octave through a resonant low-pass that snaps shut, in a deep chorus with an echo. Hard notes are brighter; the mod wheel lets the filter stay open longer. M1 cutoff, M2 decay, M3 chorus, M4 echo.",
+  "notes": "A warm, retro synthwave pluck: a square and its octave through a resonant low-pass that snaps shut, in a deep chorus with an echo, for eighties riffs. Hard notes are brighter; the mod wheel lets the filter stay open longer. M1 cutoff, M2 decay, M3 chorus, M4 echo.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",
     "warm",
     "plucky",
+    "vintage",
     "wavetable",
     "velocity",
     "mod-wheel"

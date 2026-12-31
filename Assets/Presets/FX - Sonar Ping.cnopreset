@@ -3,12 +3,13 @@
   "name": "Sonar Ping",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A sonar ping in deep water: a pure tone that drops very slightly in pitch, echoing away through a dark, muffled delay. Hard notes ping brighter; the mod wheel lengthens the echoes. M1 echo, M2 murk, M3 shine, M4 space.",
+  "notes": "A clean, soft sonar ping in deep water: a pure tone dropping slightly in pitch, echoing away through a dark, muffled delay, for underwater scenes and ambient intros. Hard notes ping brighter; the mod wheel lengthens the echoes. M1 echo, M2 murk, M3 shine, M4 space.",
   "pack": "Cinema",
   "tags": [
     "cinematic",
     "clean",
     "soft",
+    "dark",
     "wavetable",
     "velocity",
     "mod-wheel"

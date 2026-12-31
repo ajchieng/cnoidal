@@ -3,16 +3,18 @@
   "name": "Pressure Wah",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A funky lead through a wah: each note blips the wah open, and pressing opens it wide. MPE: pressing a key opens its wah; sliding up makes it sharper. On an ordinary keyboard aftertouch opens the wah and the mod wheel works it like a pedal. Hard notes are brighter. M1 wah, M2 sharpness, M3 blip, M4 room.",
+  "notes": "A funky, vintage wah lead: each note blips the wah open and pressing opens it wide, for funk, disco and R&B lines. MPE: pressing a key opens its wah; sliding up makes it sharper. On an ordinary keyboard aftertouch opens the wah and the mod wheel works it like a pedal. Hard notes are brighter. M1 wah, M2 sharpness, M3 blip, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
+    "r&b",
     "analog",
     "vintage",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 8.800000000000001,

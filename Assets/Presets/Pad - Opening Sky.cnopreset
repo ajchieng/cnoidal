@@ -3,7 +3,7 @@
   "name": "Opening Sky",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A pad that opens like the sky clearing: a saw's harmonics swept in one by one over about five seconds, from a dull hum to a bright, wide chord, four voices wide. Hard notes start further along; the mod wheel holds it open; aftertouch pushes it brighter. M1 speed, M2 width, M3 tone, M4 space.",
+  "notes": "A slowly opening, evolving ambient pad: a saw's harmonics sweep in over five seconds, from a dull hum to a bright, wide chord, for cinematic intros and build-ups. Hard notes start further along; the mod wheel holds it open; aftertouch pushes it brighter. M1 speed, M2 width, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
@@ -11,6 +11,7 @@
     "bright",
     "evolving",
     "wide",
+    "long",
     "unison",
     "wavetable",
     "velocity",

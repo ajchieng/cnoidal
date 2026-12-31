@@ -3,7 +3,16 @@
   "name": "Wave Walk",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Play a note: S1 walks the wavetable through eight frames once (One Shot) and stays on the last, sliding between some of them. M1 walk depth, M2 slide, M3 space.",
+  "notes": "A bright, digital tone that walks through eight waveforms: play a note and it steps through them once, sliding between some, and settles on the last. M1 walk depth, M2 slide, M3 space.",
+  "tags": [
+    "experimental",
+    "evolving",
+    "digital",
+    "glitchy",
+    "wavetable",
+    "sequencer",
+    "unison"
+  ],
   "params": {
     "master_volume": -1.4,
     "master_tune": 0.0,

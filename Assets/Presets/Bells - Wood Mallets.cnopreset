@@ -3,12 +3,15 @@
   "name": "Wood Mallets",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "Sampled wooden bars over a mallet tone: soft notes are woody, hard ones ring brighter. M1 resonators, M2 mallet, M3 room.",
+  "notes": "A short, warm sampled marimba over a mallet tone, woody when soft and brighter when hit hard, for trap and hip-hop melodies, afrobeats and pop. M1 resonators, M2 mallet, M3 room.",
   "pack": "Core II",
   "tags": [
     "organic",
     "warm",
     "percussive",
+    "hip-hop",
+    "trap",
+    "short",
     "sample",
     "wavetable",
     "velocity"

@@ -3,7 +3,7 @@
   "name": "Octave Glide",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "Two squares an octave apart, gliding into every note, for whining West Coast leads. The mod wheel adds vibrato; aftertouch brings up the upper octave; hard notes are brighter. M1 echo, M2 tone, M3 upper, M4 echo.",
+  "notes": "A bright, whining lead of two squares an octave apart, gliding into every note, for West Coast hip-hop and G-funk melodies. The mod wheel adds vibrato; aftertouch brings up the upper octave; hard notes are brighter. M1 echo, M2 tone, M3 upper, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "hip-hop",
@@ -11,7 +11,9 @@
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 5.7,

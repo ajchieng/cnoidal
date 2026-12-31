@@ -3,7 +3,17 @@
   "name": "Glass Bells",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "Glass struck with a soft mallet, with a high sine singing on top. M1 glass, M2 echo, M3 space.",
+  "notes": "Soft glass struck with a mallet with a high sine singing on top, delicate and airy. M1 glass, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "pop",
+    "airy",
+    "soft",
+    "glassy",
+    "velocity",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": -0.3,
     "master_tune": 0.0,

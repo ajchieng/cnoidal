@@ -3,7 +3,17 @@
   "name": "Finger Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A soft electric-style bass that mellows as each note rings. M1 brightens it.",
+  "notes": "A soft, round, plucked bass that mellows as each note rings, for R&B, soul and funk grooves. M1 brightens it.",
+  "tags": [
+    "hip-hop",
+    "r&b",
+    "warm",
+    "soft",
+    "deep",
+    "dry",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 5.6,
     "master_tune": 0.0,

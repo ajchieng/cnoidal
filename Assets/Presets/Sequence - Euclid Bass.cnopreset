@@ -3,15 +3,18 @@
   "name": "Euclid Bass",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold one low key: S1 plays five hits spread over eight sixteenths while S2 rides the filter in a cycle of seven, so the line keeps shifting against itself. Hard notes open it. M1 cutoff, M2 resonance, M3 softer hits, M4 drive.",
+  "notes": "A dark, shifting techno bass sequence: hold one low key and five hits spread over eight sixteenths while the filter rides a cycle of seven, so the line keeps moving against itself. Hard notes open it. M1 cutoff, M2 resonance, M3 softer hits, M4 drive.",
   "pack": "Core II",
   "tags": [
     "techno",
     "rhythmic",
     "dark",
+    "punchy",
+    "dry",
     "sequencer",
     "wavetable",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 2.8,

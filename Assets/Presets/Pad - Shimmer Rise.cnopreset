@@ -3,7 +3,16 @@
   "name": "Shimmer Rise",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A pad whose high sparkle blooms a few seconds into each chord. M1 sparkle, M2 width, M3 space.",
+  "notes": "A bright, airy pad whose high sparkle blooms a few seconds into each chord. M1 sparkle, M2 width, M3 space.",
+  "tags": [
+    "ambient",
+    "bright",
+    "evolving",
+    "airy",
+    "dreamy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 3.6,
     "master_tune": 0.0,

@@ -3,7 +3,15 @@
   "name": "Liquid",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "Phasing and comb-filtered wavetables that swirl like water. M1 swirl, M2 flanger, M3 dark, M4 space.",
+  "notes": "A swirling, liquid pad of phasing, comb-filtered wavetables that move like water. M1 swirl, M2 flanger, M3 dark, M4 space.",
+  "tags": [
+    "ambient",
+    "wide",
+    "evolving",
+    "dreamy",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -2.6,
     "master_tune": 0.0,

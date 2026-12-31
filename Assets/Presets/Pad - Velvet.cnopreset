@@ -3,7 +3,18 @@
   "name": "Velvet",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A sampled warm pad with a quiet layer of saws for definition. M1 saws, M2 tone, M3 space.",
+  "notes": "A smooth, warm, velvety pad with a quiet layer of saws for definition, for R&B and neo-soul chords. M1 saws, M2 tone, M3 space.",
+  "tags": [
+    "hip-hop",
+    "r&b",
+    "warm",
+    "soft",
+    "lush",
+    "smooth",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
     "master_volume": 6.1,
     "master_tune": 0.0,

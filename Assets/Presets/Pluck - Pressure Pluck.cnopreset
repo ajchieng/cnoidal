@@ -3,9 +3,10 @@
   "name": "Pressure Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A soft pluck that darkens as it dies, over a sine an octave down. MPE: pressing a key after striking it holds the note longer; sliding up brightens it. On an ordinary keyboard aftertouch holds the notes and the mod wheel lets them ring. Hard notes are brighter. M1 tone, M2 length, M3 body, M4 room.",
+  "notes": "A soft, mellow pluck that darkens as it dies, over a sine an octave down, for gentle R&B and lo-fi melodies. MPE: pressing a key after striking it holds the note longer; sliding up brightens it. On an ordinary keyboard aftertouch holds the notes and the mod wheel lets them ring. Hard notes are brighter. M1 tone, M2 length, M3 body, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
+    "r&b",
     "plucky",
     "soft",
     "mpe",

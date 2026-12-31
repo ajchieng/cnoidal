@@ -3,7 +3,15 @@
   "name": "Pale Breeze",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A hollow, breathy pad with a soft, pure tone an octave above. Vibrato fades in. M1 upper tone, M2 tone, M3 space.",
+  "notes": "A hollow, breathy pad with a soft, pure tone an octave above, gentle and airy. Vibrato fades in. M1 upper tone, M2 tone, M3 space.",
+  "tags": [
+    "ambient",
+    "airy",
+    "soft",
+    "hollow",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 4.7,
     "master_tune": 0.0,

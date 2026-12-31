@@ -3,16 +3,19 @@
   "name": "Velvet Square",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft, rounded square lead, chorused, for smooth R&B lines. MPE: sliding up a key hollows the tone; pressing opens the filter. On an ordinary keyboard the mod wheel hollows it and aftertouch opens it. Hard notes are brighter. M1 hollow, M2 tone, M3 chorus, M4 room.",
+  "notes": "A soft, warm, rounded square lead, chorused, for smooth R&B, neo-soul and slow jam lines. MPE: sliding up a key hollows the tone; pressing opens the filter. On an ordinary keyboard the mod wheel hollows it and aftertouch opens it. Hard notes are brighter. M1 hollow, M2 tone, M3 chorus, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
+    "r&b",
     "warm",
     "smooth",
+    "soft",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 5.1,

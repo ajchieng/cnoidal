@@ -3,13 +3,15 @@
   "name": "Soft Ping",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A pure sine ping with a tiny buzzing click at the front, a little tape, and an echo: for quiet lo-fi melodies. Hard notes click harder; the mod wheel lets it ring longer. M1 click, M2 length, M3 tape, M4 echo.",
+  "notes": "A soft, warm, clean sine ping with a tiny buzzing click at the front, a little tape and an echo, for quiet lo-fi hip-hop melodies. Hard notes click harder; the mod wheel lets it ring longer. M1 click, M2 length, M3 tape, M4 echo.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "soft",
     "clean",
     "plucky",
+    "warm",
+    "hip-hop",
     "wavetable",
     "velocity",
     "mod-wheel"

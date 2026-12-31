@@ -3,7 +3,17 @@
   "name": "Soft Mallet",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A marimba with a soft triangle underneath. M1 tone, M2 tremolo, M3 room.",
+  "notes": "A warm sampled marimba with a soft triangle underneath, round and woody for tropical house and gentle patterns. M1 tone, M2 tremolo, M3 room.",
+  "tags": [
+    "house",
+    "warm",
+    "plucky",
+    "organic",
+    "percussive",
+    "velocity",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 3.9,
     "master_tune": 0.0,

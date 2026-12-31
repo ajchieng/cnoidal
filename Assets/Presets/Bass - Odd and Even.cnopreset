@@ -3,14 +3,17 @@
   "name": "Odd and Even",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A bass that moves between odd harmonics only, hollow like a square, and even ones, nasal with an octave feel: the mod wheel moves it, and a slow drift keeps it alive. Hard notes start nearer the even side. M1 odd to even, M2 drift speed, M3 sub.",
+  "notes": "A shifting bass that moves between hollow odd harmonics and nasal even ones with an octave feel: the mod wheel moves it, and a slow drift keeps it alive. Hard notes start nearer the even side. M1 odd to even, M2 drift speed, M3 sub.",
   "pack": "Low End",
   "tags": [
     "hollow",
     "evolving",
+    "digital",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 5.7,

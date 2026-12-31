@@ -3,15 +3,19 @@
   "name": "Gliding Mono",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A mono saw and square line that glides into every note, legato or not, with accents on hard notes: the filter jumps up and the glide is heard between each pair. Aftertouch opens it; the mod wheel adds resonance. M1 cutoff, M2 pluck, M3 resonance.",
+  "notes": "A gliding analog mono bass line of saw and square that slides into every note, with accents on hard notes as the filter jumps up. Aftertouch opens it; the mod wheel adds resonance. M1 cutoff, M2 pluck, M3 resonance.",
   "pack": "Low End",
   "tags": [
     "analog",
     "smooth",
+    "dry",
+    "techno",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 10.1,

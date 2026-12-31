@@ -2621,7 +2621,7 @@
       "partial": 329.63,
       "lead": 8.22
     },
-    "Lead / Theremin": {
+    "Lead / Sci-Fi Glide": {
       "level": -17.9,
       "peak": -8.55,
       "speak": 145.65,
@@ -6241,7 +6241,7 @@
       "partial": 261.55,
       "lead": 0.58
     },
-    "Bells / Celesta": {
+    "Bells / Lullaby Bell": {
       "level": -23.99,
       "peak": -7.3,
       "speak": 0.9,
@@ -6381,7 +6381,7 @@
       "partial": 261.16,
       "lead": 0.7
     },
-    "Bells / Gamelan": {
+    "Bells / Bronze Clang": {
       "level": -22.74,
       "peak": -6.23,
       "speak": 1.21,
@@ -6701,7 +6701,7 @@
       "partial": 130.75,
       "lead": 0.01
     },
-    "Bells / Steel Pan": {
+    "Bells / Tropic Ping": {
       "level": -21.86,
       "peak": -4.2,
       "speak": 0.83,

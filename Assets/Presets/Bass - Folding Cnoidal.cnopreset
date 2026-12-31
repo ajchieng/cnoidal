@@ -3,15 +3,19 @@
   "name": "Folding Cnoidal",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A sub from the folding cnoidal table: round at rest, folding into a train of crests as the mod wheel or aftertouch rises. Hard notes start folded and relax back. M1 fold, M2 relax time, M3 drive.",
+  "notes": "A round, deep sub that folds into a buzzing train of crests as the mod wheel or aftertouch rises. Hard notes start folded and relax back. M1 fold, M2 relax time, M3 drive.",
   "pack": "Low End",
   "tags": [
     "sub",
+    "deep",
+    "evolving",
+    "dry",
     "cnoidal",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 9.9,

@@ -3,13 +3,14 @@
   "name": "Dusk Ensemble",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A slow, faded ensemble pad, many voices thick, through a very slow phaser and a soft low-pass, with a quiet octave above that fades in late. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.",
+  "notes": "A slow, warm, faded ensemble pad, many voices thick, through a slow phaser and soft low-pass, with a quiet octave fading in late, for ambient and film score. Hard notes open the filter; the mod wheel deepens the phaser. M1 phase, M2 octave, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",
     "vintage",
     "lush",
     "warm",
+    "long",
     "sample",
     "velocity",
     "mod-wheel"

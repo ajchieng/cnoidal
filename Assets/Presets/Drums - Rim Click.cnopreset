@@ -3,13 +3,18 @@
   "name": "Rim Click",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "The sampled rim shot, dry and tight, a little thinned at the bottom. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.",
+  "notes": "A dry, tight, clean rim shot sample, a little thinned at the bottom, for crisp hip-hop, R&B and drill rim patterns. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
+    "drill",
+    "r&b",
     "percussive",
     "short",
+    "clean",
+    "dry",
     "sample",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 11.1,

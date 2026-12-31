@@ -3,15 +3,18 @@
   "name": "Lone Lament",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A slow, low solo lead from a dark wavetable and a little breath noise: the mod wheel gives it an edge, aftertouch deepens the vibrato, and soft notes start slower. M1 edge, M2 vibrato speed, M3 hall.",
+  "notes": "A dark, mournful solo lead for film score, low and slow, with a little breath: the mod wheel adds an edge, aftertouch deepens vibrato, soft notes start slower. M1 edge, M2 vibrato speed, M3 hall.",
   "pack": "Core II",
   "tags": [
     "warm",
     "cinematic",
+    "dark",
     "wavetable",
     "aftertouch",
     "mod-wheel",
-    "velocity"
+    "velocity",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 5.1,

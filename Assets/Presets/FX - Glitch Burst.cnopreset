@@ -3,12 +3,14 @@
   "name": "Glitch Burst",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Hold a key: bitwise and stepped digital waves, flipped and scrambled by a random step every thirty-second, over digital noise. M1 scramble rate, M2 flip, M3 crush.",
+  "notes": "A bright, glitchy digital burst: hold a key and bitwise, stepped waves flip and scramble on a random thirty-second step over digital noise, for glitch beats and transitions. M1 scramble rate, M2 flip, M3 crush.",
   "pack": "Core II",
   "tags": [
     "glitchy",
     "digital",
     "experimental",
+    "bright",
+    "noisy",
     "warp",
     "wavetable"
   ],

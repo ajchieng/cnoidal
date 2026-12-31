@@ -3,16 +3,20 @@
   "name": "Rim Pattern",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a key: a short, woody rim click plays a syncopated figure across the bar, the kind drill drums lean on. The key sets its pitch. Hard notes are brighter; the mod wheel adds a room. M1 tone, M2 length, M3 echo, M4 room.",
+  "notes": "A syncopated drill rim pattern: hold a key and a short, woody rim click plays the kind of figure drill drums lean on across the bar. The key sets its pitch. Hard notes are brighter; the mod wheel adds a room. M1 tone, M2 length, M3 echo, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "hip-hop",
+    "drill",
     "percussive",
     "rhythmic",
+    "short",
+    "dry",
     "sequencer",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 1.9,

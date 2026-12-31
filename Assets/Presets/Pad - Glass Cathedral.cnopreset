@@ -3,7 +3,16 @@
   "name": "Glass Cathedral",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "Glassy sustained tones in a very large room. M1 glass, M2 echo, M3 space.",
+  "notes": "Glassy, shimmering sustained tones in a huge reverb, for ambient and cinematic swells. M1 glass, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "cinematic",
+    "glassy",
+    "lush",
+    "long",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 4.1,
     "master_tune": 0.0,

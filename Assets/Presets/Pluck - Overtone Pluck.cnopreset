@@ -3,7 +3,7 @@
   "name": "Overtone Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A pluck whose overtones sing out one after another: a comb of harmonics sweeps up through a saw as it rings, so single overtones stand out in turn, over a plain sine. Hard notes start further along; the mod wheel slows the sweep. M1 start, M2 body, M3 length, M4 echo.",
+  "notes": "A hollow, evolving pluck whose overtones sing out one after another as a comb of harmonics sweeps up through a saw, over a plain sine. Hard notes start further along; the mod wheel slows the sweep. M1 start, M2 body, M3 length, M4 echo.",
   "pack": "Struck & Bells",
   "tags": [
     "experimental",

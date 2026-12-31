@@ -3,7 +3,20 @@
   "name": "Reese Engine",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "Dark, slowly beating detuned saws. M1 opens the filter, M2 widens the detune, M3 adds a phaser.",
+  "notes": "A dark reese bass of slowly beating detuned saws, for drum and bass, dark garage and moody trap. M1 opens the filter, M2 widens the detune, M3 adds a phaser.",
+  "tags": [
+    "dnb",
+    "hip-hop",
+    "trap",
+    "dark",
+    "deep",
+    "detuned",
+    "dry",
+    "wavetable",
+    "unison",
+    "glide",
+    "mono"
+  ],
   "params": {
     "master_volume": -1.6,
     "master_tune": 0.0,

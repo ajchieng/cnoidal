@@ -3,12 +3,13 @@
   "name": "Dread Bed",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A tension bed: a dark loop with metal scraping through it in grains, and a reverse swell that rises into each new note. M1 scrape, M2 swell, M3 darkness, M4 hall.",
+  "notes": "A dark, eerie tension bed: a dark loop with granular metal scraping through it and a reverse swell rising into each note, for horror and thriller cues. M1 scrape, M2 swell, M3 darkness, M4 hall.",
   "pack": "Core II",
   "tags": [
     "cinematic",
     "eerie",
     "dark",
+    "long",
     "granular",
     "sample"
   ],

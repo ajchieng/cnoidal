@@ -3,18 +3,21 @@
   "name": "Rage Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A bright, buzzing lead for rage beats: a stack of detuned saws with a smaller stack an octave up, a little grit and a short echo, gliding briefly between held notes. Hard notes are brighter; aftertouch spreads the stack wider; the mod wheel adds a wide vibrato. M1 width, M2 grit, M3 tone, M4 echo.",
+  "notes": "A bright, buzzing, aggressive supersaw lead for rage and trap beats: detuned saws with a smaller stack an octave up, a little grit, gliding briefly between held notes. Hard notes are brighter; aftertouch spreads the stack wider; the mod wheel adds a wide vibrato. M1 width, M2 grit, M3 tone, M4 echo.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "trap",
     "bright",
     "aggressive",
     "detuned",
+    "gritty",
     "unison",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 8.4,

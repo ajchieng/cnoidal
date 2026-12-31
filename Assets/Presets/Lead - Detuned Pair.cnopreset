@@ -3,16 +3,20 @@
   "name": "Detuned Pair",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "Two pure sines a few cents apart, beating slowly against each other, with a faint octave above: a clean, quietly moving lead. The mod wheel brings up the octave; aftertouch detunes the pair further; hard notes add a little of the octave. M1 beat, M2 octave, M3 room.",
+  "notes": "A clean, warm, quietly moving sine lead: two pure sines a few cents apart beating slowly, with a faint octave above, for soft R&B melodies under vocals. The mod wheel brings up the octave; aftertouch detunes the pair further; hard notes add a little of the octave. M1 beat, M2 octave, M3 room.",
   "pack": "Leads & Expressive",
   "tags": [
+    "r&b",
     "clean",
     "smooth",
     "soft",
+    "warm",
+    "detuned",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 6.1,

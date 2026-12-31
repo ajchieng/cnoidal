@@ -3,12 +3,13 @@
   "name": "Ghost Tape",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Tape hiss whistling at the held note, as if an older recording were bleeding through: white noise through a narrow band that follows the key and drifts. The mod wheel narrows the band; hard notes add a faint tone. M1 focus, M2 tone, M3 drift, M4 space.",
+  "notes": "An eerie, dusty lo-fi texture of tape hiss whistling at the held note, as if an old recording were bleeding through, for hip-hop intros and interludes. The mod wheel narrows the band; hard notes add a faint tone. M1 focus, M2 tone, M3 drift, M4 space.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "eerie",
     "noisy",
+    "hip-hop",
     "wavetable",
     "velocity",
     "mod-wheel"

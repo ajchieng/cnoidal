@@ -3,7 +3,17 @@
   "name": "Garage Donk",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A short, hollow FM bass with a knock. M1 makes the knock harder, M2 lengthens it.",
+  "notes": "A short, hollow FM bass with a woody knock on every note, bouncy enough for UK garage and bassline house. M1 makes the knock harder, M2 lengthens it.",
+  "tags": [
+    "house",
+    "punchy",
+    "hollow",
+    "percussive",
+    "short",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 5.6,
     "master_tune": 0.0,

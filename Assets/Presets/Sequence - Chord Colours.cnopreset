@@ -3,7 +3,16 @@
   "name": "Chord Colours",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Play chords one after another: S1 moves on one step with every chord (Per Note), so each chord gets the next wavetable and S2 the next brightness. M1 colour depth, M2 brightness depth, M3 space.",
+  "notes": "Play chords one after another and each takes a new colour: the step sequencer gives it the next wavetable and the next brightness. M1 colour depth, M2 brightness depth, M3 space.",
+  "tags": [
+    "experimental",
+    "downtempo",
+    "evolving",
+    "soft",
+    "wavetable",
+    "sequencer",
+    "unison"
+  ],
   "params": {
     "master_volume": -2.0,
     "master_tune": 0.0,

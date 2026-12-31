@@ -3,17 +3,20 @@
   "name": "Talking Ladder",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A lead through a resonant ladder band-pass that opens and closes on every note, so it seems to talk. Aftertouch and the mod wheel push the band up; hard notes start higher. M1 centre, M2 resonance, M3 talk length, M4 drive.",
+  "notes": "A bright, hollow, talking analog lead through a resonant ladder band-pass that opens and closes on every note, for electro lines. Aftertouch and the mod wheel push the band up; hard notes start higher. M1 centre, M2 resonance, M3 talk length, M4 drive.",
   "pack": "Club & Heavy",
   "tags": [
     "electro",
     "hollow",
     "analog",
+    "bright",
     "unison",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 0.2,

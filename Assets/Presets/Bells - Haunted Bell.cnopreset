@@ -3,7 +3,7 @@
   "name": "Haunted Bell",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "An out-of-tune bell for dark, eerie beats: two bell tones a third of a semitone apart, beating against each other, on a warped record that drifts the pitch, a little crushed, with a dark room. Hard notes are brighter; the mod wheel pulls the two further apart. M1 detune, M2 wow, M3 grit, M4 space.",
+  "notes": "A dark, eerie, out-of-tune bell for trap, drill and lo-fi beats: two detuned bell tones beating on a warped, drifting record, a little crushed. Hard notes are brighter; the mod wheel pulls the two further apart. M1 detune, M2 wow, M3 grit, M4 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
@@ -11,6 +11,9 @@
     "eerie",
     "metallic",
     "lo-fi",
+    "trap",
+    "drill",
+    "detuned",
     "wavetable",
     "velocity",
     "mod-wheel"

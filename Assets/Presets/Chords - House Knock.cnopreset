@@ -3,7 +3,15 @@
   "name": "House Knock",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "The percussive chord sound of classic house: a hollow, steady tone with a quick FM knock on every chord. M1 knock, M2 more harmonics, M3 room.",
+  "notes": "Classic house chord stabs: a hollow, percussive tone with a quick knock on every chord, for 90s house and garage. M1 knock, M2 more harmonics, M3 room.",
+  "tags": [
+    "house",
+    "punchy",
+    "hollow",
+    "vintage",
+    "percussive",
+    "wavetable"
+  ],
   "params": {
     "master_volume": -1.8,
     "master_tune": 0.0,

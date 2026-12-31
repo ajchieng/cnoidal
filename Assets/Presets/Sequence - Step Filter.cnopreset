@@ -3,7 +3,15 @@
   "name": "Step Filter",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a chord: the filter jumps through eight steps every half bar. Redraw LFO 1 to change the pattern. M1 depth, M2 resonance, M3 echo, M4 space.",
+  "notes": "A stepped, rhythmic filter pattern that jumps through eight steps every half bar over a held chord. Redraw LFO 1 to change the pattern. M1 depth, M2 resonance, M3 echo, M4 space.",
+  "tags": [
+    "techno",
+    "trance",
+    "wide",
+    "rhythmic",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -6.3,
     "master_tune": 0.0,

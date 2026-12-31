@@ -3,7 +3,7 @@
   "name": "Sliding Whine",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A thin, high whine that glides into every note, with a vibrato that creeps in as the note holds, for laid-back West Coast lines. MPE: sliding up a key adds an edge to the tone; pressing opens the filter. On an ordinary keyboard the mod wheel adds the edge and aftertouch opens the filter. Hard notes are brighter. M1 echo, M2 edge, M3 vibrato, M4 echo.",
+  "notes": "A thin, high, whining lead that glides into every note, with a vibrato that creeps in as the note holds, for laid-back West Coast hip-hop and G-funk. MPE: sliding up a key adds an edge to the tone; pressing opens the filter. On an ordinary keyboard the mod wheel adds the edge and aftertouch opens the filter. Hard notes are brighter. M1 echo, M2 edge, M3 vibrato, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "hip-hop",
@@ -13,7 +13,9 @@
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 7.1,

@@ -3,7 +3,16 @@
   "name": "Impact",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A cinematic hit: a deep boom, a burst of noise and metal, and a very long reverb tail. M1 boom, M2 metal, M3 tail.",
+  "notes": "A huge cinematic hit: a deep boom, a burst of noise and metal and a very long reverb tail. M1 boom, M2 metal, M3 tail.",
+  "tags": [
+    "cinematic",
+    "metallic",
+    "deep",
+    "percussive",
+    "long",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 3.5,
     "master_tune": 0.0,

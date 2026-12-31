@@ -3,10 +3,11 @@
   "name": "Tremble Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A soft pluck that trembles as it rings: a round tone between a triangle and a saw, with a triangle an octave up, whose loudness flutters quickly, fading in just after the strike. Hard notes open the filter; the mod wheel deepens the tremble; aftertouch speeds it up. M1 depth, M2 speed, M3 tone, M4 echo.",
+  "notes": "A soft, warm pluck with a quick tremolo that fades in just after the strike, a round tone between triangle and saw, for lo-fi and R&B melodies. Hard notes open the filter; the mod wheel deepens the tremble; aftertouch speeds it up. M1 depth, M2 speed, M3 tone, M4 echo.",
   "pack": "Struck & Bells",
   "tags": [
     "lo-fi",
+    "r&b",
     "soft",
     "warm",
     "plucky",

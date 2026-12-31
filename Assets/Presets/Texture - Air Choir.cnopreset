@@ -3,7 +3,15 @@
   "name": "Air Choir",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Breath and a distant granular choir. M1 breath, M2 choir position, M3 space.",
+  "notes": "Breathy air and a distant, ghostly granular choir, soft and airy. M1 breath, M2 choir position, M3 space.",
+  "tags": [
+    "ambient",
+    "airy",
+    "soft",
+    "dreamy",
+    "sample",
+    "granular"
+  ],
   "params": {
     "master_volume": 6.7,
     "master_tune": 0.0,

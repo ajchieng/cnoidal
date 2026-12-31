@@ -3,7 +3,16 @@
   "name": "Ice Bells",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "Tiny bells in a frozen cave; each note lands on its own overtone. M1 overtone, M2 echo, M3 space.",
+  "notes": "Tiny, icy, very bright bells in a frozen cave, each note landing on its own overtone. M1 overtone, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "cinematic",
+    "bright",
+    "glassy",
+    "thin",
+    "velocity",
+    "wavetable"
+  ],
   "params": {
     "master_volume": -0.1,
     "master_tune": 0.0,

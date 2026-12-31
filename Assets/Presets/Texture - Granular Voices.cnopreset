@@ -3,7 +3,14 @@
   "name": "Granular Voices",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Two choirs taken apart into grains, some of them backwards. M1 position, M2 scatter, M3 reverse, M4 space.",
+  "notes": "Two choirs taken apart into grains, some backwards: haunting, wordless and shifting. M1 position, M2 scatter, M3 reverse, M4 space.",
+  "tags": [
+    "ambient",
+    "experimental",
+    "evolving",
+    "eerie",
+    "granular"
+  ],
   "params": {
     "master_volume": 7.3,
     "master_tune": 0.0,

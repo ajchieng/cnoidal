@@ -1071,6 +1071,8 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     { Make m; m.tags = { "warm", "fluffy" };          expectCaught (m, "a tag that is not in the list", "not in docs/preset-tags.md"); }
     { Make m; m.tags = { "warm", "granular" };        expectCaught (m, "a sound tagged granular that plays no grains", "tagged granular"); }
     { Make m; m.tags = { "warm", "aftertouch" };      expectCaught (m, "a sound tagged aftertouch with no aftertouch route", "tagged aftertouch"); }
+    { Make m; m.tags = { "warm", "glide" };           expectCaught (m, "a sound tagged glide with no glide time", "tagged glide"); }
+    { Make m; m.tags = { "warm", "mono" };            expectCaught (m, "a sound tagged mono that plays chords", "tagged mono"); }
     { Make m; m.velocity = false;                     expectCaught (m, "a lead that ignores velocity", "velocity"); }
     { Make m; m.wheel = false;                        expectCaught (m, "a lead with no mod wheel route", "mod wheel"); }
     { Make m; m.macroMix = true; m.notes = "Test. M1 opens the filter, M2 adds space.";
@@ -1091,6 +1093,27 @@ void factoryRulesWork (const std::function<void (const juce::String&)>& fail)
     }
     { Make m; m.category = "FX"; m.velocity = false;
       if (make (m).joinIntoString ("; ").containsIgnoreCase ("velocity")) fail ("the factory rules ask an FX sound for velocity"); }
+    {
+        // A Core sound (no pack) keeps the pack-only rules out, but its tags are still checked.
+        Sound s ("Pad", "Test Pad", "A test sound.");
+        s.wave (A, "Basic Shapes").tags ({ "granular" });
+        const auto problems = factoryRuleProblems (s.p.patch, s.p.values).joinIntoString ("; ");
+        if (! problems.contains ("tagged granular"))
+            fail ("the factory rules let through a Core sound tagged granular that plays no grains (" + problems + ")");
+        if (problems.contains ("fewer than two tags") || problems.contains ("velocity"))
+            fail ("the factory rules hold a Core sound to the pack rules (" + problems + ")");
+    }
+    {
+        // glide is a slide of 60 ms or more; mono is the Mono or Legato voice mode
+        Sound slides ("Bass", "Test Bass", "A test sound.");
+        slides.wave (A, "Basic Shapes").mono (0.06f).tags ({ "glide", "mono" });
+        if (const auto problems = factoryRuleProblems (slides.p.patch, slides.p.values); ! problems.isEmpty())
+            fail ("the factory rules turn away a mono sound with a 60 ms glide tagged glide and mono (" + problems.joinIntoString ("; ") + ")");
+        Sound smooths ("Bass", "Test Bass", "A test sound.");
+        smooths.wave (A, "Basic Shapes").mono (0.03f).tags ({ "glide" });
+        if (! factoryRuleProblems (smooths.p.patch, smooths.p.values).joinIntoString ("; ").contains ("tagged glide"))
+            fail ("the factory rules let through a sound tagged glide with only a 30 ms glide");
+    }
 }
 
 // The factory bank as Tools/Presets*.cpp describe it, built here with the bank's rules, against the
@@ -6914,9 +6937,11 @@ int assistCheck (const juce::StringArray& args)
             for (const auto* e : vague) categories.insert (e->category);
             expect ((int) vague.size() == assist::SoundDesigner::kShortlist + 1 && (int) categories.size() >= 10,
                     "a request with no telling words is offered one of each category in turn (" + juce::String ((int) categories.size()) + " categories)");
+            // Only Init is tagged here (the bank's own sounds carry these tags too), so only its
+            // tags can put it first.
             auto withTags = catalog;
             for (auto& e : withTags)
-                if (e.name == "Init") e.tags = { "hip-hop", "gritty" };
+                e.tags = e.name == "Init" ? juce::StringArray { "hip-hop", "gritty" } : juce::StringArray();
             const assist::SoundDesigner tagged (nobody, withTags, {});     // (the shortlist points into its copy of the bank: it has to outlive the list)
             const auto byTag = tagged.shortlist ("gritty hiphop beat");
             expect (! byTag.empty() && byTag.front()->name == "Init", "tags count, hyphens or none");

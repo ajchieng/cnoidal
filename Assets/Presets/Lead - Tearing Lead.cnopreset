@@ -3,16 +3,19 @@
   "name": "Tearing Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A lead from the FM feedback table: smooth when touched lightly, tearing toward a ragged saw as you press into the key or raise the mod wheel, with a folder on top. M1 tear, M2 fold, M3 stutter, M4 sub.",
+  "notes": "An aggressive dubstep FM feedback lead: smooth when touched lightly, tearing toward a ragged saw as you press in or raise the mod wheel, through a wavefolder. M1 tear, M2 fold, M3 stutter, M4 sub.",
   "pack": "Club & Heavy",
   "tags": [
     "dubstep",
     "aggressive",
     "digital",
+    "gritty",
+    "dry",
     "wavetable",
     "aftertouch",
     "mod-wheel",
-    "velocity"
+    "velocity",
+    "mono"
   ],
   "params": {
     "master_volume": 4.3,

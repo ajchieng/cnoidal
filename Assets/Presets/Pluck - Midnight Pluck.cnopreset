@@ -3,10 +3,12 @@
   "name": "Midnight Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A dark, short pluck for drill melodies: a triangle and a narrow pulse a few cents apart, the filter snapping shut a moment after each note, with a dim dotted echo bouncing side to side. Hard notes are brighter; the mod wheel lets the notes ring longer. M1 snap, M2 echo, M3 tone, M4 length.",
+  "notes": "A dark, short pluck for drill and trap melodies: a triangle and narrow pulse a few cents apart, the filter snapping shut, with a dim dotted ping-pong echo. Hard notes are brighter; the mod wheel lets the notes ring longer. M1 snap, M2 echo, M3 tone, M4 length.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "trap",
+    "drill",
     "dark",
     "plucky",
     "short",

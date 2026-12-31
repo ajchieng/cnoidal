@@ -3,7 +3,16 @@
   "name": "Riser",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Hold a key for four seconds of rising tension: pitch climbs two octaves, the filter opens and a tremolo speeds up. M1 longer, M2 noise, M3 space.",
+  "notes": "A build-up riser for the bar before the drop: hold a key and over four seconds the pitch climbs two octaves, the filter opens and a tremolo speeds up. M1 longer, M2 noise, M3 space.",
+  "tags": [
+    "trance",
+    "cinematic",
+    "bright",
+    "long",
+    "wavetable",
+    "unison",
+    "mono"
+  ],
   "params": {
     "master_volume": 3.4,
     "master_tune": 0.0,

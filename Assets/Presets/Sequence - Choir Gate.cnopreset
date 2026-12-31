@@ -3,11 +3,12 @@
   "name": "Choir Gate",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a chord: a choir singing \"eh\" chopped by S1 into a syncopated sixteenth gate, while S2 opens a vowel layer on the accents. Hard notes bring the vowel layer up. M1 softer gate, M2 vowel, M3 echo, M4 space.",
+  "notes": "A rhythmic, chopped choir: hold a chord and a choir singing \"eh\" is gated into a syncopated sixteenth pattern, with a vowel layer opening on the accents. Hard notes bring the vowel layer up. M1 softer gate, M2 vowel, M3 echo, M4 space.",
   "pack": "Core II",
   "tags": [
     "rhythmic",
     "trance",
+    "bright",
     "sequencer",
     "sample",
     "wavetable",

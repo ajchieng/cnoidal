@@ -3,7 +3,18 @@
   "name": "Brass Section",
   "author": "Cnoidal",
   "category": "Brass",
-  "notes": "A sampled brass ensemble reinforced with a brass wavetable. Play harder for more blare. M1 bright, M2 room.",
+  "notes": "A bold, bright sampled brass section for stabs and fanfares, reinforced with a brass wavetable. Play harder for more blare. M1 bright, M2 room.",
+  "tags": [
+    "cinematic",
+    "pop",
+    "bright",
+    "punchy",
+    "velocity",
+    "mod-wheel",
+    "wavetable",
+    "sample",
+    "unison"
+  ],
   "params": {
     "master_volume": 3.2,
     "master_tune": 0.0,

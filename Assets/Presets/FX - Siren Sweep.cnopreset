@@ -3,12 +3,14 @@
   "name": "Siren Sweep",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A siren for drill intros and fills: a thin, hollow tone sweeping up a fifth and back down, slowly, over and over while the key is held, with a dim echo and a wide room. Hard notes are brighter; the mod wheel speeds the sweep up. M1 sweep, M2 speed, M3 tone, M4 space.",
+  "notes": "A dark, eerie siren for drill intros and fills: a thin, hollow tone sweeping up a fifth and down again while the key is held. Hard notes are brighter; the mod wheel speeds the sweep up. M1 sweep, M2 speed, M3 tone, M4 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",
+    "drill",
     "eerie",
     "dark",
+    "hollow",
     "wavetable",
     "velocity",
     "mod-wheel"

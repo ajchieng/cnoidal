@@ -3,7 +3,16 @@
   "name": "Console Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A chip-style pulse bass. M1 narrows the pulse, M2 crushes it.",
+  "notes": "A buzzy chiptune pulse bass straight out of an old game console. M1 narrows the pulse, M2 crushes it.",
+  "tags": [
+    "chiptune",
+    "bright",
+    "digital",
+    "short",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": 8.199999999999999,
     "master_tune": 0.0,

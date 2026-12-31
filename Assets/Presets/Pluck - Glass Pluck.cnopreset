@@ -3,7 +3,16 @@
   "name": "Glass Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A struck-glass pluck with a shimmering tail. M1 changes the glass, M2 echo, M3 space.",
+  "notes": "A delicate struck-glass pluck with a shimmering tail. M1 changes the glass, M2 echo, M3 space.",
+  "tags": [
+    "ambient",
+    "pop",
+    "bright",
+    "plucky",
+    "glassy",
+    "wavetable",
+    "sample"
+  ],
   "params": {
     "master_volume": 2.3,
     "master_tune": 0.0,

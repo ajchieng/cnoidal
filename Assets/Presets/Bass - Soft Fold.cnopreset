@@ -3,14 +3,17 @@
   "name": "Soft Fold",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A triangle folded gently: warm and rounded at rest, with a soft fold that blooms at the start of hard notes and whenever the mod wheel pushes it. M1 fold, M2 bloom length, M3 warmth.",
+  "notes": "A warm, rounded bass that blooms with a soft fold at the start of hard notes and whenever the mod wheel pushes it. M1 fold, M2 bloom length, M3 warmth.",
   "pack": "Low End",
   "tags": [
     "warm",
     "smooth",
+    "soft",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 5.9,

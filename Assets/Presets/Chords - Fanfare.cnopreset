@@ -3,7 +3,17 @@
   "name": "Fanfare",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Bright, buzzing chords whose tone opens with each note, for a fanfare. Play harder for more brilliance. M1 brilliance, M2 hall.",
+  "notes": "Bright, buzzing, regal chords whose tone opens with each note, for fanfares, anthems and big intros. Play harder for more brilliance. M1 brilliance, M2 hall.",
+  "tags": [
+    "cinematic",
+    "pop",
+    "bright",
+    "wide",
+    "velocity",
+    "mod-wheel",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -0.4,
     "master_tune": 0.0,

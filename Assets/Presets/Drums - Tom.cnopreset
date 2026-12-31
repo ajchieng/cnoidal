@@ -3,7 +3,14 @@
   "name": "Tom",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A tuned tom: play different keys for a whole set. M1 decay, M2 pitch drop, M3 room.",
+  "notes": "A round, tuned electronic tom for fills; play different keys for a whole set. M1 decay, M2 pitch drop, M3 room.",
+  "tags": [
+    "electro",
+    "punchy",
+    "percussive",
+    "short",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 8.1,
     "master_tune": 0.0,

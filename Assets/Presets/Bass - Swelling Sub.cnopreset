@@ -3,15 +3,20 @@
   "name": "Swelling Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A sub that swells in and hangs on, for breakdowns and long notes under a pad. Soft notes swell slower; the mod wheel adds a slow tremolo. M1 swell time, M2 warmth, M3 tail.",
+  "notes": "A soft sub that swells in and hangs on, for breakdowns and long notes under a pad. Soft notes swell slower; the mod wheel adds a slow tremolo. M1 swell time, M2 warmth, M3 tail.",
   "pack": "Low End",
   "tags": [
     "sub",
     "soft",
     "long",
+    "downtempo",
+    "deep",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "glide",
+    "mono"
   ],
   "params": {
     "master_volume": 6.2,

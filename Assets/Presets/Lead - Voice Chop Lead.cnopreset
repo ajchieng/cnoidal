@@ -3,17 +3,19 @@
   "name": "Voice Chop Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A lead made of grains of a sung ooh, like a vocal sample chopped and played across the keys, gliding a little between notes. MPE: sliding up a key moves through the voice and changes the vowel; pressing makes the grains denser and smoother. On an ordinary keyboard the mod wheel moves through the voice and aftertouch thickens it. Hard notes are brighter. M1 vowel, M2 grain, M3 pure, M4 space.",
+  "notes": "An airy vocal chop lead made of grains of a sung ooh, like a chopped vocal sample played up and down, gliding slightly between notes, for hip-hop and R&B. MPE: sliding up a key moves through the voice and changes the vowel; pressing makes the grains denser and smoother. On an ordinary keyboard the mod wheel moves through the voice and aftertouch thickens it. Hard notes are brighter. M1 vowel, M2 grain, M3 pure, M4 space.",
   "pack": "Leads & Expressive",
   "tags": [
     "hip-hop",
+    "r&b",
     "airy",
     "granular",
     "mpe",
     "aftertouch",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 10.4,

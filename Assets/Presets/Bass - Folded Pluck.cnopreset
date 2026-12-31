@@ -3,14 +3,17 @@
   "name": "Folded Pluck",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A plucked bass from the folded-saw table: each note snaps out folded and bright, then decays into a plain saw under a closing filter. Hard notes snap harder; the mod wheel lengthens the snap. M1 fold, M2 snap length, M3 cutoff.",
+  "notes": "A bright, snappy plucked bass: each note snaps out folded and buzzy, then decays into a plain saw under a closing filter. Hard notes snap harder; the mod wheel lengthens the snap. M1 fold, M2 snap length, M3 cutoff.",
   "pack": "Low End",
   "tags": [
     "digital",
     "plucky",
+    "punchy",
+    "dry",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": 11.1,

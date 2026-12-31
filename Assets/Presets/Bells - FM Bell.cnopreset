@@ -3,7 +3,18 @@
   "name": "FM Bell",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A clear FM bell: bright when struck, pure as it rings. Play harder for more clang. M1 clang, M2 chorus, M3 space.",
+  "notes": "A clear, bright digital FM bell that clangs when struck and rings pure, for pop and R&B melodies. Play harder for more clang. M1 clang, M2 chorus, M3 space.",
+  "tags": [
+    "pop",
+    "r&b",
+    "bright",
+    "clean",
+    "glassy",
+    "digital",
+    "velocity",
+    "wavetable",
+    "fm"
+  ],
   "params": {
     "master_volume": -2.4,
     "master_tune": 0.0,

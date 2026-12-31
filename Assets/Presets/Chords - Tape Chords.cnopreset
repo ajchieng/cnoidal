@@ -3,13 +3,15 @@
   "name": "Tape Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Soft chords on worn tape: a round pulse and octave sines, drifting slowly in pitch, a little saturation and hiss. Hard notes open the filter; the mod wheel adds a faster flutter. M1 wobble, M2 hiss, M3 tone, M4 space.",
+  "notes": "Soft, warm, dusty chords on worn tape: a round pulse and octave sines drifting slowly in pitch, with a little saturation and hiss, for lo-fi hip-hop and R&B. Hard notes open the filter; the mod wheel adds a faster flutter. M1 wobble, M2 hiss, M3 tone, M4 space.",
   "pack": "Dust",
   "tags": [
     "lo-fi",
     "hip-hop",
+    "r&b",
     "warm",
     "vintage",
+    "soft",
     "wavetable",
     "velocity",
     "mod-wheel"

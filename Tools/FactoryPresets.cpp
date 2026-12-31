@@ -64,6 +64,8 @@ namespace
         else if (tag == "sequencer")        does = routed (patch, ModSrc::Seq1) || routed (patch, ModSrc::Seq2);
         else if (tag == "arp")              does = v[pid::ArpOn] > 0.5f;
         else if (tag == "unison")           does = anyOsc (v, [&v] (int o) { return juce::roundToInt (v[oscParam (o, OscP::UniVoices)]) > 1; });
+        else if (tag == "glide")            does = v[pid::GlideTime] >= 0.0595f;     // 60 ms or more: a slide you hear, not a smoothing
+        else if (tag == "mono")             does = juce::roundToInt (v[pid::VoiceMode]) != VoiceMode::Poly;
         else if (tag == "cnoidal")          does = anyOsc (v, [&] (int o)
                                             {
                                                 const int t = findFactoryTable (patch.osc[o].table.fromFirstOccurrenceOf ("factory:", false, false).toStdString());
@@ -74,7 +76,8 @@ namespace
     }
 }
 
-// The rules for a sound in a pack, on top of the ones every sound in the bank keeps. They are the
+// The rules for a factory sound, on top of the ones every sound in the bank keeps: no denied words
+// and no false or unknown tags for every sound, and the rest for a sound in a pack. They are the
 // checkable half of docs/preset-style-guide.md.
 juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 {
@@ -83,6 +86,15 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 
     if (const juce::String word = bank::deniedWordIn (patch.name + " " + patch.notes); word.isNotEmpty())
         problems.add ("names a maker, model or artist (\"" + word + "\")");
+
+    // ---- tags: any tag a sound carries is from the list and true of it, in a pack or not
+    for (const auto& tag : patch.tags)
+    {
+        if (! bank::isKnownTag (tag))
+            problems.add ("has the tag \"" + tag + "\", which is not in docs/preset-tags.md");
+        else if (const auto claim = claimProblem (tag, patch, v); claim.isNotEmpty())
+            problems.add (claim);
+    }
     if (patch.pack.isEmpty())
         return problems;
 
@@ -95,16 +107,8 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
     if (patch.notes.isEmpty())
         problems.add ("has no notes");
 
-    // ---- tags
     if (patch.tags.size() < 2)
         problems.add ("has fewer than two tags");
-    for (const auto& tag : patch.tags)
-    {
-        if (! bank::isKnownTag (tag))
-            problems.add ("has the tag \"" + tag + "\", which is not in docs/preset-tags.md");
-        else if (const auto claim = claimProblem (tag, patch, v); claim.isNotEmpty())
-            problems.add (claim);
-    }
 
     // ---- what every factory sound starts with
     if (juce::roundToInt (v[pid::Oversample]) != 1)
@@ -145,8 +149,8 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 }
 
 // Checks that apply to every sound in the bank, so a slip in one preset cannot ship. The shared
-// rules are those the text-to-sound prototype keeps too (Source/Assist/SoundCheck.h); a sound in a
-// pack is also held to factoryRuleProblems.
+// rules are those the text-to-sound prototype keeps too (Source/Assist/SoundCheck.h); every sound
+// is also held to factoryRuleProblems, and a sound in a pack to all of it.
 static void validate (const bank::Sound& sound)
 {
     auto problems = assist::bankRuleProblems (sound.p.patch, sound.p.values);

@@ -3,7 +3,17 @@
   "name": "Mono Glide",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "The classic gliding mono lead. Overlap notes to slide; vibrato fades in on held notes. M1 cutoff, M2 resonance, M3 drive, M4 echo.",
+  "notes": "A warm, fat analog mono lead in the classic style, for gliding funk and synthwave lines. Overlap notes to slide; vibrato fades in on held notes. M1 cutoff, M2 resonance, M3 drive, M4 echo.",
+  "tags": [
+    "synthwave",
+    "warm",
+    "analog",
+    "smooth",
+    "mod-wheel",
+    "wavetable",
+    "glide",
+    "mono"
+  ],
   "params": {
     "master_volume": 7.0,
     "master_tune": 0.0,

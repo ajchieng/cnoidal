@@ -3,7 +3,17 @@
   "name": "Neuro Stab",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A hard digital bass with a moving notch. M1 morphs the wavetable, M2 speeds up the notch, M3 drives it.",
+  "notes": "A hard, aggressive digital bass with a moving notch, for neurofunk drum and bass and dubstep. M1 morphs the wavetable, M2 speeds up the notch, M3 drives it.",
+  "tags": [
+    "dnb",
+    "dubstep",
+    "gritty",
+    "digital",
+    "aggressive",
+    "dry",
+    "wavetable",
+    "mono"
+  ],
   "params": {
     "master_volume": -4.3,
     "master_tune": 0.0,

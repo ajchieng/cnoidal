@@ -3,15 +3,19 @@
   "name": "Octave Push",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "Two saws an octave apart through a 24 dB ladder with a quick filter envelope, the push of a mono bass line. Hard notes open it more; aftertouch opens it while held; the mod wheel adds resonance. M1 cutoff, M2 resonance, M3 upper saw, M4 decay.",
+  "notes": "A punchy analog mono bass line: two saws an octave apart through a 24 dB ladder with a quick filter envelope. Hard notes open it more; aftertouch opens it while held; the mod wheel adds resonance. M1 cutoff, M2 resonance, M3 upper saw, M4 decay.",
   "pack": "Low End",
   "tags": [
     "analog",
     "punchy",
+    "dry",
+    "synthwave",
+    "techno",
     "wavetable",
     "velocity",
     "mod-wheel",
-    "aftertouch"
+    "aftertouch",
+    "mono"
   ],
   "params": {
     "master_volume": 8.5,

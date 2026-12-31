@@ -3,7 +3,17 @@
   "name": "Broken Gate",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold a chord: S1 gates the pad in sixteenths, and some steps only fire now and then, so the rhythm keeps changing. M1 smooths the gate, M2 cutoff, M3 echo, M4 space.",
+  "notes": "A choppy, glitchy gated pad: hold a chord and it stutters in sixteenths, some steps firing only now and then, so the rhythm keeps changing. M1 smooths the gate, M2 cutoff, M3 echo, M4 space.",
+  "tags": [
+    "experimental",
+    "electro",
+    "evolving",
+    "glitchy",
+    "rhythmic",
+    "wavetable",
+    "sequencer",
+    "unison"
+  ],
   "params": {
     "master_volume": -2.1,
     "master_tune": 0.0,

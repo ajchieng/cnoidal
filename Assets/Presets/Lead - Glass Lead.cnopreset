@@ -3,7 +3,16 @@
   "name": "Glass Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A bright, bell-like digital lead with a long tail. M1 brightens it, M2 echo, M3 space.",
+  "notes": "A bright, bell-like digital lead with a long tail, glassy and clean for melodies. M1 brightens it, M2 echo, M3 space.",
+  "tags": [
+    "pop",
+    "bright",
+    "glassy",
+    "digital",
+    "long",
+    "mod-wheel",
+    "wavetable"
+  ],
   "params": {
     "master_volume": 5.1,
     "master_tune": 0.0,

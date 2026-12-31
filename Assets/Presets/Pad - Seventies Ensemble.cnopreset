@@ -3,7 +3,16 @@
   "name": "Seventies Ensemble",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "Saws through a thick triple chorus: the lush ensemble sound of the seventies. M1 tone, M2 ensemble, M3 phaser, M4 hall.",
+  "notes": "A lush, vintage seventies ensemble pad: saws through a thick triple chorus, for disco, soul and synthwave. M1 tone, M2 ensemble, M3 phaser, M4 hall.",
+  "tags": [
+    "synthwave",
+    "warm",
+    "wide",
+    "lush",
+    "vintage",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": -3.0,
     "master_tune": 0.0,

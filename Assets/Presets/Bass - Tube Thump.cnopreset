@@ -3,15 +3,19 @@
   "name": "Tube Thump",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A warm, round house bass with a soft knock at the front: the wave bends flatter as each note starts, and a peak filter gives it body. Play hard for more knock; the mod wheel opens it. M1 knock length, M2 body, M3 warmth.",
+  "notes": "A warm, round, thumping bass for deep house and garage, with a soft knock at the front and a peak filter for body. Play hard for more knock; the mod wheel opens it. M1 knock length, M2 body, M3 warmth.",
   "pack": "Core II",
   "tags": [
     "house",
     "warm",
+    "deep",
+    "punchy",
+    "dry",
     "warp",
     "wavetable",
     "velocity",
-    "mod-wheel"
+    "mod-wheel",
+    "mono"
   ],
   "params": {
     "master_volume": -2.8,

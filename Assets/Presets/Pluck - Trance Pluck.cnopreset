@@ -3,7 +3,15 @@
   "name": "Trance Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "Wide unison saws with a short, bright pluck and a long echo tail. M1 cutoff, M2 decay, M3 echo, M4 space.",
+  "notes": "The classic trance pluck: wide, bright unison saws with a short pluck and a long echo tail. M1 cutoff, M2 decay, M3 echo, M4 space.",
+  "tags": [
+    "trance",
+    "bright",
+    "wide",
+    "plucky",
+    "wavetable",
+    "unison"
+  ],
   "params": {
     "master_volume": 0.6,
     "master_tune": 0.0,
