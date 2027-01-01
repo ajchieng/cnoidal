@@ -63,9 +63,13 @@ interrupts browsing, so the recommendation is the message.
 ## Where it is
 
 `SoundTuning` and `Patch::tuning` in `Source/Plugin/Patch.h`; `TuningOnLoad`, `setSoundTuning`
-and `syncTuning` in the processor; the menu item and padlock in `KeyboardStrip`
+and `syncTuning` in the processor, and the one-line message, a load notice from `applySound`
+that the window shows at its foot (built after the 2027-01-01 afternoon audit, QP3: it comes
+whenever a preset or Init changes a tuning other than twelve equal steps, one with no tuning of
+its own included); the menu item and padlock in `KeyboardStrip`
 (`Source/UI/SynthPanels.cpp`); the save dialog's note in `Source/UI/Header.cpp`; `keepTuning` in
 `Source/Plugin/Settings.h`; `.tuning` and `.tuningScl` in `Tools/PresetBuilder.h`. The checks are
-in `CnoidalTool edits` (the "tuning:" lines), `ui` (tuning-button) and `bank` (the factory rules).
+in `CnoidalTool edits` (the "tuning:" lines), `ui` (tuning-button, tuning-from-preset) and `bank`
+(the factory rules).
 One thing differs from the plan above: choosing a tuning in the menu marks the sound as changed,
 since saving it now keeps the tuning.

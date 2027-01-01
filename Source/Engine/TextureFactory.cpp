@@ -1202,8 +1202,11 @@ Stereo cowbell()
 // splice is the only join heard, and it falls part-way through, not where a note starts.
 Stereo tapeLoop()
 {
-    constexpr int cycles = 256;                                  // of C3 in one loop: 93,936 frames
-    const int n = (int) std::lround (cycles * kRate / kC3);
+    // 256 cycles of C3, in a length each of the five reduced copies can halve evenly (a multiple of
+    // 32, SampleData::create): 93,952 frames, which puts the note 0.3 cents under C3. At 93,936,
+    // the nearest length, the smallest copy met its own start half a frame early.
+    constexpr int cycles = 256;
+    const int n = 32 * (int) std::lround (cycles * kRate / kC3 / 32.0);
     const double loopSeconds = n / kRate;
     const auto turn = [loopSeconds] (int perLoop, double t, double phase)
     {

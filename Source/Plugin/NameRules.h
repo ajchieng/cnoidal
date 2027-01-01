@@ -20,8 +20,10 @@ namespace names
 {
     // One character as the word checks read it: a letter or digit in lower case, '-' for a hyphen
     // or dash, ' ' for every other mark or space, 0 for an accent that combines with the letter
-    // before it. A Latin letter with an accent is the letter ("alté" is "alte", "Möög" is "moog"),
-    // and a full-width letter or digit the plain one. Decided here and not by the C library, whose
+    // before it and for a character that does not show (a soft hyphen, a zero-width space or
+    // joiner, a word joiner), so that a word reads as it shows ("Mo<soft hyphen>og" is "moog"). A
+    // Latin letter with an accent is the letter ("alté" is "alte", "Möög" is "moog"), and a
+    // full-width letter or digit the plain one. Decided here and not by the C library, whose
     // answer for anything past ASCII depends on the locale the host happens to have set.
     inline juce::juce_wchar plain (juce::juce_wchar c) noexcept
     {
@@ -32,6 +34,7 @@ namespace names
             return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ? c : (juce::juce_wchar) ' ';
         }
         if (c >= 0x300 && c <= 0x36f) return 0;
+        if (c == 0xad || (c >= 0x200b && c <= 0x200d) || c == 0x2060 || c == 0xfeff) return 0;
         if (c >= 0xc0 && c <= 0xff)
         {
             const auto lower = (juce::juce_wchar) (c <= 0xde ? c + 0x20 : c);       // (the times sign becomes the division sign: both are marks)
@@ -47,7 +50,8 @@ namespace names
     }
 
     // A text as plain(): a hyphen stays one where `hyphensJoin`, and is a space otherwise; with
-    // `splitCapitals` a capital after a small letter starts a new word ("MoogBass", "PianoRoll").
+    // `splitCapitals` a capital after a small letter starts a new word ("MoogBass", "PianoRoll"),
+    // whatever that does not show stands between them.
     inline juce::String plainText (const juce::String& text, bool hyphensJoin = false, bool splitCapitals = false)
     {
         std::vector<juce::juce_wchar> out;
@@ -58,8 +62,10 @@ namespace names
             if (splitCapitals && last >= 'a' && last <= 'z' && c >= 'A' && c <= 'Z')
                 out.push_back (' ');
             if (const juce::juce_wchar p = plain (c); p != 0)
+            {
                 out.push_back (p == '-' && ! hyphensJoin ? (juce::juce_wchar) ' ' : p);
-            last = c;
+                last = c;
+            }
         }
         out.push_back (0);
         return juce::String (juce::CharPointer_UTF32 (out.data()));

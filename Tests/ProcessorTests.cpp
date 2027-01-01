@@ -3900,6 +3900,49 @@ void longTextHeld()
     expect (rig.proc.patch().osc[0].table.length() <= 1024 && rig.proc.patch().osc[0].sample.length() <= 1024,
             "nor does a sound keep a wavetable or sample named at that length (" + juce::String (rig.proc.patch().osc[0].table.length()) + " and "
                 + juce::String (rig.proc.patch().osc[0].sample.length()) + " characters)");
+
+    // A preset whose file or category folder has a longer name (a pack's, or one renamed in the
+    // Finder) is listed as the sound loaded from it is named, and that is the name it is read back
+    // with: once the project is saved and opened again, it is still that preset in the list. (It
+    // was listed and loaded whole, read back cut to 64, and no longer found.)
+    {
+        const juce::String fileName = juce::String::repeatedString ("A long preset name ", 4).trim(),          // 75 characters
+                           folderName = juce::String::repeatedString ("A long category ", 5).trim();           // 79
+        const juce::File folder = Library::presetDir().getChildFile (folderName), file = folder.getChildFile (fileName + PresetManager::fileExtension());
+        Rig listing;
+        auto& proc = listing.proc;
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        folder.createDirectory();
+        file.replaceWithText (juce::JSON::toString (proc.stateToVar (false)));
+        proc.presets.rescan();
+        int index = -1;
+        for (int i = 0; i < proc.presets.presets().size(); ++i)
+            if (proc.presets.presets().getReference (i).file == file)
+                index = i;
+        const PresetInfo listed = index >= 0 ? proc.presets.presets().getReference (index) : PresetInfo();
+        const auto where = [&] (CnoidalProcessor& p)
+        {
+            return "it is called " + juce::String (p.currentPatchName().length()) + " characters in " + juce::String (p.patch().category.length())
+                 + ", the list says " + juce::String (listed.name.length()) + " in " + juce::String (listed.category.length()) + ", index "
+                 + juce::String (p.currentPresetIndex()) + " of " + juce::String (index);
+        };
+        expect (index >= 0 && proc.loadPreset (index).isEmpty() && proc.currentPresetIndex() == index && proc.currentPatchName() == listed.name
+                 && proc.patch().category == listed.category && listed.name.length() <= 64 && listed.category.length() <= 64,
+                "a preset whose file and folder are named longer than 64 characters loads as the browser lists it, held to 64 (" + where (proc) + ")");
+        juce::MemoryBlock project;
+        proc.getStateInformation (project);
+        {
+            Rig reopened;
+            reopened.proc.setStateInformation (project.getData(), (int) project.getSize());
+            expect (reopened.proc.currentPresetIndex() == index && ! reopened.proc.isModified(),
+                    "and is still that preset once the project is saved and opened again (" + where (reopened.proc) + ")");
+        }
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        expect (proc.loadPresetFile (file).isEmpty() && proc.currentPresetIndex() == index,
+                "and so is that file opened as a file (" + where (proc) + ")");
+        folder.deleteRecursively();
+        proc.presets.rescan();
+    }
 }
 
 // "Find <missing sample>..." puts the file back under the sound that was made with it, so the

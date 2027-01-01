@@ -10,11 +10,10 @@
 #                  ASK page keeps compiling and working
 #   sanitizers     scripts/sanitize.sh with the address sanitizer (every test) and the thread
 #                  sanitizer (the tests where threads meet)
-#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Windows
-#                  passes. Linux fails one test, presets-level-1, since Pad / Glacier was given the
-#                  Spectral effect: there the sound takes 16 to 18 % of a core against 8 % for
-#                  Granular Voices, more than the bank's CPU rule allows, while on macOS and Windows
-#                  it is within it. The Linux job prints what each effect costs there (fx-cpu).
+#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Both
+#                  passed every test in the run of 1 January 2027 (31 of 31 each). The Linux job
+#                  prints what each effect costs there (fx-cpu), since Pad / Glacier's Spectral
+#                  effect once went over the bank's CPU rule there and nowhere else.
 #                  Cnoidal has not been used in a host on either, so a failure there is shown but
 #                  does not fail the run. Cnoidal does not claim to support either until someone
 #                  has run it there.
@@ -232,8 +231,9 @@ jobs:
           else ctest --output-on-failure -C Release; fi
 
       - name: What each effect costs (Linux)
-        # Printed, not judged: Pad / Glacier, the one factory sound with the Spectral effect, is
-        # over the bank's CPU rule on Linux and nowhere else, and this says which effect is dear here.
+        # Printed, not judged: which effect is dear on Linux. Pad / Glacier, the one factory sound
+        # with the Spectral effect, was over the bank's CPU rule here and nowhere else until the
+        # effect was made cheaper (1.0 % of a core here since).
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: xvfb-run -a build/CnoidalTool_artefacts/Release/CnoidalTool fx-cpu
 

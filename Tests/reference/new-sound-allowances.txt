@@ -1,4 +1,6 @@
 # Exceptions for factory sounds made after docs/presets-500-plan.md, each with the reason its brief
 # gives. One a line: "Name: check: reason". The checks are novelty (a behaviour the measures cannot
 # hear, such as a tuning), body, moving, twice, fizz, mono and bare (a deliberate pure role).
+# A new template (category Templates) needs a line "Name: role: <category>": it is judged as that
+# category (Basic Slide Sub as Bass, Basic Dry Pad as Pad), and without one it is not solid.
 # Read by Tools/BankQuality.cpp. Empty until the first pack.

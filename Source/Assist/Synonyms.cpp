@@ -4,8 +4,10 @@
 #include "Synonyms.h"
 
 #include "CnoidalAssets.h"
+#include "Plugin/NameRules.h"
 
 #include <algorithm>
+#include <cstring>
 #include <set>
 
 namespace cnoidal::assist
@@ -13,29 +15,106 @@ namespace cnoidal::assist
 
 namespace
 {
-    // Splits text into lower-case words of letters and digits, a plural's "s" taken off
-    // ("pads", not "glass"), in order.
-    juce::StringArray splitWords (const juce::String& text)
+    // How a word of a request stands to the word before it.
+    struct Gap
     {
+        bool hyphen = false;            // joined to it by one hyphen and nothing else ("reverb-free")
+        bool clause = false;            // a comma, a full stop or another mark that ends a phrase between ("no, a warm pad")
+    };
+
+    // Splits text into words, in order, read as the name rules read them (names::plain): lower
+    // case, a letter with an accent or a full-width letter read as the plain one, and every mark,
+    // hyphen and space a break. Not the C library's letter test and lower case, whose answer past
+    // ASCII depends on the locale the host has set ("cálido" was "c" and "lido" in one host and
+    // one word in another). A plural's "s" is taken off ("pads", not "glass"). With `gaps`, what
+    // stands between each word and the one before.
+    juce::StringArray splitWords (const juce::String& text, std::vector<Gap>* gaps = nullptr)
+    {
+        const auto endsPhrase = [] (juce::juce_wchar c)
+        {
+            if (c >= 0xff01 && c <= 0xff5e) c -= 0xfee0;                 // the full-width forms of ASCII
+            return (c < 0x80 && std::strchr (",.;:!?()[]/\n\r", (int) c) != nullptr) || c == 0x2026 || c == 0x3001 || c == 0x3002;
+        };
         juce::StringArray words;
-        juce::String word;
+        std::vector<juce::juce_wchar> word;
+        int between = 0;                // the marks and spaces since the last word
+        Gap gap, next;                  // the word under way's, and the next word's so far
         const auto flush = [&]
         {
-            if (word.length() > 3 && word.endsWithChar ('s') && ! word.endsWith ("ss"))
-                word = word.dropLastCharacters (1);
-            if (word.isNotEmpty())
-                words.add (word);
+            if (word.empty()) return;
+            if (word.size() > 3 && word.back() == 's' && word[word.size() - 2] != 's')
+                word.pop_back();
+            word.push_back (0);
+            words.add (juce::String (juce::CharPointer_UTF32 (word.data())));
+            if (gaps != nullptr) gaps->push_back (gap);
             word.clear();
         };
-        const juce::String lower = text.toLowerCase();
-        for (auto p = lower.getCharPointer(); ! p.isEmpty();)
+        for (const juce::juce_wchar c : text)
         {
-            const juce::juce_wchar c = p.getAndAdvance();
-            if (juce::CharacterFunctions::isLetterOrDigit (c)) word += c;
-            else flush();
+            const juce::juce_wchar p = names::plain (c);
+            if (p == 0)                             // an accent that combines with the letter before, or nothing that shows
+                continue;
+            if (p == ' ' || p == '-')
+            {
+                flush();
+                next.hyphen = between == 0 && p == '-';
+                next.clause = next.clause || endsPhrase (c);
+                ++between;
+                continue;
+            }
+            if (word.empty())
+            {
+                gap = next;
+                gap.hyphen = gap.hyphen && between == 1 && ! words.isEmpty();
+                next = {};
+                between = 0;
+            }
+            word.push_back (p);
         }
         flush();
         return words;
+    }
+
+    // What a request's words turn around (see SynonymTable::negated), and which of its words do
+    // the turning: those say nothing about the sound themselves.
+    struct Turns
+    {
+        std::map<int, int> turned;      // a word turned around, to the word that turns it
+        std::set<int> turning;          // every word that turns, "don" and "t" of "don't" both
+    };
+
+    Turns turnsIn (const juce::String& request)
+    {
+        std::vector<Gap> gaps;
+        const juce::StringArray words = splitWords (request, &gaps);
+        static const juce::StringArray turners { "no", "not", "never", "without", "less", "dont", "doesnt", "isnt", "arent", "wasnt",
+                                                 "didnt", "cant", "wont", "shouldnt", "aint" };
+        static const juce::StringArray between { "a", "an", "too", "so", "very", "much", "any", "more", "of", "the", "want", "need" };
+        // "don't", "isn't", "can't" and the rest are read as two words, the second "t"
+        const auto contraction = [&words] (int i) { return words[i] == "t" && i > 0 && words[i - 1].endsWithChar ('n'); };
+        const auto turns = [&] (int i) { return turners.contains (words[i]) || contraction (i); };
+
+        Turns out;
+        for (int i = 0; i < words.size(); ++i)
+        {
+            if (turns (i))
+            {
+                out.turning.insert (i);
+                if (contraction (i)) out.turning.insert (i - 1);
+                // the next word that says something, within the phrase: "no, a warm pad" turns nothing
+                int j = i + 1;
+                for (int skipped = 0; j < words.size() && skipped < 3 && between.contains (words[j]) && ! gaps[(size_t) j].clause; ++j, ++skipped) {}
+                if (j < words.size() && ! gaps[(size_t) j].clause && ! turns (j))
+                    out.turned.emplace (j, i);
+            }
+            // "-free" turns the word it is joined to: "reverb-free", "click-free"
+            else if (words[i] == "free" && gaps[(size_t) i].hyphen && ! turns (i - 1))
+            {
+                out.turning.insert (i);
+                out.turned.emplace (i - 1, i);
+            }
+        }
+        return out;
     }
 }
 
@@ -69,29 +148,18 @@ const SynonymTable& SynonymTable::factory()
     return table;
 }
 
-std::map<int, int> SynonymTable::negated (const juce::StringArray& words)
+std::map<int, int> SynonymTable::negated (const juce::String& request)
 {
-    static const juce::StringArray turners { "no", "not", "without", "less" };
-    static const juce::StringArray between { "too", "so", "very", "much", "any", "more", "of", "the" };
-    std::map<int, int> out;
-    for (int i = 0; i < words.size(); ++i)
-    {
-        if (! turners.contains (words[i])) continue;
-        int j = i + 1;
-        for (int skipped = 0; j < words.size() && skipped < 3 && between.contains (words[j]); ++j, ++skipped) {}
-        if (j < words.size() && ! turners.contains (words[j]))
-            out.emplace (j, i);
-    }
-    return out;
+    return turnsIn (request).turned;
 }
 
 juce::StringArray SynonymTable::askedWords (const juce::String& request)
 {
     const auto words = phraseWords (request);
-    const auto turned = negated (words);
+    const Turns turns = turnsIn (request);
     juce::StringArray asked;
     for (int i = 0; i < words.size(); ++i)
-        if (turned.count (i) == 0)
+        if (turns.turned.count (i) == 0 && turns.turning.count (i) == 0)
             for (const auto& w : matchWords (words[i]))
                 asked.addIfNotAlreadyThere (w);
     return asked;
@@ -100,7 +168,8 @@ juce::StringArray SynonymTable::askedWords (const juce::String& request)
 std::vector<SynonymTable::Expansion> SynonymTable::expand (const juce::String& request) const
 {
     const auto words = phraseWords (request);
-    const auto turned = negated (words);
+    const Turns turns = turnsIn (request);
+    const auto& turned = turns.turned;
     std::vector<bool> covered ((size_t) words.size(), false);
     std::vector<std::pair<int, size_t>> found;                  // where in the request, which group; and what was said
     std::map<int, juce::String> said;
@@ -114,7 +183,8 @@ std::vector<SynonymTable::Expansion> SynonymTable::expand (const juce::String& r
             {
                 same = words[i + k] == phrase[k];
                 free = free && ! covered[(size_t) (i + k)];
-                if (const auto t = turned.find (i + k); t != turned.end() && t->second < i) turnedFromOutside = true;
+                if (const auto t = turned.find (i + k); t != turned.end() && (t->second < i || t->second >= i + phrase.size()))
+                    turnedFromOutside = true;
             }
             if (! same || ! free || turnedFromOutside) continue;
             for (int k = 0; k < phrase.size(); ++k) covered[(size_t) (i + k)] = true;
@@ -125,7 +195,7 @@ std::vector<SynonymTable::Expansion> SynonymTable::expand (const juce::String& r
 
     for (int i = 0; i < words.size(); ++i)
     {
-        if (covered[(size_t) i] || turned.count (i) == 1) continue;
+        if (covered[(size_t) i] || turned.count (i) == 1 || turns.turning.count (i) == 1) continue;
         if (const auto it = byWord.find (words[i]); it != byWord.end())
         {
             found.emplace_back (i, it->second);

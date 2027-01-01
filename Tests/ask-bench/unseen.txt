@@ -1,0 +1,140 @@
+# Unseen requests for the ASK shortlist bench (docs/ask-plan.md; CnoidalTool ask-bench retrieval).
+#
+# DO NOT READ THIS FILE while changing the synonym table (Assets/Assist/synonyms.txt) or the way the
+# shortlist reads a request. The table was written from the round-trip and round2-tune requests, so
+# its gain on those is in-sample. These requests were written without seeing the table, to judge it
+# on wording it was not written from:
+#   CnoidalTool ask-bench retrieval <out> --round-trip Tests/ask-bench/unseen.txt
+#   CnoidalTool ask-bench retrieval <out> --round-trip Tests/ask-bench/unseen.txt --no-synonyms
+#
+# Same format as round-trip.txt: "name | request", two requests per sound, the sound left out of
+# the shortlist and its rank by nearness scored. The sounds: four per category at random (three or
+# fewer where a category has fewer), from the factory sounds not in round-trip.txt, no templates:
+# 54 sounds, 108 requests. Written by Claude, the coding assistant, on 1 January 2027, from each
+# sound's notes alone, by a writer that had not seen the table or the other request files.
+#
+# Keep this file fixed once a run has used it: a score compares only with scores made with the same
+# file and bank. If a sound here is renamed or dropped, change only its name.
+
+# Arp
+Clockwork | funky ticking arpeggio with a bit of swing
+Clockwork | I need a tight nosey little pattern that repeats my held notes, something a funk bassist would vibe with on a groovy 70s-style loop
+Quarter Echoes | mellow chord pulse with bouncing delays
+Quarter Echoes | cozy rolling keys that hit once per beat with repeats ping-ponging left and right, perfect under a sunset r&b verse
+Skipping Octaves | sparkly digital arp that jumps around
+Skipping Octaves | shiny fast running notes that leap up an octave unpredictably, like a video game menu theme in an upbeat synthpop track
+Static Steps | glitchy bitcrushed random arp
+Static Steps | random stuttery lo-res notes like a broken game console, for an idm or hyperpop break where the grit keeps changing
+Acid Line | wet squelchy sliding bassline for techno
+Acid Line | that 303-ish bubbling gliding bass riff for a warehouse rave at 4am, notes that smear into each other with accents
+# Bass
+Driven Ladder | fat overdriven analog bass
+Driven Ladder | big crunchy moog-style low end that growls when I hit hard, for a gritty synth rock or electro track
+Mellow Low | smooth round bass for lofi beats
+Mellow Low | a chill laid-back bass with a little pluck and slight wobble, sitting under a sleepy neo-soul beat
+Rolling Boom | deep sub bass that buzzes on small speakers
+Rolling Boom | boomy trap bass that I can play melodically, with enough grit on top that it still hits on my phone speaker
+# Bells
+Golden Chime | dreamy shimmery bell tone
+Golden Chime | twinkly glassy tone with slowly changing overtones, for a starry ambient film scene or a hazy r&b outro
+Haunted Bell | creepy detuned bell for drill
+Haunted Bell | sour wobbly out-of-tune bell on a dusty warped sample, the kind of dark loop you hear on a drill or horror-trap beat
+Ring Bell | weird metallic clanging bell
+Ring Bell | alien inharmonic clanky tone, like hitting a piece of junk metal, for experimental beats or a sci-fi spaceship cue
+Rolling Wood | warm mallet roll when I hold a key
+Rolling Wood | a hollow tuned-percussion tremolo that keeps going while I hold, like a soft scene in an indie film or a downtempo groove
+# Chords
+Drifting Poly | old-school warm analog chords, a bit out of tune
+Drifting Poly | wobbly vintage keyboard stabs that open up on each hit, straight out of an 80s drive-at-night synthwave track
+Late Night Chords | soft velvety chords with slow tremolo
+Late Night Chords | smooth dusky chords for a 2am neo-soul jam, gentle pulsing volume and a small cosy room
+Pumping Chords | ducking chords that breathe with the beat
+Pumping Chords | sidechain-style chord bed that squeezes and swells on every beat, good for a house track or a bouncy hip-hop hook
+Smoky Chords | dark hazy tape-worn chords
+Smoky Chords | murky slow jam chords with a crackly record feel and woozy pitch, for a moody after-hours r&b slow song
+# Cinematic
+Endless Rise | infinite climbing tension riser
+Endless Rise | a never-ending upward whirl that keeps building while I hold the key, for a trailer buildup or a nervous thriller moment
+Floor Drop | big low pitch dive for a trap drop
+Floor Drop | thumping descending sub fall with a little noise hit on top, to mark the switch into the chorus or a trailer impact
+Giant Toms | huge booming epic drums
+Giant Toms | cavernous low drum hits ringing in a giant dark space, tuned to my keyboard, for a war-movie style build
+Heartbeat | slow thumping pulse for suspense
+Heartbeat | low double thud that repeats at tempo under a tense scene, like a character hiding in a dark hallway
+# Drums
+Clap | snappy electronic hand hit
+Clap | layered crisp handclap with a little tail, for a bouncy pop or trap snare-replacement spot
+Hard Kick | aggressive short low thud
+Hard Kick | punchy slammed bass drum hit with a sharp click up front, for a hard-hitting drill or angry rap beat
+Shaker Hat | bright hi-hat that opens when I hit harder
+Shaker Hat | a ticky closed hat that becomes a loose sizzly one on velocity, with a rustle in it, for a groovy house or pop loop
+Tuned Cowbell | dark metal clonk I can play melodies on
+Tuned Cowbell | moody pitched metal percussion with a short repeat, a memphis-style phonk hook you play on the keys
+# FX
+Data Stream | random computer beeps and chirps
+Data Stream | fast chattering robot blips like a machine thinking, for a hacker scene in a film or a glitchy intro
+Reverse Crash | cymbal swell going into the downbeat
+Reverse Crash | backwards bright sizzle that sucks up toward the one, use before the beat drops or a new section starts
+Siren Sweep | ominous wailing alarm tone
+Siren Sweep | thin hollow alert sound that rises and falls while I hold, for the front of a drill track or a tense fill
+Whoosh | airy noise pass left to right
+Whoosh | quick wide swoosh of air sweeping across the mix, a transition sound for a fast cut or a beat switch
+# Keys
+Music Box | cute little wind-up toy tune sound
+Music Box | sweet tinkling nursery-rhyme tone with a soft repeat, nostalgic for a lullaby or a childhood memory scene
+Tape Music Box | dusty wobbly toy keys for lofi
+Tape Music Box | a crunchy, warped, cassette-worn tinkly sound in a quiet room, for a study-beats intro or a nostalgic hip-hop loop
+# Lead
+Liquid Glide | airy smooth lead that slurs between notes
+Liquid Glide | breathy soft melody voice with slides and a long trailing delay, for a rolling jungle or dnb tune with a dreamy top line
+Sci-Fi Glide | pure whistly theremin-style tone
+Sci-Fi Glide | spooky wavering single tone that slides from note to note like a 1950s flying saucer movie
+Shredder | screaming distorted guitar-ish lead
+Shredder | searing saturated solo sound with tons of gain, for a hair-metal style riff or an over-the-top stadium solo
+Swelling Lead | slow fade-in dreamy lead
+Swelling Lead | velvety long notes that bloom gradually and then brighten, played over slow pads in a shoegaze or ambient piece
+# Pad
+Chorus Glow Pad | warm wide pad for r&b
+Chorus Glow Pad | soft, lush and shimmery backdrop that fades in gently, for a pluggnb beat or a trap melody bed
+Granular Cloud | fuzzy textured airy pad
+Granular Cloud | a soft floating mist of tiny sound fragments over a glassy pad, for an ambient interlude or a dreamy video game level
+Stone Nave | huge echoey holy chord
+Stone Nave | hollow distant choir-like wall of sound in an enormous cathedral, for a slow solemn intro or a funeral scene
+Undertow | dark deep drone that slowly breathes
+Undertow | heavy brooding low bed whose tone keeps ebbing and flowing over many seconds, under a suspense scene in a film
+# Pluck
+Buzzing Pluck | gritty nasty plucked sound with a whine
+Buzzing Pluck | rough fizzing short note that whirs and shimmers as it fades, for an edgy electronic lead line
+Clipped Pluck | hard ticky techno stab
+Clipped Pluck | aggressive short squared-off blip with a quick pitch chirp at the start, thin low end, driving a rave track
+Crest Pluck | bright nasal pluck that mellows out
+Crest Pluck | a sharp snappy note that rounds off into a smooth tone as it dies, for catchy little riffs and arps in pop
+Psy Squelch | tight dirty goa pluck
+Psy Squelch | snappy resonant acidic note with a quick closing filter and triplet repeats, for a fast psytrance rolling bassline
+# Sequence
+Euclid Bass | dark evolving techno bass pattern
+Euclid Bass | hold one low key and get an off-kilter groove that never quite loops the same way, for a moody underground club set
+Poly Motion | restless moving pad
+Poly Motion | an unsettled held chord where the tone and stereo position wander about on their own, for a tense ambient bed
+Slide Line | rubbery gliding bass pattern
+Slide Line | bouncy swung low riff with accents and sliding steps from a single held note, for an old-school house groove
+Three Against Four | hollow throbbing rhythmic pulse
+Three Against Four | odd-meter pulsing chord where volume and tone cycles drift in and out of sync, for a minimal techno or math-y intro
+# Texture
+Hearth | crackling fireplace ambience
+Hearth | cosy room sound with flames popping and breeze outside, for a winter lofi beat or the start of an acoustic ambient track
+Needle Drop | old vinyl crackle noise
+Needle Drop | dusty record surface hiss with a faint hum underneath, to lay under a boom bap or study-lofi loop for that sampled feel
+Sleeping Giant | dark slow breathing drone
+Sleeping Giant | a huge creature snoring far off, wide and ominous with a faint low hum, for a creepy film opening
+Wind Tunnel | cold howling wind sound
+Wind Tunnel | lonely bleak gale whistling across an empty pipe over a low rumble, for a desolate winter scene in a game
+# Vocal
+Breath Choir | airy whispery ee voices
+Breath Choir | dreamy human-sounding voices with lots of air that slowly fade up on each note, for an ethereal r&b intro
+Faded Voices | old lofi ooh vocal pad
+Faded Voices | soft worn-out faraway singers like a sampled record from the 60s, slightly wobbly, sitting behind a hazy hip-hop beat
+Overtone Whistle | eerie whistling harmonics voice
+Overtone Whistle | a ghostly throat-singing style tone where different upper notes pop out one by one, for an eerie film score moment
+Shadow Choir | dark low ooh voices for drill
+Shadow Choir | menacing deep men's choir with a sub underneath that grows in slowly, for a sinister dark trap or drill beat

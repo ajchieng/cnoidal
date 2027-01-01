@@ -7,6 +7,7 @@
 #include "Plugin/NameRules.h"
 
 #include <map>
+#include <vector>
 
 namespace cnoidal::assist
 {
@@ -277,20 +278,94 @@ namespace
 
 namespace
 {
+    // A text's words as namedInRequest reads them: as the name rules read words (names::plain),
+    // with a mark of their own for what can open or end a name: "\"" for a quotation mark, ":"
+    // for a colon, "." for a line's end, a full stop, a comma and every other mark. A space of any
+    // width only separates words, and so does a hyphen, a dash or an apostrophe between two
+    // letters or digits ("lo-fi", "Juno's", "don't"); a character that does not show is not there.
+    juce::StringArray namingWords (const juce::String& text)
+    {
+        std::vector<juce::juce_wchar> chars;
+        for (const juce::juce_wchar c : text)
+            if (names::plain (c) != 0)
+                chars.push_back (c >= 0xff01 && c <= 0xff5e ? c - 0xfee0 : c);       // (a full-width mark as ASCII's)
+        const auto inWord = [&chars] (size_t i)
+        {
+            const juce::juce_wchar p = i < chars.size() ? names::plain (chars[i]) : (juce::juce_wchar) ' ';
+            return p != ' ' && p != '-';
+        };
+        const auto space = [] (juce::juce_wchar c)
+        {
+            return c == ' ' || c == '\t' || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x205f || c == 0x3000;
+        };
+        const auto quote = [] (juce::juce_wchar c)
+        {
+            return c == '"' || c == '\'' || c == '`' || c == 0xab || c == 0xbb || (c >= 0x2018 && c <= 0x201f) || c == 0x2039 || c == 0x203a
+                || (c >= 0x300c && c <= 0x300f);
+        };
+
+        juce::StringArray out;
+        std::vector<juce::juce_wchar> word;
+        const auto flush = [&]
+        {
+            if (word.empty()) return;
+            word.push_back (0);
+            out.add (juce::String (juce::CharPointer_UTF32 (word.data())));
+            word.clear();
+        };
+        for (size_t i = 0; i < chars.size(); ++i)
+        {
+            const juce::juce_wchar c = chars[i];
+            if (inWord (i))                                                             word.push_back (names::plain (c));
+            else if (space (c))                                                         flush();
+            else if ((names::plain (c) == '-' || c == '\'' || c == 0x2019) && ! word.empty() && inWord (i + 1)) flush();
+            else                                                                        { flush(); out.add (quote (c) ? "\"" : c == ':' ? ":" : "."); }
+        }
+        flush();
+        return out;
+    }
+
     // Whether the musician's own words give the sound this name: "call it Midnight Piano", "named
     // Juno Nights", "name it ...", "name: ...". Words are compared as the name rules read them, so
-    // capitals and quotation marks make no difference. That a request merely holds the name's
-    // words does not make the name theirs: asked for "an electric piano", a model that calls its
-    // sound "Electric Piano" has named it itself.
+    // capitals make no difference, and the name may be in quotation marks. It must be the whole
+    // of the name they gave: it ends where theirs does, at the end, a line's end, a quotation mark
+    // or another mark, or before "please", "thanks", "and", "but" or "with" ("call it 808 Heaven"
+    // does not give the name "808"). A naming word after "not", "never", "don't" or another "n't"
+    // gives no name ("don't call it Juno"), nor does "name" alone ("the name Juno is on my
+    // keyboard"). That a request merely holds the name's words does not make the name theirs:
+    // asked for "an electric piano", a model that calls its sound "Electric Piano" has named it
+    // itself.
     bool namedInRequest (const juce::String& name, const juce::String& asked)
     {
-        const juce::String wanted = names::spaced (name);
-        if (wanted.trim().isEmpty() || asked.isEmpty())
+        const auto isMark = [] (const juce::String& w) { return w == "\"" || w == ":" || w == "."; };
+        juce::StringArray wanted = namingWords (name);
+        while (! wanted.isEmpty() && isMark (wanted[0])) wanted.remove (0);
+        while (! wanted.isEmpty() && isMark (wanted[wanted.size() - 1])) wanted.remove (wanted.size() - 1);
+        if (wanted.isEmpty() || asked.isEmpty())
             return false;
-        const juce::String said = names::spaced (asked);
-        for (const char* naming : { " call it", " call this", " called", " named", " name it", " name this", " name", " titled", " title it" })
-            if (said.contains (naming + wanted))
-                return true;
+
+        static const std::vector<juce::StringArray> namings { { "call", "it" }, { "call", "this" }, { "called" }, { "named" }, { "name", "it" },
+                                                              { "name", "this" }, { "name", ":" }, { "titled" }, { "title", "it" } };
+        static const juce::StringArray nots { "not", "never", "dont", "doesnt", "isnt", "arent", "wasnt", "didnt", "cant", "wont", "shouldnt", "aint" };
+        static const juce::StringArray nameEndsBefore { "please", "thanks", "thank", "and", "but", "with" };
+        const juce::StringArray said = namingWords (asked);          // (out of range, a word is empty)
+        for (int i = 0; i < said.size(); ++i)
+            for (const auto& naming : namings)
+            {
+                bool here = i + naming.size() <= said.size();
+                for (int k = 0; here && k < naming.size(); ++k) here = said[i + k] == naming[k];
+                int before = i - 1;                                  // "don't call it", "do not name it", "never ever call it"
+                if (said[before] == "ever") --before;
+                if (! here || nots.contains (said[before]) || (said[before] == "t" && said[before - 1].endsWithChar ('n')))
+                    continue;
+                int at = i + naming.size();
+                while (said[at] == "\"" || said[at] == ":") ++at;
+                bool same = at + wanted.size() <= said.size();
+                for (int k = 0; same && k < wanted.size(); ++k) same = said[at + k] == wanted[k];
+                const juce::String& next = said[at + wanted.size()];
+                if (same && (next.isEmpty() || isMark (next) || nameEndsBefore.contains (next)))
+                    return true;
+            }
         return false;
     }
 }

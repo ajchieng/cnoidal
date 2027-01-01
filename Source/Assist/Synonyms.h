@@ -18,7 +18,9 @@ namespace cnoidal::assist
 
 // A text's words for matching: lower case, letters and digits only, a plural's "s" taken off,
 // and the words that say nothing about a sound left out. Each word once. Requests, factory sounds
-// and the synonym table are all read through this, so that they match alike.
+// and the synonym table are all read through this, so that they match alike. Letters are read
+// as the name rules read them (names::plain, Plugin/NameRules.h): an accent or a full-width form
+// is the plain letter, and no word depends on the locale the host has set.
 juce::StringArray matchWords (const juce::String& text);
 
 // The same words in order, every one kept (repeats and words such as "no" too): for matching a
@@ -70,16 +72,23 @@ public:
     // Every bank word the request reaches through the table, in the order the request says them.
     // Phrases are found first, the longest first, and the words a phrase covers are not looked up
     // again one by one. A word the request turns around (see negated) reaches nothing, and nor
-    // does a phrase that holds one, unless the phrase itself says the "no" ("no reverb").
+    // do the words that turn it, nor a phrase that holds one, unless the phrase itself says the
+    // "no" ("no reverb").
     std::vector<Expansion> expand (const juce::String& request) const;
 
-    // Where in phraseWords (request) a word is turned around by a "no", "not", "without" or
-    // "less" before it, with at most three of "too", "so", "very", "much", "any", "more", "of" and
-    // "the" between: "reverb" in "no reverb", "bright" in "not too bright". Each such place maps
-    // to the place of its "no".
-    static std::map<int, int> negated (const juce::StringArray& requestWords);
+    // Where in phraseWords (request) a word is turned around:
+    //  - by "no", "not", "never", "without", "less", or "don't", "isn't" and the other words that
+    //    end in "n't" (with the apostrophe or without), before it in the same phrase, with at most
+    //    three of "a", "an", "too", "so", "very", "much", "any", "more", "of", "the", "want" and
+    //    "need" between: "reverb" in "no reverb", "no more reverb" and "I don't want reverb",
+    //    "bright" in "not too bright", "bass" in "not a bass", "pad" in "isn't a pad". A comma or
+    //    a full stop ends the phrase: "no, a warm pad" turns nothing.
+    //  - by "-free" joined to it: "reverb" in "reverb-free".
+    // Each such place maps to the place of the word that turns it.
+    static std::map<int, int> negated (const juce::String& request);
 
-    // The request's words for exact matching: matchWords, without the words it turns around.
+    // The request's words for exact matching: matchWords, without the words it turns around and
+    // the words that turn them.
     static juce::StringArray askedWords (const juce::String& request);
 
     const std::vector<Group>& groups() const noexcept   { return list; }

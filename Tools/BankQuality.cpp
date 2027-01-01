@@ -175,9 +175,29 @@ SolidLimits solidLimits (const juce::String& c)
     return {};                                          // Drums, FX, Cinematic: a riser or a tail is the gesture
 }
 
+bool categoryHasRow (const juce::String& c)
+{
+    return solidLimits (c).applies || c == "Drums" || c == "FX" || c == "Cinematic";
+}
+
+juce::String judgedAs (const juce::String& name, const juce::String& category)
+{
+    if (category != "Templates")
+        return category;
+    const juce::String role = allowance (name, "role");
+    return role.isEmpty() || role == "allowed" ? category : role;
+}
+
 juce::StringArray solidMisses (const juce::String& category, const assist::Measured& m)
 {
     juce::StringArray out;
+    if (! categoryHasRow (category))
+    {
+        out.add ("solid: the category " + category + " has no row of limits, so nothing would hold it"
+                 + (category == "Templates" ? juce::String ("; name the template's role in Tests/reference/new-sound-allowances.txt (\"<name>: role: Bass\")")
+                                            : juce::String()));
+        return out;
+    }
     const SolidLimits limit = solidLimits (category);
     if (! limit.applies)
         return out;
@@ -643,14 +663,15 @@ juce::StringArray polishMisses (const juce::String& category, const juce::String
 Verdict judge (assist::Player& player, const Patch& patch, const ParamValues& values)
 {
     Verdict v;
+    const juce::String as = judgedAs (patch.name, patch.category);
     player.setParam (pid::Macro3, 0.0f);
     player.setParam (pid::Macro4, 0.0f);
-    v.note = assist::measureNote (player, patch.category, -1);
-    v.held = playLongNote (player, patch.category, true);
+    v.note = assist::measureNote (player, as, -1);
+    v.held = playLongNote (player, as, true);
     v.layers = layersOf (patch, values);
     v.variation = variationOf (patch, values);
-    v.solid = solidMisses (patch.category, v.note);
-    v.polish = polishMisses (patch.category, patch.name, v.held, v.layers);
+    v.solid = solidMisses (as, v.note);
+    v.polish = polishMisses (as, patch.name, v.held, v.layers);
     return v;
 }
 
