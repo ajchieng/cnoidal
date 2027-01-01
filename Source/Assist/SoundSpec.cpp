@@ -932,23 +932,6 @@ juce::String replyGrammar (bool named)
     return g;
 }
 
-juce::String choiceGrammar (const juce::StringArray& names)
-{
-    Trie trie;
-    for (const auto& n : names) trie.add (jsonInside (n), "\"\\\"\"");
-    juce::String g;
-    g << "root ::= \"{\" ws \"\\\"start\\\":\" ws \"\\\"\" " << trie.expr() << " ws \"}\"\n"
-      << "ws ::= \" \"?\n";
-    return g;
-}
-
-juce::String parseChoice (const juce::String& reply)
-{
-    juce::var r;
-    if (parseJson (reply, r, kMaxReplyBytes).failed() || ! r.isObject()) return {};
-    return r.getProperty ("start", "").toString();
-}
-
 // =============================================================================================
 juce::var differenceAsReply (const Sound& from, const Sound& to)
 {

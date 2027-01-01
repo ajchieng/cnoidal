@@ -398,6 +398,27 @@ its instructions or the factory bank can be shown to help or not. Nothing in the
   the model and is given such a folder now says so.
 - Checked without a model by the test `ask-bench`.
 
+ASK begins a new sound from your words, plays it at once, and offers three more.
+
+- A new sound begins as the factory sound whose name, category, tags, notes and pack share the
+  most words with the request, directly or through the synonym table. The model is no longer
+  asked to choose it: on the bench its choice ranked no nearer the sound asked for than the best
+  word match (a median of 84 of 510 for both), and the call took 9 to 10 seconds of every new
+  sound. The one call left writes it.
+- That sound goes into the synth at once, before the model is even waited for (while it wakes
+  or loads, too), so a request has something to play within about a second.
+- 3 MORE: the next three matches wait in a row under the conversation. A click plays one at once
+  as it is and has the model write the request into it; one made already comes back at once,
+  with no model; choosing another while one is being written gives that one up. The row stays
+  until the next request. On the bench the nearest of the first four matches had a median rank
+  of 49 (186 requests) where the model's single answer had 81 (479 answers).
+- `ask-bench` records each new sound's candidates and, for the round trip, the rank of the
+  nearest of them as they are ("Best of its candidates, unedited").
+- Checked by `assist-check` with scripted replies (the start with no call to the model, the
+  candidates, trying another, going back to one made, switching while one is written, CANCEL
+  during a switch, a change ending them) and by the `ui` test. Not yet tried with the real
+  model, and nobody has listened to the results.
+
 ASK gets to a sound sooner.
 
 - What the model read of Cnoidal's reference after START is saved on disk (about 1.2 GB, in
@@ -466,7 +487,7 @@ ASK finds a starting sound from the words a musician uses, not only the bank's o
 - A table of synonyms (`Assets/Assist/synonyms.txt`, 229 lines) maps what people type to the
   words the factory sounds are described and tagged with: "rage" to trap and supersaw, "uk drill"
   to drill, slide and glide, "2am" to night, "talkbox" to voice and formant, "sub" and "808" to
-  the Bass category. When ASK lists the 30 sounds the model may start from, a word reached
+  the Bass category. When ASK lists the 30 sounds a new sound may start from, a word reached
   through the table counts half as much as the word typed, once for each word or phrase asked,
   and not at all when the word itself was found. A line whose every word is a category
   ("electric piano" = Keys) counts as the category typed. A word after "no", "not", "without"

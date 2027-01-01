@@ -20,6 +20,7 @@
 #include <juce_events/juce_events.h>
 
 #include <deque>
+#include <map>
 #include <optional>
 
 namespace cnoidal::assist
@@ -30,7 +31,7 @@ class Session final : private juce::Thread, private juce::AsyncUpdater
 public:
     enum class Mode
     {
-        newSound,           // the model picks a factory sound to begin from
+        newSound,           // begins as the factory sound that best matches the request's words
         changeSound         // the request changes the sound that is in the synth
     };
 
@@ -41,12 +42,19 @@ public:
 
         Kind kind = Kind::note;
         juce::String text;              // request: what was typed. reply: the model's own words on what it did. Otherwise the message
-        juce::String startedFrom;       // reply to a new sound: the factory sound it began as
+        juce::String startedFrom;       // reply to a new sound: the factory sound it began as. Request: the one the player chose to begin from
         juce::String soundName;         // reply
         int changes = 0, repairs = 0;   // reply
         double seconds = 0.0;           // reply
         juce::StringArray problems;     // reply: what is still wrong with the sound after the repairs
         juce::StringArray missed;       // reply: where the sound still misses what the model aimed for
+    };
+
+    // A factory sound the last new sound could begin as (see tryCandidate).
+    struct Candidate
+    {
+        juce::String name, category;
+        bool made = false;              // a sound has been made from it for this request: trying it again loads that at once
     };
 
     // Everything there is to show, as it was at one moment.
@@ -61,9 +69,16 @@ public:
         juce::String heldName;          // was being made, and the player has yet to say which of the two stays
 
         bool busy = false;              // a request is waiting or being worked on
-        juce::String stage;             // "prepare", "wait", "reference", "wake", "listen", "start", "write" or "repair"
+        juce::String stage;             // "prepare", "wait", "reference", "wake", "listen", "write" or "repair"
         double busySince = 0.0;         // juce::Time::getMillisecondCounterHiRes() when the request was taken
         juce::String playing;           // the starting sound of the new sound under way, in the synth while its changes are written
+
+        // The factory sounds the last new sound could begin as, best match first: the one it began
+        // as (chosen) and the others, which tryCandidate() makes it from instead. Empty once the
+        // player has asked for something else.
+        std::vector<Candidate> candidates;
+        juce::String candidateRequest;  // the request they are for
+        juce::String candidateChosen;   // the one the sound in the synth began as, or is being made from
 
         ModelServer::Status model;
         bool modelKnown = false;        // false until the model has been looked at once
@@ -85,6 +100,13 @@ public:
     bool ask (const juce::String& request, Mode mode, const Sound& inTheSynth);
     void cancel();
 
+    // Makes the last new sound again from another of its candidates (view().candidates): that
+    // factory sound goes into the synth at once, as it is, and the model then writes the request
+    // into it. One made from already goes back in at once, with no model. A new sound still being
+    // made is given up on for this one. False if `name` is not a candidate, is the one chosen
+    // already, or a change to a sound is under way.
+    bool tryCandidate (const juce::String& name);
+
     // A finished sound replaces the one in the synth only if that one is still as it was when the
     // request was sent. If it has changed since (edited by hand, another preset, a project's state
     // coming back), the new sound is held, view().held says so, and one of these decides:
@@ -102,9 +124,10 @@ public:
     View view() const;
 
     // Called on the message thread with each sound to load. `stepName` names the step for undo.
-    // A new sound's starting sound comes first, as soon as it is chosen, so that it can be played
-    // while the changes are written; the finished sound then comes with `sameStep` true, to
-    // replace it within the same undo step (one undo goes back to the sound from before).
+    // A new sound's starting sound comes first, as soon as the request is taken (before the model
+    // is even waited for), so that it can be played while the changes are written; the finished
+    // sound then comes with `sameStep` true, to replace it within the same undo step (one undo
+    // goes back to the sound from before).
     std::function<void (const Sound& sound, const juce::String& stepName, bool sameStep)> onSound;
 
     // Called on the message thread: a number that is different whenever the sound in the synth
@@ -121,10 +144,11 @@ public:
 private:
     struct Job
     {
-        enum class Kind { none, ask, start, stop, warm };
+        enum class Kind { none, ask, start, stop, warm, reload };     // reload: a candidate's sound, made already
         Kind kind = Kind::none;
         juce::String request;
         Mode mode = Mode::newSound;
+        juce::String startName;             // a new sound: the candidate the player chose to begin from (empty: the best match)
         Sound sound;
         juce::StringArray earlier;
         juce::Array<PresetInfo> factory;
@@ -135,12 +159,18 @@ private:
     // (A fingerprint of the sound, not its text: that can run to megabytes with imported wavetables.)
     struct Delivered { juce::int64 fingerprint; juce::String name; juce::StringArray requests; };
 
+    // A new sound made from one of the candidates, kept so that trying that candidate again is instant.
+    struct Made { Sound sound; std::vector<Change> changes; Heard heard; juce::int64 print = 0; };
+
     void run() override;
     void handleAsyncUpdate() override;
 
     void wake();                            // start the thread if needed, and have it look at the queue
+    void queue (Job job);                   // under `lock`: a request goes into the queue, and the page says so
+    juce::String switching() const;         // the candidate a new sound under way is being given up for, or empty
     void perform (Job& job);
     void performAsk (Job& job);
+    void performReload (Job& job);
     bool prepareTools (const juce::Array<PresetInfo>& factory);
     bool waitForModel();                    // false: no model to talk to (an entry says why), or cancelled
     bool readReference (bool afterSleep);
@@ -182,6 +212,10 @@ private:
     std::optional<Sound> held;              // handed over, and not loaded: see loadHeld()
     juce::String heldStep;
     bool working = false;                   // a job is being performed
+    bool workingOnNewSound = false;         // and it is a new sound, which another candidate may take over from
+    std::optional<Job> switchTo;            // that candidate's request, once the one under way has stopped
+    juce::String startUnderWay;             // the candidate the new sound under way began as
+    std::map<juce::String, Made> made;      // the candidates made into sounds for the last new sound's request, by name
 
     std::atomic<int> changes { 0 };
     std::atomic<bool> cancelled { false }, watching { false }, pinned { false };
