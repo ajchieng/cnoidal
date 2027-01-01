@@ -812,7 +812,9 @@ private:
 };
 
 // A short-time spectrum of each side, 2048 points every 512 samples: its wet signal is one frame
-// (2048 samples) late. The dry signal is not delayed.
+// (2048 samples) late. The dry signal is not delayed. The two sides share one FFT each way (left as
+// the real part, right as the imaginary), and each bin keeps its phase, when nothing moves it, by
+// being scaled to its new size: half as many FFTs as one per side, and no cos or sin per bin.
 class SpectralFx
 {
 public:
@@ -822,10 +824,15 @@ public:
     void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
     static int latency() noexcept { return kSize; }
 private:
+    void analyse() noexcept;                                            // the window of both sides into bins[0] and bins[1]
     bool frame (int channel, const float* v, bool louder) noexcept;    // true: frozen, it has taken a frame to hold
+    void synthesise() noexcept;                                         // bins[0] and bins[1] back, added into `out`
+    void transform (bool inverse) noexcept;                             // `buf` in place, not scaled
     float sr = 48000.0f;
-    std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq;
-    std::vector<std::complex<float>> spec;
+    std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq, tiltGain;
+    std::vector<std::complex<float>> buf, bins[2], twiddle, unit;      // (unit: each bin's phase as a point on the circle)
+    std::vector<int> reversed;                                          // each index with its bits the other way round
+    float gainTilt = 0.0f, gainBinHz = 0.0f;                            // what tiltGain was worked out for (0 Hz: not yet)
     int fill = 0;                           // samples since the last frame
     int pos = 0;                            // where the next sample goes in the rings
     bool fresh[2] { true, true };           // no frame analysed yet since the reset

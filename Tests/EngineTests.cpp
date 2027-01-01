@@ -1878,6 +1878,153 @@ Audio noise (int samples, uint32_t seed = 7, float level = 0.3f)
     return a;
 }
 
+// The Spectral effect's steps as they were before its two sides shared one FFT (Source/Engine/
+// MoreEffects.cpp at bcb5805: an FFT per side each way, the phase rebuilt from cos and sin, a pow per
+// bin), but with its FFTs in double. The float cno::fft it used was 110 dB from the exact spectrum
+// (its twiddles are multiplied up, and drift), the table FFT SpectralFx has now 138 dB; so against
+// the old effect as it was the test would mostly measure the old effect's own error.
+class PlainSpectral
+{
+public:
+    static constexpr int kSize = 2048, kHop = 512, kBins = kSize / 2 + 1;
+    void prepare (float sampleRate)
+    {
+        sr = sampleRate;
+        window.resize (kSize);
+        for (int i = 0; i < kSize; ++i) window[(size_t) i] = 0.5f - 0.5f * std::cos (kTwoPiF * (float) i / (float) kSize);
+        for (int c = 0; c < 2; ++c)
+        {
+            in[c].assign (kSize, 0.0f); out[c].assign (kSize, 0.0f); mag[c].assign (kBins, 0.0f);
+            freq[c].assign (kBins, 0.0f); lastPhase[c].assign (kBins, 0.0f); synthPhase[c].assign (kBins, 0.0f);
+            fresh[c] = true; heardFor[c] = 0; held[c] = false; rising[c] = 0;
+        }
+        newMag.assign (kBins, 0.0f); newFreq.assign (kBins, 0.0f); spec.assign (kSize, {});
+        heldLevel = 0.0; fill = pos = 0; mix.fresh = true;
+    }
+    void process (float* l, float* r, int n, const float* v, int ramp) noexcept
+    {
+        float* ch[2] = { l, r };
+        mix.begin (clamp01 (v[pid::SpecMix]), ramp, n);
+        for (int i = 0; i < n; ++i)
+        {
+            float y[2];
+            for (int c = 0; c < 2; ++c) { in[c][(size_t) pos] = ch[c][i]; y[c] = out[c][(size_t) pos]; out[c][(size_t) pos] = 0.0f; }
+            pos = (pos + 1) & (kSize - 1);
+            if (++fill >= kHop)
+            {
+                fill = 0;
+                const bool freeze = v[pid::SpecFreeze] > 0.5f;
+                double level = 0.0;
+                if (freeze && (rising[0] > 0 || rising[1] > 0 || ! held[0] || ! held[1]))
+                    for (int c = 0; c < 2; ++c)
+                        for (int k = 0; k < kSize; ++k)
+                        {
+                            const double x = (double) in[c][(size_t) ((pos + k) & (kSize - 1))] * (double) window[(size_t) k];
+                            level += x * x;
+                        }
+                const bool louder = level > 1.2589 * heldLevel;
+                bool taken = false;
+                for (int c = 0; c < 2; ++c)
+                {
+                    const bool took = frame (c, v, louder && rising[c] > 0);
+                    if (! freeze)            rising[c] = 0;
+                    else if (took)           { rising[c] = (int) (sr / (float) kHop); taken = true; }
+                    else if (rising[c] > 0)  --rising[c];
+                }
+                if (taken) heldLevel = level;
+            }
+            const float m = clamp01 (mix.next());
+            const float dry = 1.0f - m * m, wet = m * (2.0f - m);
+            for (int c = 0; c < 2; ++c) ch[c][i] = ch[c][i] * dry + y[c] * wet;
+        }
+        mix.end (ramp, n);
+    }
+private:
+    bool frame (int c, const float* v, bool louder) noexcept
+    {
+        for (int k = 0; k < kSize; ++k)
+            spec[(size_t) k] = { (double) (in[c][(size_t) ((pos + k) & (kSize - 1))] * window[(size_t) k]), 0.0 };
+        fft (spec.data(), kSize, false);
+        const bool freeze = v[pid::SpecFreeze] > 0.5f;
+        const float blur = 0.97f * std::sqrt (clamp01 (v[pid::SpecBlur]));
+        const float tilt = clamp (v[pid::SpecTilt], -1.0f, 1.0f);
+        const float ratio = semisToRatio (clamp (v[pid::SpecShift], -12.0f, 12.0f));
+        const bool moved = std::abs (ratio - 1.0f) > 1.0e-4f;
+        const float expect = kTwoPiF * (float) kHop / (float) kSize;
+        const float binHz = sr / (float) kSize;
+        for (int k = 0; k < kBins; ++k)
+        {
+            const std::complex<float> z (spec[(size_t) k]);
+            const float ph = std::arg (z);
+            float dev = ph - lastPhase[c][(size_t) k] - expect * (float) k;
+            dev -= kTwoPiF * std::round (dev / kTwoPiF);
+            lastPhase[c][(size_t) k] = ph;
+            newMag[(size_t) k] = std::abs (z);
+            newFreq[(size_t) k] = expect * (float) k + dev;
+        }
+        double hop = 0.0;
+        for (int k = 0; k < kHop; ++k)
+        {
+            const float x = in[c][(size_t) ((pos - kHop + k) & (kSize - 1))];
+            hop += (double) x * (double) x;
+        }
+        heardFor[c] = hop > 1.0e-9 * kHop ? std::min (heardFor[c] + 1, 64) : 0;
+        const bool full = heardFor[c] > kSize / kHop;
+        bool taken = false;
+        if (! freeze || ! held[c] || (louder && full))
+        {
+            const bool asItComes = fresh[c] || freeze;
+            for (int k = 0; k < kBins; ++k)
+            {
+                float& m = mag[c][(size_t) k];
+                m = asItComes ? newMag[(size_t) k] : newMag[(size_t) k] + blur * (m - newMag[(size_t) k]);
+                freq[c][(size_t) k] = newFreq[(size_t) k];
+            }
+            held[c] = full;
+            taken = freeze && full;
+        }
+        const bool keepPhase = ! moved && ! freeze;
+        if (keepPhase)
+            for (int k = 0; k < kBins; ++k) synthPhase[c][(size_t) k] = std::arg (std::complex<float> (spec[(size_t) k]));
+        std::fill (newMag.begin(), newMag.end(), 0.0f);
+        std::fill (newFreq.begin(), newFreq.end(), 0.0f);
+        for (int k = 0; k < kBins; ++k)
+        {
+            const int to = moved ? (int) std::lround ((float) k * ratio) : k;
+            if (to < 0 || to >= kBins) continue;
+            const float g = tilt == 0.0f ? 1.0f : std::pow (std::max ((float) to * binHz, 20.0f) / 1000.0f, tilt);
+            newMag[(size_t) to] += mag[c][(size_t) k] * g;
+            newFreq[(size_t) to] = freq[c][(size_t) k] * (moved ? ratio : 1.0f);
+        }
+        for (int k = 0; k < kBins; ++k)
+        {
+            float& ph = synthPhase[c][(size_t) k];
+            if (! keepPhase) { ph += newFreq[(size_t) k]; ph -= kTwoPiF * std::floor (ph / kTwoPiF); }
+            spec[(size_t) k] = std::complex<double> (std::polar (newMag[(size_t) k], ph));
+            if (k > 0 && k < kSize / 2) spec[(size_t) (kSize - k)] = std::conj (spec[(size_t) k]);
+        }
+        spec[0] = { spec[0].real(), 0.0 };
+        spec[kSize / 2] = { spec[kSize / 2].real(), 0.0 };
+        fft (spec.data(), kSize, true);
+        const float scale = (2.0f / 3.0f) / (float) kSize;
+        for (int k = 0; k < kSize; ++k)
+            out[c][(size_t) ((pos + k) & (kSize - 1))] += (float) spec[(size_t) k].real() * window[(size_t) k] * scale;
+        fresh[c] = false;
+        return taken;
+    }
+    float sr = 48000.0f;
+    std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq;
+    std::vector<std::complex<double>> spec;             // (in double: see above)
+    int fill = 0, pos = 0;
+    bool fresh[2] { true, true };
+    int heardFor[2] {};
+    bool held[2] {};
+    double heldLevel = 0.0;
+    int rising[2] {};
+    FxRamp mix;
+};
+
+
 // The strongest frequency in 8192 samples of one side, from `from` on (to a bin's width, 5.9 Hz).
 double strongest (const std::vector<float>& x, size_t from, double* toNext = nullptr, double near = -1.0)
 {
@@ -2089,6 +2236,67 @@ void newEffects()
         }
         expect (10.0 * std::log10 (err / ref) < -60.0, "Spectral: with nothing set it gives the sound back, one frame late",
                 num (10.0 * std::log10 (err / ref)) + " dB");
+    }
+
+    // Spectral, its two sides through one FFT: what it gives is what an FFT for each side gave, as it
+    // comes, tilted and blurred (Pad / Glacier), moved, frozen on a slow attack, with one side silent
+    // (nothing of the other may cross into it), and moved halfway. With each bin keeping its phase
+    // the two agree to within the FFTs' rounding (measured: -135 to -138 dB). Moved or frozen, each
+    // bin's phase runs on by its frequency, which float holds to about 1e-4 radian per hop in the top
+    // bins, and which way a build rounds it grows into a drift: the effect as it was, built at -O2
+    // and at -O3, parts from itself by -46 dB (moved) and -44 dB (frozen) over these 3 s. So there
+    // the test asks only for -30 dB, which a wrong phase or a side crossed would miss by far.
+    {
+        struct Case { const char* name; float blur, tilt, shift, freeze; bool leftOnly; int shiftAt; float shiftThen; double most; };
+        const Case cases[] = {
+            { "as it comes",                     0.0f,  0.0f, 0.0f, 0.0f, false, -1, 0.0f, -120.0 },
+            { "blurred and tilted, as Glacier",  0.6f, -0.3f, 0.0f, 0.0f, false, -1, 0.0f, -120.0 },
+            { "moved up 7 and tilted",           0.3f,  0.3f, 7.0f, 0.0f, false, -1, 0.0f,  -30.0 },
+            { "frozen on a slow attack",         0.0f,  0.0f, 0.0f, 1.0f, false, -1, 0.0f,  -30.0 },
+            { "left only",                       0.5f,  0.0f, 0.0f, 0.0f, true,  -1, 0.0f, -120.0 },
+            { "moved down 5 halfway",            0.2f,  0.0f, 0.0f, 0.0f, false, 72000, -5.0f, -30.0 } };
+        for (const auto& c : cases)
+        {
+            const int samples = 48000 * 3;
+            Audio a = noise (samples, 11);
+            for (int i = 0; i < samples; ++i)
+            {
+                if (c.freeze > 0.5f) { const float rise = std::min (1.0f, (float) i / 72000.0f); a.l[(size_t) i] *= rise; a.r[(size_t) i] *= rise; }
+                if (c.leftOnly) a.r[(size_t) i] = 0.0f;
+            }
+            Audio plain = a;
+            ParamValues v;
+            v[pid::SpecOn] = 1.0f; v[pid::SpecMix] = 1.0f; v[pid::SpecBlur] = c.blur; v[pid::SpecTilt] = c.tilt;
+            v[pid::SpecShift] = c.shift; v[pid::SpecFreeze] = c.freeze;
+            ParamValues later = v;
+            later[pid::SpecShift] = c.shiftThen;
+            auto fast = std::make_unique<SpectralFx>();
+            auto slow = std::make_unique<PlainSpectral>();
+            fast->prepare (48000.0f);
+            slow->prepare (48000.0f);
+            for (int pos = 0; pos < samples; pos += kControlBlock)
+            {
+                const float* now = c.shiftAt >= 0 && pos >= c.shiftAt ? later.v : v.v;
+                fast->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, now, kControlBlock);
+                slow->process (plain.l.data() + pos, plain.r.data() + pos, kControlBlock, now, kControlBlock);
+            }
+            double err = 0.0, ref = 0.0, right = 0.0;
+            for (int i = 0; i < samples; ++i)
+            {
+                const double dl = a.l[(size_t) i] - plain.l[(size_t) i], dr = a.r[(size_t) i] - plain.r[(size_t) i];
+                err += dl * dl + dr * dr;
+                ref += (double) plain.l[(size_t) i] * plain.l[(size_t) i] + (double) plain.r[(size_t) i] * plain.r[(size_t) i];
+                right += (double) a.r[(size_t) i] * a.r[(size_t) i];
+            }
+            const double off = 10.0 * std::log10 ((err + 1.0e-30) / ref);
+            expect (off < c.most, (std::string ("Spectral: one FFT for both sides gives what one per side gave, ") + c.name).c_str(),
+                    num (off) + " dB from it (at most " + num (c.most) + ")");
+            if (c.leftOnly)
+            {
+                const double crossed = 10.0 * std::log10 ((right + 1.0e-30) / ref);
+                expect (crossed < -120.0, "Spectral: with the right side silent, nothing of the left crosses into it", num (crossed) + " dB");
+            }
+        }
     }
 
     // Tremolo, synced: its level follows the song position, wherever playing starts

@@ -70,7 +70,9 @@ a rack of up to eight slots, filled from a pool of 24 effects: the eleven, and t
 
 - CPU, one core of an Apple-silicon Mac, each alone: under 0.2 % at 48 kHz except Spectral
   (1.1 %) and Reverb (0.85 %); the eight heaviest together 2.6 % at 48 kHz and 11 % at 192 kHz
-  (`CnoidalTool fx-cpu`).
+  (`CnoidalTool fx-cpu`). Since 2027-01-01 Spectral's two sides share one FFT each way and it
+  takes about a third of that (0.29 % against 0.97 % in one run, timed by processor time),
+  so Reverb is the heaviest.
 - Memory: every effect is prepared whatever the rack holds. The largest are Stutter (8 s) and
   Grains (4 s) stereo buffers, rounded up to a power of two: about 25 MB together at 192 kHz.
 - `CnoidalTool fx-audition <folder>` writes each new effect on a pad, a pluck, a bass and a drum
