@@ -64,10 +64,19 @@
 //                                                 ticked at each rating, new sounds and changes apart; --csv writes one
 //                                                 row per sound with its verdict and what the run measured of it
 //   CnoidalTool ask-bench check                   the bench's files, leaving out, seeds and ranking; needs no model
+//   CnoidalTool ask-bench retrieval <out folder> [--round-trip <file> | --all] [--requests <file>]... [--limit <n>] [--no-synonyms]
+//                                                 the shortlist alone, in minutes and with no model: for each round trip, the
+//                                                 start rank of the sounds it lists, with the sound left out, then its
+//                                                 near-duplicates too; for a request file, what the words find nothing for
+//   CnoidalTool shortlist "<request>" [--why]      the factory sounds ASK would offer to start from; --why gives each one's score
+//   CnoidalTool vocab [--check <synonyms file>]   the bank's words a request can match (categories, tags, words of the
+//                                                 descriptions) and how many sounds use each; --check holds a synonym
+//                                                 table's right sides to them
 #include "Assist/Audition.h"
 #include "Assist/SoundCheck.h"
 #include "Assist/Session.h"
 #include "Assist/SoundDesigner.h"
+#include "Assist/Synonyms.h"
 #include "Plugin/Controllers.h"
 #include "Plugin/FactoryBank.h"
 #include "Plugin/SafeJson.h"
@@ -100,6 +109,7 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
 #include <ctime>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <set>
 #include <thread>
@@ -7430,6 +7440,27 @@ int interfaceChecks (const juce::StringArray& args)
 // Text to sound (development prototype). A model running on this computer turns a typed
 // description into changes to a sound: see Source/Assist. scripts/ai-server.sh starts the model.
 // =============================================================================================
+// The sentence of a sound's notes that says what it is. The rest of the notes says how to play
+// it and what its macros do ("M1 opens the filter"), which nobody would type as a request, and
+// so does an opening such as "Hold a chord:", which is taken off.
+juce::String firstSentence (const juce::String& notes)
+{
+    juce::String text = notes.trim();
+    for (int i = 0; i < text.length(); ++i)
+        if ((text[i] == '.' || text[i] == '!' || text[i] == '?') && (i + 1 == text.length() || text[i + 1] == ' '))
+        {
+            text = text.substring (0, i + 1);
+            break;
+        }
+    const int colon = text.indexOf (": ");
+    if (colon > 0 && colon < 30 && (text.startsWith ("Hold ") || text.startsWith ("Hit ") || text.startsWith ("Play ")))
+    {
+        text = text.substring (colon + 2).trim();
+        text = text.substring (0, 1).toUpperCase() + text.substring (1);
+    }
+    return text;
+}
+
 // The factory bank as sounds a conversation can start from.
 std::vector<assist::CatalogEntry> factoryCatalog (CnoidalProcessor& proc)
 {
@@ -7445,17 +7476,95 @@ std::vector<assist::CatalogEntry> factoryCatalog (CnoidalProcessor& proc)
     return entries;
 }
 
-// The factory sounds ASK would offer the model to start a new sound from, for a request.
+// ---------------------------------------------------------------------------------------------
+// The words of the factory bank a request can be matched by: the categories, the tags, and the
+// words of the sounds' descriptions (the first sentence of their notes), each with how many of the
+// sounds ASK can start from use it. The synonym table (Assets/Assist/synonyms.txt) maps what
+// people type to these and nothing else.
+struct Vocabulary
+{
+    static constexpr int kMinUses = 3;              // a description word counts once this many sounds use it
+    std::map<juce::String, int> categories;         // lower case
+    std::map<juce::String, int> tags;               // as written
+    std::map<juce::String, int> words;              // as matchWords reads them
+    int sounds = 0;
+
+    // Whether a word, as a synonym table's right side gives it, is one of the bank's.
+    bool has (const juce::String& word) const
+    {
+        const juce::String w = word.trim().toLowerCase();
+        if (categories.count (w) == 1 || tags.count (w) == 1)
+            return true;
+        const auto read = assist::matchWords (w);
+        return read.size() == 1 && words.count (read[0]) == 1 && words.at (read[0]) >= kMinUses;
+    }
+};
+
+Vocabulary vocabularyOf (const std::vector<assist::CatalogEntry>& catalog)
+{
+    Vocabulary v;
+    for (const auto& e : catalog)
+    {
+        ++v.sounds;
+        ++v.categories[e.category.toLowerCase()];
+        for (const auto& t : e.tags)
+            ++v.tags[t.toLowerCase()];
+        for (const auto& w : assist::matchWords (firstSentence (e.notes)))
+            ++v.words[w];
+    }
+    return v;
+}
+
+// The problems with a synonym table: lines it cannot read, and words on a right side that are not
+// the bank's.
+juce::StringArray synonymProblems (const juce::String& text, const Vocabulary& v, assist::SynonymTable* read = nullptr)
+{
+    juce::StringArray problems;
+    const auto table = assist::SynonymTable::parse (text, &problems);
+    for (const auto& g : table.groups())
+        for (const auto& w : g.means)
+            if (! v.has (w))
+                problems.add ("line " + juce::String (g.line) + ": \"" + w + "\" is not a tag, a category or a word of at least "
+                              + juce::String (Vocabulary::kMinUses) + " sounds' descriptions");
+    if (read != nullptr) *read = table;
+    return problems;
+}
+
+
+// The factory sounds ASK would offer the model to start a new sound from, for a request. --why
+// gives each one's score and where each of the request's words was found in it.
 int shortlistFor (const juce::StringArray& args)
 {
-    if (args.size() < 2)
+    if (args.size() < 2 || args[1].startsWith ("--"))
+    {
+        std::cout << "usage: CnoidalTool shortlist \"<request>\" [--why]" << std::endl;
         return 2;
+    }
+    const bool why = args.contains ("--why");
     Host host;
     assist::ScriptedClient nobody;
     const assist::SoundDesigner designer (nobody, factoryCatalog (host.proc), {});
+    const auto list = designer.listed (args[1]);
+    if (why)
+        std::cout << "Scored by the request's own words, +8 in the name, +6 in the category, +4 in the tags, +2 in the notes and +2 in the pack,\n"
+                     "and by the bank's words it reaches through Assets/Assist/synonyms.txt at half that, once per word or phrase."
+                  << std::endl << std::endl << "     sound                               words  synonyms" << std::endl;
     int n = 0;
-    for (const auto* e : designer.shortlist (args[1]))
-        std::cout << juce::String (++n).paddedLeft (' ', 3) << "  " << e->name << " (" << e->category << ")" << std::endl;
+    for (const auto& l : list)
+    {
+        const juce::String sound = l.entry->name + " (" + l.entry->category + ")";
+        if (! why)
+        {
+            std::cout << juce::String (++n).paddedLeft (' ', 3) << "  " << sound << std::endl;
+            continue;
+        }
+        const bool init = &l == &list.back() && l.entry->name == "Init";
+        const juce::String reason = l.words + l.synonyms > 0 ? l.why.joinIntoString ("; ")
+                                  : (init ? juce::String ("always listed") : juce::String ("no word found: fills a place, one sound of each category in turn"));
+        std::cout << juce::String (++n).paddedLeft (' ', 3) << "  " << sound.paddedRight (' ', 36) << juce::String (l.words).paddedLeft (' ', 5)
+                  << juce::String (l.synonyms).paddedLeft (' ', 10)
+                  << "  " << reason << std::endl;
+    }
     return 0;
 }
 
@@ -9191,6 +9300,72 @@ int assistCheck (const juce::StringArray& args)
                     "the model is told where the sound begins and why, and is never shown a list of factory sounds to choose from");
         }
 
+        // the synonym table built in: every line read, and every word on a right side the bank's own
+        {
+            const auto unread = synonymProblems (assist::SynonymTable::factoryText(), vocabularyOf (catalog));
+            expect (unread.isEmpty(), "Assets/Assist/synonyms.txt: " + unread.joinIntoString ("; "));
+            expect (assist::SynonymTable::factory().groups().size() >= 150,
+                    "the synonym table holds " + juce::String ((int) assist::SynonymTable::factory().groups().size()) + " lines; it was written with about 230");
+        }
+
+        // synonyms in the shortlist, on a made-up bank and table
+        {
+            const auto made = [] (const char* name, const char* category, const char* notes)
+            {
+                assist::CatalogEntry e;
+                e.name = name;
+                e.category = category;
+                e.notes = notes;
+                return e;
+            };
+            const std::vector<assist::CatalogEntry> toy {
+                made ("Init", "Templates", "Start here."),                       made ("Velvet Wash", "Pad", "A warm and soft pad."),
+                made ("Long Hall", "Pad", "A pad with a long reverb tail."),    made ("Dry Pad", "Pad", "A close pad."),
+                made ("Silky One", "Lead", "A lead."),                          made ("Smooth Two", "Lead", "A lead."),
+                made ("Silk Note", "Lead", "A silky, smooth lead."),            made ("Dust Loop", "Drums", "A dusty loop."),
+                made ("Everything", "Texture", "Wide, thick, big, deep and detuned."), made ("Felt Box", "Keys", "Gentle struck tones.") };
+            const auto toyTable = assist::SynonymTable::parse ("mellow = warm, soft\n"
+                                                               "silky = smooth\n"
+                                                               "\"no reverb\" = dry\n"
+                                                               "reverb = hall\n"
+                                                               "\"boom bap\" = dusty\n"
+                                                               "fat = wide, thick, big, deep, detuned\n"
+                                                               "piano = keys\n");
+            assist::ScriptedClient nobody;
+            assist::SoundDesigner d (nobody, toy, {});
+            d.synonyms = &toyTable;
+            const auto order = [&d] (const juce::String& request)
+            {
+                juce::StringArray names;
+                for (const auto& l : d.listed (request)) names.add (l.entry->name);
+                return names;
+            };
+            const auto of = [&d] (const juce::String& request, const juce::String& name)
+            {
+                for (const auto& l : d.listed (request))
+                    if (l.entry->name == name) return std::make_pair (l.words, l.synonyms);
+                return std::make_pair (-1, -1);
+            };
+
+            expect (order ("something mellow")[0] == "Velvet Wash" && of ("something mellow", "Velvet Wash") == std::make_pair (0, 1),
+                    "a sound only a synonym reaches is not offered first (" + order ("something mellow").joinIntoString (", ") + ")");
+            expect (order ("silky")[0] == "Silky One" && order ("silky")[1] == "Smooth Two",
+                    "a word typed does not count for more than the same through a synonym (" + order ("silky").joinIntoString (", ") + ")");
+            expect (of ("silky", "Silk Note") == std::make_pair (2, 0), "a word found as typed counts again through its synonyms");
+            expect (of ("fat", "Everything") == std::make_pair (0, 1), "one word's five synonyms count more than once for one sound");
+            const auto hall = of ("pad with no reverb", "Long Hall"), dry = of ("pad with no reverb", "Dry Pad");
+            expect (hall.first + hall.second < of ("pad with reverb", "Long Hall").first && hall.second == 0 && dry.first + dry.second > hall.first + hall.second,
+                    "\"no reverb\" still favours a sound with a long reverb tail");
+            expect (! assist::SynonymTable::askedWords ("not too bright pad").contains ("bright") && assist::SynonymTable::askedWords ("not too bright pad").contains ("pad"),
+                    "\"not too bright\" still asks for bright");
+            expect (of ("a boom bap beat", "Dust Loop").second > 0 && of ("bap and boom", "Dust Loop").second == 0,
+                    "a quoted phrase is matched as loose words, or not as the phrase");
+            expect (order ("a piano")[0] == "Felt Box" && of ("a piano", "Felt Box") == std::make_pair (0, 6),
+                    "a line that names only a category does not count as the category typed");
+            d.synonyms = nullptr;
+            expect (of ("something mellow", "Velvet Wash") == std::make_pair (0, 0), "with no synonym table a synonym still counts");
+        }
+
         assist::ScriptedClient script;
         script.replies = {
             // the model's first try: one value out of range, a setting and a choice that do not exist, a route into a
@@ -9781,10 +9956,20 @@ int assistCheck (const juce::StringArray& args)
 
         // the options are the script's own, so the two start the same server
         {
+            // made-up whole paths with no space in them (the command line below is split at spaces);
+            // on Windows a path needs a drive letter to be whole, or JUCE's File fails a check
+            const auto somewhere = [] (const juce::String& rest)
+            {
+               #if JUCE_WINDOWS
+                return juce::File ("C:\\somewhere\\" + rest.replaceCharacter ('/', '\\'));
+               #else
+                return juce::File ("/somewhere/" + rest);
+               #endif
+            };
             assist::ModelServer::Config config;
-            config.program = juce::File ("/somewhere/llama-server");
-            config.model = juce::File ("/somewhere/model.gguf");
-            config.pidFile = juce::File ("/somewhere/run/cnoidal-ai-server.pid");
+            config.program = somewhere ("llama-server");
+            config.model = somewhere ("model.gguf");
+            config.pidFile = somewhere ("run/cnoidal-ai-server.pid");
             const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
             const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
                                             .replace ("\\\n", " ").replace ("\"$MODEL\"", config.model.getFullPathName())
@@ -10747,6 +10932,21 @@ double spectrumDistance (const Heard24& x, const Heard24& y)
     return std::sqrt (sum / Heard24::kBands);
 }
 
+// A pair sounds alike when its spectra differ by under kSoundAlikeDb (the root mean square of the
+// 24 bands' differences, in dB) and it also speaks, rings, sits in brightness and moves alike
+// (movesApart). The closest pair of the first 158 sounds, each designed on its own, is 3.8 dB apart.
+constexpr double kSoundAlikeDb = 2.5;
+
+// How far apart two sounds are by ear, as `similar` judges a pair: their spectra's distance in dB,
+// or 1e9 when they do not also speak, ring, sit in brightness and move alike.
+double apartByEar (const Heard24& x, const Heard24& y)
+{
+    const bool behaveAlike = std::abs (std::log2 ((x.speak + 0.005) / (y.speak + 0.005))) < 1.0 && std::abs (std::log2 ((x.tail + 0.05) / (y.tail + 0.05))) < 1.0
+                          && std::abs (std::log2 ((x.centre + 50.0) / (y.centre + 50.0))) < 0.25 && std::abs (x.clarity - y.clarity) < 0.2
+                          && movesApart (x, y).isEmpty();
+    return behaveAlike ? spectrumDistance (x, y) : 1.0e9;
+}
+
 // How far two sounds' settings are, as an average fraction of each control's range; 1 when they
 // differ in their sources, routes, shapes or effect order (not built from the same parts).
 double settingsDistance (const BankSound& x, const BankSound& y)
@@ -10803,16 +11003,13 @@ Novelty noveltyOf (size_t i, const std::vector<BankSound>& sounds, const std::ve
 
 int similar (const juce::StringArray& args)
 {
-    // A pair sounds alike when its spectra differ by under kSoundAlikeDb (the root mean square of
-    // the 24 bands' differences, in dB) and it also speaks, rings, sits in brightness and moves
-    // alike (movesApart). The closest pair of the first 158 sounds, each designed on its own, is
-    // 3.8 dB apart.
+    // For sounding alike see kSoundAlikeDb and apartByEar.
     // A pair is built alike when it has the same sources, routes, shapes and effect order and its
     // settings differ by under kBuiltAlike of their ranges on average (three controls moved by 40 %
     // of their range come to about 0.35 %): a copy with a few knobs turned.
     // A sound made after docs/presets-500-plan.md (not in Tests/reference/pre-plan-sounds.txt) is
     // held to the plan's stricter gate against the sounds that predate it as well (noveltyOf).
-    constexpr double kSoundAlikeDb = 2.5, kBuiltAlike = 0.004;
+    constexpr double kBuiltAlike = 0.004;
     const int show = option (args, "--show", "12").getIntValue();
     const juce::File cacheFile = args.contains ("--cache") ? juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--cache")) : juce::File();
     const int jobs = juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue());
@@ -10823,20 +11020,13 @@ int similar (const juce::StringArray& args)
     const auto heard = hearAll (sounds, cacheFile, jobs, &heardNow);
 
     // ---- every pair
-    const auto behavesAlike = [&] (size_t a, size_t b)
-    {
-        const auto& x = heard[a]; const auto& y = heard[b];
-        return std::abs (std::log2 ((x.speak + 0.005) / (y.speak + 0.005))) < 1.0 && std::abs (std::log2 ((x.tail + 0.05) / (y.tail + 0.05))) < 1.0
-            && std::abs (std::log2 ((x.centre + 50.0) / (y.centre + 50.0))) < 0.25 && std::abs (x.clarity - y.clarity) < 0.2
-            && movesApart (x, y).isEmpty();
-    };
 
     struct Pair { double sound, built; size_t a, b; };
     std::vector<Pair> pairs;
     pairs.reserve (sounds.size() * sounds.size() / 2);
     for (size_t a = 0; a < sounds.size(); ++a)
         for (size_t b = a + 1; b < sounds.size(); ++b)
-            pairs.push_back ({ behavesAlike (a, b) ? spectrumDistance (heard[a], heard[b]) : 1.0e9, settingsDistance (sounds[a], sounds[b]), a, b });
+            pairs.push_back ({ apartByEar (heard[a], heard[b]), settingsDistance (sounds[a], sounds[b]), a, b });
 
     const auto name = [&] (size_t i) { return sounds[i].info.category + " / " + sounds[i].info.name; };
     int problems = 0;
@@ -11810,26 +12000,6 @@ namespace bench
         return n % 2 == 1 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
     }
 
-    // The sentence of a sound's notes that says what it is. The rest of the notes says how to play
-    // it and what its macros do ("M1 opens the filter"), which nobody would type as a request, and
-    // so does an opening such as "Hold a chord:", which is taken off.
-    juce::String firstSentence (const juce::String& notes)
-    {
-        juce::String text = notes.trim();
-        for (int i = 0; i < text.length(); ++i)
-            if ((text[i] == '.' || text[i] == '!' || text[i] == '?') && (i + 1 == text.length() || text[i + 1] == ' '))
-            {
-                text = text.substring (0, i + 1);
-                break;
-            }
-        const int colon = text.indexOf (": ");
-        if (colon > 0 && colon < 30 && (text.startsWith ("Hold ") || text.startsWith ("Hit ") || text.startsWith ("Play ")))
-        {
-            text = text.substring (colon + 2).trim();
-            text = text.substring (0, 1).toUpperCase() + text.substring (1);
-        }
-        return text;
-    }
 
     // ---- how a sound measures ---------------------------------------------------------------
     // One probe for every sound, whatever its category, so that any two can be compared: C3 held
@@ -12452,7 +12622,8 @@ namespace bench
     {
         const juce::var run = readRun (folder);
         juce::String text = folder.getFileName() + ": " + run["model"].toString() + ", commit " + run["commit"].toString()
-                          + ", bank of " + run["bankSize"].toString() + " sounds (" + run["bank"].toString() + "), reference " + run["reference"].toString();
+                          + ", bank of " + run["bankSize"].toString() + " sounds (" + run["bank"].toString() + "), reference " + run["reference"].toString()
+                          + ", synonyms " + (run.hasProperty ("synonyms") ? run["synonyms"].toString() : juce::String ("none"));
         if ((bool) run["all"]) text << ", the whole bank";
         text << ", expectations scored by version " << scorerOf (run) << (run.hasProperty ("rescoredFrom") ? " (rescored)" : "");
         return text;
@@ -12613,6 +12784,7 @@ namespace bench
         put (meta, "bank", bank.hash);
         put (meta, "bankSize", (int) bank.sounds.size());
         put (meta, "reference", hashOf (assist::referenceText()));
+        put (meta, "synonyms", hashOf (assist::SynonymTable::factoryText()));
         put (meta, "scorer", expectationScorer);
         put (meta, "all", all);
         put (meta, "limit", limit);
@@ -13598,6 +13770,460 @@ namespace bench
         scratch.deleteRecursively();
     }
 
+    // ---- retrieval: the shortlist alone, with no model ------------------------------------------
+    // ASK starts every new sound from a factory sound on the shortlist (SoundDesigner::shortlist),
+    // and that start does most of the work (docs/ask-plan.md). This scores the shortlist alone, in
+    // minutes: for each round-trip request, with its sound left out, where that sound ranks by
+    // nearness to each listed sound, which is what a run's startRank is for the one sound the
+    // model picks.
+
+    // Ranks gathered over many requests: their median, and the share at 5 or better.
+    struct Ranks
+    {
+        std::vector<double> v;
+        void add (int rank)                 { v.push_back ((double) rank); }
+        double top5() const
+        {
+            int n = 0;
+            for (double r : v) n += r <= 5.0 ? 1 : 0;
+            return v.empty() ? 0.0 : 100.0 * n / (double) v.size();
+        }
+        juce::var toVar() const
+        {
+            juce::var o = newObject();
+            put (o, "median", median (v));
+            put (o, "top5", top5());
+            put (o, "count", (int) v.size());
+            return o;
+        }
+    };
+
+    juce::String number (double x)          { return std::abs (x - std::round (x)) < 1.0e-9 ? juce::String (juce::roundToInt (x)) : juce::String (x, 1); }
+
+    juce::String ranksText (const juce::var& r)
+    {
+        return r.isObject() && (int) r["count"] > 0 ? "median " + number ((double) r["median"]) + ", " + juce::String (juce::roundToInt ((double) r["top5"])) + "% at 5 or better"
+                                                   : juce::String ("-");
+    }
+
+    // Sounds too like a request's own for leaving that one out to mean much: those whose names
+    // share a stem (the same first word in the same category, as Choir Aah and Choir Ooh, or one
+    // name the whole start of the other, as Zap and Zap Bass), and with `alikeDb` above 0 those
+    // `CnoidalTool similar` hears as alike within that many dB.
+    using Siblings = std::map<juce::String, juce::StringArray>;
+
+    Siblings nameSiblings (const std::vector<assist::CatalogEntry>& catalog)
+    {
+        Siblings out;
+        for (const auto& a : catalog)
+            for (const auto& b : catalog)
+            {
+                if (a.name == b.name) continue;
+                const juce::String x = a.name.toLowerCase(), y = b.name.toLowerCase();
+                const bool stem = x.upToFirstOccurrenceOf (" ", false, false) == y.upToFirstOccurrenceOf (" ", false, false) && a.category == b.category;
+                if (stem || x.startsWith (y + " ") || y.startsWith (x + " "))
+                    out[a.name].addIfNotAlreadyThere (b.name);
+            }
+        return out;
+    }
+
+    // Adds the pairs `similar` hears as alike within `alikeDb`; returns how many pairs that was.
+    int addAlikeByEar (Siblings& siblings, CnoidalProcessor& proc, double alikeDb, int jobs, const juce::File& cache)
+    {
+        const auto sounds = bankSounds (proc);
+        const auto heard = hearAll (sounds, cache, jobs);
+        int pairs = 0;
+        for (size_t a = 0; a < sounds.size(); ++a)
+            for (size_t b = a + 1; b < sounds.size(); ++b)
+                if (apartByEar (heard[a], heard[b]) < alikeDb)
+                {
+                    siblings[sounds[a].info.name].addIfNotAlreadyThere (sounds[b].info.name);
+                    siblings[sounds[b].info.name].addIfNotAlreadyThere (sounds[a].info.name);
+                    ++pairs;
+                }
+        return pairs;
+    }
+
+    // One pass of the round trip: the shortlist for every request with its sound left out, and with
+    // `siblings` the sounds too like it as well. Each request's own figures go to `out`; returns
+    // the pass's summary. Everything in it is decided by its inputs: the chance figures draw from a
+    // generator with a fixed seed.
+    juce::var retrievalPass (const std::vector<assist::CatalogEntry>& catalog, const Bank& bank, const std::vector<Line>& lines,
+                             const Siblings* siblings, const assist::SynonymTable* synonyms, std::vector<juce::var>& out)
+    {
+        assist::ScriptedClient nobody;
+        assist::SoundDesigner designer (nobody, catalog, {});
+        designer.synonyms = synonyms;
+        std::map<juce::String, int> inBank;
+        for (size_t i = 0; i < bank.sounds.size(); ++i) inBank[bank.sounds[i].name] = (int) i;
+
+        // where each target ranks by nearness to every sound of the bank (a startRank for each)
+        std::map<int, std::vector<int>> startRanks;
+        const auto ranksFor = [&] (int target) -> const std::vector<int>&
+        {
+            auto& r = startRanks[target];
+            if (r.empty())
+                for (const auto& s : bank.sounds) r.push_back (bank.rank (s.values, target));
+            return r;
+        };
+
+        const std::vector<int> ks { 5, 10, 15, 30 }, chanceKs { 1, 5, 30 };
+        Ranks top1, ceiling, best[4], chance[3];
+        int sameAny = 0, fell = 0, counted = 0;
+        double sameShare = 0.0, leftOut = 0.0;
+        juce::Random random (20261231);
+        for (const auto& line : lines)
+        {
+            const auto found = inBank.find (line.preset);
+            if (found == inBank.end()) continue;
+            const int target = found->second;
+            const juce::String category = bank.sounds[(size_t) target].category;
+            designer.leaveOut.clear();
+            designer.leaveOut.add (line.preset);
+            if (siblings != nullptr)
+                if (const auto it = siblings->find (line.preset); it != siblings->end()) designer.leaveOut.addArray (it->second);
+            const auto& ranks = ranksFor (target);
+
+            const auto list = designer.listed (line.request);
+            std::vector<int> listRanks;
+            juce::Array<juce::var> listed;
+            int matched = 0, same5 = 0;
+            for (size_t i = 0; i < list.size(); ++i)
+            {
+                const auto& l = list[i];
+                const auto at = inBank.find (l.entry->name);
+                const int rank = at != inBank.end() ? ranks[(size_t) at->second] : (int) bank.sounds.size();
+                listRanks.push_back (rank);
+                matched += l.words + l.synonyms > 0 ? 1 : 0;
+                same5 += i < 5 && l.entry->category == category ? 1 : 0;
+                juce::var e = newObject();
+                put (e, "name", l.entry->name);
+                put (e, "category", l.entry->category);
+                put (e, "words", l.words);
+                put (e, "synonyms", l.synonyms);
+                put (e, "startRank", rank);
+                listed.add (e);
+            }
+            const auto bestOfFirst = [&listRanks] (int k)
+            {
+                int b = std::numeric_limits<int>::max();
+                for (size_t i = 0; i < listRanks.size() && (int) i < k; ++i) b = juce::jmin (b, listRanks[i]);
+                return b;
+            };
+
+            // for comparison: the best any sound that could be listed would give, and sounds at random
+            std::vector<int> open;
+            for (const auto& e : catalog)
+                if (! designer.leaveOut.contains (e.name))
+                    if (const auto at = inBank.find (e.name); at != inBank.end()) open.push_back (ranks[(size_t) at->second]);
+            int bestOpen = std::numeric_limits<int>::max();
+            for (int r : open) bestOpen = juce::jmin (bestOpen, r);
+            for (size_t c = 0; c < chanceKs.size() && ! open.empty(); ++c)
+                for (int draw = 0; draw < 100; ++draw)
+                {
+                    std::vector<int> pool = open;
+                    int b = std::numeric_limits<int>::max();
+                    for (int j = 0; j < chanceKs[c] && j < (int) pool.size(); ++j)
+                    {
+                        std::swap (pool[(size_t) j], pool[(size_t) (j + random.nextInt ((int) pool.size() - j))]);
+                        b = juce::jmin (b, pool[(size_t) j]);
+                    }
+                    chance[c].add (b);
+                }
+
+            ++counted;
+            if (! listRanks.empty()) top1.add (listRanks.front());
+            for (size_t k = 0; k < ks.size(); ++k) best[k].add (bestOfFirst (ks[k]));
+            if (! open.empty()) ceiling.add (bestOpen);
+            sameAny += same5 > 0 ? 1 : 0;
+            sameShare += same5 / (double) juce::jmin (5, juce::jmax (1, (int) list.size()));
+            fell += matched < 5 ? 1 : 0;
+            leftOut += (double) designer.leaveOut.size();
+
+            juce::var r = newObject();
+            put (r, "pass", siblings != nullptr ? "near" : "plain");
+            put (r, "line", line.number);
+            put (r, "request", line.request);
+            put (r, "preset", line.preset);
+            put (r, "presetCategory", category);
+            put (r, "leftOut", designer.leaveOut.joinIntoString (", "));
+            put (r, "matched", matched);
+            put (r, "fellToFiller", matched < 5);
+            put (r, "top1", listRanks.empty() ? (int) bank.sounds.size() : listRanks.front());
+            for (int k : ks) put (r, "best" + juce::String (k), bestOfFirst (k));
+            put (r, "sameCategory5", same5);
+            put (r, "ceiling", bestOpen);
+            put (r, "listed", listed);
+            out.push_back (r);
+        }
+
+        juce::var s = newObject();
+        put (s, "requests", counted);
+        put (s, "leftOutMean", counted > 0 ? leftOut / counted : 0.0);
+        put (s, "top1", top1.toVar());
+        for (size_t k = 0; k < ks.size(); ++k) put (s, "best" + juce::String (ks[k]), best[k].toVar());
+        put (s, "sameCategoryAny5", counted > 0 ? 100.0 * sameAny / counted : 0.0);
+        put (s, "sameCategoryShare5", counted > 0 ? 100.0 * sameShare / counted : 0.0);
+        put (s, "fellToFiller", counted > 0 ? 100.0 * fell / counted : 0.0);
+        put (s, "ceiling", ceiling.toVar());
+        for (size_t c = 0; c < chanceKs.size(); ++c) put (s, "chance" + juce::String (chanceKs[c]), chance[c].toVar());
+        return s;
+    }
+
+    // The two passes side by side.
+    juce::String retrievalTable (const juce::var& plain, const juce::var& near)
+    {
+        juce::String text;
+        const auto row = [&text] (const juce::String& what, const juce::String& a, const juce::String& b)
+        {
+            text << "  " << what.paddedRight (' ', 46) << a.paddedRight (' ', 32) << b << "\n";
+        };
+        const auto percent = [] (const juce::var& v) { return juce::String (juce::roundToInt ((double) v)) + "%"; };
+        row ("", "its sound left out", near.isObject() ? "near-duplicates left out too" : "");
+        const auto both = [&] (const juce::String& what, const juce::String& key, bool asPercent)
+        {
+            const auto cell = [&] (const juce::var& pass) { return ! pass.isObject() ? juce::String() : (asPercent ? percent (pass[juce::Identifier (key)]) : ranksText (pass[juce::Identifier (key)])); };
+            row (what, cell (plain), cell (near));
+        };
+        row ("Requests", plain["requests"].toString(), near.isObject() ? near["requests"].toString() : juce::String());
+        row ("Sounds left out per request", number ((double) plain["leftOutMean"]), near.isObject() ? number ((double) near["leftOutMean"]) : juce::String());
+        both ("Start rank of the first listed sound", "top1", false);
+        both ("Best start rank within the first 5", "best5", false);
+        both ("Best start rank within the first 10", "best10", false);
+        both ("Best start rank within the first 15", "best15", false);
+        both ("Best start rank within the first 30", "best30", false);
+        both ("Same category among the first 5: any", "sameCategoryAny5", true);
+        both ("Same category among the first 5: share", "sameCategoryShare5", true);
+        both ("Fell to filler (under 5 sounds matched)", "fellToFiller", true);
+        text << "  For comparison:\n";
+        both ("Best of every sound it could list", "ceiling", false);
+        both ("Chance: one sound at random", "chance1", false);
+        both ("Chance: best of 5 at random", "chance5", false);
+        both ("Chance: best of 30 at random", "chance30", false);
+        return text;
+    }
+
+    // The requests of a held-out style file that start a new sound (a change keeps its sound, and
+    // so has no shortlist): which ones the words find nothing for, the first 5 sounds offered for
+    // each, and where the line has expectations, how many of those 5 already meet them as they
+    // are. Appends the first 5 to `firstFive`; returns the file's summary.
+    juce::var requestsPass (const std::vector<assist::CatalogEntry>& catalog, const assist::SynonymTable* synonyms, Host& host, const juce::File& file,
+                            std::map<juce::String, assist::Heard>& heard, juce::String& firstFive, std::vector<juce::var>& out)
+    {
+        assist::ScriptedClient nobody;
+        assist::SoundDesigner designer (nobody, catalog, {});
+        designer.synonyms = synonyms;
+        int requests = 0, fell = 0, withExpect = 0, soundsMeeting = 0, soundsScored = 0, linesWithOne = 0;
+        juce::StringArray fellList;
+        firstFive << "# " << file.getFileName() << "\n";
+        for (const auto& line : heldOutLines (file))
+        {
+            if (line.follow) continue;
+            ++requests;
+            const auto list = designer.listed (line.request);
+            int matched = 0;
+            for (const auto& l : list) matched += l.words + l.synonyms > 0 ? 1 : 0;
+            if (matched < 5) { ++fell; fellList.add (line.request); }
+            firstFive << "\n" << line.request << (line.expect.isNotEmpty() ? "   | " + line.expect : juce::String()) << (matched < 5 ? "   (fell to filler)" : juce::String()) << "\n";
+
+            juce::Array<juce::var> five;
+            int meeting = 0;
+            for (size_t i = 0; i < list.size() && i < 5; ++i)
+            {
+                const auto& e = *list[i].entry;
+                juce::String verdict;
+                if (line.expect.isNotEmpty())
+                {
+                    auto it = heard.find (e.name);
+                    if (it == heard.end())
+                    {
+                        assist::Sound sound = e.sound;
+                        it = heard.emplace (e.name, hear (host, sound)).first;
+                    }
+                    int met = 0;
+                    const auto scored = scoreExpectations (line.expect, {}, it->second, e.sound);
+                    const juce::String said = expectationsText (scored, met);
+                    const bool all = met == (int) scored.size();
+                    meeting += all ? 1 : 0;
+                    ++soundsScored;
+                    verdict = "   " + said;
+                }
+                firstFive << "    " << (int) i + 1 << ". " << e.name << " (" << e.category << "), words " << list[i].words << ", synonyms " << list[i].synonyms << verdict << "\n";
+                five.add (e.name);
+            }
+            if (line.expect.isNotEmpty())
+            {
+                ++withExpect;
+                soundsMeeting += meeting;
+                linesWithOne += meeting > 0 ? 1 : 0;
+            }
+            juce::var r = newObject();
+            put (r, "pass", "requests");
+            put (r, "file", file.getFileName());
+            put (r, "line", line.number);
+            put (r, "request", line.request);
+            put (r, "expect", line.expect);
+            put (r, "matched", matched);
+            put (r, "fellToFiller", matched < 5);
+            put (r, "firstFive", five);
+            if (line.expect.isNotEmpty()) put (r, "firstFiveMeeting", meeting);
+            out.push_back (r);
+        }
+        firstFive << "\n";
+
+        juce::var s = newObject();
+        put (s, "file", file.getFileName() + " " + hashOf (file.loadFileAsString()));
+        put (s, "requests", requests);
+        put (s, "fellToFiller", requests > 0 ? 100.0 * fell / requests : 0.0);
+        put (s, "fellToFillerRequests", fellList);
+        put (s, "withExpectations", withExpect);
+        put (s, "firstFiveMeetingAll", soundsScored > 0 ? 100.0 * soundsMeeting / soundsScored : 0.0);
+        put (s, "linesWithOneMeetingAll", withExpect > 0 ? 100.0 * linesWithOne / withExpect : 0.0);
+        return s;
+    }
+
+    // Every value given for an option that may be given more than once.
+    juce::StringArray options (const juce::StringArray& args, const juce::String& name)
+    {
+        juce::StringArray values;
+        for (int i = 0; i + 1 < args.size(); ++i)
+            if (args[i] == name) values.add (args[i + 1]);
+        return values;
+    }
+
+    int retrieval (const juce::StringArray& args)
+    {
+        if (args.size() < 3 || args[2].startsWith ("--"))
+        {
+            std::cout << "usage: CnoidalTool ask-bench retrieval <out folder> [--round-trip <file> | --all] [--requests <file>]... [--limit <n>]\n"
+                         "                                     [--no-synonyms] [--alike-db 2.5] [--cache <file>] [--jobs <n>]\n"
+                         "The shortlist alone, with no model: round trips from Tests/ask-bench/round-trip.txt unless --requests\n"
+                         "is given alone. --alike-db 0 leaves out near-duplicates by name only; --cache is similar's." << std::endl;
+            return 2;
+        }
+        const juce::File folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[2]);
+        if (folder.getChildFile ("results.jsonl").exists())
+        {
+            std::cout << folder.getFullPathName() << " already holds a run. Name a new folder." << std::endl;
+            return 2;
+        }
+        const auto here = [] (const juce::String& path) { return juce::File::getCurrentWorkingDirectory().getChildFile (path); };
+        const bool all = args.contains ("--all");
+        const juce::StringArray requestFiles = options (args, "--requests");
+        const bool roundTrips = all || args.contains ("--round-trip") || requestFiles.isEmpty();
+        const juce::File roundTripFile = here (option (args, "--round-trip", sourceFile ("Tests/ask-bench/round-trip.txt").getFullPathName()));
+        const int limit = option (args, "--limit", "0").getIntValue();
+        const double alikeDb = option (args, "--alike-db", juce::String (kSoundAlikeDb)).getDoubleValue();
+        const juce::File cache = args.contains ("--cache") ? here (option (args, "--cache")) : juce::File();
+        const assist::SynonymTable* synonyms = args.contains ("--no-synonyms") ? nullptr : &assist::SynonymTable::factory();
+        for (const auto& f : requestFiles)
+            if (! here (f).existsAsFile()) { std::cout << "No file " << here (f).getFullPathName() << std::endl; return 2; }
+
+        Host host;
+        const double started = juce::Time::getMillisecondCounterHiRes();
+        const auto seconds = [started] { return juce::String ((juce::Time::getMillisecondCounterHiRes() - started) / 1000.0, 1) + " s"; };
+        std::cout << "Measuring the factory bank ... " << std::flush;
+        const Bank bank = loadBank (host);
+        const auto catalog = factoryCatalog (host.proc);
+        std::cout << bank.sounds.size() << " sounds, " << catalog.size() << " of them ASK can start from (" << seconds() << ")." << std::endl;
+
+        std::vector<Line> lines;
+        if (roundTrips)
+        {
+            lines = all ? wholeBankLines (bank) : roundTripLines (roundTripFile);
+            if (limit > 0) lines = spread (lines, limit);
+            for (const auto& l : lines)
+                if (bank.indexOf (l.preset) < 0)
+                {
+                    std::cout << "The round-trip file names " << l.preset << ", which is not in the bank." << std::endl;
+                    return 2;
+                }
+        }
+
+        Siblings siblings = nameSiblings (catalog);
+        int byName = 0;
+        for (const auto& [name, list] : siblings) byName += list.size();
+        int byEar = 0;
+        if (roundTrips && alikeDb > 0.0)
+        {
+            std::cout << "Hearing the bank as similar does ... " << std::flush;
+            byEar = addAlikeByEar (siblings, host.proc, alikeDb, juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue()), cache);
+            std::cout << byEar << " pairs within " << number (alikeDb) << " dB (" << seconds() << ")." << std::endl;
+        }
+
+        folder.createDirectory();
+        juce::var meta = newObject();
+        put (meta, "date", juce::Time::getCurrentTime().toISO8601 (true));
+        put (meta, "commit", commitHere());
+        put (meta, "bank", bank.hash);
+        put (meta, "bankSize", (int) bank.sounds.size());
+        put (meta, "catalogSize", (int) catalog.size());
+        put (meta, "shortlist", assist::SoundDesigner::kShortlist);
+        put (meta, "search", synonyms != nullptr ? "words+synonyms" : "words");
+        put (meta, "synonyms", synonyms != nullptr ? hashOf (assist::SynonymTable::factoryText()) : juce::String ("none"));
+        put (meta, "embedding", "none");
+        put (meta, "recipe", 0);
+        put (meta, "limit", limit);
+        put (meta, "all", all);
+        put (meta, "roundTripFile", ! roundTrips ? juce::String() : (all ? juce::String ("whole bank") : roundTripFile.getFileName() + " " + hashOf (roundTripFile.loadFileAsString())));
+        juce::StringArray named;
+        for (const auto& f : requestFiles) named.add (here (f).getFileName() + " " + hashOf (here (f).loadFileAsString()));
+        put (meta, "requestFiles", named);
+        put (meta, "alikeDb", alikeDb);
+        put (meta, "siblingsByName", byName / 2);
+        put (meta, "pairsAlikeByEar", byEar);
+
+        std::vector<juce::var> results;
+        juce::String report;
+        report << "Retrieval: " << folder.getFileName() << ", commit " << meta["commit"].toString() << ", bank of " << (int) bank.sounds.size() << " sounds ("
+               << bank.hash << "), " << (int) catalog.size() << " ASK can start from, a shortlist of " << assist::SoundDesigner::kShortlist
+               << " and Init, " << (synonyms != nullptr ? "by words and synonyms (synonyms.txt " + meta["synonyms"].toString() + ")" : juce::String ("by words only (--no-synonyms)"))
+               << ", no search model.\n";
+        if (roundTrips)
+        {
+            const juce::var plain = retrievalPass (catalog, bank, lines, nullptr, synonyms, results);
+            const juce::var near = retrievalPass (catalog, bank, lines, &siblings, synonyms, results);
+            put (meta, "plain", plain);
+            put (meta, "near", near);
+            report << "\nRound trips: " << (all ? juce::String ("the first sentence of every sound's notes (--all)") : roundTripFile.getFileName())
+                   << (limit > 0 ? ", --limit " + juce::String (limit) : juce::String()) << ". A start rank is where the request's own sound ranks"
+                   << " by nearness to a listed sound (as a run's startRank): 1 is nearest.\nNear-duplicates: names that share a stem ("
+                   << byName / 2 << " pairs) and sounds within " << number (alikeDb) << " dB by ear (" << byEar << " pairs).\n\n"
+                   << retrievalTable (plain, near);
+        }
+        juce::String firstFive;
+        std::map<juce::String, assist::Heard> heard;
+        juce::Array<juce::var> requestSummaries;
+        for (const auto& f : requestFiles)
+        {
+            const juce::var s = requestsPass (catalog, synonyms, host, here (f), heard, firstFive, results);
+            requestSummaries.add (s);
+            report << "\n" << here (f).getFileName() << ": " << s["requests"].toString() << " requests start a new sound; "
+                   << juce::roundToInt ((double) s["fellToFiller"]) << "% fell to filler (under 5 sounds matched).";
+            if ((int) s["withExpectations"] > 0)
+                report << " Of the first 5 sounds offered for the " << s["withExpectations"].toString() << " with expectations, "
+                       << juce::roundToInt ((double) s["firstFiveMeetingAll"]) << "% already meet all of them as they are, and "
+                       << juce::roundToInt ((double) s["linesWithOneMeetingAll"]) << "% of those requests have at least one such sound.";
+            report << "\n";
+            if (const auto* list = s["fellToFillerRequests"].getArray(); list != nullptr && ! list->isEmpty())
+            {
+                report << "  Fell to filler:\n";
+                for (const auto& r : *list) report << "    " << r.toString() << "\n";
+            }
+        }
+        put (meta, "requests", requestSummaries);
+        put (meta, "seconds", (juce::Time::getMillisecondCounterHiRes() - started) / 1000.0);
+
+        folder.getChildFile ("run.json").replaceWithText (juce::JSON::toString (meta, false));
+        juce::String jsonl;
+        for (const auto& r : results) jsonl << juce::JSON::toString (r, true) << "\n";
+        folder.getChildFile ("results.jsonl").replaceWithText (jsonl);
+        if (firstFive.isNotEmpty()) folder.getChildFile ("first5.txt").replaceWithText (firstFive);
+        folder.getChildFile ("report.txt").replaceWithText (report);
+        std::cout << "\n" << report << "\nWritten to " << folder.getFullPathName() << " in " << seconds() << "." << std::endl;
+        return 0;
+    }
+
     // ---- check, with no model ----------------------------------------------------------------
     // How many categories the round-trip file's sounds come from.
     size_t perCategoryCount (const std::vector<Line>& lines, const Bank& bank)
@@ -13693,6 +14319,81 @@ namespace bench
                         "the shortlist still offers " + l.preset + " when it is left out");
             }
             std::cout << "Without leaving it out, the shortlist would offer the sound itself for " << offeredItself << " of " << roundTrip.size() << " requests." << std::endl;
+        }
+
+        // the retrieval bench, on a small made-up catalog: the same figures every time, a request's
+        // own sound never listed, its near-duplicates left out in the second pass, and a request
+        // in words no sound uses counted as falling to filler
+        {
+            const std::vector<std::array<const char*, 3>> made {
+                { "Warm Pad", "Pad", "A warm pad that drifts slowly." },   { "Warm Drift", "Pad", "A warm pad, wide and slow." },
+                { "Glass Pad", "Pad", "A bright pad with shimmer." },      { "Silk Pad", "Pad", "A soft warm pad." },
+                { "Sub Bass", "Bass", "A deep sub bass for trap." },        { "Sub Rumble", "Bass", "A deep rumbling sub." },
+                { "Grit Bass", "Bass", "A dirty bass with drive." },        { "Velvet Keys", "Keys", "Soft keys for a ballad." },
+                { "Bell Keys", "Keys", "Bright keys with a bell tone." },   { "Init", "Templates", "Start here." } };
+            std::vector<assist::CatalogEntry> toy;
+            Bank small;
+            for (size_t i = 0; i < made.size(); ++i)
+            {
+                assist::CatalogEntry e;
+                e.name = made[i][0];
+                e.category = made[i][1];
+                e.notes = made[i][2];
+                toy.push_back (e);
+                BankEntry b;
+                b.name = e.name;
+                b.category = e.category;
+                b.notes = e.notes;
+                b.eligible = true;
+                for (size_t k = 0; k < kWeights.size(); ++k) b.values.push_back (std::sin (1.0 + 1.7 * (double) i + 0.9 * (double) k));
+                small.sounds.push_back (b);
+            }
+            small.spread.assign (kWeights.size(), 1.0);
+            small.hash = "toy";
+            std::vector<Line> toyLines;
+            for (const auto& [preset, request] : std::vector<std::pair<const char*, const char*>> {
+                     { "Warm Pad", "a warm pad that drifts" }, { "Sub Bass", "deep sub for trap" }, { "Bell Keys", "zzz qqq" } })
+            {
+                Line l;
+                l.kind = "rt";
+                l.number = (int) toyLines.size() + 1;
+                l.preset = preset;
+                l.request = request;
+                toyLines.push_back (l);
+            }
+            const Siblings near = nameSiblings (toy);
+            const auto toyTable = assist::SynonymTable::parse ("sub = bass\n");
+            const auto both = [&] (std::vector<juce::var>& lines)
+            {
+                juce::String text = juce::JSON::toString (retrievalPass (toy, small, toyLines, nullptr, &toyTable, lines), true)
+                                  + juce::JSON::toString (retrievalPass (toy, small, toyLines, &near, &toyTable, lines), true);
+                for (const auto& r : lines) text << juce::JSON::toString (r, true);
+                return text;
+            };
+            std::vector<juce::var> once, twice;
+            expect (both (once) == both (twice), "the retrieval bench gives other figures the second time on the same catalog");
+            expect (near.count ("Warm Pad") == 1 && near.at ("Warm Pad").contains ("Warm Drift") && near.count ("Bell Keys") == 0
+                        && near.count ("Sub Bass") == 1 && near.at ("Sub Bass").contains ("Sub Rumble"),
+                    "near-duplicates by name are not the sounds that share a first word and a category");
+            bool ownListed = false, siblingListed = false;
+            juce::String firstFor[2];
+            for (const auto& r : once)
+            {
+                const bool second = r["pass"].toString() == "near";
+                for (const auto& e : *r["listed"].getArray())
+                {
+                    ownListed = ownListed || e["name"] == r["preset"];
+                    if (second && near.count (r["preset"].toString()) == 1)
+                        siblingListed = siblingListed || near.at (r["preset"].toString()).contains (e["name"].toString());
+                }
+                if ((int) r["line"] == 2) firstFor[second ? 1 : 0] = (*r["listed"].getArray())[0]["name"].toString();
+                if ((int) r["line"] == 3)
+                    expect ((bool) r["fellToFiller"] && (int) r["matched"] == 0, "a request in no word of the catalog does not count as falling to filler");
+            }
+            expect (! ownListed, "the retrieval bench lists a request's own sound");
+            expect (! siblingListed, "the retrieval bench's second pass lists a near-duplicate of the request's sound");
+            expect (firstFor[0] == "Sub Rumble" && firstFor[1] == "Grit Bass",
+                    "\"deep sub for trap\" is not offered Sub Rumble first, then with it left out Grit Bass (" + firstFor[0] + ", " + firstFor[1] + ")");
         }
 
         // ranking: a sound played again ranks itself first; Init seldom comes near any of them
@@ -13953,12 +14654,68 @@ namespace bench
         if (what == "check")  return check (args);
         if (what == "pick")   return pick (args);
         if (what == "rescore") return rescore (args);
-        std::cout << "usage: CnoidalTool ask-bench run|report|rescore|listen|tally|check|pick ..." << std::endl;
+        if (what == "retrieval") return retrieval (args);
+        std::cout << "usage: CnoidalTool ask-bench run|report|rescore|listen|tally|check|pick|retrieval ..." << std::endl;
         return 2;
     }
 }
 
 int askBench (const juce::StringArray& args)       { return bench::command (args); }
+
+// CnoidalTool vocab [--check <synonyms file>]
+int vocab (const juce::StringArray& args)
+{
+    Host host;
+    const auto catalog = factoryCatalog (host.proc);
+    const Vocabulary v = vocabularyOf (catalog);
+
+    if (args.contains ("--check"))
+    {
+        const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (option (args, "--check"));
+        if (! file.existsAsFile()) { std::cout << "No file " << file.getFullPathName() << std::endl; return 2; }
+        assist::SynonymTable table;
+        const auto problems = synonymProblems (file.loadFileAsString(), v, &table);
+        int said = 0, means = 0;
+        for (const auto& g : table.groups()) { said += (int) g.said.size(); means += g.means.size(); }
+        for (const auto& p : problems) std::cout << "FAIL " << p << std::endl;
+        std::cout << file.getFileName() << ": " << table.groups().size() << " lines, " << said << " things people say, " << means
+                  << " of the bank's words on the right; " << problems.size() << " problem(s)." << std::endl;
+        return problems.isEmpty() ? 0 : 1;
+    }
+
+    const auto byUse = [] (const std::map<juce::String, int>& counts, int least)
+    {
+        std::vector<std::pair<juce::String, int>> list;
+        for (const auto& [w, n] : counts)
+            if (n >= least) list.emplace_back (w, n);
+        std::stable_sort (list.begin(), list.end(), [] (const auto& a, const auto& b) { return a.second > b.second; });
+        return list;
+    };
+    const auto columns = [] (const std::vector<std::pair<juce::String, int>>& list)
+    {
+        juce::String line;
+        for (size_t i = 0; i < list.size(); ++i)
+        {
+            line << (list[i].first + " " + juce::String (list[i].second)).paddedRight (' ', 22);
+            if (i % 5 == 4 || i + 1 == list.size()) { std::cout << "  " << line.trimEnd() << std::endl; line.clear(); }
+        }
+    };
+    std::cout << v.sounds << " factory sounds ASK can start from (the step-sequencer sounds left out). How many use each word:" << std::endl;
+    std::cout << std::endl << "Categories" << std::endl;
+    columns (byUse (v.categories, 1));
+    for (const auto& g : bank::tagGroups())
+    {
+        std::vector<std::pair<juce::String, int>> list;
+        for (const auto& t : g.tags) list.emplace_back (t, v.tags.count (t) == 1 ? v.tags.at (t) : 0);
+        std::cout << std::endl << "Tags: " << g.name << std::endl;
+        columns (list);
+    }
+    const auto words = byUse (v.words, Vocabulary::kMinUses);
+    std::cout << std::endl << "Words of the descriptions (the first sentence of the notes) that at least " << Vocabulary::kMinUses
+              << " sounds use: " << words.size() << std::endl;
+    columns (words);
+    return 0;
+}
 
 // ---------------------------------------------------------------------------------------------
 // tool-check: this program's own workings, where the tests and the bank's reference files rest on
@@ -14233,6 +14990,7 @@ static int run (const juce::StringArray& args)
     if (command == "ask-batch")    return askBatch (args);
     if (command == "ask-score")    return askScore (args);
     if (command == "shortlist")    return shortlistFor (args);
+    if (command == "vocab")        return vocab (args);
     if (command == "coverage")     return coverage (args);
     if (command == "similar")      return similar (args);
     if (command == "novelty")      return novelty (args);
@@ -14258,15 +15016,34 @@ static int run (const juce::StringArray& args)
 // nothing turned red. So the lines are counted, and one is enough for main() to end with status 1.
 // Each still goes to the error output, where scripts/sanitize.sh counts it too (on Windows it
 // used to go to the debugger alone).
+//
+// One check is left out, on Linux alone. The window that is not there (NoWindow) has no X window
+// behind it, and each time a scripted mouse move changes the pointer over the editor, JUCE first
+// checks that the window it shows the pointer in is a real one (XWindowSystem::showCursor, at
+// this line in JUCE 8.0.18). Nothing is wrong with the editor, and letXComplaintsGo() lets X's
+// answer go, so the check is noted once and not counted. If a JUCE update moves the line, `ui`
+// fails on Linux again with these lines, and the number here must follow it.
 struct FailedJuceChecks final : juce::Logger
 {
     void logMessage (const juce::String& message) override
     {
         if (message.startsWith ("JUCE Assertion failure"))
+        {
+           #if JUCE_LINUX
+            if (message.trimEnd().endsWith ("juce_XWindowSystem_linux.cpp:2484"))
+            {
+                if (! pointerNoted.exchange (true))
+                    std::cerr << "(JUCE checks that the mouse pointer goes to a real X window, which the window that is not there"
+                                 " has none of: not counted, and not written again)" << std::endl;
+                return;
+            }
+           #endif
             ++count;
+        }
         std::cerr << message << std::endl;
     }
     std::atomic<int> count { 0 };
+    std::atomic<bool> pointerNoted { false };
 };
 
 int main (int argc, char* argv[])

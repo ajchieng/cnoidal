@@ -448,3 +448,259 @@ Runs and report in `reports/ask-bench-runs/2026-12-31-*`.
 
 Next, if wanted: run the bench again on today's `main` with this branch merged, since the bank
 changed underneath both runs, and listen to the change requests.
+
+## Search: synonyms and embeddings
+
+The plan is `reports/ASK synonyms and embeddings plan.md` (outside git). In order, it adds a
+retrieval-only bench, a reviewed synonym table scored at half weight, and a small local embedding
+model fused with the word ranking. ASK keeps working by words without the embedding model. Built
+so far: Part 0 (the bench and its baseline) and Part 1 (the synonym table in the shortlist). The
+full bench pair for Part 1 is still to run, and nothing of Part 2 is built.
+
+### The retrieval bench (Part 0, 31 December 2026)
+
+`CnoidalTool ask-bench retrieval <out folder>` scores the shortlist alone, with no model. It
+measures the bank the way `ask-bench run` does and uses the same `bank.rank`. So a *start rank* here
+means what `startRank` means in a run: where the request's own sound comes when the whole bank is
+ranked by nearness to a listed sound (1 is nearest). A listed sound counts itself as nearer, so 2 is
+the best any other sound can give.
+
+- **Round trips:** `round-trip.txt` by default, `--all` for the first sentence of every sound's
+  notes, and `--limit 60` for the subset the full bench runs. Each request is taken twice: first
+  with its own sound left out, then with its near-duplicates left out as well. The bench reports:
+  - the start rank of the first listed sound;
+  - the best start rank within the first 5, 10, 15 and 30 (the most a perfect pick from that much
+    of the list could reach);
+  - how often the first 5 include the target's category;
+  - how often the words *fell to filler* (fewer than 5 sounds scored above 0).
+
+  For comparison, it also gives the best that any sound it could list would give, and sounds
+  picked at random from a fixed seed.
+- **Near-duplicates.** A sound's near-duplicates are:
+  - sounds whose names share a stem: the same first word in the same category, as Choir Aah and
+    Choir Ooh, or one name the start of the other, as Zap and Zap Bass (46 pairs);
+  - sounds that `CnoidalTool similar` hears as alike within 2.5 dB (`--alike-db`).
+
+  The 2.5 dB band catches no pair today. `presets-similar` fails the bank on any pair under
+  2.5 dB, and the closest pair is 2.84 dB apart. Wider bands would catch 3 pairs under 3 dB, 26
+  under 4 dB and 65 under 5 dB.
+- **Request files** (`--requests`, which can be given more than once). For the requests that start
+  a new sound, the bench reports:
+  - how many fell to filler;
+  - the first 5 sounds offered for each (`first5.txt`);
+  - where a line has expectations, how many of those 5 already meet all of them as they are.
+    `scoreExpectations` judges each factory sound, played the way ASK plays one.
+- **What each run writes:**
+  - `run.json`: the bank hash, the shortlist length and the search used (today "words", with no
+    synonyms file, no embedding model and recipe 0);
+  - `results.jsonl`: every request, with every listed sound, its score and its start rank;
+  - `report.txt`;
+  - `first5.txt`, for request files.
+- **`CnoidalTool shortlist "<request>" --why`** prints each listed sound's score and where each
+  word was found, for example "sub: name +4, category +3, tags +2, notes +1". Synonyms and
+  embedding ranks join it when they are built.
+- **`ask-bench check`** runs the retrieval twice on a made-up catalog of ten sounds. It holds the
+  bench to giving the same figures both times, to never listing a request's own sound, to leaving
+  out its near-duplicates in the second pass, and to counting a request whose words no sound uses
+  as filler.
+- **Options still to come.** `--embed <port>` and `--recipe <n>`, which are in the plan's list of
+  options, arrive with Part 2. `--no-synonyms` came with Part 1.
+
+**Time.** On this Mac, with a 27B bench running beside it, round trips take about 3 minutes. Most
+of that is measuring the bank's 510 sounds. The two tune files take about 8 minutes, because each
+offered sound is played so its expectations can be scored.
+
+### Baseline: words only (`main` bef0f42, bank d08cb5151885)
+
+**Round trips.** `round-trip.txt` has 186 requests for 62 sounds. ASK can start from 476 of the
+bank's 510 sounds (the other 34 use the step sequencers).
+
+| | Its sound left out | Near-duplicates left out too |
+| --- | --- | --- |
+| Start rank of the first listed sound | median 86.5, 5% at 5 or better | 86.5, 5% |
+| Best start rank within the first 5 | 29.5, 15% | 30, 16% |
+| Best within the first 10 | 12, 25% | 13, 25% |
+| Best within the first 15 | 9, 33% | 9, 34% |
+| Best within the first 30 | 6, 48% | 6, 48% |
+| First 5 include its category | 69% (48% of the 5 sounds) | 68% (47%) |
+| Fell to filler | 3% | 3% |
+| *For comparison:* best of every sound it could list | 3, 89% | 3, 89% |
+| *Chance:* one sound at random | 246, 1% | 246, 1% |
+| *Chance:* best of 5 at random | 77, 4% | 76, 4% |
+| *Chance:* best of 30 at random | 16, 19% | 16, 20% |
+
+**Other samples** (its sound left out; the near-duplicate pass differs by at most one rank):
+
+| | First listed | Best of 5 | Best of 15 | Best of 30 |
+| --- | --- | --- | --- | --- |
+| `--limit 60` (60 requests) | 83, 0% | 29, 10% | 12.5, 23% | 6, 40% |
+| `--all` (471 requests) | 74, 8% | 19, 26% | 7, 44% | 4, 58% |
+
+**Tune files:**
+- `round2-tune-a.txt`: 32 requests start a new sound. 2 fell to filler ("coin pickup sound for a
+  game", "something that sounds like 2am"). For the 27 with expectations, 77% of the first 5
+  sounds already meet all of them as they are.
+- `round2-tune-b.txt`: 33 requests start a new sound. 1 fell to filler ("a sound for a car
+  commercial, sleek"). The figure is 84%.
+
+The same runs on `8657d29`'s bank, before 13 sounds changed in `claude/fx-presets`, come within
+half a rank of these. All the runs are in `reports/ask-bench-runs/2026-12-31-retrieval-words*`
+(outside git).
+
+What the baseline says:
+
+1. **The list holds good starts, but its order does not put them first.**
+   - The best of the 30 has a median start rank of 6 (48% at 5 or better). That is near the best
+     of the whole catalog (3, 89%).
+   - The first listed sound has a median of 86.5, worse than the best of 5 sounds picked at random
+     (77).
+   - On the full bench (`--limit 60`, on an earlier bank), the sound the model picked had a median
+     start rank of 56. It was among the five nearest 14% of the time. Here, on the same 60
+     requests, the first listed sound comes at 83 (0%) and the best of the first 5 at 29 (10%). So
+     the model picks better than the order alone would, but far from the best the list holds.
+2. **Ties decide the order.** Word scores are small whole numbers, so many sounds share one. First
+   place is a tie in 58 of the 186 requests, and fifth place ties with sixth in 136. Ties go to
+   bank order, which is alphabetical within a category. For example, "dusty lofi chords with
+   vinyl crackle" gets five Chords sounds that all score 11, so the first five are simply the
+   first five Chords names alphabetically. A synonym hit at half weight, or a rank by meaning,
+   would break ties like these.
+3. **The words rarely find nothing.** Only 6 of the 186 round-trip requests fell to filler:
+   - Pulsing Mallet's "A vibraphone with its motor running." and "jazzy vibes with that wobbling
+     motor sound";
+   - "crash cymbal";
+   - "flying saucer sound effect";
+   - "bubbly underwater effect";
+   - "chanting monks".
+
+   So did 3 of the 65 tune requests. Every sound's notes now read like a request, so some word
+   nearly always matches. The synonym table's main job is therefore to order what the words find,
+   more than to rescue requests that find nothing.
+4. **Short requests do worse.** Each sound's second request is the short one (two to six words).
+   Its best of the first 5 has a median of 37, against 27.5 for the sentence from the notes and
+   24.5 for the longer rewording. The best of the 30 is about the same for all three (5 to 6).
+5. **Leaving out near-duplicates changes almost nothing.** No figure moves by more than a rank or
+   a point. Only 11 of the 62 round-trip sounds have a sibling by name, and none has one by ear
+   within 2.5 dB.
+6. **A shorter list costs something today.** Within the first 15, the best start rank has a median
+   of 9 (33% at 5 or better), against 6 (48%) within 30. The plan's rule for offering 15 sounds is
+   that fusion's first 15 must do at least as well as words' first 30. That is a high bar.
+
+### Part 1: the synonym table (31 December 2026)
+
+**What it is.** `Assets/Assist/synonyms.txt` is a plain table that the plug-in and the tool read
+alike. It has 229 lines covering 523 things people type, each mapped to words the bank already
+uses. Claude wrote it by hand, strongest in hip-hop and R&B, and the user read it before anything
+was tuned on it.
+
+**The code:**
+- `Source/Assist/Synonyms.*` reads the table and finds what a request reaches through it.
+  `matchWords` moved there.
+- `CnoidalTool vocab` lists the bank's words with how many sounds use each.
+  `vocab --check <file>` fails on any right-side word that is not one of them.
+- `ask-bench retrieval --no-synonyms` scores the shortlist without the table. `run.json` records
+  the table's hash in both `retrieval` and `run`.
+
+**How the shortlist scores now:**
+- A word of the request counts 8 in a sound's name, 6 in its category, 4 in its tags, 2 in its
+  notes and 2 in its pack: the old weights, doubled.
+- A word reached through the table counts half that, once per request word or phrase, in the best
+  field any of its synonyms reaches.
+- A request word that is found as typed in a sound gets nothing more through its synonyms there.
+- Phrases are found first, and the words a phrase covers are not looked up again one by one.
+
+**Two departures from the plan**, both needed for the plan's own tests:
+- **Category lines count in full.** A line whose right side names only categories ("piano = keys",
+  "kick, snare, hat = drums") counts as much as the category's own name, and in the category
+  alone. These lines replace the old built-in map (`categoryFor`). At half weight, a sound named
+  "Soft …" (+4 in the name through "soft") outranked the whole Keys category (+3), and "piano
+  counts as the Keys category" failed.
+- **A word the request turns around is not matched as typed either.** This covers a word after
+  "no", "not", "without" or "less", allowing up to three of "too", "so", "very", "much", "any",
+  "more", "of" and "the" in between. Before, "no" and "not" were simply dropped, so "no reverb"
+  matched "reverb" and favoured reverb-heavy sounds.
+
+**Tests** (in `assist-check`, ctest `assist`):
+- The built-in table reads with no problems, and every right-side word is the bank's own.
+- On a made-up bank and table:
+  - a sound only a synonym reaches comes first;
+  - a word typed beats the same word through a synonym;
+  - a word found as typed gets nothing more through its synonyms;
+  - five synonyms of one word count once;
+  - "no reverb" does not lift a reverb-tail sound;
+  - "not too bright" does not ask for bright;
+  - a phrase matches only as a phrase;
+  - a category line counts as the category typed;
+  - with no table, nothing counts through one.
+- The old shortlist tests pass unchanged.
+
+**Retrieval, before and after,** on `main` 34ffd8d's bank (45bff609c710). "Before" is a binary of
+the same tree built just before the table was wired in, so it scores as `main` does. Each cell is
+the median start rank, then the share at 5 or better.
+
+| `round-trip.txt`, 186 requests | Before | With synonyms |
+| --- | --- | --- |
+| First listed sound | 87.5, 6% | 81.5, 7% |
+| Best within the first 5 | 30.5, 16% | 29.5, 17% |
+| Best within the first 15 | 9, 34% | 9, 35% |
+| Best within the first 30 | 6, 49% | 5, 51% |
+| First 5 include its category | 69% | 74% |
+| Fell to filler | 3% | 0% |
+
+- **On the 60 requests the full bench uses** (`--limit 60`), the figures are flat: the first
+  listed sound comes at 84 before and 86 after, and the best within 30 at 6 both times.
+- **On `--all`** (471 requests, each sound's own description), they barely move: the first listed
+  sound goes from 73 to 68, and everything else is within a rank.
+- **Request by request**, most round-trip requests are unchanged: their words are mostly the bank's
+  own, so the table rarely applies. Where something changed, the best of the first 5 got better for
+  16 requests and worse for 7, and the best of the 30 better for 19 and worse for 9 (a sign test
+  gives p = 0.09 for each). That is a lean in the right direction, not yet a result.
+- **The tune files**, in musicians' words, are where the table works:
+  - None of the 65 new-sound requests falls to filler now; 3 did before.
+  - For 34 of them the first five changed, and for 12 the first sound did. Examples:
+    - "talkbox style lead" now starts with Voice Chop Lead and Talk Lead;
+    - "punchy 808 that hits hard on small speakers" gets booms in place of Trailer Hit;
+    - "something that sounds like 2am" and "a sound for a car commercial, sleek" find night and
+      clean sounds instead of filler.
+  - A few exact-name matches slip a place. Underwater drops from first to third for "underwater
+    texture", behind two Texture sounds the synonyms reach.
+  - The share of the first five that already meet a request's expectations stays flat (77% to 76%,
+    and 83% to 82%).
+
+**The full bench, before and after** (1 January 2027, `--seeds 1,2 --limit 60`, run one after the
+other on one server). Both runs finished with no failed requests. They are in
+`reports/ask-bench-runs/2026-12-31-search-full-words` and `-synonyms`, and the report is
+`2026-12-31-search-full-report.txt`.
+
+| | Words only | With synonyms | Report says |
+| --- | --- | --- | --- |
+| Round trip: the sound itself is nearest | 2% | 2% | within the spread |
+| Round trip: among the nearest 5 | 8% | 8% | within the spread |
+| Round trip: median rank | 70 (seeds 52 to 88) | 62 (seeds 52 to 73) | within the spread |
+| Round trip: filed in its own category | 70% | 70% | within the spread |
+| Start alone: among the nearest 5 | 2% | 2% | within the spread |
+| Start alone: median rank | 94 | 100 | beyond the spread, worse |
+| Held out: expectations met | 81% (78% to 85%) | 81% (78% to 85%) | within the spread |
+| Seconds per new sound | 37 s | 38 s | within the spread |
+
+- **The start pick does not depend on the seed.** Both runs chose the same start on both seeds for
+  all 60 round-trip and all 57 held-out requests. So the seed spread of the start-alone figures is
+  zero, and any change to a single pick shows as "beyond the spread". The rule in the plan cannot
+  be met by any change that moves the start at all.
+- **Request by request, the start moved for 9 of the 60 round-trip requests.** It got nearer for 4
+  and further for 5 (sign test p = 1). The median moved from 94 to 100 because two of the changes
+  sit near the middle:
+  - Chapel Air: Warm Distance (10) became Init (197);
+  - Sync Sweep: Hardstyle Lead (15) became Soft Sync Lead (185).
+  Others went the other way, for example Braam Wall: Trailer Hit (355) became Rising Choir (119).
+- **Held out is unchanged.** The expectations met are 23 of 27 on seed 1 and 21 of 27 on seed 2
+  in both runs, and not one held-out request changed its count. The start moved for 6 of the 57.
+- **Init.** Both runs started from Init for 10 round-trip requests. On held out, words only started
+  from Init 10 times and with synonyms 12 times.
+- **Why so little moves:** these 60 requests are the ones where the shortlist itself hardly changed
+  (the retrieval figures for `--limit 60` above are flat). The model picks the same start from a
+  list that is mostly the same. The table's gains were on the tune files, in musicians' words,
+  which the full bench does not run.
+
+**Verdict.** By the letter of the plan's rule, synonyms fail: the start-alone median rank fell by
+more than the (zero) seed spread. On the evidence, the full bench cannot tell them apart from words
+only: four starts better, five worse, held out identical. Whether to keep them is for you to decide.

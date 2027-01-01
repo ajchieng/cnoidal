@@ -1,0 +1,273 @@
+# What people type when they ask ASK for a sound, and the words the factory bank uses for it.
+#
+# ASK's shortlist finds the factory sounds a new sound may start from by the words a request
+# shares with them (Source/Assist/SoundDesigner.cpp). This table lets a request in other words find
+# them too. Each line is one group:
+#
+#     what people type = the bank's words for it
+#
+# On the left: single words or "quoted phrases", separated by commas, each said on one line only.
+# They are read the way requests are: lower case, a plural's "s" dropped. A phrase keeps every word,
+# "no" and "not" included, so "no reverb" is not "reverb". A hyphenated word ("g-funk") is a phrase.
+#
+# On the right: only the bank's own words. That means a tag (Tools/PresetTags.h), a category, or a
+# word used in the first sentence of at least 3 factory sounds' notes. `CnoidalTool vocab` lists
+# them, and `CnoidalTool vocab --check Assets/Assist/synonyms.txt` fails on any other word.
+#
+# A match through this table counts half as much as the same word typed, and a sound gets at most
+# one such match for each word of the request, so a long right side widens what a word finds
+# without making it count for more.
+#
+# Written by hand by Claude, the coding assistant, on 31 December 2026. The sources were words
+# musicians use (most of all in hip-hop and R&B), the bench's round-trip and round2-tune requests,
+# and the requests whose words found nothing. No outside word list was used.
+
+# ---- the categories ------------------------------------------------------------------------------
+# A line whose right side names only categories stands for those categories: it counts as much as
+# the category's own name typed, and in the category alone. (These lines replace the small map
+# SoundDesigner kept.) Every other line counts at half weight, as above.
+piano = keys
+ep, "electric piano", rhodes, wurli, wurlitzer = keys
+organ, hammond = keys
+clav, clavinet = keys, funk, nasal, plucky
+violin, viola, cello, fiddle = strings
+orchestra, orchestral = strings
+horn, trumpet, trombone = brass
+kick, snare, hat, percussion, perc = drums
+choir, voice, vox = vocal
+riser, sweep = fx
+impact = cinematic
+arpeggio, arpeggiated, arpeggiator = arp
+drone, atmosphere, ambience = texture
+droning = drone, texture
+mallet = bells
+sequenced, sequencer = sequence
+stab = chords
+sub = bass
+808 = bass
+
+# ---- hip-hop and R&B -------------------------------------------------------------------------------
+rnb, "r and b", "r n b" = r&b
+"boom bap", boombap = hip-hop, vintage, punchy, dusty, dirty
+"90s", nineties = hip-hop, vintage, dusty, retro
+"old school", oldschool = vintage, retro, classic, old
+"neo soul", neosoul = r&b, soul, neo, warm, chords
+soulful = soul, warm, smooth
+"slow jam", "quiet storm" = r&b, smooth, soft, warm
+"west coast", g-funk, gfunk = funk, glide, whistle, sine, hip-hop
+"g funk whistle", "whiny lead" = whistle, sine, glide, lead
+whiny, whiney = whistle, sine, glide, nasal
+plug, plugnb, "plug n b", "plugg n b" = pluggnb, plugg, dreamy, glassy
+rage = trap, supersaw, aggressive, lead, bright
+"uk drill", "ny drill", "brooklyn drill" = drill, slide, glide, dark
+"sliding 808", "slide 808", "gliding 808" = glide, slide, sub, bass
+phonk, memphis = dark, eerie, lo-fi, dusty, hip-hop
+"jersey club" = bouncy, punchy, chop, house
+amapiano, "log drum" = bass, knock, woody, percussive, boom
+afrobeats, afro, dancehall, reggaeton = bouncy, percussive, pluck, warm
+lofi = lo-fi, dusty, vinyl, crackle, tape
+chillhop, "jazz hop", jazzhop = lo-fi, hip-hop, chill, soul, chords
+jazz, jazzy = soul, neo, chords, warm, smooth
+gospel = soul, chords, warm, choir
+"trip hop", triphop = downtempo, hip-hop, dark, dusty, moody
+"off grid", drunk, drunken = swung, wobbly, wowing, dusty
+chops, "vocal chop", "vox chop" = chop, chopped, sampled, vocal
+"2am", "3am", midnight, latenight, "late night" = night, late, moody, dark, smooth
+bounce = bouncy
+hard-hitting, "hits hard", knocking, knocks, slaps = punchy, knock, hard, boom
+sultry, sexy, sensual, seductive = smooth, warm, r&b, soft, breathy
+silky, buttery, velvety = smooth, soft, warm, round
+wavy, woozy, warbly, wonky = detuned, wobbly, wowing, chorused, dreamy
+nostalgic, nostalgia = vintage, dusty, warm, tape, old
+
+# ---- other genres and eras -----------------------------------------------------------------------
+"80s", "1980s" = synthwave, vintage, analog, retro, eighties
+"70s", "1970s", seventies = vintage, analog, funk, warm, retro
+"2000s", y2k = pop, digital, bright
+retrowave, outrun = synthwave, eighties, retro, analog
+vaporwave = synthwave, tape, wowing, dreamy, retro
+chillwave = dreamy, synthwave, lo-fi, warm
+"bedroom pop" = lo-fi, pop, dreamy, soft
+shoegaze = dreamy, wide, lush, reverb
+hyperpop, "pc music" = pop, glitchy, bright, digital
+kpop, k-pop = pop, bright, punchy
+"drum and bass", "drum n bass", "drum & bass", jungle = dnb
+neuro, neurofunk = dnb, gritty, aggressive, detuned
+reese = detuned, dnb, bass, gritty, unison
+riddim, brostep = dubstep, wobble, bass, aggressive
+wub, wubby = wobble, dubstep, bass
+yoi, yai = vowel, formant, dubstep, bass
+dub = echo, deep, dark, reverb
+ukg, "uk garage", 2-step, 2step = garage, uk, house, swung, bouncy
+"french house", "filter house" = house, disco, funk, filtered
+"nu disco", nudisco, boogie = disco, funk, bass, bouncy
+industrial = metallic, aggressive, noisy, techno, gritty
+psytrance, psy, goa = trance, acid, squelchy, rhythmic
+303 = acid, squelchy, resonant, bass, line
+uplifting, euphoric, anthemic = trance, anthem, supersaw, bright, big
+festival, "big room", bigroom = edm, supersaw, huge, anthem
+hoover = rave, detuned, aggressive
+hypersaw = supersaw, detuned, wide
+"8-bit", 8bit, "video game", "retro game" = chiptune, square, game, blip
+
+# ---- character -----------------------------------------------------------------------------------
+mellow = warm, soft, smooth
+phat, fat = wide, detuned, unison, deep, thick, big
+thick = wide, detuned, unison, deep, full
+beefy, chunky, meaty = thick, big, full, heavy, punchy
+massive, enormous, giant = huge, big, wide, supersaw
+crunchy = gritty, dirty, crushed, saturated
+grimy, grungy, filthy, nasty = gritty, dirty, distortion, aggressive
+distorted, overdriven, drive = gritty, distortion, saturated, dirty, clipped
+fuzzy, fuzz = gritty, buzzy, saturated
+crispy = bright, crisp, click
+clear = clean, bright, pure
+boomy = boom, deep, sub, low
+bark, barky, barking = nasal, bite, punchy
+crackly, cracking = crackle, crackling, vinyl
+scraping, scrapy = noisy, gritty, metallic
+harsh = aggressive, bright, metallic, gritty
+muddy, murky, dim, gloomy = dark, muffled, low, moody
+underwater = muffled, filtered, dark, water
+bubbly, bubble = water, blip, rising
+pristine, polished, sleek = clean, smooth, glassy, digital
+rounder, rounded = round, warm, soft
+honky, quacky = nasal, vowel, funk
+whispery, whispering = whisper, breathy, airy
+crystal, crystalline = glassy, glass, bright, bell, sparkle
+clangy, clanky, clanging = metallic, clang, metal
+wooden, wood = woody, knock, percussive, mallet
+pizzicato, pizz = pluck, plucky, short
+staccato = short, plucky, stab
+sustained, sustaining = long, held, pad
+snappy = snap, punchy, short, click
+tender = soft, gentle, delicate, warm
+detune = detuned
+chorusy = chorused
+wobbling = wobble, wobbly
+growl, growly, growling = vowel, aggressive, dubstep, gritty, formant
+screaming, screechy, screech, screamy = aggressive, bright, resonant, lead
+squelch, squelching = squelchy, acid, resonant
+resonance, reso = resonant
+shiny = bright, glassy, shimmer, sparkle
+glossy = glassy, bright, lush, shimmer
+ethereal, heavenly, angelic = airy, dreamy, shimmer, choir
+spacey, spacy = airy, wide, ambient, dreamy
+cute, playful, fun = bouncy, plucky, bright, twinkly
+rich, luxurious, expensive, premium = lush, warm, full, deep, wide
+frosty, wintry, chilly = icy, cold, glassy, frozen
+
+# ---- what changes as it plays ----------------------------------------------------------------------
+movement, moving, animated, morphing, alive = evolving, moving, modulated, drift, drifting
+pulsating, throbbing, pulsing = pulse, pulsing, rhythmic, tremolo
+gated, gate, choppy, "trance gate" = rhythmic, chopped, pulse, sixteenth
+sidechain, sidechained, pumping, pump, ducking, ducked = pulse, rhythmic, house, swell
+portamento, porta, slides, glides = glide, slide, gliding, sliding, legato
+"pitch bend", bending = bend, bending, pitch
+wow, flutter, "wow and flutter" = wowing, tape, worn
+warped = wowing, warp, tape, detuned
+glitch, glitched, stutter, stuttering = glitchy, broken, chopped, scattered
+bitcrushed, bitcrush, bitcrusher = crushed, lo-fi, digital, gritty
+cassette, tape-saturated = tape, wowing, warm, worn, dusty
+"fade in", swells = swell, swelling, slow, bloom
+blooming = bloom, swell, slowly
+"slow attack" = slow, swell, slowly, bloom
+"fast attack", "quick attack", instant = quick, snap, punchy
+"rings out", "long release", "long tail" = long, ring, ringing, tail
+
+# ---- space and effects -----------------------------------------------------------------------------
+reverb, reverby, verb, wet, washy, wash, "washed out", spacious, cavernous, roomy = reverb, hall, room, tail, space, wide
+delay, delayed, "ping pong", pingpong = echo, repeat, pong
+"no reverb", "bone dry", "without reverb", "no effects", "no fx", "not wet" = dry
+"in your face", upfront, "up front" = dry, front, punchy, close
+"no distortion", "not distorted", undistorted, "not gritty" = clean
+"not buzzy", "not harsh", "not too bright" = smooth, soft, warm
+"no vibrato", steady = steady, still, pure
+stereo, wider, "super wide" = wide, stereo, spread
+narrower = narrow, mono
+effect, sfx = fx
+
+# ---- comparatives (as the start of a new sound: "a darker pad") ------------------------------------
+darker = dark
+warmer, warmth = warm
+softer = soft
+cleaner = clean
+deeper = deep
+thicker = thick
+punchier = punchy
+dirtier = dirty
+grittier = gritty
+dustier = dusty
+airier = airy
+smoother = smooth
+longer = long
+shorter = short
+slower = slow
+faster = fast
+
+# ---- instruments asked for, as the bank's synth sounds come closest ---------------------------------
+guitar = pluck, plucky, riff, chords
+strum, strummed, strumming = chords, pluck
+"bass guitar", "electric bass", "slap bass" = bass, finger, round, funk
+"upright bass", "double bass", "acoustic bass" = bass, woody, round, pluck, warm
+sax, saxophone = brass, lead, breathy, vowel
+flute = lead, breathy, airy, whistle, sine
+clarinet, oboe = lead, hollow, woody, nasal
+harp = pluck, plucky, gentle, string
+vibraphone = bells, mallet, struck, tremolo
+motor = tremolo, pulse
+xylophone, glockenspiel, glock, celesta = bells, struck, bright, chime, twinkly
+"music box" = bells, twinkly, chime, tiny
+kalimba, mbira, "thumb piano" = bells, pluck, woody, mallet
+"steel drum", "steel pan", steelpan = bells, metallic, struck, mallet
+"church bell" = bells, struck, big, ring
+singer, singing, sung = vocal, voice, singing, ooh
+chant, chanting, monk = choir, vocal, ooh, aah, drone
+throat, "throat singing" = vowel, formant, drone
+"church organ", "pipe organ" = keys, chords, hall, choir
+talkbox, "talk box", vocoder = vowel, talking, formant, voice, funk
+humming, hum = hum, humming, voice
+whistling, whistled = whistle, sine, pure
+cymbal, ride = crash, hat, drums, noise, metallic
+cowbell = drums, metallic, percussive, ping
+rimshot, rim = drums, click, knock, snare
+shaker = drums, noise, hat, rhythmic
+hihat, "hi hat" = hat, drums, closed, tick
+tom = tom, drums, boom
+clap = clap, drums, snap
+breakbeat, breaks = drums, dnb, hit
+melody, melodic = melodies, lead, hook, line
+bassline, "bass line" = bass, line, riff
+topline = lead, hook, line
+progression, "chord progression" = chords
+ostinato = riff, pattern, repeat, arp
+16th = sixteenth
+8th = eighth
+"step sequence", "step sequencer" = sequence, step, pattern
+
+# ---- moods and uses --------------------------------------------------------------------------------
+sad, melancholy, melancholic, somber, sombre, emotional = moody, dark, soft, gentle
+lonely, lonelier, isolated = distant, sparse, moody, quiet
+happy, cheerful, upbeat, joyful = bright, bouncy, pop, plucky
+hype, energetic, intense = aggressive, punchy, bright, hard
+chill, chilled, relaxed, relaxing, "laid back", calm = soft, smooth, downtempo, lo-fi, gentle, chill
+meditation, meditative, zen, peaceful, serene, tranquil = ambient, soft, gentle, drone, evolving
+scary, spooky, creepy, haunted, haunting, ominous, sinister, unsettling = eerie, dark, horror, tense, tension
+suspense, suspenseful = tension, tense, thriller, dark, cinematic
+epic, heroic = cinematic, big, huge, trailer, impact
+braam = cinematic, trailer, huge, impact
+movie = film, cinematic, score
+underscore, soundtrack = score, film, cinematic, bed
+soundscape, background = texture, ambient, evolving, bed
+outro = fade, interlude, intro
+"build up", buildup, uplifter = rise, build, sweep, rising
+downlifter, "drop down" = fall, falling, sweep
+whoosh, swoosh = sweep, transition, noise
+alien, ufo, "flying saucer", spaceship, scifi = sci, eerie, wobble, laser
+pew = laser, zap
+robot, robotic, computer = digital, vowel, talking, metallic
+insect, bug, cricket = buzzy, buzz, tick, noise
+summer, summery, sunny = bright, warm, bouncy, pop
+jumping, jumpy = bouncy, jump
+coin, pickup, "power up", powerup = game, blip, chiptune, ping
+commercial, corporate, advert = pop, clean, bright

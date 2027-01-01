@@ -849,7 +849,8 @@ kept in memory and not as the program's own.
 request is about:
 
 - **NEW** makes a new sound. It begins as the factory sound whose name, category, tags and
-  notes share the most words with what you typed, and the model changes that. The result
+  notes share the most words with what you typed, or with words that mean the same to
+  musicians ("mellow" also finds warm sounds), and the model changes that. The result
   replaces the sound that is loaded. The next three matches wait under the conversation
   (3 MORE, below).
 - **CHANGE** changes the sound that is loaded, whichever it is: a factory preset, one of your
