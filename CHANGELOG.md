@@ -1089,6 +1089,20 @@ Development:
   thousands of changed files. The CI workflow's header says the Linux job fails on one sound's
   CPU cost, and that job prints each effect's cost.
 
+The Spectral effect takes a third to a half of the processing it did. Its two sides share one
+FFT each way, the FFT's twiddles come from a table, and while nothing moves the phases (SHIFT at
+0, FREEZE off) each bin is scaled to its new size instead of being built again from cos and sin
+of its phase, with no pow per bin for TILT. On a Mac, with Glacier's settings, it took 1.0 % of
+a core and takes 0.29 %; with SHIFT or FREEZE, 0.9 % and 0.42 to 0.46 %. Pad / Glacier, the one
+factory sound with the effect, took more than half again as much as Granular Voices on the Linux
+CI machine, over the bank's CPU rule there. With SHIFT at 0 and FREEZE off the sound is the same
+to within 135 dB. With SHIFT or FREEZE on, each bin's phase runs on and rounding grows into a
+drift, as it already did between two builds of the old effect (they parted by 44 to 46 dB over 3
+seconds of noise); the new one stays nearer the exact result than the old did. An engine test
+holds the effect to the old one computed with exact FFTs, with one side silent and with a shift
+switched on halfway, and fails when a sign in the split of the two sides is wrong. Not yet run
+on Linux.
+
 Before release.
 
 - Built with JUCE 8.0.18-security (was 8.0.13), which hardens reading VST3 state, JSON, text,
