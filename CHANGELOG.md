@@ -460,6 +460,29 @@ first run was listened to).
   79%), all of it from three wavetable sounds that bank still filed as Brass or Keys, which the
   bank has since been refiled to match.
 
+ASK finds a starting sound from the words a musician uses, not only the bank's own words
+(`docs/ask-plan.md`, "Search: synonyms and embeddings", Part 1).
+
+- A table of synonyms (`Assets/Assist/synonyms.txt`, 229 lines) maps what people type to the
+  words the factory sounds are described and tagged with: "rage" to trap and supersaw, "uk drill"
+  to drill, slide and glide, "2am" to night, "talkbox" to voice and formant, "sub" and "808" to
+  the Bass category. When ASK lists the 30 sounds the model may start from, a word reached
+  through the table counts half as much as the word typed, once for each word or phrase asked,
+  and not at all when the word itself was found. A line whose every word is a category
+  ("electric piano" = Keys) counts as the category typed. A word after "no", "not", "without"
+  or "less" ("no reverb", "not too bright") is not counted, as typed or through the table.
+- `CnoidalTool ask-bench retrieval` scores the shortlist alone, without the model: where a
+  request's own sound would come in the list, with sounds named or heard alike as it left out.
+  `CnoidalTool shortlist --why` shows what each listed sound scored, and on which words;
+  `CnoidalTool vocab --check` holds a synonym table to the bank's own words.
+- On the round-trip requests the list leans better (the best of the first 5 nearer for 16
+  requests, further for 7); no request in musicians' words falls back to filler, where 3% did.
+  On the full bench (60 lines of each list, two seeds) nothing measured moved beyond chance: the
+  model began from another sound for 9 of 60 round trips, 4 nearer and 5 further, and held-out
+  expectations met stayed at 23 and 21 of 27.
+- Checked by `assist-check` (the table reads with nothing left unread, and a made-up bank for
+  each rule above) and by `ask-bench check` (the retrieval figures on a made-up bank).
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.
