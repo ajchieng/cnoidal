@@ -9729,10 +9729,20 @@ int assistCheck (const juce::StringArray& args)
 
         // the options are the script's own, so the two start the same server
         {
+            // made-up whole paths with no space in them (the command line below is split at spaces);
+            // on Windows a path needs a drive letter to be whole, or JUCE's File fails a check
+            const auto somewhere = [] (const juce::String& rest)
+            {
+               #if JUCE_WINDOWS
+                return juce::File ("C:\\somewhere\\" + rest.replaceCharacter ('/', '\\'));
+               #else
+                return juce::File ("/somewhere/" + rest);
+               #endif
+            };
             assist::ModelServer::Config config;
-            config.program = juce::File ("/somewhere/llama-server");
-            config.model = juce::File ("/somewhere/model.gguf");
-            config.pidFile = juce::File ("/somewhere/run/cnoidal-ai-server.pid");
+            config.program = somewhere ("llama-server");
+            config.model = somewhere ("model.gguf");
+            config.pidFile = somewhere ("run/cnoidal-ai-server.pid");
             const juce::String script = juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("scripts/ai-server.sh").loadFileAsString();
             const juce::String line = script.fromFirstOccurrenceOf ("nohup llama-server", false, false).upToFirstOccurrenceOf (">", false, false)
                                             .replace ("\\\n", " ").replace ("\"$MODEL\"", config.model.getFullPathName())
@@ -14074,15 +14084,34 @@ static int run (const juce::StringArray& args)
 // nothing turned red. So the lines are counted, and one is enough for main() to end with status 1.
 // Each still goes to the error output, where scripts/sanitize.sh counts it too (on Windows it
 // used to go to the debugger alone).
+//
+// One check is left out, on Linux alone. The window that is not there (NoWindow) has no X window
+// behind it, and each time a scripted mouse move changes the pointer over the editor, JUCE first
+// checks that the window it shows the pointer in is a real one (XWindowSystem::showCursor, at
+// this line in JUCE 8.0.18). Nothing is wrong with the editor, and letXComplaintsGo() lets X's
+// answer go, so the check is noted once and not counted. If a JUCE update moves the line, `ui`
+// fails on Linux again with these lines, and the number here must follow it.
 struct FailedJuceChecks final : juce::Logger
 {
     void logMessage (const juce::String& message) override
     {
         if (message.startsWith ("JUCE Assertion failure"))
+        {
+           #if JUCE_LINUX
+            if (message.trimEnd().endsWith ("juce_XWindowSystem_linux.cpp:2484"))
+            {
+                if (! pointerNoted.exchange (true))
+                    std::cerr << "(JUCE checks that the mouse pointer goes to a real X window, which the window that is not there"
+                                 " has none of: not counted, and not written again)" << std::endl;
+                return;
+            }
+           #endif
             ++count;
+        }
         std::cerr << message << std::endl;
     }
     std::atomic<int> count { 0 };
+    std::atomic<bool> pointerNoted { false };
 };
 
 int main (int argc, char* argv[])
