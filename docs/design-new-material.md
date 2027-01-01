@@ -5,7 +5,9 @@ table and sample is built just before the pack that first needs it.
 
 **Built so far:** Tape Loop (2027-01-01, for pack 1). The check is `CnoidalTool material`
 (test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
-keeps 4 dB from every other factory sample. Tables are not measured by it yet; the first new
+keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
+frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
+93,952 frames, 256 cycles 0.3 cents under C3). Tables are not measured by it yet; the first new
 table (Rubber, pack 4) brings their half of the check.
 
 ## Rules for the material

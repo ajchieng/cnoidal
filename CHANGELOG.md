@@ -1109,8 +1109,7 @@ Development:
   user folder that holds anything; `clap-smoke` runs in a scratch user folder; the uninstaller and
   installer tests no longer delete the folder they are given.
 - `bootstrap.sh` and `package-macos.sh` say what is wrong when JUCE or the working tree has
-  thousands of changed files. The CI workflow's header says the Linux job fails on one sound's
-  CPU cost, and that job prints each effect's cost.
+  thousands of changed files. The Linux CI job prints each effect's cost.
 
 The Spectral effect takes a third to a half of the processing it did. Its two sides share one
 FFT each way, the FFT's twiddles come from a table, and while nothing moves the phases (SHIFT at
@@ -1123,8 +1122,67 @@ to within 135 dB. With SHIFT or FREEZE on, each bin's phase runs on and rounding
 drift, as it already did between two builds of the old effect (they parted by 44 to 46 dB over 3
 seconds of noise); the new one stays nearer the exact result than the old did. An engine test
 holds the effect to the old one computed with exact FFTs, with one side silent and with a shift
-switched on halfway, and fails when a sign in the split of the two sides is wrong. Not yet run
-on Linux.
+switched on halfway, and fails when a sign in the split of the two sides is wrong. On the Linux
+CI machine the effect now takes 1.0 % of a core and Glacier is within the CPU rule.
+
+Fixes from a seventh read of the whole code (2027-01-01, afternoon). No factory sound changes.
+
+Sound:
+
+- The Tape Loop sample is 93,952 frames long, 16 more than before, a length each of its five
+  reduced copies can halve evenly. At 93,936, played some 50 semitones above its root, the
+  smallest copy met the loop's start half a frame early once a pass. Its note is 0.3 cents
+  lower. No factory sound plays it yet. `CnoidalTool material` now fails a seamless sample whose
+  length is not a multiple of 32.
+
+The plug-in:
+
+- A project saved before sounds carried a tuning, with A/B, plays both sides in its tuning; the
+  side that was not playing came back in twelve equal steps.
+- A preset whose file or category folder has a name of more than 64 characters is listed under
+  the first 64, the name the sound then has, so a project saved with it opens as that preset
+  again (the browser no longer marked it, and the arrows started from the top of the list).
+- A preset that changes a tuning you have set says so at the foot of the window: "Tuning: 12
+  equal steps (from the preset). Lock your tuning in the TUNING menu." Browsing from a scale to
+  a sound without one put twelve equal steps back without a word.
+- A tuning chosen after a save keeps the sound marked changed through undo and redo (an undo and
+  a redo of an earlier step showed it unchanged), and so does a control let go after an undo made
+  while it was held.
+
+ASK:
+
+- The sounds ASK offers the model to start from no longer look for a word the request turns
+  around with "a" between ("not a bass"), after "don't", "isn't" or "never", or before "-free"
+  ("reverb-free"). "A soft pluck, not a bass" was offered 17 Bass sounds out of 30.
+- ASK reads a request's words the same in every host: a letter with an accent or a full-width
+  letter is the plain letter, as in the name rules. In most hosts "cálido" was read as "c" and
+  "lido", and "ｐａｄ" as nothing.
+- A name counts as yours, and skips the name rules, only when the request gives that whole name.
+  "Don't call it Juno", "do not name it", "the name ... is" and a question no longer count, and
+  "call it Juno Dreams" no longer lets a sound be named "Juno".
+- Name rules: a soft hyphen or a zero-width space or joiner inside a word no longer hides it
+  (Moog Bass with one after "Mo" passed).
+
+The checks for new sounds:
+
+- A new template is judged as the category its line in `Tests/reference/new-sound-allowances.txt`
+  names ("Basic Slide Sub: role: Bass"), and a new sound in a category the plan's table has no
+  row for (a template without one, a misspelt category) is not solid. Templates were held to no
+  limit, though the plan said they were.
+- The style guide no longer says a sound built on the Felt Piano sample may be called a piano,
+  which the name rule has refused since 31 December.
+
+Development:
+
+- The interface test deletes the five presets it saves instead of moving them to the Trash. On
+  macOS a file anywhere on the start-up disk goes to the owner's own Trash, so every run of the
+  test put five there.
+- `scripts/sanitize.sh` counts the CLAP wrapper's FIXME checks, which fail once on purpose the
+  first time they run, as third-party code. They failed the address-sanitizer job on `main`.
+- The CI workflow's header says what the last complete run showed: Windows and Linux pass every
+  test.
+- `Tests/ask-bench/unseen.txt`: 108 requests for the shortlist bench, written without seeing the
+  synonym table, to judge the table on wording it was not written from.
 
 Before release.
 

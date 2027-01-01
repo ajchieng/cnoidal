@@ -665,6 +665,17 @@ the median start rank, then the share at 5 or better.
     texture", behind two Texture sounds the synonyms reach.
   - The share of the first five that already meet a request's expectations stays flat (77% to 76%,
     and 83% to 82%).
+- **These figures are in-sample** (noted 1 January 2027, after the seventh audit's QA4). The table
+  was written from these very requests: its own header names the round-trip and round2-tune
+  requests among its sources. So the tune-file results above, and to a lesser degree the
+  round-trip ones, show that the table covers the words it was written for. They cannot show what
+  it does for requests it has not seen. `Tests/ask-bench/unseen.txt` (108 requests for 54 sounds
+  not in round-trip.txt, written from the sounds' notes by a writer that had not seen the table)
+  measures that: best start rank within the first 10, median 12.5 and 30 % at 5 or better with
+  the table, 16 and 24 % without; within the first 30, 51 % against 48 %. Request by request the
+  table does better for 18 and worse for 10 in the first 10: a small gain, within chance at 108
+  requests, and no harm. Judge the next change to the table on that file, and keep whoever edits
+  the table from reading it.
 
 **The full bench, before and after** (1 January 2027, `--seeds 1,2 --limit 60`, run one after the
 other on one server). Both runs finished with no failed requests. They are in

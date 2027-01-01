@@ -105,6 +105,7 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <clocale>
 #include <cstdlib>
 #include <ctime>
 #include <functional>
@@ -3432,7 +3433,19 @@ int edits (const juce::StringArray&)
         // A sound carries its tuning (docs/design-preset-tuning.md). A preset with none puts twelve
         // equal steps back, unless the player keeps theirs.
         const bool hadSettings = settings::file().exists();             // (the MIDI learn checks below expect none)
+        // A preset that changes a tuning that is set says so, in one line that tells where to keep
+        // one's own (the design note's "how loud the change is"); nothing else that loads does
+        int notices = proc.loadNoticeCount();
+        const auto told = [&] (const juce::String& tuningName)
+        {
+            const bool once = proc.loadNoticeCount() == notices + 1
+                              && proc.loadNotice() == "Tuning: " + tuningName + " (from the preset). Lock your tuning in the TUNING menu.";
+            notices = proc.loadNoticeCount();
+            return once;
+        };
+        const auto toldNothing = [&] { const bool none = proc.loadNoticeCount() == notices; notices = proc.loadNoticeCount(); return none; };
         expect (proc.loadPreset (1).isEmpty() && proc.scaleName().isEmpty(), "tuning: a preset with no tuning puts twelve equal steps back");
+        expect (told ("12 equal steps"), "tuning: ... and says so: \"" + proc.loadNotice() + "\"");
         const juce::String undoBefore = proc.undoName();
         expect (proc.setScale (nineteen.scl, nineteen.name).isEmpty() && proc.isModified() && proc.undoName() == undoBefore,
                 "tuning: choosing a scale marks the sound changed, and is no step of undo (" + proc.undoName() + ")");
@@ -3443,16 +3456,20 @@ int edits (const juce::StringArray&)
                 "tuning: the saved file holds its tuning");
         const int tunedIndex = proc.presets.indexOf ("Nineteen Test", "Tuned");
         expect (proc.loadPreset (1).isEmpty() && proc.scaleName().isEmpty(), "tuning: another preset with none plays twelve equal steps again");
+        expect (told ("12 equal steps"), "tuning: ... and says so again");
+        expect (proc.loadPreset (1).isEmpty() && toldNothing(), "tuning: a preset that leaves twelve equal steps as they are says nothing");
         proc.setValue (cno::pid::MasterTune, 3.0f);                    // (presets loaded one after another are one step: a turn
         proc.endUndoGroup();                                            //  of a knob in between makes the next load a step of its own)
         expect (tunedIndex >= 0 && proc.loadPreset (tunedIndex).isEmpty() && proc.scaleName() == juce::String (nineteen.name),
                 "tuning: loading the saved preset brings its tuning back");
+        expect (toldNothing(), "tuning: ... and says nothing where the tuning was the usual one (it is the preset's, as the button shows)");
         const juce::String undoing = proc.undoName();
         const bool undone = proc.undo();
         const juce::String afterUndo = proc.scaleName();
         expect (undone && afterUndo.isEmpty() && proc.redo() && proc.scaleName() == juce::String (nineteen.name),
                 "tuning: undo of that load puts the tuning before it back, and redo the preset's (undid \"" + undoing + "\": "
                 + (afterUndo.isEmpty() ? juce::String ("12 equal steps") : afterUndo) + ")");
+        expect (toldNothing(), "tuning: undo and redo of a load say nothing");
 
         const auto& pythagorean = cno::builtInScales()[1];
         CnoidalProcessor::setKeepsTuning (true);
@@ -3462,18 +3479,23 @@ int edits (const juce::StringArray&)
         proc.initPatch();
         expect (proc.loadPreset (1).isEmpty() && proc.scaleName() == juce::String (pythagorean.name),
                 "tuning: ... and so do a preset with none and Init");
+        expect (toldNothing(), "tuning: ... and nothing is said, as nothing changed");
         CnoidalProcessor::setKeepsTuning (false);
 
         expect (proc.loadPreset (tunedIndex).isEmpty() && proc.switchCompare() && proc.compareSlot() == 1 && proc.scaleName() == juce::String (nineteen.name),
                 "tuning: B starts as a copy of A, its tuning too");
+        expect (told (nineteen.name), "tuning: with it off, a preset in another tuning than the player's says so, and the switch to B nothing: \""
+                                          + proc.loadNotice() + "\"");
         expect (proc.loadPreset (1).isEmpty() && proc.scaleName().isEmpty() && proc.switchCompare() && proc.compareSlot() == 0
                  && proc.scaleName() == juce::String (nineteen.name),
                 "tuning: A and B each keep their own");
+        expect (told ("12 equal steps"), "tuning: ... and there the preset with none says so, and the switch back to A nothing");
         {
             const Patch untuned;
             const cno::ParamValues defaults;
             expect (proc.loadSound (untuned.toVar (defaults.v), "ASK").isEmpty() && proc.scaleName() == juce::String (nineteen.name),
                     "tuning: a sound from ASK plays in the tuning that is set");
+            expect (toldNothing(), "tuning: ... and says nothing");
 
             juce::MemoryBlock tunedState;
             proc.getStateInformation (tunedState);
@@ -3490,6 +3512,37 @@ int edits (const juce::StringArray&)
             Host third;
             expect (third.proc.applyState (old, false).isEmpty() && third.proc.scaleName() == juce::String (pythagorean.name),
                     "tuning: a project saved before sounds carried a tuning still has it");
+
+            // ... and so do both sides of its A/B, whichever was playing: the tuning was the project's,
+            // so the side kept for later played in it too. Saved and opened again, it still does.
+            for (const char* playing : { "A", "B" })
+            {
+                juce::var withAB = untuned.toVar (defaults.v), abSession (new juce::DynamicObject()), compare (new juce::DynamicObject());
+                juce::var other = untuned.toVar (defaults.v);
+                other.getDynamicObject()->setProperty ("name", "The Other Side");
+                compare.getDynamicObject()->setProperty ("playing", playing);
+                compare.getDynamicObject()->setProperty ("other", other);
+                abSession.getDynamicObject()->setProperty ("tuning", tuning);
+                abSession.getDynamicObject()->setProperty ("compare", compare);
+                withAB.getDynamicObject()->setProperty ("session", abSession);
+                const auto scaleOf = [] (CnoidalProcessor& p) { return p.scaleName().isEmpty() ? juce::String ("12 equal steps") : p.scaleName(); };
+
+                Host fourth;
+                const bool restored = fourth.proc.applyState (withAB, false).isEmpty() && fourth.proc.compareSlot() == (juce::String (playing) == "B" ? 1 : 0)
+                                      && fourth.proc.scaleName() == juce::String (pythagorean.name);
+                juce::MemoryBlock savedAgain;
+                fourth.proc.getStateInformation (savedAgain);          // (saved before the other side has been played)
+                const bool switched = fourth.proc.switchCompare();
+                expect (restored && switched && fourth.proc.scaleName() == juce::String (pythagorean.name),
+                        juce::String ("tuning: ... and with A/B, playing ") + playing + ", the other side plays in it too (" + scaleOf (fourth.proc) + ")");
+
+                Host fifth;
+                fifth.proc.setStateInformation (savedAgain.getData(), (int) savedAgain.getSize());
+                const juce::String first = scaleOf (fifth.proc);
+                expect (fifth.proc.switchCompare() && first == juce::String (pythagorean.name) && fifth.proc.scaleName() == juce::String (pythagorean.name),
+                        juce::String ("tuning: ... and once that project is saved and opened again, both sides still do (") + first + ", then "
+                            + scaleOf (fifth.proc) + ")");
+            }
 
             Patch broken;
             broken.tuning = { "! nothing but a comment\n", "Broken", {}, {} };
@@ -3529,6 +3582,59 @@ int edits (const juce::StringArray&)
         const cno::ParamValues defaults;
         proc.applyState (plain.toVar (defaults.v), false);
         expect (proc.scaleName().isEmpty() && proc.keyMapName().isEmpty(), "tuning: a project saved without one plays twelve equal steps");
+
+        // The changed mark after a change that is no step of undo: the change stays through undo
+        // and redo of the steps around it, and so does the mark. (It was taken from the step put
+        // back: after a save, a scale chosen, then an undo and a redo showed the sound unchanged.)
+        {
+            Host fresh;
+            auto& p = fresh.proc;
+            const auto mark = [&]
+            {
+                return juce::String (p.isModified() ? "changed" : "unchanged") + ", " + (p.scaleName().isEmpty() ? juce::String ("12 equal steps") : p.scaleName())
+                     + (p.keyMapName().isEmpty() ? juce::String() : ", mapped by " + p.keyMapName());
+            };
+            p.setValue (tune, 1.0f);
+            p.endUndoGroup();
+            expect (p.saveUserPreset ("Changed Mark", "Tuned", "").isEmpty() && ! p.isModified(), "(saved: unchanged)");
+            expect (p.setScale (nineteen.scl, nineteen.name).isEmpty() && p.isModified(), "(a scale chosen: changed)");
+            bool wentBack = p.undo();
+            juce::String between = mark();
+            bool cameBack = p.redo();
+            expect (wentBack && cameBack && p.isModified() && p.scaleName() == juce::String (nineteen.name),
+                    "changed mark: a scale chosen after a save stays marked through an undo and a redo of the step before it (" + between + ", then " + mark() + ")");
+
+            // with the step on the redo side when the change is made
+            p.setValue (tune, 2.0f);
+            p.endUndoGroup();
+            wentBack = p.undo();
+            expect (wentBack && p.saveUserPreset ("Changed Mark", "Tuned", "").isEmpty() && ! p.isModified(), "(undone, then saved: unchanged)");
+            expect (p.loadTuningFile (kbm).isEmpty() && p.isModified(), "(a keyboard mapping from a file: changed)");
+            cameBack = p.redo();
+            between = mark();
+            wentBack = p.undo();
+            expect (cameBack && wentBack && p.isModified() && p.keyMapName() == "White keys",
+                    "changed mark: so does a keyboard mapping chosen with a step still to redo, through the redo and an undo (" + between + ", then " + mark() + ")");
+
+            // A control let go after an undo made while it was held: no step of its own (the sound
+            // changed under it), but what it moved stays through undo and redo all the same
+            p.setValue (tune, 3.0f);
+            p.endUndoGroup();
+            expect (p.saveUserPreset ("Changed Mark", "Tuned", "").isEmpty() && ! p.isModified(), "(saved again: unchanged)");
+            auto& knob = p.param (cutoff);
+            const float cutoffSaved = p.value (cutoff);
+            knob.beginChangeGesture();
+            knob.setValueNotifyingHost (knob.getValue() * 0.8f);
+            wentBack = p.undo();                                      // (Cmd-Z while the knob is held)
+            knob.setValueNotifyingHost (knob.getValue() * 0.8f);
+            knob.endChangeGesture();
+            between = mark();
+            cameBack = p.redo();
+            expect (wentBack && cameBack && ! near (p.value (cutoff), cutoffSaved, 1.0f) && p.isModified(),
+                    "changed mark: and so does a control let go after an undo made while it was held (" + between + ", then " + mark() + ")");
+            Library::presetDir().getChildFile ("Tuned").deleteRecursively();
+            p.presets.rescan();
+        }
         for (const auto& f : { kbm, scl, other })
             f.deleteFile();
     }
@@ -4671,9 +4777,17 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             expect (list->getSelectedRow() >= 0 && list->getSelectedRow() == now.indexOf (current),
                     "browser-list: and the row lit is the sound just saved");
 
+            // deleted here, not with PresetManager::remove: that moves the file to the Trash, and on
+            // macOS a file anywhere on the start-up disk goes to the owner's own Trash, scratch folder or not
             const auto& all = proc.presets.presets();
             if (juce::isPositiveAndBelow (current, all.size()) && ! all.getReference (current).factory)
-                proc.presets.remove (all.getReference (current));
+            {
+                const juce::File saved = all.getReference (current).file;
+                saved.deleteFile();
+                proc.presets.rescan();
+                expect (! saved.exists() && proc.presets.indexOf ("AAA Saved In The Browser", chosen, true) < 0,
+                        "browser-list: (the sound saved for this is deleted again, not put in the Trash)");
+            }
         }
     }
 
@@ -5322,6 +5436,51 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             proc.resetScale();
             d.settle();
             expect (button->drawIcon == nullptr, "tuning-button: and no padlock once it is off");
+        }
+        host.run (4);
+    }
+
+    // ---- a preset that changes the tuning the player has set says so at the bottom of the
+    // window, in one line that tells how to keep it (docs/design-preset-tuning.md)
+    if (wanted ("tuning-from-preset"))
+    {
+        UiDriver d (host);
+        Toast* toast = nullptr;
+        if (auto* root = d.find ("cnoidalRoot"))
+            for (auto* c : root->getChildren())
+                if (auto* t = dynamic_cast<Toast*> (c))
+                    toast = t;
+        const auto said = [&] { return toast != nullptr && toast->isVisible() ? toast->message() : juce::String(); };
+        const auto& scale = cno::builtInScales()[3];
+        const int init = proc.presets.indexOf ("Init", {}), other = proc.presets.indexOf ("Basic Saw", "Templates");
+        expect (toast != nullptr && init >= 0 && other >= 0, "tuning-from-preset: (the window has its line for messages, and the bank Init and Basic Saw)");
+        if (toast != nullptr && init >= 0 && other >= 0)
+        {
+            proc.setScale (scale.scl, scale.name);
+            d.settle();
+            toast->show ("Something else");
+            proc.loadPreset (init);
+            d.settle();
+            expect (said() == "Tuning: 12 equal steps (from the preset). Lock your tuning in the TUNING menu.",
+                    "tuning-from-preset: a preset with none, loaded over " + juce::String (scale.name) + ", says so (\"" + said() + "\")");
+            toast->show ("Something else");
+            proc.loadPreset (other);
+            d.settle();
+            expect (toast->message() == "Something else",
+                    "tuning-from-preset: the next, where the tuning stays twelve equal steps, says nothing (\"" + toast->message() + "\")");
+
+            CnoidalProcessor::setKeepsTuning (true);
+            proc.setScale (scale.scl, scale.name);
+            d.settle();
+            toast->show ("Something else");
+            proc.loadPreset (init);
+            d.settle();
+            expect (toast->message() == "Something else" && proc.scaleName() == juce::String (scale.name),
+                    "tuning-from-preset: nor does one with \"keep my tuning\" on, as the scale stays (\"" + toast->message() + "\")");
+            CnoidalProcessor::setKeepsTuning (false);
+            proc.resetScale();
+            proc.loadPreset (init);
+            d.settle();
         }
         host.run (4);
     }
@@ -6055,9 +6214,15 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
             expect (done, "browser-user-shapes: the browser makes their pictures in the background as it opens (in " + juce::String (took / 1000.0, 2) + " s)");
             d.cnoidal().showBrowser (false);
         }
+        // deleted directly, not with PresetManager::remove, which would put them in the owner's Trash
         for (const auto& name : saved)
             if (const int i = proc.presets.indexOf (name, "Test", true); i >= 0)
-                proc.presets.remove (proc.presets.presets().getReference (i));
+                proc.presets.presets().getReference (i).file.deleteFile();
+        proc.presets.rescan();
+        bool gone = true;
+        for (const auto& name : saved)
+            gone = gone && proc.presets.indexOf (name, "Test", true) < 0;
+        expect (gone, "browser-user-shapes: (the four sounds saved for this are deleted again, not put in the Trash)");
         host.run (2);
     }
 
@@ -9059,6 +9224,20 @@ int assistCheck (const juce::StringArray& args)
             expect (found.size() == 1 && found[0].contains ("promises a real"), "\"" + juce::String::fromUTF8 (name) + "\" promises an instrument ("
                                                                                    + found.joinIntoString ("; ") + ")");
         }
+
+        // a character that does not show (a soft hyphen, a zero-width space or joiner, a word joiner,
+        // a zero-width no-break space) is not there: a word reads as it shows, and no such character
+        // inside a word hides it
+        for (const auto& [name, says] : std::initializer_list<std::pair<const char*, const char*>> {
+                 { "Mo\xc2\xad" "og Bass", "the name of a maker" }, { "Ju\xe2\x80\x8b" "no Pad", "the name of a maker" },
+                 { "80\xe2\x80\x8d" "8 Sub", "the name of a maker" }, { "Moog\xe2\x81\xa0" "Bass", "the name of a maker" },
+                 { "Moog\xe2\x80\x8b" "Bass", "the name of a maker" }, { "Ju\xef\xbb\xbf" "no Lead", "the name of a maker" },
+                 { "Pi\xc2\xad" "ano Haze", "promises a real" }, { "Nyl\xe2\x80\x8b" "on Drift", "hints at an instrument" } })
+        {
+            const auto found = problemsWith (juce::String::fromUTF8 (name), "Pad", "A plain pad.");
+            expect (found.size() == 1 && found[0].contains (says), "\"" + cnoidal::names::plainText (juce::String::fromUTF8 (name))
+                                                                              + "\", with a character that does not show, is read as it shows (" + found.joinIntoString ("; ") + ")");
+        }
         for (const char* name : { "Brassy Stab", "Stringy Pad", "Organic Drift", "Hornet", "Kicker", "1808 Overture", "Juniper60", "DeadWood", "Sub Sh1010" })
         {
             const auto found = problemsWith (name, "Pad", "A plain pad.");
@@ -9120,6 +9299,37 @@ int assistCheck (const juce::StringArray& args)
                         && asked ("Piano", "call it what you like, a piano pad").size() == 1,
                     "a name the model makes of the request's words, or another name than the one asked for, is still the model's");
             expect (asked ("Midnight Piano", "call it Midnight Piano", "A warm piano for ballads.").size() == 1, "and the notes are still held to the rule");
+
+            // the name must be the whole of one they gave: not one they refuse ("don't call it"), ask
+            // about ("what would you call it, ...?") or only mention ("the name ... is"), and not the
+            // first words of theirs ("call it 808 Heaven" gives no name "808")
+            for (const auto& [name, request] : std::initializer_list<std::pair<const char*, const char*>> {
+                     { "Juno", "a warm juno-style pad" },
+                     { "Juno", "a warm juno-style pad, but don't call it Juno" },
+                     { "Juno", "a warm juno-style pad, but don\xe2\x80\x99t call it Juno" },
+                     { "Juno", "a juno pad, and please do not name it juno" },
+                     { "Juno", "never ever call it Juno" },
+                     { "Rhodes Ish", "what would you call it, rhodes-ish? a warm electric piano pad" },
+                     { "Piano", "a dark pad, call it Piano Dreams" },
+                     { "808", "a deep sub, call it 808 Heaven" },
+                     { "Moog", "a fat bass, the name moog is on my keyboard" } })
+            {
+                const auto found = asked (name, juce::String::fromUTF8 (request));
+                expect (found.size() == 1 && found[0].startsWith ("the name"), "\"" + juce::String (name) + "\" is still the model's name for \""
+                                                                                  + juce::String::fromUTF8 (request) + "\" (" + found.joinIntoString ("; ") + ")");
+            }
+            for (const auto& [name, request] : std::initializer_list<std::pair<const char*, const char*>> {
+                     { "Juno Dreams", "a warm pad, call it \"Juno Dreams\" and make it slow" },
+                     { "Velvet Ensemble", "name it Velvet Ensemble" },
+                     { "Juno Nights", "name: Juno Nights" },
+                     { "Midnight Piano", "a dark pad called \xe2\x80\x9cMidnight Piano\xe2\x80\x9d, slow" },
+                     { "808 Heaven", "a deep sub, call it 808 Heaven" },
+                     { "Juno", "don't call it Moog, call it Juno" } })
+            {
+                const auto found = asked (name, juce::String::fromUTF8 (request));
+                expect (found.isEmpty(), "\"" + juce::String (name) + "\" is the musician's own name in \"" + juce::String::fromUTF8 (request) + "\" ("
+                                             + found.joinIntoString ("; ") + ")");
+            }
         }
     }
 
@@ -9238,6 +9448,19 @@ int assistCheck (const juce::StringArray& args)
             const assist::SoundDesigner tagged (nobody, withTags, {});     // (the shortlist points into its copy of the bank: it has to outlive the list)
             const auto byTag = tagged.shortlist ("gritty hiphop beat");
             expect (! byTag.empty() && byTag.front()->name == "Init", "tags count, hyphens or none");
+
+            // a word the request turns around is not looked for with "a" between ("not a bass"), after
+            // "isn't" or "don't", or joined to "-free": the list is the one the plain wording gets
+            for (const auto& [turned, plainly] : std::initializer_list<std::pair<const char*, const char*>> {
+                     { "a soft pluck, not a bass", "a soft pluck, not bass" },
+                     { "a bright lead that isn't a pad", "a bright lead, no pad" },
+                     { "a dry pluck, I don't want reverb", "a dry pluck" },
+                     { "a reverb-free pluck", "a pluck" } })
+            {
+                const auto got = names (chooser.shortlist (turned)), meant = names (chooser.shortlist (plainly));
+                expect (got == meant, "\"" + juce::String (turned) + "\" is offered what \"" + juce::String (plainly) + "\" is (first "
+                                          + got.joinIntoString (", ").substring (0, 100) + "...; against " + meant.joinIntoString (", ").substring (0, 100) + "...)");
+            }
         }
 
         // the synonym table built in: every line read, and every word on a right side the bank's own
@@ -9298,6 +9521,44 @@ int assistCheck (const juce::StringArray& args)
                     "\"no reverb\" still favours a sound with a long reverb tail");
             expect (! assist::SynonymTable::askedWords ("not too bright pad").contains ("bright") && assist::SynonymTable::askedWords ("not too bright pad").contains ("pad"),
                     "\"not too bright\" still asks for bright");
+
+            // what turns a word around: "a" or "an" between, "don't", "isn't" and the rest with either
+            // apostrophe or none, "never", "no more", "-free"; the turning words ask for nothing
+            // themselves; a comma ends what a "no" reaches, and "free" turns only the word a hyphen
+            // joins it to
+            const auto asks = [] (const char* request) { return assist::SynonymTable::askedWords (juce::String::fromUTF8 (request)).joinIntoString (" "); };
+            for (const auto& [request, words] : std::initializer_list<std::pair<const char*, const char*>> {
+                     { "a soft pluck, not a bass", "soft pluck" }, { "a bright lead that isn't a pad", "bright lead" },
+                     { "a dry pluck, I don't want reverb", "dry pluck" }, { "a dry pluck, I don\xe2\x80\x99t want reverb", "dry pluck" },
+                     { "a dry pluck, I dont want reverb", "dry pluck" }, { "a reverb-free pluck", "pluck" },
+                     { "a pad that is never harsh", "pad" }, { "no more reverb, a pluck", "pluck" }, { "not an organ, a pad", "pad" },
+                     { "no, a warm pad", "warm pad" }, { "feel free to add reverb", "feel free reverb" }, { "a free-running pad", "free running pad" } })
+                expect (asks (request) == words, "\"" + juce::String::fromUTF8 (request) + "\" asks for \"" + juce::String (words) + "\" (\"" + asks (request) + "\")");
+            const auto noHall = of ("a pad, I don't want reverb", "Long Hall"), freeHall = of ("a reverb-free pad", "Long Hall");
+            expect (noHall.first + noHall.second < of ("pad with reverb", "Long Hall").first && noHall.second == 0 && freeHall == noHall
+                        && of ("a boom bap-free beat", "Dust Loop").second == 0,
+                    "\"don't want reverb\" and \"reverb-free\" favour a sound with a long reverb tail no more than \"no reverb\" does, as typed or "
+                    "through the table, and a phrase turned from after it reaches nothing");
+
+            // the shortlist reads words as the name rules do, whatever locale the host has set: a letter
+            // with an accent or a full-width letter is the plain letter, and none past ASCII ends a word
+            {
+                const std::string was = std::setlocale (LC_CTYPE, nullptr);
+                juce::StringArray read;
+                bool same = true;
+                for (const char* locale : { "C", "en_US.UTF-8", "C.UTF-8" })
+                {
+                    if (std::setlocale (LC_CTYPE, locale) == nullptr) continue;
+                    const juce::String words = assist::matchWords (juce::String::fromUTF8 ("c\xc3\xa1lido pads, \xc3\x9c" "BER WIDE, "
+                                                                                           "\xef\xbd\x90\xef\xbd\x8c\xef\xbd\x95\xef\xbd\x83\xef\xbd\x8b, caf\xc3\xa9"))
+                                                   .joinIntoString ("|");
+                    same = same && words == "calido|pad|uber|wide|pluck|cafe";
+                    read.add (juce::String (locale) + ": " + words);
+                }
+                std::setlocale (LC_CTYPE, was.c_str());
+                expect (same && read.size() >= 2, "an accented or full-width word is read whole and plain in the C locale and a UTF-8 one ("
+                                                       + read.joinIntoString ("; ") + ")");
+            }
             expect (of ("a boom bap beat", "Dust Loop").second > 0 && of ("bap and boom", "Dust Loop").second == 0,
                     "a quoted phrase is matched as loose words, or not as the phrase");
             expect (order ("a piano")[0] == "Felt Box" && of ("a piano", "Felt Box") == std::make_pair (0, 6),
@@ -11093,14 +11354,24 @@ int material (const juce::StringArray& args)
     const int n = cno::numFactorySamples();
     std::vector<juce::String> names;
     std::vector<Heard24> heard;
+    // A seamless loop is halved for each reduced copy the oscillator reads when it plays high
+    // (SampleData::create). A length the copies cannot all halve evenly puts a step of half a frame
+    // at the smallest copy's seam, so every seamless sample is a multiple of 2^5 frames.
+    constexpr int kHalvesEvenly = 1 << (cno::SampleData::kMaxMips - 1);
+    juce::StringArray oddLoops;
     for (int i = 0; i < n; ++i)
     {
         names.push_back (cno::factorySampleInfo (i).name);
         const auto sample = cno::buildFactorySample (i);
         heard.push_back (sample != nullptr ? sampleSpectrum (*sample) : Heard24 {});
+        if (sample != nullptr && sample->seamless && sample->numFrames % kHalvesEvenly != 0)
+            oddLoops.add (names.back() + " is a seamless loop of " + juce::String (sample->numFrames) + " frames, not a multiple of "
+                          + juce::String (kHalvesEvenly) + ": played high, its smallest copy meets its start half a frame early");
     }
 
-    int problems = 0;
+    int problems = oddLoops.size();
+    for (const auto& line : oddLoops)
+        std::cout << "FAIL " << line << std::endl;
     for (const auto& o : old)
         if (std::find (names.begin(), names.end(), o) == names.end())
         {
@@ -11361,6 +11632,20 @@ int qualityChecks (const juce::StringArray& args)
         gesture.speak = 2.0; gesture.tail = 10.0; gesture.fade = -40.0;
         expect (quality::solidMisses ("Drums", gesture).isEmpty() && quality::solidMisses ("FX", gesture).isEmpty() && quality::solidMisses ("Cinematic", gesture).isEmpty(),
                 "Drums, FX and Cinematic have no solid limits");
+
+        // a category the table has no row for is held to something: a template to its role, named in
+        // the allowances file, and any other (a misspelt one) is not solid
+        assist::Measured fine;
+        fine.speak = 0.005; fine.tail = 0.2; fine.fade = 0.0;
+        quality::allowForTests ("Test Template Sub: role: Bass");
+        const auto asTemplate = quality::solidMisses ("Templates", fine), asTypo = quality::solidMisses ("Pads", fine);
+        expect (quality::judgedAs ("Test Template Sub", "Templates") == "Bass" && quality::judgedAs ("Test Template Other", "Templates") == "Templates"
+                    && quality::judgedAs ("Test Template Sub", "Pad") == "Pad",
+                "a template is judged as the role its allowance line names, and only a template");
+        expect (asTemplate.size() == 1 && asTemplate[0].contains ("role") && asTypo.size() == 1 && asTypo[0].startsWith ("solid:")
+                    && quality::solidMisses ("Bass", fine).isEmpty(),
+                "a new sound in a category with no row of limits (Templates with no role, or \"Pads\") is not solid ("
+                    + asTemplate.joinIntoString ("; ") + " | " + asTypo.joinIntoString ("; ") + ")");
     }
 
     // ---- polish

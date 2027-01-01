@@ -329,8 +329,9 @@ public:
     // what to tell the player. That state is saved back unchanged until something is edited.
     juce::String stateNotice() const;
 
-    // A preset or sound loaded with parts this version does not know (one from a newer Cnoidal):
-    // the count goes up with each, and the window says what loadNotice() holds.
+    // A preset or sound loaded with parts this version does not know (one from a newer Cnoidal), or
+    // a preset that changed the tuning the player had set: the count goes up with each, and the
+    // window says what loadNotice() holds.
     int  loadNoticeCount() const noexcept                    { return loadNotices.load (std::memory_order_relaxed); }
     juce::String loadNotice() const;
 

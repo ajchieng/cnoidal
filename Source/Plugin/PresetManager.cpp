@@ -4,6 +4,7 @@
 #include "PresetManager.h"
 #include "FactoryBank.h"
 #include "Library.h"
+#include "Patch.h"
 #include "SafeFile.h"
 #include "SafeJson.h"
 
@@ -207,13 +208,19 @@ void PresetManager::rescan()
                 info.factory = false;
                 info.file = f;
                 info.modified = entry.getModificationTime();
-                info.name = f.getFileNameWithoutExtension();
-                info.category = top ? juce::String ("User") : folder.getFileName();
+                const juce::String fileName = f.getFileNameWithoutExtension(), folderName = top ? juce::String ("User") : folder.getFileName();
+                // Listed as the sound loaded from it is named, held to the length a sound's name and
+                // category are read back with (Patch::fromVar). A file or folder named longer (a
+                // pack's, or one renamed in the Finder) was listed whole and, once the project was
+                // saved and opened again, no longer found as the preset it had loaded.
+                info.name = fileName.substring (0, Patch::kMaxNameLength);
+                info.category = folderName.substring (0, Patch::kMaxNameLength);
                 // "X" loose in the folder and "User/X" would otherwise be two of the same. The one in
                 // the User folder is the one saving as User / X writes, so it is the one listed: the
                 // loose one used to hide a preset that had just been saved. (Looked up by name: going
                 // through the list for each file took millions of comparisons with thousands of them.)
-                const juce::String key = info.category + "/" + info.name;
+                // By the whole names: two files alike in their first 64 letters are two presets.
+                const juce::String key = folderName + "/" + fileName;
                 if (found >= kMaxUserPresets)
                 {
                     moreThanListed = userIndex.count (key) == 0;       // (one listed already, from its other place, is not one more)

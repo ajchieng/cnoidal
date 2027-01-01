@@ -13,7 +13,9 @@
 # that JUCE carries (FLAC, Ogg Vorbis, libpng, libjpeg, zlib, HarfBuzz, SheenBidi), which is
 # counted and shown. A report in JUCE's own code counts: it is most often Cnoidal handing JUCE a
 # bad value. So does a failed JUCE check (jassert), which this build writes to the log as "JUCE
-# Assertion failure in <file>:<line>" (that third-party code has none of its own).
+# Assertion failure in <file>:<line>" (that third-party code has none of its own), except the CLAP
+# wrapper's FIXMEs: clap-juce-extensions marks what it has not done yet (bypass, for one) with a
+# check that fails once, on purpose, the first time it runs, so those count as third-party too.
 #
 # JUCE_PATH names the JUCE folder when it is not ./JUCE.
 set -euo pipefail
@@ -56,6 +58,12 @@ if [ -f "$LOG" ]; then
     REPORTS="$(grep -E 'runtime error:|ERROR: AddressSanitizer|WARNING: ThreadSanitizer|ERROR: ThreadSanitizer|JUCE Assertion failure' "$LOG" || true)"
     if [ -n "$REPORTS" ]; then
         THIRD_PARTY='/JUCE/modules/.*/(codecs/flac|codecs/oggvorbis|pnglib|jpglib|zip/zlib|fonts/harfbuzz|unicode/sheenbidi)/'
+        # the lines of the wrapper's FIXMEs, read from its source, so another version moves them too
+        WRAPPER=clap-juce-extensions/src/wrapper/clap-juce-wrapper.cpp
+        FIXMES="$( (grep -n 'FIXME(' "$WRAPPER" 2> /dev/null || true) | (grep -v '#define' || true) | cut -d: -f1 | paste -sd'|' - )"
+        if [ -n "$FIXMES" ]; then
+            THIRD_PARTY="$THIRD_PARTY|JUCE Assertion failure in clap-juce-wrapper\.cpp:($FIXMES)([^0-9]|\$)"
+        fi
         THEIRS="$(printf '%s\n' "$REPORTS" | grep -Ec "$THIRD_PARTY" || true)"
         OURS="$(printf '%s\n' "$REPORTS" | grep -Evc "$THIRD_PARTY" || true)"
         echo

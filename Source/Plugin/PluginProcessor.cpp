@@ -1244,9 +1244,11 @@ juce::String CnoidalProcessor::applyState (const juce::var& data, bool isPreset,
         return error;
     if (naming != nullptr)
     {
-        p.name = naming->name;
+        // held to the length they are read back with (Patch::fromVar), as the preset list holds a
+        // file's name: a file named longer was no longer that preset once the project was reopened
+        p.name = naming->name.substring (0, Patch::kMaxNameLength);
         if (! naming->keepCategory)
-            p.category = naming->category;
+            p.category = naming->category.substring (0, Patch::kMaxNameLength);
     }
     applySound (std::move (p), values, data, isPreset, naming, tuningOnLoad);
     return {};
@@ -1280,6 +1282,7 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
     ++stateEpoch;
     previewing = nullptr;
     synth->requestPanic();                              // notes of the old sound do not morph into the new one
+    const TuningFiles tuningBefore = tuningFiles;
     {
         const juce::ScopedLock sl (patchLock);
         if (keepTuning)
@@ -1327,6 +1330,10 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
             juce::String ignored;
             if (Patch::fromVar (compare["other"], kept->patch, kept->values.data(), ignored))
             {
+                // (in a project saved before sounds carried a tuning, the one in "session" was the
+                // project's: both sides played in it, so the side kept for later has it too)
+                if (! data.hasProperty ("tuning") && ! compare["other"].hasProperty ("tuning"))
+                    kept->patch.tuning = SoundTuning::fromVar (session["tuning"]);
                 pruneUserTables (kept->patch);
                 kept->user = (bool) compare.getProperty ("otherUser", false);
                 kept->modified = (bool) compare.getProperty ("otherModified", false);
@@ -1359,11 +1366,24 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
     if (isPreset && onMessageThread())
         updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true).withProgramChanged (true));
 
+    juce::StringArray notices;
+
+    // A preset that changes a tuning the player has set (the lock being off) says so, and how to
+    // keep one's own: browsing from a scale to a sound that has none put twelve equal steps back
+    // without a word (docs/design-preset-tuning.md, "how loud the change is").
+    if (isPreset && tuningOnLoad == TuningOnLoad::unlessKept && ! tuningBefore.isUsual() && tuningFiles != tuningBefore)
+        notices.add ("Tuning: " + (tuningFiles.scl.isEmpty() ? juce::String ("12 equal steps") : tuningFiles.sclName)
+                     + (tuningFiles.kbm.isEmpty() ? juce::String() : ", mapped by " + tuningFiles.kbmName)
+                     + " (from the preset). Lock your tuning in the TUNING menu.");
+
     // a preset from a newer version: what this one knows of it plays, and the player is told,
     // before saving it over the file, that the rest is not there
     if (isPreset && ! Patch::unknownParts (data).isEmpty())
+        notices.add ("This sound was made with a newer version of Cnoidal: some of its settings are not used here. Saving it over its file would lose them.");
+
+    if (! notices.isEmpty())
     {
-        lastLoadNotice = "This sound was made with a newer version of Cnoidal: some of its settings are not used here. Saving it over its file would lose them.";
+        lastLoadNotice = notices.joinIntoString (" ");
         ++loadNotices;
     }
 }
@@ -1802,9 +1822,17 @@ void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
         return;
 
     const float before = gestureStart[at], after = value (id);
-    if (juce::exactlyEqual (before, after) || restoring.load() || loading.load()
-         || gestureEpoch[at] != stateEpoch.load())      // the whole sound changed underneath: not this control's doing
+    if (juce::exactlyEqual (before, after) || restoring.load() || loading.load())
         return;
+    if (gestureEpoch[at] != stateEpoch.load())
+    {
+        // The whole sound changed underneath (an undo made while the control was held): the move
+        // is no step of its own, but what it moved stays through undo and redo of the steps
+        // around it, and so does the sound's changed mark (as for a tuning chosen)
+        const juce::ScopedLock sl (historyLock);
+        history.markChanged();
+        return;
+    }
 
     // A move made by hand (on the panel, or with a learned controller while the song is stopped)
     // is an edit: the sound now differs from its preset. Automation is not, and has no gesture.
@@ -2640,6 +2668,11 @@ juce::String CnoidalProcessor::setSoundTuning (const TuningFiles& files)
         current.tuning = files;
     }
     markModified();                                     // (saved with the sound now; not a step of undo)
+    {
+        // ... and so it stays through undo and redo, and the sound stays marked changed
+        const juce::ScopedLock sl (historyLock);
+        history.markChanged();
+    }
     return {};
 }
 

@@ -48,6 +48,16 @@ struct SolidLimits
 
 SolidLimits solidLimits (const juce::String& category);
 
+// Whether the plan's table has a row for a category: the thirteen held to limits, and Drums, FX and
+// Cinematic, held to none on purpose. A new sound in any other category (a template, a misspelt
+// one) is not solid: nothing would hold it otherwise.
+bool categoryHasRow (const juce::String& category);
+
+// The category a new sound is judged as: its own, except that a template stands for a role, not a
+// kind of sound, and is judged as the category its line in Tests/reference/new-sound-allowances.txt
+// names ("Basic Slide Sub: role: Bass").
+juce::String judgedAs (const juce::String& name, const juce::String& category);
+
 // ---- one held note, four seconds --------------------------------------------------------------
 // The category's note (as measureNote plays it), held 4 s from a reset and let go for 1 s; then,
 // without a reset, the same note twice more, each once the last has died away, for "not identical
