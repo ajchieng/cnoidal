@@ -15,6 +15,12 @@
 # bad value. So does a failed JUCE check (jassert), which this build writes to the log as "JUCE
 # Assertion failure in <file>:<line>" (that third-party code has none of its own).
 #
+# One kind of failed check is let through with those third-party reports. The CLAP wrapper
+# (clap-juce-extensions) marks what it does not handle yet with FIXME("..."), which fails a JUCE
+# check on purpose the first time that line runs: its note on bypass fails one whenever the CLAP
+# plug-in processes, in clap-smoke. Which lines hold such a note is read from the wrapper itself,
+# so a check on any other line of it still counts.
+#
 # JUCE_PATH names the JUCE folder when it is not ./JUCE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -56,6 +62,15 @@ if [ -f "$LOG" ]; then
     REPORTS="$(grep -E 'runtime error:|ERROR: AddressSanitizer|WARNING: ThreadSanitizer|ERROR: ThreadSanitizer|JUCE Assertion failure' "$LOG" || true)"
     if [ -n "$REPORTS" ]; then
         THIRD_PARTY='/JUCE/modules/.*/(codecs/flac|codecs/oggvorbis|pnglib|jpglib|zip/zlib|fonts/harfbuzz|unicode/sheenbidi)/'
+        # and the lines of the CLAP wrapper that hold a FIXME note (not the macro's definition)
+        WRAPPER=clap-juce-extensions/src/wrapper/clap-juce-wrapper.cpp
+        FIXMES=""
+        if [ -f "$WRAPPER" ]; then
+            FIXMES="$(grep -n 'FIXME(' "$WRAPPER" | grep -v '#define' | cut -d: -f1 | paste -s -d '|' - || true)"
+        fi
+        if [ -n "$FIXMES" ]; then
+            THIRD_PARTY="$THIRD_PARTY|JUCE Assertion failure in clap-juce-wrapper\.cpp:($FIXMES)([^0-9]|\$)"
+        fi
         THEIRS="$(printf '%s\n' "$REPORTS" | grep -Ec "$THIRD_PARTY" || true)"
         OURS="$(printf '%s\n' "$REPORTS" | grep -Evc "$THIRD_PARTY" || true)"
         echo
@@ -65,5 +80,5 @@ if [ -f "$LOG" ]; then
 fi
 
 echo
-echo "ctest exit status $STATUS; sanitizer reports and failed JUCE checks: $OURS in Cnoidal's or JUCE's own code, $THEIRS inside the third-party code JUCE carries"
+echo "ctest exit status $STATUS; sanitizer reports and failed JUCE checks: $OURS in Cnoidal's or JUCE's own code, $THEIRS let through (inside the third-party code JUCE carries, or at the CLAP wrapper's FIXME notes)"
 if [ "$STATUS" != 0 ] || [ "$OURS" != 0 ]; then exit 1; fi
