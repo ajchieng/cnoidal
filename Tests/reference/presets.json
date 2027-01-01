@@ -1,86 +1,6 @@
 {
   "about": "How every factory preset sounds, as CnoidalTool fingerprint measures it. Written by CnoidalTool fingerprint --write; compared by the presets-reference test. Levels in dB, speak in ms.",
   "presets": {
-    "Templates / Basic Bell": {
-      "level": -23.25,
-      "peak": -7.63,
-      "speak": 7.06,
-      "tail": -63.18,
-      "bands": [
-        -80.0,
-        -5.99,
-        -5.53,
-        -7.14,
-        -5.93,
-        -16.97,
-        -35.38,
-        -76.18
-      ],
-      "balance": 0.0,
-      "side": -80.0,
-      "partial": 196.0,
-      "lead": 0.11
-    },
-    "Templates / Basic Breath Lead": {
-      "level": -18.79,
-      "peak": -10.45,
-      "speak": 11.06,
-      "tail": -80.0,
-      "bands": [
-        -57.83,
-        -52.78,
-        -0.11,
-        -45.17,
-        -16.91,
-        -24.44,
-        -37.42,
-        -53.05
-      ],
-      "balance": -0.0,
-      "side": -42.9,
-      "partial": 330.24,
-      "lead": 16.75
-    },
-    "Templates / Basic Chords": {
-      "level": -17.97,
-      "peak": -8.85,
-      "speak": 11.56,
-      "tail": -80.0,
-      "bands": [
-        -62.78,
-        -0.18,
-        -15.65,
-        -19.6,
-        -26.8,
-        -34.93,
-        -46.67,
-        -64.95
-      ],
-      "balance": -0.02,
-      "side": -26.48,
-      "partial": 130.86,
-      "lead": 0.63
-    },
-    "Templates / Basic Dry Pad": {
-      "level": -17.13,
-      "peak": -9.04,
-      "speak": 24.23,
-      "tail": -80.0,
-      "bands": [
-        -62.39,
-        -0.4,
-        -11.01,
-        -22.57,
-        -25.91,
-        -35.09,
-        -47.57,
-        -67.92
-      ],
-      "balance": 0.0,
-      "side": -80.0,
-      "partial": 196.0,
-      "lead": 1.39
-    },
     "Templates / Basic FM": {
       "level": -16.3,
       "peak": -7.18,
@@ -160,26 +80,6 @@
       "side": -80.0,
       "partial": 329.63,
       "lead": 0.24
-    },
-    "Templates / Basic Slide Sub": {
-      "level": -17.85,
-      "peak": -10.98,
-      "speak": 0.96,
-      "tail": -80.0,
-      "bands": [
-        -55.65,
-        -80.0,
-        -0.04,
-        -20.19,
-        -37.05,
-        -54.4,
-        -72.34,
-        -76.27
-      ],
-      "balance": 0.0,
-      "side": -80.0,
-      "partial": 330.0,
-      "lead": 20.95
     },
     "Templates / Init": {
       "level": -16.13,
@@ -840,26 +740,6 @@
       "side": -80.0,
       "partial": 330.19,
       "lead": 24.87
-    },
-    "Bass / Humming Sub": {
-      "level": -18.34,
-      "peak": -9.22,
-      "speak": 7.06,
-      "tail": -80.0,
-      "bands": [
-        -77.7,
-        -80.0,
-        -0.34,
-        -14.04,
-        -14.75,
-        -25.95,
-        -42.04,
-        -59.65
-      ],
-      "balance": 0.0,
-      "side": -80.0,
-      "partial": 330.09,
-      "lead": 13.89
     },
     "Bass / Index Growl": {
       "level": -15.04,
@@ -10221,26 +10101,6 @@
       "partial": 164.81,
       "lead": 1.79
     },
-    "Drums / Bounce Kick": {
-      "level": -23.06,
-      "peak": -3.01,
-      "speak": 0.65,
-      "tail": -80.0,
-      "bands": [
-        -0.89,
-        -7.32,
-        -56.12,
-        -74.17,
-        -80.0,
-        -80.0,
-        -80.0,
-        -76.49
-      ],
-      "balance": -0.0,
-      "side": -53.69,
-      "partial": 97.96,
-      "lead": 2.33
-    },
     "Drums / Bright Tom": {
       "level": -19.24,
       "peak": -0.3,
@@ -10360,26 +10220,6 @@
       "side": -24.42,
       "partial": 116.11,
       "lead": 4.69
-    },
-    "Drums / Drop Kick": {
-      "level": -20.8,
-      "peak": -5.79,
-      "speak": 0.6,
-      "tail": -80.0,
-      "bands": [
-        -10.16,
-        -47.91,
-        -0.44,
-        -80.0,
-        -80.0,
-        -80.0,
-        -80.0,
-        -76.57
-      ],
-      "balance": -0.0,
-      "side": -61.11,
-      "partial": 329.63,
-      "lead": 10.38
     },
     "Drums / Dusty Hat": {
       "level": -32.68,
@@ -10541,26 +10381,6 @@
       "partial": 190.68,
       "lead": 4.76
     },
-    "Drums / Pillow Boom": {
-      "level": -25.39,
-      "peak": -12.62,
-      "speak": 8.65,
-      "tail": -80.0,
-      "bands": [
-        -63.43,
-        -57.83,
-        -0.0,
-        -51.27,
-        -53.83,
-        -80.0,
-        -80.0,
-        -76.59
-      ],
-      "balance": -0.0,
-      "side": -80.0,
-      "partial": 329.61,
-      "lead": 54.36
-    },
     "Drums / Rattle Boom": {
       "level": -21.15,
       "peak": -10.06,
@@ -10640,26 +10460,6 @@
       "side": -14.1,
       "partial": 1496.54,
       "lead": 8.11
-    },
-    "Drums / Round Kick": {
-      "level": -23.39,
-      "peak": -9.04,
-      "speak": 6.63,
-      "tail": -80.0,
-      "bands": [
-        -2.92,
-        -41.18,
-        -3.1,
-        -52.85,
-        -48.22,
-        -80.0,
-        -80.0,
-        -76.53
-      ],
-      "balance": -0.0,
-      "side": -70.98,
-      "partial": 48.0,
-      "lead": 2.01
     },
     "Drums / Shaker Hat": {
       "level": -32.85,

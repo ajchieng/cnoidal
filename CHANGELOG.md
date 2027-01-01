@@ -155,18 +155,16 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
-32 more factory sounds, 542 in all, the first made after `docs/presets-500-plan.md` and held to
-its solid, polished and novelty checks. **Weight** has 18 basses, 5 sub kicks and 4 bass
+22 more factory sounds, 532 in all, the first made after `docs/presets-500-plan.md` and held to
+its solid, polished and novelty checks. **Weight** has 17 basses, a sub boom and 4 bass
 patterns for trap, drill, plugg, rage, R&B and amapiano: slides that glide 85 to 140 ms in
-Legato and only between overlapping notes, long rings under the key, clean subs split from a
-driven layer, a kick-bass on one pitch, round R&B basses, three FM knocks, sub kicks on the Kick
-and Sub Boom samples, and half-time patterns of roots, octaves and slides. Every bass stops
-within 0.8 s of the key, uses no reverb and keeps M4 for SUB or KNOCK. **Templates** has five
-starting points for a role, dry and with expression routed: Basic Slide Sub, Basic Chords,
-Basic Dry Pad, Basic Bell and Basic Breath Lead. For the four requests ASK's listening notes
-said it got wrong (a long sub with a little distortion, a trap sub kick, a rubbery bass, a
-punchy short bass), its shortlist now has Long Drive Sub, Drop Kick, Rubbery Sub and Short
-Thump in its top three.
+Legato and only between overlapping notes, a long ring under the key, clean subs split from a
+driven layer, a kick-bass on one pitch, round R&B basses, three FM knocks, a folded sub boom on
+the Sub Boom sample, and half-time patterns of roots, octaves and slides. Every bass stops
+within 0.8 s of the key, uses no reverb and keeps M4 for SUB or KNOCK. For the four requests
+ASK's listening notes said it got wrong (a long sub with a little distortion, a trap sub kick,
+a rubbery bass, a punchy short bass), its shortlist now has Long Drive Sub, Rubbery Sub and
+Short Thump in its top three, and the kick-bass Kick Sub fourth for the sub kick.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
