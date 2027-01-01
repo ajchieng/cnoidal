@@ -65,7 +65,7 @@ public:
                 const double whole = std::floor (pos);
                 nextGridStep = (int64_t) whole + 1;
                 if (pos - whole < 0.35) immediate = true;              // just after a grid line: play now
-                else toStep = (stepTime (nextGridStep) - ppqNow) * samplesPerBeat;
+                else toStep = wholeSamples ((stepTime (nextGridStep) - ppqNow) * samplesPerBeat);
             }
         }
     }
@@ -134,7 +134,7 @@ public:
                     until = 0.0;
                 }
             }
-            toStep = until;
+            toStep = wholeSamples (until);
         }
         playing = isPlaying;
     }
@@ -190,6 +190,16 @@ private:
     {
         for (int i = index; i < numKeys - 1; ++i) keys[i] = keys[i + 1];
         --numKeys;
+    }
+
+    // A wait that is a whole number of samples but for the rounding of the song position is that
+    // whole number. (120 bpm at 48 kHz puts every grid line on a sample; the wait came out as
+    // 2999.999999999 or 3000.000000001 by where the host's blocks had cut the count, so the same
+    // step fell on sample 3000 at one block size and on 3001 at another.)
+    static double wholeSamples (double samples) noexcept
+    {
+        const double whole = std::round (samples);
+        return std::abs (samples - whole) < 1.0e-4 ? whole : samples;
     }
 
     double stepTime (int64_t k) const noexcept        // position of grid step k, in beats
@@ -279,7 +289,7 @@ private:
         {
             if (! immediate) ++nextGridStep;
             immediate = false;
-            toStep = std::max (1.0, (stepTime (nextGridStep) - ppqNow) * samplesPerBeat);
+            toStep = std::max (1.0, wholeSamples ((stepTime (nextGridStep) - ppqNow) * samplesPerBeat));
         }
         else
         {

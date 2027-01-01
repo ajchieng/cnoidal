@@ -233,26 +233,27 @@ namespace
     }
 
     // Words before "keys" that make them the keyboard's: "across the keys", "the higher keys",
-    // "hold two keys".
+    // "hold two keys", "held keys", "minor keys", "hold down keys".
     bool keyboardsKeys (const juce::String& before)
     {
         static const juce::StringArray words { "the", "any", "every", "all", "both", "few", "several", "many", "more", "other", "different",
                                                "these", "those", "your", "its", "one", "two", "three", "four", "high", "higher", "highest",
-                                               "low", "lower", "lowest", "upper", "top", "bottom", "black", "white", "same", "neighbouring" };
+                                               "low", "lower", "lowest", "upper", "top", "bottom", "black", "white", "same", "neighbouring",
+                                               "held", "down", "across", "adjacent", "single", "minor", "major" };
         return words.contains (before);
     }
 
     // The instrument a text promises that none of the samples playing makes true, or empty. In a
     // name every word counts. Notes are sentences, where some of these words mean something else:
-    // the keys of the keyboard, a vibrato that kicks in, the resonator's tuned strings, and a drum
-    // that a sound filed under anything but Drums names as another part of the track ("stays out of
-    // the kick's way").
+    // the keys of the keyboard, a vibrato that kicks in, the resonator's tuned strings, a string of
+    // notes, and a drum that a sound filed under anything but Drums names as another part of the
+    // track ("stays out of the kick's way"). Words are read as the name rules read them
+    // (names::words), a capital in the middle of one starting the next ("PianoRoll").
     juce::String promisedIn (const juce::String& text, const std::vector<const cno::FactorySampleInfo*>& playing,
                              bool sentences = false, const juce::String& category = {})
     {
         static const juce::StringArray drums { "kick", "snare", "tom", "cymbal", "cowbell" };
-        juce::StringArray words;
-        words.addTokens (text.toLowerCase(), " \t\n,.;:!?()[]\"'/-", {});
+        const juce::StringArray words = names::words (text, false, true);
         for (int i = 0; i < words.size(); ++i)
         {
             const juce::String& w = words[i];
@@ -262,7 +263,8 @@ namespace
                 const juce::String& before = words[i - 1];          // (empty before the first word and after the last)
                 const juce::String& after = words[i + 1];
                 if ((w == "keys" && keyboardsKeys (before)) || ((w == "kick" || w == "kicks") && after == "in")
-                    || ((w == "string" || w == "strings") && before == "tuned") || (category != "Drums" && drums.contains (one)))
+                    || ((w == "string" || w == "strings") && before == "tuned") || (w == "string" && after == "of")
+                    || (category != "Drums" && drums.contains (one)))
                     continue;
             }
             for (const auto& p : promises())
@@ -273,7 +275,28 @@ namespace
     }
 }
 
-juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& values, const Patch* before)
+namespace
+{
+    // Whether the musician's own words give the sound this name: "call it Midnight Piano", "named
+    // Juno Nights", "name it ...", "name: ...". Words are compared as the name rules read them, so
+    // capitals and quotation marks make no difference. That a request merely holds the name's
+    // words does not make the name theirs: asked for "an electric piano", a model that calls its
+    // sound "Electric Piano" has named it itself.
+    bool namedInRequest (const juce::String& name, const juce::String& asked)
+    {
+        const juce::String wanted = names::spaced (name);
+        if (wanted.trim().isEmpty() || asked.isEmpty())
+            return false;
+        const juce::String said = names::spaced (asked);
+        for (const char* naming : { " call it", " call this", " called", " named", " name it", " name this", " name", " titled", " title it" })
+            if (said.contains (naming + wanted))
+                return true;
+        return false;
+    }
+}
+
+juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& values, const Patch* before,
+                                const cno::ParamValues* valuesBefore, const juce::String& asked)
 {
     juce::StringArray problems;
     const auto playing = samplesPlaying (patch, values);
@@ -281,7 +304,25 @@ juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& valu
     const bool newNotes = before == nullptr || patch.notes != before->notes;
     const bool newCategory = before == nullptr || patch.category != before->category;
 
-    if (newName)
+    // A title the change left alone is looked at again where the change took away the sample that
+    // made it true ("Hall Organ", once its oscillator plays a wavetable): what was true of the
+    // sound before and is not any more. What was not true before either stays the sound's own.
+    const bool compare = before != nullptr && valuesBefore != nullptr;
+    const auto playedBefore = compare ? samplesPlaying (*before, *valuesBefore) : playing;
+
+    static const std::map<juce::String, const char*> categories { { "Keys", "*Keys" }, { "Strings", "Analog Strings" }, { "Brass", "Brass" } };
+    const auto filedTruly = [&patch] (const std::vector<const cno::FactorySampleInfo*>& samples)
+    {
+        const auto it = categories.find (patch.category);
+        const bool organ = patch.category == "Keys" && plays (samples, "Organ");
+        return it == categories.end() || plays (samples, it->second) || organ;
+    };
+
+    if (namedInRequest (patch.name, asked))
+    {
+        // the musician's own name for it: theirs to choose, whatever it says
+    }
+    else if (newName)
     {
         if (const juce::String denied = deniedWordIn (patch.name); denied.isNotEmpty())
             problems.add ("the name \"" + patch.name + "\" uses \"" + denied + "\", the name of a maker, an instrument model or a drum machine: "
@@ -289,7 +330,16 @@ juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& valu
         else if (const juce::String word = promisedIn (patch.name, playing); word.isNotEmpty())
             problems.add ("the name \"" + patch.name + "\" promises a real " + word + ", which this synth sound is not: name it for what it "
                           "sounds like, with no instrument in the name");
+        else if (const juce::String refused = refusedNameWordIn (patch.name); refused.isNotEmpty())
+            problems.add ("the name \"" + patch.name + "\" uses \"" + refused + "\", which hints at an instrument, and no name may use "
+                          + refusedNameWords().joinIntoString (", ") + ": name the sound for what it sounds like instead");
     }
+    else if (const juce::String word = promisedIn (patch.name, playing); word.isNotEmpty() && promisedIn (patch.name, playedBefore).isEmpty())
+    {
+        problems.add ("the name \"" + patch.name + "\" promises a real " + word + ", which the sound no longer is now that it does not play that "
+                      "instrument's sample: name it for what it sounds like, with no instrument in the name");
+    }
+
     if (newNotes)
     {
         if (const juce::String denied = deniedWordIn (patch.notes); denied.isNotEmpty())
@@ -297,15 +347,16 @@ juce::StringArray nameProblems (const Patch& patch, const cno::ParamValues& valu
         else if (const juce::String word = promisedIn (patch.notes, playing, true, patch.category); word.isNotEmpty())
             problems.add ("the notes compare the sound to a real " + word + ", which it is not: say what it sounds like instead");
     }
-    if (newCategory)
+    else if (const juce::String word = promisedIn (patch.notes, playing, true, patch.category);
+             word.isNotEmpty() && promisedIn (patch.notes, playedBefore, true, patch.category).isEmpty())
     {
-        static const std::map<juce::String, const char*> categories { { "Keys", "*Keys" }, { "Strings", "Analog Strings" }, { "Brass", "Brass" } };
-        const auto it = categories.find (patch.category);
-        const bool organ = patch.category == "Keys" && plays (playing, "Organ");
-        if (it != categories.end() && ! plays (playing, it->second) && ! organ)
-            problems.add ("the category " + patch.category + " is for a sound built on a sample of that instrument, which this synth sound is "
-                          "not: file it under what it does (Pluck, Chords, Lead, Pad or another)");
+        problems.add ("the notes compare the sound to a real " + word + ", which it no longer is now that it does not play that instrument's "
+                      "sample: say what it sounds like instead");
     }
+
+    if (! filedTruly (playing) && (newCategory || filedTruly (playedBefore)))
+        problems.add ("the category " + patch.category + " is for a sound built on a sample of that instrument, which this synth sound is "
+                      "not: file it under what it does (Pluck, Chords, Lead, Pad or another)");
     return problems;
 }
 

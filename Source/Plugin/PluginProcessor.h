@@ -325,8 +325,8 @@ public:
     static void setKeepsTuning (bool keep);
 
     // Not empty when the host handed over a state this version cannot read, or can read only in
-    // part (one saved by a newer Cnoidal): what to tell the player. That state is saved back
-    // unchanged until something is edited.
+    // part (one saved by a newer Cnoidal, or one that is damaged or over this version's limits):
+    // what to tell the player. That state is saved back unchanged until something is edited.
     juce::String stateNotice() const;
 
     // A preset or sound loaded with parts this version does not know (one from a newer Cnoidal):
@@ -405,7 +405,11 @@ private:
 
     // ---- A/B compare ----
     std::shared_ptr<const KeptSound> keepCurrent() const;   // the sound playing now, whole (stateLock)
-    std::shared_ptr<const KeptSound> otherSound;            // the other side; empty until the first switch (stateLock)
+    // The other side; empty until the first switch. Changed only by setOtherSound, with stateLock
+    // and patchLock both held, so either is enough to read it: recording an edit reads it under
+    // patchLock alone (see addEdit).
+    std::shared_ptr<const KeptSound> otherSound;
+    void setOtherSound (std::shared_ptr<const KeptSound> sound);    // (the caller holds stateLock)
     std::atomic<int> compareAt { 0 };
     int compareSteps = 0;                                    // for the steps' keys: no two are joined
     int pastes = 0;                                          // the same, for module pastes
@@ -450,6 +454,7 @@ private:
     std::unique_ptr<ControllerValue[]> controllerValues;       // one per parameter
     std::atomic<bool> controllersDirty { false };
     std::atomic<int> learnTarget { -1 }, heardController { -1 };
+    int lastController = -1;                        // (audio thread) the learnable controller heard last
     std::atomic<int> learnEvents { 0 }, learnedCc { -1 }, learnedParam { -1 };
     juce::uint32 learnStarted = 0;
     juce::uint32 lastSettingsLook = 0;
@@ -498,9 +503,11 @@ private:
     int failedStep = -1, failedStepFrom = -1;       // a preset stepped to that could not be loaded, and the sound's index then
     juce::String loadPresetFrom (const PresetInfo& info, const juce::var& data);
 
-    // a state this version could not read, or read only in part (partly: what it plays is what it
-    // knows), kept to be handed back as it was (stateLock)
-    void keepUnreadable (const void* data, int sizeInBytes, bool partly);
+    // a state this version could not read, kept to be handed back as it was (stateLock). Why not:
+    // a newer version's (in part: what plays is what this one knows of it), or one of this
+    // version's that is damaged, cut short or over one of its limits
+    enum class Unread { newer, newerInPart, damaged };
+    void keepUnreadable (const void* data, int sizeInBytes, Unread why);
     juce::MemoryBlock unreadableState;
     juce::String unreadableNotice;
     std::atomic<int> loadNotices { 0 };

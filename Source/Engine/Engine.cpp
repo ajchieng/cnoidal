@@ -227,12 +227,16 @@ void Engine::pullSharedState() noexcept
         }
     }
 
-    // New wavetables or samples: every sounding voice must let go of its pointers into the old
-    // set before another thread may free it, so run a control tick before anything is rendered.
+    // New wavetables or samples: another thread may free the old set from here on, so every voice
+    // lets go of its pointers into it now, and a control tick runs before anything else is
+    // rendered. (The tick alone was not enough: a block of no samples runs none, and a note in it
+    // that took a sounding voice over rendered that voice's fade from the old set, which could
+    // be gone by then.)
     const Resources* r = resources.get();
     if (r != ctx.res)
     {
         ctx.res = r;
+        for (auto& v : voices) v.takeResources (r);
         tickLeft = 0;
     }
 }
@@ -275,22 +279,91 @@ void Engine::updateParams() noexcept
     {
         bool sounding = false;
         for (const auto& v : voices) sounding = sounding || v.isActive();
-        if (sounding && osGain > 0.0f) osPending = wanted;           // renderVoices fades out, then switches
-        else                           { osPending = 0; switchOversample (wanted); }
+        // (With notes sounding it is always renderVoices that switches, where a control tick
+        // begins. Once the fade was over, the switch was made here, at the start of whichever host
+        // block came next, so the moment the held notes started again went by the block size.)
+        if (sounding) osPending = wanted;                            // renderVoices fades out, then switches
+        else          { osPending = 0; switchOversample (wanted); }
     }
 
     const int mode = toInt (baseValue[pid::VoiceMode]);
     if (mode != lastVoiceMode)
     {
-        // What is sounding was started under the other mode's book-keeping, and a key-up in the new
-        // mode would not find it: it is let go here, as it is when the arpeggiator is switched on.
+        const int modeBefore = lastVoiceMode;
+        lastVoiceMode = mode;
+        switchVoiceMode (modeBefore, mode);
+    }
+}
+
+// MODE changed while keys are held: they go on in the new mode, as they do when QUALITY or ARP is
+// switched. (Every note was let go, and the keys held stayed silent until pressed again, also
+// between Mono and Legato.) What is sounding was started under the other mode's book-keeping,
+// where a key-up in the new mode would not find it, so the book-keeping is made as the new mode
+// would have left it.
+void Engine::switchVoiceMode (int from, int to) noexcept
+{
+    const bool wasPoly = from == VoiceMode::Poly, isPoly = to == VoiceMode::Poly;
+    if (wasPoly == isPoly)
+        return;                                          // Mono to Legato or back: one voice and the same keys behind it either way
+
+    if (arpOn)
+    {
+        // the arpeggiator's own notes end here, and it plays on in the new mode from its next step
         for (auto& v : voices)
             if (v.isActive() && ! v.isReleased())
                 v.release();
-        lastVoiceMode = mode;
         monoCount = 0;
         monoVoice = -1;
+        return;
     }
+
+    if (isPoly)
+    {
+        // The one note sounding goes on as it is. The other keys held, which stood silent behind
+        // it, sound now, oldest first, as if pressed.
+        const Voice* mono = currentMonoVoice();
+        MonoKey waiting[32];
+        int n = 0;
+        for (int i = 0; i < monoCount; ++i)
+            if (mono == nullptr || mono->isReleased() || mono->note() != monoStack[i].note)
+                waiting[n++] = monoStack[i];
+        monoCount = 0;
+        monoVoice = -1;
+
+        const float pitchBefore = lastPitch;
+        for (int i = 0; i < n; ++i)
+        {
+            lastPitch = -1.0f;                           // (each starts on its own pitch, not gliding from the one before)
+            noteOn (waiting[i].channel, waiting[i].note, waiting[i].velocity);
+        }
+        lastPitch = pitchBefore;
+        return;
+    }
+
+    // From Poly: the newest key still down goes on sounding, on the one voice Mono and Legato
+    // play (with none down, the newest note the pedal holds). The other keys down stand behind
+    // it, in the order they were pressed, as if they had been played in this mode; their voices,
+    // and the others the pedal holds, are let go.
+    struct Held { uint64_t age; Voice* voice; };
+    Held held[kNumPhysicalVoices];
+    int n = 0;
+    Voice* keep = nullptr;
+    for (auto& v : voices)
+    {
+        if (! v.isActive() || v.isReleased() || v.isKilling()) continue;
+        if (v.isHeld()) held[n++] = { v.age(), &v };
+        if (keep == nullptr || (v.isHeld() && ! keep->isHeld()) || (v.isHeld() == keep->isHeld() && v.age() > keep->age()))
+            keep = &v;
+    }
+    std::sort (held, held + n, [] (const Held& a, const Held& b) { return a.age < b.age; });
+
+    monoCount = 0;
+    for (int i = std::max (0, n - 32); i < n; ++i)
+        monoStack[monoCount++] = { (uint8_t) clampi (held[i].voice->note(), 0, 127), (uint8_t) (held[i].voice->channel() & 15), held[i].voice->noteVelocity() };
+    for (auto& v : voices)
+        if (v.isActive() && ! v.isReleased() && &v != keep)
+            v.release();
+    monoVoice = keep != nullptr ? (int) (keep - voices) : -1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -769,7 +842,7 @@ void Engine::handleEvent (const Event& e) noexcept
 // ---------------------------------------------------------------------------------------------
 void Engine::renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& ev) noexcept
 {
-    if (osPending != 0 && osGain <= 0.0f)                  // faded out: QUALITY changes now
+    if (osPending != 0 && osGain <= 0.0f && tickLeft <= 0)     // faded out: QUALITY changes where the next control tick begins
     {
         switchOversample (osPending);
         osPending = 0;

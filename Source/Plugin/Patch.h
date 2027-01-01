@@ -104,10 +104,21 @@ struct Patch
     // does nothing.
     static cno::FxRack rackFromOrder (const uint8_t* order, int n, const float* values);
 
-    Patch() { std::copy (cno::fxUsualOrder(), cno::fxUsualOrder() + cno::kFxLegacy, fxLegacy); }
+    // (fxLegacy: those eleven, in the usual order. It was the first eleven of all the effects, so a
+    // sound begun in a new instance was saved with an order that 1.0 to 1.2 ran differently.)
+    Patch()
+    {
+        int n = 0;
+        for (int u = 0; u < cno::Fx::Count && n < cno::kFxLegacy; ++u)
+            if (const int fx = cno::fxUsualOrder()[u]; fx < cno::kFxLegacy)
+                fxLegacy[n++] = (uint8_t) fx;
+    }
 
     static constexpr int kFormatVersion = 1;
     static constexpr int kMaxTags = 32, kMaxTagLength = 40;         // more, or longer, in a file are dropped
+    // What the window's boxes take: fromVar reads no more of a name, an author, a category or the notes.
+    static constexpr int kMaxNameLength = 64, kMaxNotesLength = 2000;
+    static constexpr int kMaxSourceLength = 1024;                   // a wavetable or sample named at greater length is left out
 };
 
 } // namespace cnoidal

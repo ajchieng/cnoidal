@@ -49,6 +49,15 @@ namespace
         return true;
     }
 
+    // The text of a value that should be text; any other kind of value gives `otherwise`. A number
+    // is not turned into text: JUCE's way of writing one out is undefined for a number that is
+    // not one, which a sound handed over as values can hold where a name or an effect belongs
+    // (and "nan" was then the sound's name).
+    juce::String textOf (const juce::var& v, const char* otherwise = "")
+    {
+        return v.isString() ? v.toString() : juce::String (otherwise);
+    }
+
     // Wavetable frames as base64 of 16-bit little-endian samples.
     juce::String encodeTable (const cno::Wavetable& table)
     {
@@ -322,10 +331,13 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     for (int i = 0; i < cno::kNumParams; ++i)
         values[i] = table[(size_t) i].def;
 
-    patch.name = data.getProperty ("name", "Untitled").toString();
-    patch.author = data.getProperty ("author", "").toString();
-    patch.category = data.getProperty ("category", "User").toString();
-    patch.notes = data.getProperty ("notes", "").toString();
+    // Held to what the window's boxes take. Text of any length was read: a name of 100,000
+    // characters (three kilobytes, in a packed state) cost the window seconds each time it was
+    // drawn, and notes of that length as long again when it opened.
+    patch.name = textOf (data["name"], "Untitled").substring (0, kMaxNameLength);
+    patch.author = textOf (data["author"]).substring (0, kMaxNameLength);
+    patch.category = textOf (data["category"], "User").substring (0, kMaxNameLength);
+    patch.notes = textOf (data["notes"]).substring (0, kMaxNotesLength);
     if (const juce::var& p = data["pack"]; p.isString())
         patch.pack = p.toString().substring (0, 64);
     if (auto* words = data["tags"].getArray())
@@ -365,13 +377,13 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
     {
         for (const auto& m : *mods)
         {
-            const int source = cno::modSourceFromId (m.getProperty ("src", "").toString().toStdString());
-            const int dest = cno::findParam (m.getProperty ("dst", "").toString().toStdString());
+            const int source = cno::modSourceFromId (textOf (m["src"]).toStdString());
+            const int dest = cno::findParam (textOf (m["dst"]).toStdString());
             if (source <= cno::ModSrc::None || dest < 0 || ! table[(size_t) dest].isModulatable()) continue;
             const juce::var amt = m.getProperty ("amt", 0.0);
             if (! isFiniteNumber (amt)) continue;                         // "nan" and its like: no route at all
             const float amount = (float) numberFrom (amt, 0.0, -1.0, 1.0);
-            const int via = cno::modSourceFromId (m.getProperty ("via", "none").toString().toStdString());
+            const int via = cno::modSourceFromId (textOf (m["via"], "none").toStdString());
             patch.matrix.add (source, dest, amount, (bool) m.getProperty ("bi", false), via);
         }
     }
@@ -431,7 +443,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         if (auto* list = data["fx"].getArray())
             for (const auto& item : *list)
             {
-                const int fx = cno::fxFromId (item.toString().toStdString());
+                const int fx = cno::fxFromId (textOf (item).toStdString());
                 if (fx >= 0 && fx < cno::kFxLegacy && ! used[fx]) { order[n++] = (uint8_t) fx; used[fx] = true; }
             }
         for (int u = 0; u < cno::Fx::Count; ++u)
@@ -445,7 +457,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         cno::FxRack r = cno::FxRack::empty();
         for (const auto& item : *rack)
         {
-            const int fx = cno::fxFromId (item.toString().toStdString());
+            const int fx = cno::fxFromId (textOf (item).toStdString());
             if (fx >= 0 && ! r.contains (fx) && r.count < cno::kRackSlots) r.slot[r.count++] = (uint8_t) fx;
         }
         patch.fxRack = r;
@@ -463,16 +475,17 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
         for (int o = 0; o < juce::jmin (cno::kNumOscs, oscList->size()); ++o)
         {
             const auto& v = oscList->getReference (o);
-            const juce::String t = v.getProperty ("table", "").toString(), s = v.getProperty ("sample", "").toString();
-            if (t.isNotEmpty()) patch.osc[o].table = t;
-            if (s.isNotEmpty()) patch.osc[o].sample = s;
+            // (one longer than any wavetable's name or any path in the samples folder names nothing: the usual one plays)
+            const juce::String t = textOf (v["table"]), s = textOf (v["sample"]);
+            if (t.isNotEmpty() && t.length() <= kMaxSourceLength) patch.osc[o].table = t;
+            if (s.isNotEmpty() && s.length() <= kMaxSourceLength) patch.osc[o].sample = s;
         }
     }
 
     if (auto* macros = data["macros"].getArray())
         for (int m = 0; m < juce::jmin (cno::kNumMacros, macros->size()); ++m)
-            if (macros->getReference (m).toString().isNotEmpty())
-                patch.macroName[m] = macros->getReference (m).toString().substring (0, 24);
+            if (const juce::String name = textOf (macros->getReference (m)); name.isNotEmpty())
+                patch.macroName[m] = name.substring (0, 24);
 
     // Only the tables an oscillator plays are unpacked. Any other would be dropped again straight
     // away, and a file can carry hundreds of them, each a megabyte to unpack and to build.
@@ -486,7 +499,7 @@ bool Patch::fromVar (const juce::var& data, Patch& patch, float* values, juce::S
             if (! used) continue;
 
             auto t = decodeTable (tableName, intFrom (prop.value.getProperty ("frames", 1), 1, 0, cno::Wavetable::kMaxFrames),
-                                  prop.value.getProperty ("data", "").toString());
+                                  textOf (prop.value["data"]));
             if (t != nullptr) patch.userTables[tableName] = t;
         }
     }
@@ -513,7 +526,7 @@ bool Patch::tableFrame (const juce::var& data, const juce::String& tableName, co
         // The data must be long enough for all its frames, as there; only the one frame's
         // characters are decoded.
         const int numFrames = juce::jlimit (1, cno::Wavetable::kMaxFrames, intFrom (prop.value.getProperty ("frames", 1), 1, 0, cno::Wavetable::kMaxFrames));
-        const juce::String base64 = prop.value.getProperty ("data", "").toString();
+        const juce::String base64 = textOf (prop.value["data"]);
         const char* text = base64.toRawUTF8();
         const size_t chars = std::strlen (text);
         const size_t padding = chars >= 2 && text[chars - 1] == '=' ? (text[chars - 2] == '=' ? 2 : 1) : 0;
@@ -589,28 +602,29 @@ juce::StringArray Patch::unknownParts (const juce::var& data)
 
     const auto sourceKnown = [] (const juce::var& v, bool emptyIsNone)
     {
-        const juce::String id = v.toString();
+        const juce::String id = textOf (v);
         return (emptyIsNone && id.isEmpty()) || id == "none" || cno::modSourceFromId (id.toStdString()) > cno::ModSrc::None;
     };
     if (auto* mods = data["mod"].getArray())
         for (const auto& m : *mods)
         {
-            if (! sourceKnown (m.getProperty ("src", ""), false))
-                unknown.add ("modulation source " + m.getProperty ("src", "").toString());
-            if (! sourceKnown (m.getProperty ("via", ""), true))
-                unknown.add ("modulation source " + m.getProperty ("via", "").toString());
-            if (cno::findParam (m.getProperty ("dst", "").toString().toStdString()) < 0)
-                unknown.add ("modulation target " + m.getProperty ("dst", "").toString());
+            if (! sourceKnown (m["src"], false))
+                unknown.add ("modulation source " + textOf (m["src"]));
+            if (! sourceKnown (m["via"], true))
+                unknown.add ("modulation source " + textOf (m["via"]));
+            if (cno::findParam (textOf (m["dst"]).toStdString()) < 0)
+                unknown.add ("modulation target " + textOf (m["dst"]));
         }
 
     if (auto* order = data["fx"].getArray())
         for (const auto& item : *order)
         {
+            const juce::String id = textOf (item);
             bool found = false;
             for (int fx = 0; fx < cno::Fx::Count && ! found; ++fx)
-                found = item.toString() == cno::fxId (fx);
+                found = id == cno::fxId (fx);
             if (! found)
-                unknown.add ("effect " + item.toString());
+                unknown.add ("effect " + id);
         }
 
     // more of something than this version has (a later one with more oscillators, LFOs, steps or macros)

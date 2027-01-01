@@ -3,6 +3,7 @@
 
 #include "SoundSpec.h"
 
+#include "Plugin/NameRules.h"
 #include "Plugin/SafeJson.h"
 
 #include "Engine/TextureFactory.h"
@@ -187,7 +188,16 @@ namespace
     {
         if (! v.isString())
         {
-            amount = numberFrom (v, 0.0, -1.0, 1.0);
+            // a number is the depth. Anything else (left out, null, a list, true, a number past
+            // every range) used to read as 0, which removes the route, or as 1
+            if (! (v.isInt() || v.isInt64() || v.isDouble()) || ! std::isfinite ((double) v))
+            {
+                const bool number = v.isInt() || v.isInt64() || v.isDouble();
+                why = "a route to " + juce::String (dest.id) + " has no depth Cnoidal can read ("
+                          + (v.isVoid() ? juce::String ("none given") : (number ? juce::String ("a number past every range") : juce::JSON::toString (v, true).substring (0, 40))) + ")";
+                return false;
+            }
+            amount = juce::jlimit (-1.0, 1.0, (double) v);
             return true;
         }
         const juce::String text = v.toString().trim();
@@ -765,6 +775,11 @@ juce::String referenceText()
          "- brighter or darker: a cutoff moved by an octave or more, or a brighter or darker wave.\n"
          "- a softer or a harder start: env1_attack at least three times as long, or a third as long.\n";
 
+    // (the words no name may use, from the list the check itself reads: "tine, mallet, ... or ensemble")
+    juce::StringArray refused = refusedNameWords();
+    const juce::String lastRefused = refused[refused.size() - 1];
+    refused.remove (refused.size() - 1);
+
     t << "\nHOW TO REPLY\n"
          "Reply with one JSON object and nothing else, with these keys in this order:\n"
          "\"aim\": what the finished sound should measure as. Decide it from the request before anything else. It is in the "
@@ -790,8 +805,9 @@ juce::String referenceText()
          "  name: a short name for the sound, two or three words, that says what it sounds like. This is a synth sound: never name "
          "it after a real instrument it imitates (piano, cello, flute, horn, organ, kick and the like) unless an oscillator plays "
          "a factory sample of that instrument (none is a piano: Felt Piano does not sound like one), and never after a maker, "
-         "a model or a drum machine (808, Juno, Rhodes). A name that promises an instrument disappoints. A cello-like line "
-         "can be \"Lone Lament\", a brass-like swell \"Sync Swell\".\n"
+         "a model or a drum machine (808, Juno, Rhodes). Nor may a name use " << refused.joinIntoString (", ") << " or " << lastRefused
+      << ", whatever the sound is made from: each hints at an instrument. A name that promises an instrument disappoints. A "
+         "cello-like line can be \"Lone Lament\", a brass-like swell \"Sync Swell\".\n"
          "  category: one of " << soundCategories().joinIntoString (", ") << ". Keys, Strings and Brass only for a sound built "
          "on a factory sample of that instrument (Organ Hall, Analog Strings, Brass Ensemble, a Keys sample other than "
          "Felt Piano). Anything else goes under what it does: a piano-like sound is a Pluck or Chords, a cello-like one a "
@@ -1201,7 +1217,12 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
         report.aim.given = report.aim.given && brightnessSteps().contains (aim->getProperty ("bright").toString());
     }
 
-    const juce::String name = r.getProperty ("name", "").toString().trim();
+    // (a name is one line: a line break, a tab or any other control character in it is a space)
+    juce::String name;
+    for (const juce::juce_wchar c : r.getProperty ("name", "").toString())
+        name << juce::String::charToString (c < 0x20 || c == 0x7f ? (juce::juce_wchar) ' ' : c);
+    while (name.contains ("  ")) name = name.replace ("  ", " ");
+    name = name.trim();
     const juce::String category = r.getProperty ("category", "").toString().trim();
     const juce::String notes = r.getProperty ("notes", "").toString().trim();
     if (name.isNotEmpty())  root->setProperty ("name", name.substring (0, 40));
@@ -1245,11 +1266,25 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                     continue;
                 }
             }
-            else if ((info.type == PType::Float || info.type == PType::Int) && (v.isDouble() || v.isInt() || v.isInt64()))
+            else
             {
-                const double number = (double) v;
-                if (number < (double) info.min - 1.0e-4 || number > (double) info.max + 1.0e-4)
-                    report.dropped.add (id + " = " + shortNumber (number) + " is outside " + shortNumber (info.min) + " to "
+                // A value the sound's own reader (Patch::fromVar) cannot make a setting of would
+                // become that setting's default there, and be listed as a change nobody asked
+                // for: null, a list, text that is no number ("bright"), a number past every range
+                // (1e999), and true or false for anything but a switch. It stays as it is.
+                const bool number = v.isDouble() || v.isInt() || v.isInt64();
+                float read = info.def;
+                const bool usable = number     ? std::isfinite ((double) v)
+                                  : v.isBool() ? info.type == PType::Bool
+                                               : v.isString() && info.parse (v.toString().toStdString(), read) && std::isfinite (read);
+                if (! usable)
+                {
+                    report.dropped.add (id + " cannot be " + (number ? juce::String ("a number past every range") : juce::JSON::toString (v, true).substring (0, 40)));
+                    continue;
+                }
+                if (number && (info.type == PType::Float || info.type == PType::Int)
+                    && ((double) v < (double) info.min - 1.0e-4 || (double) v > (double) info.max + 1.0e-4))
+                    report.dropped.add (id + " = " + shortNumber ((double) v) + " is outside " + shortNumber (info.min) + " to "
                                         + shortNumber (info.max) + "; the nearest value was used");
             }
             params->setProperty (prop.name, v);
@@ -1312,7 +1347,7 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                 const auto& destInfo = table[(size_t) dest];
                 double amount = 0.0;
                 juce::String why;
-                if (! depthFrom (m.getProperty ("amt", 0.0), destInfo, amount, why))
+                if (! depthFrom (m.getProperty ("amt", juce::var()), destInfo, amount, why))
                 {
                     report.dropped.add (why);
                     continue;
@@ -1348,6 +1383,7 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
                 set (route, "amt", amount);
                 if ((bool) m.getProperty ("bi", false)) set (route, "bi", true);
                 if (via.isNotEmpty() && isOfferedSource (cno::modSourceFromId (via.toStdString()))) set (route, "via", via);
+                else if (via.isNotEmpty()) report.dropped.add ("a route from " + src + " to " + dst + " cannot go via " + via + ": it is there without");
                 if (existing >= 0) list->set (existing, route); else list->add (route);
             }
 
@@ -1358,7 +1394,8 @@ bool applyReply (const juce::String& reply, Sound& sound, ApplyReport& report, j
             {
                 const int m = prop.name.toString().getIntValue() - 1;
                 const juce::String label = prop.value.toString().trim().toUpperCase().substring (0, 24);
-                if (m < 0 || m >= list->size())
+                // (macros 5 to 8 are not the model's: it is offered four, as sources and to name)
+                if (m < 0 || m >= list->size() || ! isOfferedSource (cno::ModSrc::Macro1 + m))
                 {
                     report.dropped.add ("there is no macro " + prop.name.toString());
                     continue;

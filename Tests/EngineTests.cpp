@@ -15,6 +15,7 @@
 #include "Engine/WavetableFactory.h"
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -184,6 +185,62 @@ FxRack randomRack (Random& rnd)
 }
 
 // ---------------------------------------------------------------------------------------------
+// A host that sets a locale where the decimal mark is a comma and text is UTF-8 (GTK and Qt
+// programs on Linux do): the built-in tunings are still read, and a PHASE is still typed back as
+// it is shown. (The four equal-step tunings were written with the comma and then refused,
+// "note 1 (63,15789) is neither cents nor a ratio"; and the C library, asked byte by byte, took
+// the degree sign's bytes for a capital and a space.) Run first: the built-in tunings' text is
+// written once, the first time anything asks for it.
+void underACommaLocale()
+{
+    const char* was = std::setlocale (LC_ALL, nullptr);
+    const std::string before = was != nullptr ? was : "C";
+    const char* got = nullptr;
+    for (const char* name : { "de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "de_DE", "German_Germany.1252", "de-DE" })
+        if ((got = std::setlocale (LC_ALL, name)) != nullptr)
+            break;
+    char half[16];
+    std::snprintf (half, sizeof (half), "%.1f", 0.5);
+    if (got == nullptr || std::strchr (half, ',') == nullptr)
+    {
+        std::printf ("  (no locale with a decimal comma here: the built-in tunings and the PHASE text are not checked under one)\n");
+        std::setlocale (LC_ALL, before.c_str());
+        return;
+    }
+
+    int read = 0;
+    std::string firstRefused;
+    for (const auto& s : builtInScales())
+    {
+        Scale scale;
+        std::string error;
+        if (parseScale (s.scl, scale, error)) ++read;
+        else if (firstRefused.empty()) firstRefused = std::string (s.name) + ": " + error;
+    }
+    expect (read == (int) builtInScales().size() && read >= 7, "under a locale with a decimal comma, every built-in tuning is read",
+            num (read) + " of " + num ((double) builtInScales().size()) + (firstRefused.empty() ? "" : "; " + firstRefused));
+
+    int tried = 0, refused = 0;
+    std::string first;
+    for (int id = 0; id < kNumParams; ++id)
+    {
+        const auto& info = paramInfo (id);
+        if (info.unit != PUnit::Degrees) continue;
+        for (const float norm : { 0.0f, 0.25f, 0.5f, 0.77f, 1.0f })
+        {
+            const float value = info.toValue (norm);
+            const std::string shown = info.format (value);
+            float back = -1.0f;
+            ++tried;
+            if (! info.parse (shown, back, true) || std::abs (back - value) > 0.6f / 360.0f)
+                if (refused++ == 0) first = info.id + " shown as \"" + shown + "\"";
+        }
+    }
+    expect (tried >= 35 && refused == 0, "under a UTF-8 locale, a PHASE is typed back as it is shown",
+            num (refused) + " of " + num (tried) + " refused" + (first.empty() ? "" : ", the first " + first));
+    std::setlocale (LC_ALL, before.c_str());
+}
+
 void parameterTable()
 {
     const auto& table = paramTable();
@@ -2377,6 +2434,51 @@ void filterTypeChange()
         expect (own > 0.0f && at <= 1.5f * own, "a filter's TYPE changed under a held note: no step larger than the sound's own",
                 std::string ("LP24 to type ") + num (to) + ": steepest " + num (at) + " in the 10 ms after, " + num (own) + " held");
     }
+
+    // TYPE changed twice within the 5 ms the first change takes to fade (TYPE swept across several):
+    // still no step larger than the types' own. (The second change took the one fading slot at
+    // once: the type fading out stopped within a sample and the one part-way in began to fade out
+    // from full level, a step up to 15 dB over either type held.) Two sines, so that the types' own
+    // steps are small.
+    {
+        struct Sweep { int first, second, third, gap; };
+        for (const Sweep sweep : { Sweep { FilterType::LP24, FilterType::HP24, FilterType::BP12, 96 }, Sweep { FilterType::LP24, FilterType::LadderLP24, FilterType::Formant, 64 },
+                                   Sweep { FilterType::HP12, FilterType::CombPlus, FilterType::Phaser, 64 } })
+        {
+            float held = 0.0f, swept = 0.0f;
+            for (int pass = 0; pass < 4; ++pass)                    // 0 to 2: each type held; 3: the changes
+            {
+                MultiFilter filter;
+                const int size = MultiFilter::combBufferSize (48000.0f);
+                std::vector<float> combL ((size_t) size), combR ((size_t) size);
+                filter.prepare (48000.0f, combL.data(), combR.data(), size);
+                MultiFilter::Settings set;
+                set.cutoff = 1000.0f;
+                set.res = 0.3f;
+                const int at = 24000;
+                float last = 0.0f;
+                for (int done = 0; done < 28800; done += kControlBlock)
+                {
+                    set.type = pass == 0 ? sweep.first : (pass == 1 ? sweep.second : (pass == 2 ? sweep.third
+                             : (done < at ? sweep.first : (done < at + sweep.gap ? sweep.second : sweep.third))));
+                    float l[kControlBlock], r[kControlBlock];
+                    for (int i = 0; i < kControlBlock; ++i)
+                        l[i] = r[i] = (float) (0.3 * std::sin (kTwoPi * 220.0 * (done + i) / 48000.0) + 0.15 * std::sin (kTwoPi * 1730.0 * (done + i) / 48000.0));
+                    filter.process (l, r, kControlBlock, set, kControlBlock);
+                    for (int i = 0; i < kControlBlock; ++i)
+                    {
+                        const float step = std::abs (l[i] - last);
+                        last = l[i];
+                        if (pass < 3 && done >= 14400) held = std::max (held, step);
+                        if (pass == 3 && done >= at && done < at + sweep.gap + 576) swept = std::max (swept, step);
+                    }
+                }
+            }
+            expect (held > 0.0f && swept <= 1.5f * held, "a filter's TYPE changed twice within the first change's fade: no step larger than the types' own",
+                    "types " + num (sweep.first) + ", " + num (sweep.second) + " and, " + num (sweep.gap) + " samples later, " + num (sweep.third) + ": steepest "
+                        + num (swept) + " in the 12 ms after, " + num (held) + " held");
+        }
+    }
 }
 
 // What the evening audit of 31 December found in the effects, each held to what was fixed.
@@ -2426,6 +2528,60 @@ void effectsHoldTheirLevel()
         const double usual = level (0.3f, false), still = level (0.0f, false), bass = level (0.3f, true);
         expect (std::abs (still - usual) <= 2.5 && std::abs (bass - usual) <= 4.0, "Hyper: as loud at DETUNE 0 and in the bass as at the default DETUNE",
                 "noise " + num (usual) + " dB, at DETUNE 0 " + num (still) + " dB; a 60 Hz sine " + num (bass) + " dB");
+    }
+
+    // Hyper: VOICES switched between 1 and 7 while sound plays is no louder than either held. (The
+    // number of voices stepped where the tick began while the wet's gains glided across it: for
+    // one tick seven voices played at one voice's gain, 5 to 6 dB over.)
+    for (const bool allUp : { false, true })
+    {
+        const auto loudest = [allUp] (int plan)                     // 0: one voice held, 1: seven held, 2: switched
+        {
+            OneEffect e (Fx::Hyper);
+            if (allUp) { e.v[pid::HyperRate] = 1.0f; e.v[pid::HyperDetune] = 1.0f; e.v[pid::HyperDimension] = 1.0f; e.v[pid::HyperMix] = 1.0f; }
+            float peak = 0.0f;
+            for (int tick = 0; tick < 48000 * 2 / kControlBlock; ++tick)
+            {
+                const double t = (double) tick * kControlBlock / 48000.0;
+                bool seven = plan == 1;
+                if (plan == 2)
+                    seven = t < 0.6 ? false : (t < 1.0 ? true : (t < 1.4 ? false : (t < 1.6 ? ((int) ((t - 1.4) / 0.05) & 1) == 0 : (t < 1.7 ? (tick & 1) != 0 : false))));
+                e.v[pid::HyperVoices] = seven ? 7.0f : 1.0f;
+                float l[kControlBlock], r[kControlBlock];
+                for (int i = 0; i < kControlBlock; ++i)
+                {
+                    const double at = (double) (tick * kControlBlock + i) / 48000.0;
+                    l[i] = r[i] = (float) (0.25 * std::sin (kTwoPi * 110.0 * at) + 0.12 * std::sin (kTwoPi * 1730.0 * at));
+                }
+                e.chain->process (l, r, kControlBlock, e.v.v, e.rack, e.context, kControlBlock);
+                if (t >= (plan == 2 ? 0.6 : 0.2) && t < 1.9)
+                    for (int i = 0; i < kControlBlock; ++i) peak = std::max ({ peak, std::abs (l[i]), std::abs (r[i]) });
+            }
+            return peak;
+        };
+        const float held = std::max (loudest (0), loudest (1)), switched = loudest (2);
+        const double over = 20.0 * std::log10 (switched / std::max (held, 1.0e-9f));
+        expect (held > 0.01f && over <= 3.0, "Hyper: VOICES switched between 1 and 7 while sound plays is no louder than either held",
+                std::string (allUp ? "its other settings at their largest" : "its other settings as they come") + ": " + num (over) + " dB over");
+    }
+
+    // Rotary, DEPTH 0, MIX 100 %: the sound passes as it is, around the split too. (The horn was
+    // read half a millisecond ahead of the drum, and the two bands cancelled where they meet:
+    // 10 dB down at 800 Hz.)
+    {
+        float worst = 0.0f;
+        std::string where;
+        for (const double hz : { 200.0, 566.0, 673.0, 800.0, 951.0, 1131.0, 3200.0 })
+        {
+            OneEffect e (Fx::Rotary);
+            e.v[pid::RotDepth] = 0.0f; e.v[pid::RotMix] = 1.0f; e.v[pid::RotDrive] = 0.0f;
+            Audio a = sine (hz, 48000, 0.25f);
+            const double in = rmsDb (a.l, 24000, 48000);
+            e.run (a);
+            const float off = (float) std::abs (0.5 * (rmsDb (a.l, 24000, 48000) + rmsDb (a.r, 24000, 48000)) - in);
+            if (off > worst) { worst = off; where = num (hz) + " Hz"; }
+        }
+        expect (worst <= 0.5f, "Rotary: with DEPTH at 0 the sound comes out as loud as it goes in, around its split too", num (worst) + " dB off, at " + where);
     }
 
     // Grains: SIZE turned down while long grains play is no louder for it. (The grains already
@@ -2543,6 +2699,37 @@ void freezeAfterReset()
                         + ": " + num (level) + " dB against the sound, strongest at " + num (hz) + " Hz");
         }
 
+    // ... and what they hold of a sound that comes in slowly is the sound, not the quiet foot of
+    // its attack: while it still grows, what is held is taken again. (The first moment over -90 or
+    // -80 dBFS was held: with a pad's attack, 13 to 42 dB under what the player had frozen.) But
+    // FREEZE switched on by hand while the sound plays holds that moment, whatever comes after.
+    for (const int fx : { (int) Fx::Spectral, (int) Fx::Grains })
+        for (const bool byHand : { false, true })
+        {
+            OneEffect e (fx);
+            const int freeze = fx == Fx::Spectral ? pid::SpecFreeze : pid::GrainFreeze;
+            e.v[fx == Fx::Spectral ? pid::SpecMix : pid::GrainMix] = 1.0f;
+            e.v[pid::SpecBlur] = 0.0f;
+            Audio a = sine (440.0, 144000, 0.5f);
+            const double full = a.rms (120000, 129600);
+            for (size_t i = 0; i < a.l.size(); ++i)
+            {
+                // from the start: a swell over one second. By hand: quiet for two seconds, then 14 dB up.
+                const float g = byHand ? (i < 96000 ? 0.2f : 1.0f) : std::min (1.0f, (float) i / 48000.0f);
+                a.l[i] *= g; a.r[i] *= g;
+            }
+            for (size_t pos = 0; pos < a.l.size(); pos += kControlBlock)
+            {
+                e.v[freeze] = byHand && pos < 72000 ? 0.0f : 1.0f;      // (by hand: at 1.5 s, in the quiet part)
+                e.chain->process (a.l.data() + pos, a.r.data() + pos, kControlBlock, e.v.v, e.rack, e.context, kControlBlock);
+            }
+            const double level = 20.0 * std::log10 (a.rms (120000, 129600) / full) - (byHand ? 20.0 * std::log10 (0.2) : 0.0);
+            const double allowed = fx == Fx::Spectral ? 3.0 : 10.0;           // (as above)
+            expect (std::abs (level) <= allowed, byHand ? "FREEZE switched on while a sound plays holds that moment, though the sound grows louder after it"
+                                                       : "FREEZE on from a reset holds a sound that comes in slowly as loud as it gets, not the foot of its attack",
+                    std::string (fxName (fx)) + ": " + num (level) + " dB against " + (byHand ? "the sound as it was when frozen" : "the sound at its full level"));
+        }
+
     ParamValues v;
     v[pid::SpecShift] = 7.0f;
     v[pid::SpecMix] = 1.0f;
@@ -2646,6 +2833,288 @@ void newEffectsInTheEngine()
         const double db = 20.0 * std::log10 (level (440.0 * std::exp2 ((newer - 69) / 12.0)) / (level (440.0 * std::exp2 ((older - 69) / 12.0)) + 1.0e-12));
         expect (a.finite() && db > 12.0, "Resonator: following the keys, with two held it rings on the newer",
                 "note " + num (older) + " then " + num (newer) + ": the newer's note " + num (db) + " dB above the older's");
+    }
+
+    // The Resonator, following the keys, under a melody: it leaves no offset in the output. (Each
+    // new key retunes the strings while they ring, which left them with a mean that they held for
+    // as long as DECAY: 0.12 at the defaults, 6 dB under the sound itself, and nearly full scale
+    // at DECAY 10 s.) What is measured lies below 8 Hz, where no note or string of the melody is.
+    for (const bool longest : { false, true })
+    {
+        auto engine = std::make_unique<Engine>();
+        engine->prepare (48000.0);
+        engine->setResources (resources ("Saw", "Saw", "Saw"));
+        ParamValues p;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        p[pid::VelSens] = 0.0f;
+        p[pid::LimiterOn] = 0.0f;
+        for (int f = 0; f < kNumFilters; ++f) p[filterParam (f, FltP::On)] = 0.0f;
+        p[envParam (0, EnvP::Release)] = 0.05f;
+        p[pid::ResoOn] = 1.0f;
+        if (longest) { p[pid::ResoDecay] = 10.0f; p[pid::ResoBright] = 1.0f; p[pid::ResoMix] = 1.0f; }
+        FxRack one = FxRack::empty();
+        one.slot[one.count++] = (uint8_t) Fx::Resonator;
+        engine->setFxRack (one);
+        engine->params() = p;
+        engine->reset();
+        std::vector<Event> melody;
+        int at = 0;
+        for (int repeat = 0; repeat < 3; ++repeat)
+            for (const int note : { 45, 57, 52, 60, 48, 64, 43, 55, 67, 50, 62, 47, 59, 41, 53, 65 })
+            {
+                melody.push_back (on (at, note));
+                melody.push_back (off (at + 12000 - 64, note));
+                at += 12000;
+            }
+        const Audio a = render (*engine, melody, at + 96000, 256);
+        BiquadD low[2];
+        for (auto& b : low) b.butterworth (8.0, 48000.0, false);
+        double offset = 0.0, after = 0.0;
+        for (size_t i = 0; i < a.l.size(); ++i)
+        {
+            const double y = low[1].tick (low[0].tick ((double) a.l[i]));
+            offset = std::max (offset, std::abs (y));
+            if (i == (size_t) at + 48000) after = std::abs (y);
+        }
+        expect (a.finite() && a.rms (0, (size_t) at) > 0.05 && offset <= (longest ? 0.06 : 0.02) && after <= 1.0e-3,
+                "Resonator: following the keys under a melody, it leaves no offset in the output",
+                std::string (longest ? "DECAY 10 s, BRIGHT and MIX 100 %" : "its settings as they come") + ": below 8 Hz at most " + num (offset)
+                    + ", and " + num (after) + " a second after the last note (the sound itself " + num (a.rms (0, (size_t) at)) + " rms)");
+    }
+}
+
+// One plain check for each of a handful of controls that nothing else here names: set it, play a
+// note, compare one number. (The audit of 1 January planted ordinary faults in the engine, a
+// swapped constant, a flipped sign, a dropped clamp, and these fourteen passed every test.)
+void plainControls()
+{
+    // osc A alone on a sine, in step, held at full level; no filter, no effects, no limiter
+    const auto plainSine = [] (ParamValues p, const FxRack& rack = FxRack::empty())
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setResources (resources ("Sine", "Sine", "Sine"));
+        e->setFxRack (rack);
+        p[pid::LimiterOn] = 0.0f;
+        p[oscParam (0, OscP::PhaseRand)] = 0.0f;
+        for (int f = 0; f < kNumFilters; ++f) p[filterParam (f, FltP::On)] = 0.0f;
+        e->params() = p;
+        e->reset();
+        return e;
+    };
+    const auto held = []
+    {
+        ParamValues p;
+        p[pid::VelSens] = 0.0f;
+        p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Decay)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f;
+        return p;
+    };
+
+    // MASTER at its lowest is silence, not 60 dB down
+    {
+        ParamValues p = held();
+        p[pid::MasterVolume] = paramInfo (pid::MasterVolume).min;
+        auto e = plainSine (p);
+        const Audio a = render (*e, { on (0, 69) }, 9600);
+        expect (a.peak() == 0.0f, "MASTER at its lowest is silence", "peak " + num (a.peak()));
+    }
+
+    // the output is held to 64 (+36 dBFS) when the gains are extreme and the limiter is off: four
+    // octaves of A through 24 dB of make-up, the Stereo effect's +12 dB and the master's +12 dB
+    // would be well over 100
+    {
+        ParamValues p = held();
+        p[oscParam (0, OscP::Level)] = 1.0f;
+        p[pid::MasterVolume] = 12.0f;
+        p[pid::CompOn] = 1.0f; p[pid::CompThresh] = 0.0f; p[pid::CompRatio] = 1.0f; p[pid::CompMakeup] = 24.0f; p[pid::CompMix] = 1.0f;
+        p[pid::StereoOn] = 1.0f; p[pid::StereoOut] = 12.0f;
+        FxRack rack = FxRack::empty();
+        rack.slot[rack.count++] = (uint8_t) Fx::Compressor;
+        rack.slot[rack.count++] = (uint8_t) Fx::Stereo;
+        auto e = plainSine (p, rack);
+        const Audio a = render (*e, { on (0, 45, 1.0f), on (0, 57, 1.0f), on (0, 69, 1.0f), on (0, 81, 1.0f) }, 9600);
+        expect (a.peak() == 64.0f && e->display().guardTrips.load() == 0, "a sound far too loud, the limiter off, is held to the output's ceiling of 64 and played",
+                "peak " + num (a.peak()) + ", safety net " + num (e->display().guardTrips.load()) + " times");
+    }
+
+    // Stereo, PAN to the right: the left is the quieter side
+    {
+        OneEffect e (Fx::Stereo);
+        e.v[pid::StereoPan] = 0.6f;
+        Audio a = sine (440.0, 24000, 0.25f);
+        e.run (a);
+        double left = 0.0, right = 0.0;
+        for (size_t i = 12000; i < 24000; ++i) { left += (double) a.l[i] * a.l[i]; right += (double) a.r[i] * a.r[i]; }
+        const double db = 10.0 * std::log10 (left / right);                // cos (0.6 * 90 degrees): -4.6 dB
+        expect (std::abs (db + 4.6) < 0.3, "Stereo: PAN 60 % to the right turns the left down by 4.6 dB and leaves the right", "left " + num (db) + " dB against the right");
+    }
+
+    // Lo-Fi, BITS 3: steps of a quarter (4 steps to full scale each way), so 0.4 comes out as 0.5
+    {
+        OneEffect e (Fx::Lofi);
+        e.v[pid::LofiBits] = 3.0f; e.v[pid::LofiRate] = 48000.0f; e.v[pid::LofiJitter] = 0.0f; e.v[pid::LofiCrackle] = 0.0f;
+        e.v[pid::LofiTone] = 1.0f; e.v[pid::LofiMix] = 1.0f;
+        Audio a;
+        a.l.assign (9600, 0.4f);
+        a.r = a.l;
+        e.run (a);
+        expect (std::abs (a.l.back() - 0.5f) < 0.01f, "Lo-Fi: at BITS 3 a level of 0.4 comes out on the nearest quarter, 0.5", "it comes out as " + num (a.l.back()));
+    }
+
+    // the sub's square and pulse, on their own
+    {
+        constexpr int N = 72000;
+        std::vector<float> l ((size_t) N), r ((size_t) N), raw ((size_t) N);
+        const auto play = [&] (int shape, float hz)
+        {
+            SubOsc sub;
+            sub.prepare (48000.0f);
+            sub.noteOn();
+            for (int pos = 0; pos < N; pos += 64) sub.render (l.data() + pos, r.data() + pos, raw.data() + pos, std::min (64, N - pos), shape, hz, 1.0f, 0.0f);
+        };
+        // (its edges are spread over two samples so that they do not fold back: with the
+        // correction upside down a square folds back more than with none)
+        play (SubShape::Square, 1244.5f);
+        const double stray = strayTones (raw, 4800, 1244.5, 48000.0);
+        expect (stray < -30.0, "the sub's square, at 1.2 kHz: little folds back between its harmonics", num (stray) + " dB against the harmonics");
+
+        play (SubShape::Pulse, 100.0f);                                   // (480 samples a cycle)
+        double mean = 0.0;
+        for (int i = 4800; i < 4800 + 48000; ++i) mean += raw[(size_t) i];
+        mean /= 48000.0;
+        expect (std::abs (mean) < 0.02, "the sub's pulse sits around zero: no offset", "its mean is " + num (mean));
+    }
+
+    // a voice taken by a new note when VOICES are used up fades out over 4 ms: it is not cut off.
+    // (The new note is played so softly that only the old one is heard.)
+    {
+        ParamValues p = held();
+        p[pid::VelSens] = 1.0f;
+        p[pid::PolyVoices] = 1.0f;
+        auto e = plainSine (p);
+        const Audio a = render (*e, { on (0, 93, 1.0f), on (9600, 60, 0.004f) }, 14400, 64);
+        const float before = a.peak (9000, 9600), halfway = a.peak (9600 + 72, 9600 + 120), over = a.peak (9600 + 336, 9600 + 480);
+        expect (before > 0.1f && halfway > 0.25f * before && halfway < 0.8f * before && over < 0.02f * before, "a voice a new note takes away fades out over 4 ms",
+                "level " + num (before) + " before, " + num (halfway) + " 2 ms after and " + num (over) + " 8 ms after");
+    }
+
+    // master TUNE is in cents: +50 is a quarter tone up
+    {
+        ParamValues p = held();
+        p[pid::MasterTune] = 50.0f;
+        auto e = plainSine (p);
+        const Audio a = render (*e, { on (0, 69) }, 28800);
+        const double hz = frequencyOf (a.l, 4800, 28800, 48000.0), wanted = 440.0 * std::exp2 (50.0 / 1200.0);
+        expect (std::abs (hz - wanted) < 0.5, "master TUNE +50 cents plays a quarter tone up", num (hz) + " Hz for " + num (wanted));
+    }
+
+    // Compressor: at the upper end of its 6 dB knee the gain is nearly what the ratio gives above
+    // it. A steady level 2.9 dB over THRESHOLD at RATIO 4:1 comes out 2.18 dB down.
+    {
+        OneEffect e (Fx::Compressor);
+        e.v[pid::CompThresh] = -18.0f; e.v[pid::CompRatio] = 4.0f; e.v[pid::CompMakeup] = 0.0f; e.v[pid::CompMix] = 1.0f;
+        const float in = std::pow (10.0f, (-18.0f + 2.9f) / 20.0f);
+        Audio a;
+        a.l.assign (48000, in);
+        a.r = a.l;
+        e.run (a);
+        const double db = 20.0 * std::log10 (a.l.back() / in);
+        expect (std::abs (db + 2.18) < 0.2, "Compressor: a level 2.9 dB over THRESHOLD, inside the knee, at 4:1 is turned down by 2.2 dB", "by " + num (-db) + " dB");
+    }
+
+    // a route with a VIA source at rest does nothing (the wheel down: the route is closed)
+    {
+        ParamValues p = held();
+        auto e = plainSine (p);
+        ModMatrix m;
+        m.add (ModSrc::Velocity, oscParam (0, OscP::Coarse), 0.5f, false, ModSrc::ModWheel);
+        e->setModMatrix (m);
+        const Audio a = render (*e, { on (0, 69) }, 28800);
+        const double hz = frequencyOf (a.l, 4800, 28800, 48000.0);
+        expect (std::abs (hz - 440.0) < 0.5, "a route VIA the mod wheel does nothing while the wheel is down", "velocity to pitch: " + num (hz) + " Hz for 440");
+    }
+
+    // a release starts from where the envelope is, not from full level
+    {
+        ParamValues p = held();
+        p[envParam (0, EnvP::Decay)] = 0.05f; p[envParam (0, EnvP::Sustain)] = 0.25f; p[envParam (0, EnvP::Release)] = 0.5f;
+        auto e = plainSine (p);
+        const Audio a = render (*e, { on (0, 69), off (24000, 69) }, 28800);
+        const float sustained = a.peak (19200, 24000), after = a.peak (24000, 24960);
+        expect (sustained > 0.005f && after <= 1.05f * sustained, "let go at SUSTAIN 25 %, a note dies away from that level: it does not jump up first",
+                "level " + num (sustained) + " held, up to " + num (after) + " in the 20 ms after the key came up");
+    }
+
+    // an LFO's DELAY: nothing from it until the delay is over
+    {
+        ParamValues p = held();
+        p[lfoParam (0, LfoP::Mode)] = (float) LfoMode::Trigger;
+        p[lfoParam (0, LfoP::Sync)] = 0.0f; p[lfoParam (0, LfoP::Rate)] = 5.0f;
+        p[lfoParam (0, LfoP::Delay)] = 0.5f; p[lfoParam (0, LfoP::Fade)] = 0.0f;
+        auto e = plainSine (p);
+        ModMatrix m;
+        m.add (ModSrc::Lfo1, oscParam (0, OscP::Coarse), 0.25f, true);
+        e->setModMatrix (m);
+        const Audio a = render (*e, { on (0, 69) }, 48000);
+        const double early = frequencyOf (a.l, 2400, 21600, 48000.0);
+        double lowest = 1.0e9, highest = 0.0;
+        for (size_t from = 26400; from + 2400 <= 48000; from += 1200)
+        {
+            const double hz = frequencyOf (a.l, from, from + 2400, 48000.0);
+            lowest = std::min (lowest, hz); highest = std::max (highest, hz);
+        }
+        expect (std::abs (early - 440.0) < 0.5 && highest > 1.2 * lowest, "an LFO on the pitch with DELAY 0.5 s leaves the note alone for that long, then moves it",
+                num (early) + " Hz in the first 0.45 s; from " + num (lowest) + " to " + num (highest) + " Hz after the delay");
+    }
+
+    // the arpeggiator alone, the song stopped, 1/16 at 120 bpm: a step every 6000 samples
+    {
+        struct Played
+        {
+            std::vector<int> note, at;
+            int now = 0;
+            void noteOn (int, int n, float) noexcept { note.push_back (n); at.push_back (now); }
+            void noteOff (int, int) noexcept {}
+        };
+        const auto play = [] (int mode, float swing)
+        {
+            Arp arp;
+            arp.reset();
+            Arp::Settings s;
+            s.mode = mode;
+            s.swing = swing;
+            for (int d = 0; d < kNumDivisions; ++d)
+                if (std::abs (divisionBeats (d) - 0.25) < 1.0e-9) s.division = d;
+            arp.sync (s, 120.0, 48000.0, false, 0.0);
+            for (const int key : { 60, 64, 67 }) arp.keyDown (key, 0.8f, 0);
+            Played played;
+            for (int pos = 0; pos < 50000;)
+            {
+                arp.sync (s, 120.0, 48000.0, false, 0.0);
+                played.now = pos;
+                arp.fireDue (played);
+                const int n = arp.samplesToNextEvent();
+                arp.advance (n);
+                pos += n;
+            }
+            return played;
+        };
+        const auto list = [] (const std::vector<int>& v)
+        {
+            std::string text;
+            for (const int x : v) text += (text.empty() ? "" : " ") + num (x);
+            return text;
+        };
+
+        // Up/Down turns round on the top note: it does not go one past it (into the next octave)
+        const Played upDown = play (ArpMode::UpDown, 0.0f);
+        expect (upDown.note.size() >= 8 && std::vector<int> (upDown.note.begin(), upDown.note.begin() + 8) == std::vector<int> ({ 60, 64, 67, 64, 60, 64, 67, 64 }),
+                "ARP Up/Down on C E G plays C E G E and round again", list (upDown.note));
+
+        // SWING pushes every second step late: the off-beats, not the beats
+        const Played swung = play (ArpMode::Up, 0.6f);
+        expect (swung.at.size() >= 4 && swung.at[0] == 0 && std::abs (swung.at[1] - 7200) <= 1 && std::abs (swung.at[2] - 12000) <= 1 && std::abs (swung.at[3] - 19200) <= 1,
+                "ARP SWING 60 % plays the second of each pair of steps a fifth of a step late (at 0, 7200, 12000, 19200 samples)", list (swung.at));
     }
 }
 
@@ -2843,6 +3312,7 @@ int main (int argc, char** argv)
 {
     const bool quick = argc > 1 && std::strcmp (argv[1], "--quick") == 0;
 
+    underACommaLocale();
     parameterTable();
     parameterOrder();
     factoryContent();
@@ -2869,6 +3339,7 @@ int main (int argc, char** argv)
     effectsHoldTheirLevel();
     freezeAfterReset();
     newEffectsInTheEngine();
+    plainControls();
     reverb();
     randomPatches (quick ? 40 : 250);
 

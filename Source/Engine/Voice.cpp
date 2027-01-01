@@ -151,6 +151,15 @@ void Voice::release() noexcept
     for (auto& e : env) e.noteOff();
 }
 
+void Voice::takeResources (const Resources* res) noexcept
+{
+    for (int o = 0; o < kNumOscs; ++o)
+    {
+        wtSet[o].table = res != nullptr ? res->table[o].get() : nullptr;
+        smpSet[o].sample = grnSet[o].sample = res != nullptr ? res->sample[o].get() : nullptr;
+    }
+}
+
 float Voice::oscDisplayPos (int o) const noexcept
 {
     switch (oscType[o])

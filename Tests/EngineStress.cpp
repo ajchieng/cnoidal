@@ -1452,9 +1452,17 @@ void noiseByQuality()
 }
 
 // Changing QUALITY, and switching the delay off, take no longer than an ordinary block: the
-// megabytes of filter and delay memory they leave behind are cleared a piece at a time. (Each
-// round's slowest block, and the fastest of those over five rounds: a clear happens in every
-// round, a stray pause from the system rarely does.)
+// megabytes of filter and delay memory they leave behind are cleared a piece at a time.
+//
+// The blocks are timed by the clock on the wall, which also counts every pause the system makes,
+// so no single slow block decides. A clear comes at the same block after the change every time
+// the same change is made; a pause comes anywhere. So each change is made four times, every
+// block after it is taken at its quickest of the four, and the slowest of those is judged. (It
+// used to be each round's slowest block, and the quickest of those over five rounds: with 400
+// blocks to a round a busy machine can pause once in every round, and on a CI runner that came
+// to 11 times an ordinary block with nothing wrong. And the first of the five rounds set QUALITY
+// to what it already was, so its blocks held no change and were always the quickest: a clear at
+// a change of QUALITY could not fail it.)
 void noBigClears()
 {
     auto e = makeEngine (nullptr, 192000.0);                            // (the delay's lines are biggest here)
@@ -1477,29 +1485,50 @@ void noBigClears()
     std::sort (ordinary.begin(), ordinary.end());
     const double typical = ordinary[ordinary.size() / 2];
 
-    double quality = 1.0e9, delay = 1.0e9;
-    for (int round = 0; round < 5; ++round)
+    constexpr int kSettings = 3, kTakes = 4, kAfterQuality = 4, kAfterDelay = 400;
+    std::vector<double> afterQuality ((size_t) (kSettings * kAfterQuality), 1.0e9);    // each block's quickest take, per QUALITY
+    std::vector<double> afterDelay ((size_t) (kSettings * kAfterDelay), 1.0e9);
+    for (int round = 0; round < kSettings * kTakes; ++round)
     {
-        double worst = 0.0;
-        e->params()[pid::Oversample] = (float) ((round + 1) % 3);
-        for (int b = 0; b < 4; ++b) worst = std::max (worst, block (nullptr));
-        quality = std::min (quality, worst);
-        worst = 0.0;
+        const int setting = round % kSettings;                                         // (from 2x to 1x first; it ends at 4x, as it always did)
+        e->params()[pid::Oversample] = (float) setting;
+        for (int b = 0; b < kAfterQuality; ++b)
+        {
+            double& quickest = afterQuality[(size_t) (setting * kAfterQuality + b)];
+            quickest = std::min (quickest, block (nullptr));
+        }
         e->params()[pid::DelayOn] = 0.0f;
-        for (int b = 0; b < 400; ++b) worst = std::max (worst, block (nullptr));     // (the switch fades out over a few blocks)
-        delay = std::min (delay, worst);
+        for (int b = 0; b < kAfterDelay; ++b)                                          // (the switch fades out over a few blocks)
+        {
+            double& quickest = afterDelay[(size_t) (setting * kAfterDelay + b)];
+            quickest = std::min (quickest, block (nullptr));
+        }
         e->params()[pid::DelayOn] = 1.0f;
         for (int b = 0; b < 8; ++b) block (nullptr);
     }
+    const double quality = *std::max_element (afterQuality.begin(), afterQuality.end());
+    const double delay = *std::max_element (afterDelay.begin(), afterDelay.end());
     expect (quality < cnoidal::test::timeLimit (10.0) * typical, "changing QUALITY takes " + num (quality) + " ms in the block where it happens, against " + num (typical) + " ms for an ordinary block");
     expect (delay < cnoidal::test::timeLimit (10.0) * typical, "switching the delay off takes at most " + num (delay) + " ms in a block, against " + num (typical) + " ms");
 
     // A reset (a host stopping, a bypass ending) with the delay and the reverb on: their lines are
     // forgotten, not cleared, so the block after it costs no more than any other, and nothing of
     // what was in them is heard
+    //
+    // It is judged against an ordinary block with both on, and five times that. (It was ten times
+    // a block with the reverb off, which the reverb alone costs five of: on an idle Mac the block
+    // after a reset took 0.023 to 0.037 ms against a limit near 0.03, and failed one run in six.
+    // With the lines really cleared it takes 0.17 ms and more, eleven times a block with both on.)
     e->params()[pid::ReverbOn] = 1.0f;
     e->params()[pid::DelayMix] = 1.0f;
-    for (int b = 0; b < 2000; ++b) block (b == 0 ? &on : nullptr);
+    std::vector<double> withBoth;
+    for (int b = 0; b < 2000; ++b)
+    {
+        const double took = block (b == 0 ? &on : nullptr);
+        if (b >= 1000) withBoth.push_back (took);
+    }
+    std::sort (withBoth.begin(), withBoth.end());
+    const double typicalWithBoth = withBoth[withBoth.size() / 2];
     double afterReset = 1.0e9;
     float tail = 0.0f;
     for (int round = 0; round < 5; ++round)
@@ -1513,7 +1542,7 @@ void noBigClears()
         }
         for (int b = 0; b < 2000; ++b) block (b == 0 ? &on : nullptr);
     }
-    expect (afterReset < cnoidal::test::timeLimit (10.0) * typical, "the block after a reset with the delay and the reverb on takes " + num (afterReset) + " ms, against " + num (typical) + " ms");
+    expect (afterReset < cnoidal::test::timeLimit (5.0) * typicalWithBoth, "the block after a reset with the delay and the reverb on takes " + num (afterReset) + " ms, against " + num (typicalWithBoth) + " ms for an ordinary block with both on");
     expect (tail == 0.0f, "and nothing of what was in them comes back (" + num (tail) + ")");
 }
 
@@ -1898,6 +1927,364 @@ void manySteals()
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The audit of 1 January (NE2, NE3, NE4, NE6, NE8).
+
+// A wavetable or a sample that nobody but the set it is put in owns, and that tells when the
+// engine lets go of it. (Every other test swaps in tables and samples that something else still
+// owns: a pointer a voice has kept into a set that was let go then reads memory that is alive,
+// and nothing shows.) Under the address sanitizer it is freed, and the sanitizer reports any
+// later read of it. In a plain build its memory is kept and its audio overwritten with a number
+// that is not one, so a voice still playing from it puts that into the output, where the
+// engine's safety net counts it.
+#if defined (__SANITIZE_ADDRESS__)
+ #define CNOIDAL_STRESS_FREES 1
+#elif defined (__has_feature)
+ #if __has_feature (address_sanitizer)
+  #define CNOIDAL_STRESS_FREES 1
+ #endif
+#endif
+#ifndef CNOIDAL_STRESS_FREES
+ #define CNOIDAL_STRESS_FREES 0
+#endif
+
+struct LetGo
+{
+    int count = 0;                                      // tables and samples the engine has let go of
+    std::vector<std::shared_ptr<const void>> kept;      // ... and their memory (plain build)
+};
+
+template <typename T, typename Spoil>
+std::shared_ptr<const T> ownedByItsSet (std::shared_ptr<T> made, LetGo& letGo, Spoil spoil)
+{
+    T* const raw = made.get();
+    return std::shared_ptr<const T> (raw, [made, &letGo, spoil] (const T*) mutable
+    {
+        ++letGo.count;
+        if (! CNOIDAL_STRESS_FREES)
+        {
+            spoil (*made);
+            letGo.kept.push_back (std::move (made));
+        }
+        made.reset();
+    });
+}
+
+std::shared_ptr<Resources> setNobodyElseOwns (int seed, LetGo& letGo)
+{
+    const auto spoilTable = [] (Wavetable& t)
+    {
+        for (int m = 0; m < Wavetable::kNumMips; ++m)
+        {
+            auto& data = const_cast<std::vector<float>&> (t.mip (m).data);
+            std::fill (data.begin(), data.end(), kNaN);
+        }
+    };
+    const auto spoilSample = [] (SampleData& d)
+    {
+        for (auto& mip : d.ch)
+            for (auto& channel : mip) std::fill (channel.begin(), channel.end(), kNaN);
+    };
+    auto res = std::make_shared<Resources>();
+    for (int o = 0; o < kNumOscs; ++o)
+    {
+        std::vector<float> frame ((size_t) Wavetable::kFrameSize), audio (4800);
+        for (size_t i = 0; i < frame.size(); ++i)
+            frame[i] = std::sin (kTwoPiF * (float) ((seed + o) % 5 + 1) * (float) i / (float) Wavetable::kFrameSize);
+        for (size_t i = 0; i < audio.size(); ++i)
+            audio[i] = 0.5f * std::sin (0.02f * (float) ((seed + o) % 7 + 1) * (float) i);
+        res->table[o] = ownedByItsSet (Wavetable::fromFrames ("own", frame.data(), 1), letGo, spoilTable);
+        res->sample[o] = ownedByItsSet (SampleData::create ("own", "own", 48000.0, audio.data(), nullptr, (int) audio.size(), true), letGo, spoilSample);
+    }
+    return res;
+}
+
+// NE8. New wavetables or samples arrive, and the set before them is freed, which another thread may
+// do from the moment the audio thread has taken the new one: no voice may play from it after
+// that. (A voice kept its pointers into the old set until its next control tick. A block of no
+// samples runs none, and a note in it that took a sounding voice over rendered that voice's fade
+// from the old set: a use after free.)
+void swappedSetsAreLetGo()
+{
+    LetGo letGo;
+    // Osc A a wavetable, B a sample, C granular, all on; 32 notes at once, a long release
+    const auto engine = []
+    {
+        auto e = std::make_unique<Engine>();
+        e->prepare (48000.0);
+        e->setFxRack (FxRack::empty());
+        ParamValues p;
+        p[pid::LimiterOn] = 0.0f;
+        p[pid::PolyVoices] = 32.0f;
+        p[envParam (0, EnvP::Release)] = 2.0f;
+        for (int f = 0; f < kNumFilters; ++f) p[filterParam (f, FltP::On)] = 0.0f;
+        for (int o = 0; o < kNumOscs; ++o) { p[oscParam (o, OscP::On)] = 1.0f; p[oscParam (o, OscP::Level)] = 0.2f; }
+        p[oscParam (0, OscP::Type)] = (float) OscType::Wavetable;
+        p[oscParam (1, OscP::Type)] = (float) OscType::Sample;
+        p[oscParam (2, OscP::Type)] = (float) OscType::Granular;
+        e->params() = p;
+        return e;
+    };
+    std::vector<float> l (256), r (256);
+    bool finite = true;
+    const auto run = [&] (Engine& e, int samples, const std::vector<Event>& events = {})
+    {
+        e.process (l.data(), r.data(), samples, events.data(), (int) events.size(), Transport {});
+        for (int i = 0; i < samples; ++i) finite = finite && std::isfinite (l[(size_t) i]) && std::isfinite (r[(size_t) i]);
+    };
+
+    // All 32 notes sounding on the first set; the next set arrives and is taken in a block of no
+    // samples; the first is freed; then twelve notes in another block of no samples: eight find
+    // a spare voice, and the ninth takes over one that is still fading.
+    {
+        auto e = engine();
+        e->setResources (setNobodyElseOwns (1, letGo));
+        std::vector<Event> chord, more;
+        for (int k = 0; k < 32; ++k) chord.push_back (event (Event::NoteOn, 30 + k));
+        for (int k = 0; k < 12; ++k) more.push_back (event (Event::NoteOn, 70 + k));
+        run (*e, 64, chord);
+        for (int b = 0; b < 75; ++b) run (*e, 64);
+        const int sounding = e->display().activeVoices.load(), before = letGo.count;
+        e->setResources (setNobodyElseOwns (2, letGo));
+        run (*e, 0);
+        e->collectGarbage();
+        expect (sounding == 32 && letGo.count == before + 2 * kNumOscs, "(with " + num (sounding) + " notes sounding on a set of tables and samples, the next set is taken in a block of no samples and the first is freed: "
+                    + num (letGo.count - before) + " of its " + num (2 * kNumOscs) + " tables and samples)");
+        run (*e, 0, more);
+        for (int b = 0; b < 75; ++b) run (*e, 64);
+        expect (finite && e->display().guardTrips.load() == 0, "notes in a block of no samples that take voices over, after new tables and samples have replaced the ones those voices played: nothing is played from the old ones, which are gone ("
+                    + std::string (finite ? "" : "output not finite, ") + "safety net " + num (e->display().guardTrips.load()) + " times)");
+    }
+
+    // The same all the time: ordinary playing in blocks of 0 to 256 samples, some with many notes,
+    // the switches that start voices again, a new set every few blocks, and the old one freed
+    // straight after each block.
+    {
+        Random rnd (0x51EDu);
+        auto e = engine();
+        e->setResources (setNobodyElseOwns (3, letGo));
+        finite = true;
+        int sets = 0, empty = 0;
+        for (int b = 0; b < 1200; ++b)
+        {
+            if (rnd.chance (0.1f)) { e->setResources (setNobodyElseOwns (10 + b, letGo)); ++sets; }
+            if (rnd.chance (0.05f)) e->params()[oscParam (rnd.below (kNumOscs), OscP::On)] = rnd.chance (0.5f) ? 1.0f : 0.0f;
+            if (rnd.chance (0.05f)) e->params()[oscParam (rnd.below (kNumOscs), OscP::Type)] = (float) rnd.below (OscType::Count);
+            if (rnd.chance (0.02f)) e->params()[pid::VoiceMode] = (float) rnd.below (VoiceMode::Count);
+            if (rnd.chance (0.02f)) e->params()[pid::Oversample] = (float) rnd.below (3);
+            if (rnd.chance (0.02f)) e->params()[pid::ArpOn] = rnd.chance (0.5f) ? 1.0f : 0.0f;
+            int n = 1 + rnd.below (256);
+            if (rnd.chance (0.2f)) { n = 0; ++empty; }
+            std::vector<Event> events;
+            const int many = rnd.chance (0.1f) ? 8 + rnd.below (40) : rnd.below (4);
+            for (int k = 0; k < many; ++k)
+            {
+                const float kind = rnd.uni();
+                const int at = n > 0 ? rnd.below (n) : 0;
+                if (kind < 0.6f)       events.push_back (event (Event::NoteOn, 24 + rnd.below (72), 0.3f + 0.7f * rnd.uni(), at));
+                else if (kind < 0.9f)  events.push_back (event (Event::NoteOff, 24 + rnd.below (72), 0.0f, at));
+                else                   events.push_back (event (Event::Controller, 64, rnd.chance (0.5f) ? 1.0f : 0.0f, at));
+            }
+            std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& c) { return a.offset < c.offset; });
+            run (*e, n, events);
+            e->collectGarbage();
+        }
+        expect (sets > 60 && empty > 120 && finite && e->display().guardTrips.load() == 0,
+                "1200 blocks of playing, " + num (empty) + " of them of no samples, with " + num (sets) + " new sets of tables and samples, each old one freed straight after the block: nothing is played from a set that is gone ("
+                    + std::string (finite ? "" : "output not finite, ") + "safety net " + num (e->display().guardTrips.load()) + " times)");
+    }
+}
+
+// NE2. The arpeggiator's steps fall on the same samples at any host block size, also where the
+// grid lines land exactly on samples (120 bpm at 48 kHz: every step). (The wait for a step came
+// out a hair under or over a whole number of samples by where the blocks had cut the count, and
+// the step then fell a sample later at one block size than at another.)
+void arpStepByBlockSize()
+{
+    constexpr int total = 30000;
+    const auto take = [] (int block)
+    {
+        ParamValues p;
+        p[pid::ArpOn] = 1.0f;
+        for (int d = 0; d < kNumDivisions; ++d)
+            if (std::abs (divisionBeats (d) - 0.25) < 1.0e-9) p[pid::ArpRate] = (float) d;      // 1/16: a step every 6000 samples
+        p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Release)] = 0.01f;
+        auto e = sineEngine (p);
+        const Event chord[] = { event (Event::NoteOn, 48), event (Event::NoteOn, 55), event (Event::NoteOn, 60) };
+        Take t;
+        t.l.assign ((size_t) total, 0.0f);
+        t.r.assign ((size_t) total, 0.0f);
+        Transport tr;
+        tr.bpm = 120.0;
+        tr.playing = true;
+        for (int pos = 0; pos < total; pos += block)
+        {
+            tr.ppq = (double) pos * tr.bpm / (60.0 * 48000.0);          // (where the sample count puts the song: the same number at any block size)
+            e->process (t.l.data() + pos, t.r.data() + pos, std::min (block, total - pos), pos == 0 ? chord : nullptr, pos == 0 ? 3 : 0, tr);
+        }
+        return t;
+    };
+    const Take reference = take (64);
+    expect (reference.peak (0, (size_t) total) > 1.0e-3f, "(the arpeggio used to test block sizes is audible)");
+    for (const int block : { 1, 7, 16, 512, 4096 })
+    {
+        const Take other = take (block);
+        double worst = 0.0;
+        size_t first = 0;
+        for (size_t i = 0; i < reference.l.size(); ++i)
+        {
+            const double d = std::max (std::abs ((double) reference.l[i] - other.l[i]), std::abs ((double) reference.r[i] - other.r[i]));
+            if (d > 0.0 && worst == 0.0) first = i;
+            worst = std::max (worst, d);
+        }
+        expect (worst <= 1.0e-6 * reference.peak (0, (size_t) total), "ARP 1/16 at 120 bpm from bar 1, 48 kHz: the same in blocks of " + num (block) + " as in blocks of 64 (differs by "
+                    + num (worst) + ", first at sample " + num ((double) first) + ")");
+    }
+}
+
+// NE3. QUALITY changed while a chord is held: the notes start again on the same sample at any host
+// block size. (The switch was made at the start of whichever host block came first after the
+// fade, so in blocks of 1 or 7 the notes came back up to 15 samples earlier than in blocks of 64.)
+void qualitySwitchByBlockSize()
+{
+    constexpr int total = 14400, changeAt = 9001;
+    const auto take = [] (int block)
+    {
+        ParamValues p;
+        p[pid::Oversample] = 1.0f;                                      // 2x
+        auto e = sineEngine (p);
+        const Event chord[] = { event (Event::NoteOn, 48), event (Event::NoteOn, 55), event (Event::NoteOn, 60) };
+        Take t;
+        t.l.assign ((size_t) total, 0.0f);
+        t.r.assign ((size_t) total, 0.0f);
+        for (int pos = 0; pos < total;)
+        {
+            if (pos == changeAt) e->params()[pid::Oversample] = 2.0f;   // 4x
+            int n = std::min (block, total - pos);
+            if (pos < changeAt) n = std::min (n, changeAt - pos);       // (the host changes a value between two blocks)
+            e->process (t.l.data() + pos, t.r.data() + pos, n, pos == 0 ? chord : nullptr, pos == 0 ? 3 : 0, Transport {});
+            pos += n;
+        }
+        return t;
+    };
+    const Take reference = take (64);
+    expect (reference.peak ((size_t) changeAt + 2400, (size_t) total) > 1.0e-3f, "(the chord held across the QUALITY change sounds on after it)");
+    for (const int block : { 1, 7, 16, 512 })
+    {
+        const Take other = take (block);
+        double worst = 0.0;
+        size_t first = 0;
+        for (size_t i = 0; i < reference.l.size(); ++i)
+        {
+            const double d = std::max (std::abs ((double) reference.l[i] - other.l[i]), std::abs ((double) reference.r[i] - other.r[i]));
+            if (d > 0.0 && worst == 0.0) first = i;
+            worst = std::max (worst, d);
+        }
+        expect (worst <= 1.0e-6 * reference.peak (0, (size_t) total), "QUALITY 2x to 4x with a chord held: the same in blocks of " + num (block) + " as in blocks of 64 (differs by "
+                    + num (worst) + ", first at sample " + num ((double) first) + ")");
+    }
+}
+
+// NE4. Granular SCAN at a slow speed through a long sample moves as far as it should. (Its place
+// was kept in a float: a step smaller than a float near 1 can hold was lost, so a slow SCAN through
+// a minute of audio stood still, in reverse at once and forward from halfway on.)
+void slowScan()
+{
+    constexpr int frames = 60 * 48000;
+    std::vector<float> audio ((size_t) frames);
+    for (size_t i = 0; i < audio.size(); ++i) audio[i] = 0.5f * std::sin (0.02f * (float) (i % 100000));
+    const SamplePtr sample = SampleData::create ("a minute", "a minute", 48000.0, audio.data(), nullptr, frames);
+
+    for (const bool forward : { false, true })
+    {
+        GranularOsc osc;
+        osc.prepare (48000.0f);
+        osc.noteOn (1u);
+        GranularOsc::Settings s;
+        s.sample = sample.get();
+        s.position = 0.0f;                                              // (so the place it shows is the scan itself)
+        s.spray = 0.0f;
+        s.density = 2.0f;
+        float l[kControlBlock], r[kControlBlock], raw[kControlBlock];
+        const auto play = [&] (double seconds)
+        {
+            for (int tick = 0; tick < (int) (seconds * 48000.0 / kControlBlock); ++tick) osc.render (l, r, raw, kControlBlock, s);
+        };
+        if (forward)
+        {
+            s.speed = 2.0f;                                             // into the upper half of the sample first
+            play (18.5);
+        }
+        const double from = osc.displayPosition();
+        s.speed = forward ? 0.005f : -0.005f;
+        play (20.0);
+        double moved = (double) osc.displayPosition() - from;
+        if (moved > 0.5) moved -= 1.0;
+        if (moved < -0.5) moved += 1.0;
+        const double should = (double) s.speed * 20.0 / 60.0;
+        expect (std::abs (moved - should) < 0.02 * std::abs (should), std::string ("granular SCAN at ") + (forward ? "+" : "-") + "0.005x through a minute of audio, from "
+                    + num (from) + " of the way in: after 20 s it has moved " + num (moved) + " of the sample, for " + num (should));
+    }
+}
+
+// NE6. MODE changed while keys are held: they go on in the new mode, as they do across a QUALITY or
+// an ARP switch. (Every note was let go, and the keys stayed silent until pressed again.)
+void modeKeepsHeldKeys()
+{
+    static const char* const names[] = { "Poly", "Mono", "Legato" };
+    const int keys[] = { 48, 55, 60 };                                  // pressed in this order
+    for (int from = 0; from < VoiceMode::Count; ++from)
+        for (int to = 0; to < VoiceMode::Count; ++to)
+        {
+            if (from == to) continue;
+            const std::string what = std::string ("three keys held across ") + names[from] + " -> " + names[to] + ": ";
+            ParamValues p;
+            p[pid::VoiceMode] = (float) from;
+            p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Decay)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f;
+            p[envParam (0, EnvP::Release)] = 0.01f;
+            auto e = sineEngine (p);
+            std::vector<Event> down;
+            for (int k = 0; k < 3; ++k) down.push_back (event (Event::NoteOn, keys[k], 0.8f, k * 2400));
+            const Take before = record (*e, down, 24000);
+            const int voicesBefore = e->display().activeVoices.load();
+            e->params()[pid::VoiceMode] = (float) to;
+            const Take after = record (*e, {}, 24000);
+            const int voicesAfter = e->display().activeVoices.load();
+            const float levelBefore = before.peak (19200, 24000), levelAfter = after.peak (19200, 24000);
+
+            if (from != VoiceMode::Poly && to != VoiceMode::Poly)
+            {
+                // one voice and the same keys behind it in both: the note is not touched
+                auto same = sineEngine (p);
+                record (*same, down, 24000);
+                const Take untouched = record (*same, {}, 24000);
+                const bool identical = std::memcmp (after.l.data(), untouched.l.data(), after.l.size() * sizeof (float)) == 0
+                                    && std::memcmp (after.r.data(), untouched.r.data(), after.r.size() * sizeof (float)) == 0;
+                expect (identical && levelAfter > 1.0e-3f, what + "the note plays on as if nothing had changed (level " + num (levelAfter) + " after, " + num (levelBefore) + " before)");
+            }
+            else
+            {
+                const int wanted = to == VoiceMode::Poly ? 3 : 1;
+                expect (voicesBefore == (from == VoiceMode::Poly ? 3 : 1) && voicesAfter == wanted && levelAfter > 0.2f * levelBefore && levelBefore > 1.0e-3f,
+                        what + (to == VoiceMode::Poly ? "all three sound" : "the newest sounds on") + " (" + num (voicesAfter) + " voices and level " + num (levelAfter)
+                            + " half a second after, " + num (voicesBefore) + " and " + num (levelBefore) + " before)");
+            }
+
+            // and the keys still answer as the new mode has it: let go newest first, Mono and Legato
+            // fall back to the key before, and with the last key up nothing sounds on
+            int heard = 0;
+            for (int k = 2; k >= 0; --k)
+            {
+                const Take t = record (*e, { event (Event::NoteOff, keys[k]) }, 9600);
+                if (k > 0 && t.peak (7200, 9600) > 1.0e-3f) ++heard;
+                if (k == 0)
+                    expect (heard == 2 && t.peak (7200, 9600) < 1.0e-4f && e->display().activeVoices.load() == 0,
+                            what + "letting the keys go one by one, a note sounds until the last is up, then nothing (" + num (heard) + " of 2 times, then level "
+                                + num (t.peak (7200, 9600)) + " and " + num (e->display().activeVoices.load()) + " voices)");
+            }
+        }
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -1937,6 +2324,11 @@ const Case cases[] = {
     { "blend-at-two",          blendAtTwo,          nullptr },
     { "note-start-in-tick",    noteStartInTick,     nullptr },
     { "many-steals",           manySteals,          nullptr },
+    { "swapped-sets-are-let-go", swappedSetsAreLetGo, nullptr },
+    { "arp-step-by-block-size", arpStepByBlockSize, nullptr },
+    { "quality-switch-by-block-size", qualitySwitchByBlockSize, nullptr },
+    { "slow-scan",             slowScan,            nullptr },
+    { "mode-keeps-held-keys",  modeKeepsHeldKeys,   nullptr },
 };
 } // namespace
 

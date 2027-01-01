@@ -1212,7 +1212,7 @@ void GranularOsc::noteOn (uint32_t seed) noexcept
     rng.seed (seed);
     for (auto& g : grains) g.active = false;
     untilNext = 0.0f;
-    scan = 0.0f;
+    scan = 0.0;
     fresh = true;
 }
 
@@ -1254,7 +1254,7 @@ void GranularOsc::render (float* outL, float* outR, float* raw, int n, const Set
             {
                 Grain& g = *slot;
                 const float sp = clamp01 (s.spray);
-                float p01 = s.position + scan + sp * sp * 0.5f * rng.bi();
+                float p01 = s.position + (float) scan + sp * sp * 0.5f * rng.bi();
                 p01 -= std::floor (p01);
 
                 const float pr = clamp01 (s.pitchRand);
@@ -1330,10 +1330,13 @@ void GranularOsc::render (float* outL, float* outR, float* raw, int n, const Set
         i += run;
     }
 
-    // Scan through the sample: a speed of 1 moves at the sample's natural rate.
-    scan += s.speed * ((float) n / sr) * (float) (smp.sampleRate / (double) N);
+    // Scan through the sample: a speed of 1 moves at the sample's natural rate. (Kept in double:
+    // one tick's step through a long sample at a slow speed is less than a float near 1 can
+    // hold, so a slow SCAN through a minute of audio stood still, in reverse at once and forward
+    // from halfway on, and speeds near that were up to 30 % off.)
+    scan += (double) s.speed * ((double) n / (double) sr) * (smp.sampleRate / (double) N);
     scan -= std::floor (scan);
-    float shown = s.position + scan;
+    float shown = s.position + (float) scan;
     shownPos = shown - std::floor (shown);
 
     const float lv0 = fresh ? s.level : levelPrev;

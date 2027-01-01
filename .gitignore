@@ -3,6 +3,11 @@
 /build-*/
 /dist/
 
+# what `CnoidalTool presets` builds beside the presets folder and the bank, and swaps in at the
+# end: left behind only by a run that was stopped part-way (the next run clears it)
+*.building-*
+*.previous-*
+
 # dependencies fetched by scripts/bootstrap.sh (no slash at the end, so that a link to a copy kept
 # elsewhere, as a git worktree has, is left out too)
 /JUCE

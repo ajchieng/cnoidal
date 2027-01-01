@@ -57,8 +57,11 @@ verify() {
     fi
     # Edited, added or deleted files, its submodules' included: a build from them would not be the
     # source anyone can fetch, which is what the AGPL's source offer for a release rests on.
+    # (The first twenty, cut by sed, which reads to the end. `head` leaves after twenty lines, and
+    # with thousands of changed files git then dies of a broken pipe: under pipefail that ended
+    # this script right here, with status 141 and not a word.)
     local changes
-    changes="$(git -C "$1" status --porcelain --ignore-submodules=none 2> /dev/null | head -20)"
+    changes="$(git -C "$1" status --porcelain --ignore-submodules=none 2> /dev/null | sed -n '1,20p')"
     if [ -n "$changes" ]; then
         echo "$3 in $1 has local changes:"
         echo "$changes"
