@@ -8531,6 +8531,86 @@ int assistCheck (const juce::StringArray& args)
                             && wobbler.sound().values[cno::filterParam (0, cno::FltP::On)] > 0.5f,
                         "a route the reply itself wrote into a filter that is off is sent back, so that the filter can be switched on");
             }
+
+            // "more reverb" written as a longer decay and a higher mix, with the reverb left off, changed
+            // nothing (listening round 2, part B): the reverb is switched on without asking again
+            {
+                assist::ScriptedClient wetter;
+                assist::SoundDesigner roomier (wetter, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                assist::Sound dry = init->sound;
+                dry.values[cno::pid::ReverbOn] = 0.0f;
+                dry.values[cno::pid::ReverbDecay] = 1.4f;                         // (as the Simple Pluck of part B had them)
+                dry.values[cno::pid::ReverbMix] = 0.12f;
+                roomier.startFrom (dry);
+                const double dryTail = roomier.heard().tailSeconds;
+                wetter.replies = { "{\"plan\": \"More reverb.\", \"set\": {\"reverb_decay\": 2.8, \"reverb_mix\": 0.4}}" };
+                const assist::Turn more = roomier.ask ("more reverb");
+                expect (more.ok && more.calls == 1 && more.repairs == 0 && roomier.sound().values[cno::pid::ReverbOn] > 0.5f
+                            && roomier.sound().patch.fxRack.contains (cno::Fx::Reverb)
+                            && more.report.changes.joinIntoString ("\n").contains ("reverb_on: switched on, because the change set reverb_decay, reverb_mix"),
+                        "settings a reply moved in a reverb that is off switch the reverb on, without asking the model again ("
+                            + more.report.changes.joinIntoString ("; ") + ")");
+                expect (more.heard.tailSeconds > dryTail + 0.5, "and the sound rings on longer for it (" + juce::String (dryTail, 1) + " s to "
+                                                                    + juce::String (more.heard.tailSeconds, 1) + " s)");
+            }
+        }
+
+        // ---- switchOnEdited, case by case
+        {
+            namespace Fx = cno::Fx;
+            assist::Sound prior;
+            prior.patch.fxRack = cno::FxRack();                                  // distortion, filter, chorus, phaser, delay, reverb, EQ, compressor
+            for (int fx = 0; fx < Fx::Count; ++fx) prior.values[cno::fxOnParam (fx)] = 0.0f;
+            prior.values[cno::filterParam (1, cno::FltP::On)] = 0.0f;
+
+            assist::Sound now = prior;
+            now.values[cno::filterParam (1, cno::FltP::Cutoff)] = 500.0f;
+            auto lines = assist::switchOnEdited (now.patch, now.values, prior.values);
+            expect (now.values[cno::filterParam (1, cno::FltP::On)] > 0.5f && lines.size() == 1 && lines[0].startsWith ("flt2_on: switched on"),
+                    "a filter that is off whose cutoff a change raised is switched on (" + lines.joinIntoString ("; ") + ")");
+
+            now = prior;
+            now.values[cno::pid::ReverbMix] = 0.1f;                                 // (from 0.25) "less reverb" on a sound with none
+            lines = assist::switchOnEdited (now.patch, now.values, prior.values);
+            expect (now.values[cno::pid::ReverbOn] < 0.5f && lines.isEmpty(), "a change that turned a setting of a module that is off down leaves it off");
+            now = prior;
+            now.values[cno::pid::ReverbDecay] = 5.0f;
+            now.values[cno::pid::ReverbMix] = 0.1f;
+            lines = assist::switchOnEdited (now.patch, now.values, prior.values);
+            expect (now.values[cno::pid::ReverbOn] < 0.5f && lines.isEmpty(), "and so does one that turned one up and another down");
+
+            now = prior;
+            now.values[cno::pid::TapeWow] = 0.6f;
+            lines = assist::switchOnEdited (now.patch, now.values, prior.values);
+            expect (now.values[cno::pid::TapeOn] > 0.5f && now.patch.fxRack.contains (Fx::Tape) && now.patch.fxRack.count == cno::kRackSlots && lines.size() == 1,
+                    "an effect outside the rack goes into it, in place of one that is off (" + lines.joinIntoString ("; ") + ")");
+
+            now = prior;
+            for (int fx : { Fx::Distortion, Fx::Filter, Fx::Chorus, Fx::Phaser, Fx::Delay, Fx::Reverb, Fx::Eq, Fx::Compressor })
+                now.values[cno::fxOnParam (fx)] = 1.0f;
+            assist::Sound full = now;
+            full.values[cno::pid::TapeWow] = 0.6f;
+            lines = assist::switchOnEdited (full.patch, full.values, now.values);
+            expect (full.values[cno::pid::TapeOn] < 0.5f && full.patch.fxRack == now.patch.fxRack && lines.isEmpty(),
+                    "with every slot holding an effect that is on, there is no room: the effect stays off and the rack as it was");
+
+            assist::Sound on = prior;
+            on.values[cno::pid::ReverbOn] = 1.0f;
+            now = on;
+            now.values[cno::pid::ReverbOn] = 0.0f;
+            now.values[cno::pid::ReverbMix] = 0.6f;
+            lines = assist::switchOnEdited (now.patch, now.values, on.values);
+            expect (now.values[cno::pid::ReverbOn] < 0.5f && lines.isEmpty(), "a module the change switched off itself stays off");
+
+            now = prior;
+            now.values[cno::pid::ReverbMix] = 0.6f;
+            now.values[cno::pid::ReverbOn] = 1.0f;
+            lines = assist::switchOnEdited (now.patch, now.values, prior.values);
+            expect (lines.isEmpty(), "one the change switched on is not reported again");
+
+            now = prior;
+            lines = assist::switchOnEdited (now.patch, now.values, prior.values);
+            expect (lines.isEmpty() && now.patch.fxRack == prior.patch.fxRack, "a change that moves nothing switches nothing on");
         }
 
         const assist::Heard told = catalog.empty() ? assist::Heard() : [&] { assist::Sound s = catalog.front().sound; return hear (host, s); }();

@@ -26,6 +26,18 @@ juce::StringArray bankRuleProblems (const Patch& patch, const cno::ParamValues& 
 // ("M1 cutoff, M2 space."). Returns one line per thing removed.
 juce::StringArray dropLeftoverRoutes (Patch& patch, const cno::ParamValues& values, const cno::ModMatrix& before);
 
+// Switches on a module (an oscillator, a filter, the sub, the noise or an effect) whose settings
+// a change moved while leaving it off as it was (`before` is the sound's values as they were).
+// The settings of a module that is off are not heard, so such a change does nothing: "more
+// reverb" written as a longer decay and a higher mix, with the reverb left off. The only thing it
+// can have meant is the module heard, and asking a model again costs a whole further answer. Only
+// when every number it moved went up, though: "less reverb" on a sound with none, written as a
+// lower mix, means less of it, and off is already least (a choice or a switch moved counts neither
+// way). An effect goes into the rack where FxRack::adding puts it; one with no room, every slot
+// holding an effect that is on, stays off. A module the change switched off itself is left off.
+// Returns one line per module switched on.
+juce::StringArray switchOnEdited (Patch& patch, cno::ParamValues& values, const cno::ParamValues& before);
+
 // Further slips a generated sound can make that no factory preset does: nothing switched on to
 // make sound, or cross modulation from a source that is off.
 juce::StringArray designProblems (const Patch& patch, const cno::ParamValues& values);

@@ -518,7 +518,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
             continue;
         }
 
-        // routes that the change has left with nothing to move go without asking
+        // a module whose settings the change moved but left off is switched on, and routes that the
+        // change has left with nothing to move go, without asking
+        report.changes.addArray (switchOnEdited (candidate.patch, candidate.values, working.values));
         report.changes.addArray (dropLeftoverRoutes (candidate.patch, candidate.values, working.patch.matrix));
 
         if (! haveFirst)

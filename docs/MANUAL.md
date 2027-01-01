@@ -917,7 +917,9 @@ judge character: whether a sound is warm, hollow or aggressive enough is still y
 A new sound keeps whatever the request says nothing about from the factory sound it began as,
 so a request that names one quality changes a few settings and one that names several changes
 more. Modulation that an answer leaves pointing at something it switched off is removed, and a
-macro that only moved that goes back to being unnamed.
+macro that only moved that goes back to being unnamed. An answer that turns up the settings of
+an effect, a filter or a source that is off, without switching it on, has it switched on, so
+"more reverb" is heard on a sound whose reverb was off.
 
 **Keeping and taking back.** Every answer is one undo step, named after the request ("Ask: warm
 pad that opens slowly"). UNDO on the page is the undo of the top bar, so it also takes back
