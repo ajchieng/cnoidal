@@ -1112,6 +1112,10 @@ Development:
 - A failed JUCE check (a "JUCE Assertion failure" line) fails the CnoidalTool run it happens in, in
   every build, not only under `scripts/sanitize.sh`. The four accented genre words that tripped
   one are written as UTF-8.
+- `scripts/sanitize.sh` lets through the JUCE checks that the CLAP wrapper fails on purpose at its
+  FIXME notes, as it lets through reports inside the third-party code JUCE carries. Its note on
+  bypass failed one each time `clap-smoke` ran, so the address sanitizer job failed with every
+  test passing. A check on any other line of the wrapper still counts.
 - Tests that failed only on a busy machine: the engine's "no big clears" check judges each block
   by its quickest of four takes; the scripted ASK tests and the window test's ASK part wait for
   as long as the work is still being done instead of a fixed time.
