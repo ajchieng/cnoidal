@@ -97,6 +97,17 @@ void unsetEnv (const char* name)
    #endif
 }
 
+// A whole path to a file that is on no machine. On Windows a path needs a drive letter to be
+// whole; "/nowhere/..." there makes JUCE's File fail a check of its own, and the run with it.
+juce::File nowhere (const juce::String& name)
+{
+   #if JUCE_WINDOWS
+    return juce::File ("C:\\nowhere\\" + name);
+   #else
+    return juce::File ("/nowhere/" + name);
+   #endif
+}
+
 // A port that nothing listens on (it was free a moment ago).
 int freePort()
 {
@@ -205,7 +216,7 @@ void redirectNotFollowed()
     const bool ready = client->isReady (detail);
     assist::ModelServer::Config config;
     config.port = server.port();
-    config.program = juce::File ("/nowhere/llama-server");
+    config.program = nowhere ("llama-server");
     config.pidFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cnoidal-no-such-run").getChildFile ("x.pid");
     const auto status = assist::ModelServer (config).check();
     expect (! reply.ok && reply.error.contains ("302") && ! ready && ! status.answers() && elsewhere.count() == 0,
@@ -302,8 +313,8 @@ void slowOrHugeStatus()
         });
         assist::ModelServer::Config config;
         config.port = server.port();
-        config.program = juce::File ("/nowhere/llama-server");
-        config.model = juce::File ("/nowhere/model.gguf");
+        config.program = nowhere ("llama-server");
+        config.model = nowhere ("model.gguf");
         config.pidFile = run.getChildFile ("x.pid");
         assist::ModelServer model (config);
         const double start = now();
