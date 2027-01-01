@@ -10,10 +10,14 @@
 #                  ASK page keeps compiling and working
 #   sanitizers     scripts/sanitize.sh with the address sanitizer (every test) and the thread
 #                  sanitizer (the tests where threads meet)
-#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Both pass,
-#                  but Cnoidal has not been used in a host on either, so a failure there is shown
-#                  but does not fail the run. Cnoidal does not claim to support either until
-#                  someone has run it there.
+#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Windows
+#                  passes. Linux fails one test, presets-level-1, since Pad / Glacier was given the
+#                  Spectral effect: there the sound takes 16 to 18 % of a core against 8 % for
+#                  Granular Voices, more than the bank's CPU rule allows, while on macOS and Windows
+#                  it is within it. The Linux job prints what each effect costs there (fx-cpu).
+#                  Cnoidal has not been used in a host on either, so a failure there is shown but
+#                  does not fail the run. Cnoidal does not claim to support either until someone
+#                  has run it there.
 #
 # Everything runs on GitHub's machines; nothing is installed on anyone's own Mac. Actions are pinned
 # by commit, and pluginval by version and checksum.
@@ -226,6 +230,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure -C Release
           else ctest --output-on-failure -C Release; fi
+
+      - name: What each effect costs (Linux)
+        # Printed, not judged: Pad / Glacier, the one factory sound with the Spectral effect, is
+        # over the bank's CPU rule on Linux and nowhere else, and this says which effect is dear here.
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: xvfb-run -a build/CnoidalTool_artefacts/Release/CnoidalTool fx-cpu
 
       - name: Pack the bundles
         shell: bash

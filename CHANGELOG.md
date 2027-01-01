@@ -40,10 +40,18 @@ app.
   (5-limit just intonation, Pythagorean, quarter-comma meantone, 19, 24 and 31 equal steps,
   Bohlen-Pierce), or any Scala scale (.scl), with or without a Scala keyboard mapping (.kbm).
   Without a mapping, middle C plays the scale's first note at its usual pitch; keys a mapping
-  leaves out play nothing. Like MPE, the tuning belongs to the project rather than the sound:
-  presets play in it, both sides of A/B share it, and the project saves it. Choosing one is not
-  a step of undo. TUNING is lit while the tuning is not twelve equal steps. MTS-ESP is not
-  supported.
+  leaves out play nothing. The tuning is part of the sound: a preset can carry one and puts it
+  in place when it loads (one without puts twelve equal steps back), a saved preset keeps it and
+  the save dialog says so, each side of A/B keeps its own, the project saves it, and a sound from
+  ASK plays in the tuning that is set. **Keep my tuning when a preset loads**, at the top of the
+  menu, leaves it as it is while browsing; TUNING then shows a small padlock. It is the player's
+  setting, kept with the window size. Choosing a tuning marks the sound changed and is not a step
+  of undo; undoing a preset load puts the tuning before it back. A project saved before sounds
+  carried a tuning keeps its own. Older versions play a tuned preset in twelve equal steps and
+  say it holds a part they do not know. Factory sounds can carry one (`.tuning (...)` in the
+  bank's builder), and the bank refuses one that cannot be played, and a sound tagged
+  `microtonal` that neither carries a tuning nor tunes an oscillator 10 cents or more off the
+  key. TUNING is lit while the tuning is not twelve equal steps. MTS-ESP is not supported.
 - **Tempo in the standalone app.** TEMPO on the PLAY line, 20 to 300 beats a minute: the arrows,
   a drag, the wheel, or a double-click to type one. Synced LFOs, sequencers, the arpeggiator
   and the delay follow it, and it is saved with the session. A plug-in still follows its host,
@@ -180,6 +188,18 @@ fanfare, tubular or ensemble, and the bank refuses one that does.
   Ensemble Dusk Wash and PWM Ensemble PWM Drift. Their notes and the macros of Wood Bars and
   Seventies Pad no longer speak of mallets, nylon or an ensemble where that hints at an instrument.
 
+Ten pads and chords are polished: Silk Pad, Worn Sine Pad, Chorus Glow Pad, Glassy Haze Chords
+and Scoop Chords in Hip-Hop & R&B, Tape Chords, Late Night Chords, Seasick Pad and Wilting Pad
+in Dust, and Prime Air in Core II. Their reverb leaves out what is below 300 Hz and above 5.5 to
+7 kHz and starts 25 ms after the note; seven have less of it and four a shorter tail. Every
+voice drifts on its own by about 2 cents; in the nine with a filter, the filter drifts a little
+too and sits a little higher or lower on every note. Seven more run through the Tape effect
+(gentle saturation and wear, with a touch of wow and flutter in five), and eight have 2 dB less
+around 320 Hz. They were listened to against the old sounds at the same loudness before the
+change, except Tape Chords, which takes the polish on top of its new Tape effect: that pair has
+not been listened to together. Their master volumes are set again, so they play as loud as the
+rest of the bank.
+
 Four sounds meant to be played as chords are levelled on a chord. Effects and cinematic sounds
 are levelled on one note, so Reversed Chord and Tape Stop Drop (Hip-Hop & R&B) and Rising Choir
 and Slow Motion (Cinema), whose notes say to play a chord, came out 5 to 7 dB over the rest of
@@ -201,7 +221,7 @@ listened to.
 - Every wavetable, sample, filter type, warp mode, effect, modulation source and voice mode is
   now used by at least one sound. Before, no sound used a warp mode, parallel filters or MPE,
   and 22 of the 66 wavetables went unused. The thirteen effects that came with the rack are
-  each used by one sound (see the effects below).
+  each used by at least one sound (see the effects below); Tape by eight.
 - Two new categories, Chords and Cinematic, and a hip-hop and R&B pack of pure, nearly dry pads
   with vinyl wear, drill and pluggnb sounds and comping chords.
 - The compressed bank inside the plug-in is about 300 KB.
@@ -272,6 +292,13 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
   play, by the rule ASK's sounds keep.
 - `quality` reports all of this for the whole bank, or for preset files outside it. `pre-plan`
   writes and checks the list of shipped sounds.
+- A new sample, **Tape Loop** (Pads, on C3; 56 samples in all), the first of the plan's new
+  material: a held note on just under two seconds of worn tape. It wows and flutters by about
+  12 cents, saturates, loses its top to the head and sits on hiss 24 dB down, and once a loop the
+  splice dips the level and ticks. It loops with no seam. No sound uses it yet.
+- `material` holds every factory sample made after the plan 4 dB apart from every other sample,
+  by the bands `similar` hears sounds by. The samples from before it are listed in
+  `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).
 - Checked by the tests `presets-quality` (each check catches a sound built to miss it and passes
   one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
   `docs/design-preset-tuning.md` and `docs/design-new-material.md`.
@@ -956,6 +983,148 @@ Development:
   with `CNOIDAL_TEST_TIME_SCALE`.
 - `.gitignore` covers the private folders and the worktrees' links; every source file names its
   licence and points to `NOTICE.md`; three stale lines in the development docs.
+
+Fixes from a sixth read of the whole code (2027-01-01). Three change factory sounds on purpose.
+Spinning Chords, the one sound with the Rotary, has 1.6 dB less between 0.8 and 1.6 kHz and 0.2 dB
+more below 400 Hz, now that the Rotary's two bands add back flat. Ghost Tape, the one sound with the
+Resonator, moves by 0.06 dB at most. Metal Fog, the one sound that scans a sample backwards, speaks
+after 0.69 s (it was 0.81 s) and moves by up to 0.7 dB in a band; the 16 other sounds that scan move
+by rounding only (peaks within 0.15 dB). No other factory sound changes. A sound of your own that
+uses the Rotary, the Resonator in FOLLOW Keys, a slow granular SCAN, or FREEZE saved switched on
+will sound somewhat different.
+
+Sound:
+
+- A crash that could follow new wavetables or samples: when the host sent a block of no samples
+  with notes in it straight after the swap, a note that took a sounding voice over read that
+  voice's fade from the table or sample just let go. Voices now let go of the old ones the moment
+  the new ones arrive.
+- Resonator, FOLLOW Keys: a melody no longer leaves the output off centre. Each new key retunes
+  the ringing strings, which left an offset for as long as DECAY: 6 dB under the sound at the
+  defaults, close to full scale at DECAY 10 s. The strings' sum now passes a high-pass on its way
+  out (20 Hz, lower for strings under 40 Hz).
+- FREEZE saved switched on (Spectral and Grains): a sound with a slow attack, reopened or bounced,
+  froze the quiet foot of its first note, 13 to 42 dB under what had been frozen. For a second
+  after it takes hold, a clearly louder moment now takes its place, so it ends up holding the
+  sound at its full level.
+- Rotary: horn and drum are read at the same delay, so the two bands add back flat. With DEPTH at
+  0 the sound was 10 dB down at 800 Hz; now it passes as it is.
+- Hyper: changing VOICES while sound plays no longer jumps in level (up to 6 dB over either
+  setting held). Each voice's share now glides.
+- A filter's TYPE changed again within 5 ms of the last change (swept across several types) no
+  longer clicks, up to 15 dB over either type held. The new type waits until the fade under way
+  has ended.
+- MODE changed while keys are held: the keys play on. From Poly to Mono or Legato the newest key
+  goes on and the others wait behind it; from Mono or Legato to Poly every held key sounds;
+  between Mono and Legato nothing is heard. (Every note was let go and the held keys stayed
+  silent until pressed again.)
+- Granular SCAN at slow speeds through long samples stood still (a minute of audio at 0.005x) or
+  ran up to 30 % off. It now moves as the speed says.
+- Arpeggiator with the song playing: a step no longer falls a sample earlier or later with the
+  host's block size (at tempos that put the grid on whole samples, such as 120 bpm at 48 kHz).
+  QUALITY changed while notes sound: the held notes start again on the same sample whatever the
+  block size.
+- 19, 24 and 31 equal steps and Bohlen-Pierce were refused when the host had set a locale with a
+  decimal comma (German, French and many more). A PHASE typed back the way it is shown ("90°") was
+  refused when the host had set a UTF-8 locale.
+
+The plug-in:
+
+- The host could freeze when it restored the plug-in's state on a thread of its own at the moment
+  a knob was let go, A/B was clicked or a learned controller came to rest. (The step for undo was
+  recorded under a lock that the restoring thread held while it set that very parameter.)
+- Saving a preset, or a wavetable from the editor, over a link in the user folder no longer
+  writes through the link unless it points to a preset (or WAV file) that is already there. A
+  link to anywhere else is refused with a message, and the Save dialog says so beforehand.
+- A project or preset with very long text in its name, category, author or notes could stop the
+  window for seconds; such text is now cut to what the boxes take (64 characters; notes 2,000).
+- "Find <missing sample>..." no longer resets the sound's ROOT and loop settings.
+- A project state that cannot be read (damaged, cut short, or over a limit) is no longer dropped
+  without a word and then overwritten by the host's next save: it is kept, saved back unchanged
+  until something is edited, and the window says so.
+- An emoji typed into the notes, the author, a macro's name or a preset's name on Windows could
+  make the project open on Init the next time.
+- MIDI learn takes the first controller that moves, and learns a 14-bit controller by its coarse
+  half.
+- "Reset all controllers" (CC 121) sent while the plug-in is bypassed lets the sustain pedal go.
+- Host automation no longer takes a lock of Cnoidal's own on the audio thread for every value.
+- A sample or wavetable file whose name starts with "~" is imported (its copy is named with "-"
+  in that place). A sound begun in a new instance is saved with the effect order versions 1.0 to
+  1.2 play it in. A preset with a number where a text belongs is read with the usual text, and a
+  whole number of 19 digits or more in a preset, project or reply is refused instead of being
+  read as some other number.
+
+The window:
+
+- On the standalone app's TEMPO a right-click (or Control-click) no longer changes the tempo when
+  dragged, nor opens the box to type one in; a double right-click on a macro's name no longer
+  opens its rename box.
+- Browser: the first click on the sound an arrow key chose loads it again (it took two). A long
+  name of one of your own sounds is cut short before its USER tag instead of being drawn through
+  it, and a sound with a lot in it no longer runs down over the three buttons of ENTRY. When the
+  presets folder holds more than 5,000 of your own sounds, the browser says so once as it opens.
+- Every box that text is typed into has a name for screen readers.
+
+ASK:
+
+- A name the model gives a sound may not use tine, mallet, nylon, finger, fanfare, tubular or
+  ensemble, as the bank's names may not. The model is told, and an answer that uses one goes back
+  for another name. A name you give in the request ("call it Midnight Piano") is kept as typed.
+- A sound in a kind played in short notes (Chords, Lead, Pluck, Bass, Keys, Bells) that starts
+  late is no longer taken for silent and refused; it is levelled on held notes. So is a swell made
+  by an LFO on a level or a cutoff, which used to come out 10 to 13 dB too loud.
+- A change that takes away the sample that made a name, notes or category true (Hall Organ
+  switched to a plain wave) is sent back for them.
+- Name rules: genre words with an accent (mandelão, alté, musique concrète, raï) are found with
+  or without it, and "Alt Bass", "Ra Pad" and "Sun Ra Drone" are no longer refused. A maker's or
+  an instrument's name is found behind a typographic apostrophe or dash, an underscore, an accent,
+  a capital in mid-word (MoogBass) or a number run into it (Juno60). Notes may say "held keys",
+  "minor keys" or "a string of notes".
+- A setting the model gives as null, a list, text that is no number or a number past every range
+  stays as it was instead of going to its default; a route whose depth is of the wrong kind is
+  kept; macros 5 to 8 are not renamed; a name is one line.
+- Closing Cnoidal while ASK reads the factory sounds stops the reading at once, and the session
+  always waits for its thread to end.
+
+Development:
+
+- A failed JUCE check (a "JUCE Assertion failure" line) fails the CnoidalTool run it happens in, in
+  every build, not only under `scripts/sanitize.sh`. The four accented genre words that tripped
+  one are written as UTF-8.
+- Tests that failed only on a busy machine: the engine's "no big clears" check judges each block
+  by its quickest of four takes; the scripted ASK tests and the window test's ASK part wait for
+  as long as the work is still being done instead of a fixed time.
+- The engine tests gain a plain check for each of fourteen ordinary faults that the whole suite
+  let through (master volume at its lowest, the output ceiling, Stereo PAN, Lo-Fi BITS, the sub's
+  shapes, a stolen voice's fade, master TUNE, the compressor's knee, VIA, a release's start, an
+  LFO's DELAY, the arpeggiator's Up/Down and SWING), and a stress case that swaps in tables and
+  samples nobody else holds.
+- Bank checks: "moving tone" no longer fails every short sound; `presets-quality` proves every
+  category's limits and every check's reach; `presets-pre-plan` fails if the list of sounds from
+  before the plan grows or shrinks. `fingerprint --write` lists exactly the sounds whose entry
+  changes. `presets` clears what an earlier run left when it was stopped part-way.
+- Bench: a held-out request that fails counts as missing its expectations; an unknown quantity
+  before < or > is refused. Scorer version 3, so earlier runs need a rescore.
+- `--hold-lease` lets only assist-server's own helper off the rule that a test never runs in a
+  user folder that holds anything; `clap-smoke` runs in a scratch user folder; the uninstaller and
+  installer tests no longer delete the folder they are given.
+- `bootstrap.sh` and `package-macos.sh` say what is wrong when JUCE or the working tree has
+  thousands of changed files. The CI workflow's header says the Linux job fails on one sound's
+  CPU cost, and that job prints each effect's cost.
+
+The Spectral effect takes a third to a half of the processing it did. Its two sides share one
+FFT each way, the FFT's twiddles come from a table, and while nothing moves the phases (SHIFT at
+0, FREEZE off) each bin is scaled to its new size instead of being built again from cos and sin
+of its phase, with no pow per bin for TILT. On a Mac, with Glacier's settings, it took 1.0 % of
+a core and takes 0.29 %; with SHIFT or FREEZE, 0.9 % and 0.42 to 0.46 %. Pad / Glacier, the one
+factory sound with the effect, took more than half again as much as Granular Voices on the Linux
+CI machine, over the bank's CPU rule there. With SHIFT at 0 and FREEZE off the sound is the same
+to within 135 dB. With SHIFT or FREEZE on, each bin's phase runs on and rounding grows into a
+drift, as it already did between two builds of the old effect (they parted by 44 to 46 dB over 3
+seconds of noise); the new one stays nearer the exact result than the old did. An engine test
+holds the effect to the old one computed with exact FFTs, with one side silent and with a shift
+switched on halfway, and fails when a sign in the split of the two sides is wrong. Not yet run
+on Linux.
 
 Before release.
 

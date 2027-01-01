@@ -76,6 +76,8 @@ namespace
                                                 return juce::roundToInt (v[oscParam (o, OscP::Type)]) == OscType::Wavetable && patch.osc[o].table.startsWith ("factory:")
                                                     && t >= 0 && juce::String (factoryTableInfo (t).category) == "Cnoidal";
                                             });
+        else if (tag == "microtonal")       does = ! patch.tuning.isUsual()
+                                                   || anyOsc (v, [&v] (int o) { return std::abs (v[oscParam (o, OscP::Fine)]) >= 10.0f; });
         return does ? juce::String() : "is tagged " + tag + " and does not use it";
     }
 }
@@ -90,6 +92,8 @@ juce::StringArray factoryRuleProblems (const Patch& patch, const ParamValues& v)
 
     if (const juce::String word = bank::deniedWordIn (patch.name + " " + patch.notes); word.isNotEmpty())
         problems.add ("names a maker, model or artist (\"" + word + "\")");
+    if (const juce::String problem = patch.tuning.problem(); problem.isNotEmpty())
+        problems.add ("carries a tuning that cannot be played: " + problem);
 
     // A sound made after docs/presets-500-plan.md is named for what it sounds like: no genre, scene
     // or culture (rule R3), and no real instrument unless it plays that instrument's sample (the

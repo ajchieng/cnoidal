@@ -234,7 +234,7 @@ private:
     float sr = 48000.0f;
     Grain grains[kMaxGrains];
     float untilNext = 0.0f;
-    float scan = 0.0f;
+    double scan = 0.0;                      // how far SCAN has moved the position, 0..1 of the sample (see render)
     float levelPrev = 0.0f;
     float shownPos = 0.0f;
     bool  fresh = true;

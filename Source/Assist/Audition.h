@@ -117,6 +117,11 @@ struct Measured
 
 Measured measureNote (Player& player, const juce::String& category, int noteOption);
 
+// How long measureNote follows a tail before it stops listening, in steps of a few blocks and in
+// seconds (16). A tail that measures this long may be any longer.
+constexpr int kTailSteps = 300, kTailStepBlocks = (int) (0.05 * Player::kRate / Player::kBlock) + 1;
+constexpr double kLongestTail = kTailSteps * kTailStepBlocks * Player::kBlock / Player::kRate;
+
 // How long a note of this sound has to be held before it has fully arrived, in seconds, when that
 // is longer than the bank's usual phrase holds one (4 s); otherwise 0. A riser with an eight second
 // attack is still at half level after four, so levelling it on the usual phrase would set it far
@@ -127,7 +132,10 @@ double slowStart (const Sound& sound);
 // the bank's loudness target, then one held note is measured. A sound of a category the bank plays
 // in short notes that takes more than a tenth of a second to arrive (a swell filed under Chords,
 // say) is played with held notes as well, and levelled on whichever is louder, so that held it is
-// not far above the target.
+// not far above the target; if it has not begun at all when the short notes end, the held notes
+// alone say whether it is silent. What takes that long may be an envelope (its delay, attack and
+// hold) or an LFO that starts with the note and moves something other than an oscillator's pitch
+// (its delay and fade, and in One Shot mode its one run).
 Heard hear (Player& player, Sound& sound);
 
 } // namespace cnoidal::assist

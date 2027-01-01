@@ -69,10 +69,16 @@ public:
     static constexpr int kMaxUserPresets = 5000;                // a folder with more is read this far
     static constexpr int kMaxEntriesRead = 20000;               // ... and with more files of any kind
 
+    // Whether the folder holds more of the user's sounds than kMaxUserPresets, so that the list
+    // leaves some out. (Not how many: for that the whole folder would be read, each time the list
+    // is made, which is what the limit is there to spare.)
+    bool leavesSoundsOut() const                                { scanOnce(); return moreThanListed.load(); }
+
 private:
     void scanOnce() const;
 
     mutable juce::Array<PresetInfo> list;
+    std::atomic<bool> moreThanListed { false };                 // as the last scan found it
     std::vector<std::pair<juce::File, juce::int64>> foldersRead; // and when each was last changed (folderTime), as the scan found them
     mutable juce::CriticalSection scanLock;
     mutable std::atomic<bool> scanned { false };

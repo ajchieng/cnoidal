@@ -8,6 +8,7 @@
 
 #include "FactoryPresets.h"
 
+#include "Engine/Scala.h"
 #include "Engine/TextureFactory.h"
 #include "Engine/WavetableFactory.h"
 
@@ -254,6 +255,28 @@ struct Sound
         return *this;
     }
 
+    // A tuning the sound carries, put in place when it loads (docs/design-preset-tuning.md): a scale
+    // of the TUNING menu by its name ("19 equal steps", "Just intonation (5-limit)" ...), or a Scala
+    // scale written out, with a keyboard mapping if it needs one. Tag such a sound `microtonal`.
+    Sound& tuning (const char* builtInScale)
+    {
+        for (const auto& s : builtInScales())
+            if (juce::String (s.name) == builtInScale)
+            {
+                p.patch.tuning = { juce::String (s.scl), juce::String (s.name), {}, {} };
+                return *this;
+            }
+        fail (p.patch.name, juce::String ("no built-in scale called ") + builtInScale);
+    }
+
+    Sound& tuningScl (const char* scl, const char* name, const char* kbm = "", const char* kbmName = "")
+    {
+        p.patch.tuning = { juce::String (scl), juce::String (name), juce::String (kbm), juce::String (kbmName) };
+        if (const juce::String problem = p.patch.tuning.problem(); problem.isNotEmpty())
+            fail (p.patch.name, "its tuning cannot be played: " + problem);
+        return *this;
+    }
+
     Sound& macro (int index, const char* name, float value = 0.0f)
     {
         p.patch.macroName[index] = name;
@@ -277,6 +300,26 @@ struct Sound
         for (int osc = 0; osc < kNumOscs; ++osc)
             if (p.values[oscParam (osc, OscP::On)] >= 0.5f)
                 mod (ModSrc::Lfo3, fine (osc), ct (cents));
+        return *this;
+    }
+
+    // Slow drift, as an analogue voice has. LFO `index` becomes a smooth random line at 0.22 Hz
+    // that every note restarts from a seed of its own, so each voice wanders apart from the
+    // others: A and B about 2 cents, in opposite directions, and filter 1 a little. Every note's
+    // cutoff also sits up to a fifth of an octave higher or lower. Call it once the oscillators
+    // and filter are set, with an LFO nothing else uses.
+    Sound& drift (int index)
+    {
+        const int source = ModSrc::Lfo1 + index;
+        for (int i = 0; i < p.patch.matrix.count; ++i)
+            if (p.patch.matrix.c[i].source == source || p.patch.matrix.c[i].via == source)
+                fail (p.patch.name, "drift needs an LFO that nothing else uses");
+        lfoHz (index, LfoShape::sine(), 0.22f, LfoMode::Trigger).lfoRandom (index, true);
+        modBi (source, fine (A), ct (2.4f));
+        if (p.values[oscParam (B, OscP::On)] >= 0.5f)
+            modBi (source, fine (B), -ct (2.0f));
+        if (p.values[filterParam (0, FltP::On)] >= 0.5f)
+            modBi (source, cut (0), oct (0.12f)).modBi (ModSrc::Random, cut (0), oct (0.2f));
         return *this;
     }
 

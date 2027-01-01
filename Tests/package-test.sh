@@ -10,10 +10,16 @@
 # its own folder when it is the installed copy. Nothing real is installed or removed.
 #
 #   Tests/package-test.sh <installer .pkg> <build folder> <scratch folder>
+#
+# The test works in a folder of its own inside the scratch folder (cnoidal-package-test), and that
+# is all it deletes, before and after: whatever else the folder given holds stays.
 set -uo pipefail
 PKG="$1"; BUILD="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-mkdir -p "$3" && WORK="$(cd "$3" && pwd)"
+MADE=0; [ -e "$3" ] || MADE=1
+mkdir -p "$3" && GIVEN="$(cd "$3" && pwd)" || { echo "FAIL  the scratch folder $3 could not be made"; exit 1; }
+WORK="$GIVEN/cnoidal-package-test"
+KEPT="$GIVEN/cnoidal-package-test-keeps-this"         # stands for what a folder given by mistake holds
 FAILURES=0
 check() { if eval "$1"; then echo "ok    $2"; else echo "FAIL  $2"; FAILURES=$((FAILURES + 1)); return 1; fi; }
 
@@ -22,6 +28,7 @@ NAME="$CNOIDAL_PRODUCT_NAME"; ID="$CNOIDAL_BUNDLE_ID"; VERSION="$CNOIDAL_VERSION
 MACOS_MIN="${CNOIDAL_MACOS_MIN:-$(sed -n 's/^CMAKE_OSX_DEPLOYMENT_TARGET:[A-Z]*=//p' "$BUILD/CMakeCache.txt" | head -1)}"
 ART="$BUILD/Cnoidal_artefacts/Release"
 chmod -R u+w "$WORK" 2> /dev/null; rm -rf "$WORK"; mkdir -p "$WORK"
+: > "$KEPT"
 X="$WORK/expanded"
 pkgutil --expand "$PKG" "$X" > /dev/null 2>&1
 check '[ -f "$X/Distribution" ]' "the installer comes apart, with its distribution file"
@@ -86,5 +93,8 @@ check '[ "$STATUS" = 0 ] && [ ! -e "$OWN" ] && [ ! -e "$ROOT/Applications/$NAME.
       "run from where it is installed, it removes the application and then its own folder" || sed 's/^/      /' "$WORK/own.txt"
 
 chmod -R u+w "$WORK" 2> /dev/null; rm -rf "$WORK"
+check '[ -f "$KEPT" ]' "what the scratch folder held beside the test's own folder is still there"
+rm -f "$KEPT"
+if [ "$MADE" = 1 ]; then rmdir "$GIVEN" 2> /dev/null; fi       # (made by this test, and only if nothing else is in it)
 echo "$FAILURES failed"
 [ "$FAILURES" = 0 ]

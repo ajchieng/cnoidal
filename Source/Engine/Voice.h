@@ -77,6 +77,9 @@ public:
     void sustain() noexcept             { held = false; pedal = true; }
     void kill() noexcept                { killing = true; }
     void setPolyPressure (float p) noexcept { polyPressure = p; }
+    // New wavetables or samples have arrived: the voice lets go of the old ones at once, whether it
+    // sounds or not, and plays from the new ones (see Engine::pullSharedState).
+    void takeResources (const Resources* res) noexcept;
 
     // control() once per control tick (or right after start), then render() for the samples of that tick.
     // tickShare: how much of a whole tick the envelopes, LFOs, sequencers and glide move on by.

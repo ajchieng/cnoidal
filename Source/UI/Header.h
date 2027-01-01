@@ -141,6 +141,7 @@ private:
     int shownRevision = -1;                 // of the preset list they index
     int category = 0;
     bool confirmingDelete = false;
+    bool saidMore = false;                  // that the folder holds more of the user's sounds than the list takes
     std::unique_ptr<List> categoryList, presetList;
     juce::TextEditor search;
     FlatButton closeButton, saveButton { "SAVE AS..." }, deleteButton { "DELETE" }, revealButton { "SHOW FILE" };
@@ -166,6 +167,7 @@ public:
 
     // The category the dialog opens with next time, in place of the sound's own.
     void suggestCategory (const juce::String& category)    { suggested = category; }
+    const juce::String& noteShown() const noexcept          { return note; }       // the line under the boxes (for the tools)
 
 private:
     void commit();
@@ -193,6 +195,7 @@ class Toast : public juce::Component, private juce::Timer
 public:
     Toast();
     void show (const juce::String& message);
+    const juce::String& message() const noexcept            { return text; }       // the one shown last (for the tools)
     void paint (juce::Graphics&) override;
     void parentSizeChanged() override                       { place(); }    // (shown before the window had its size)
 

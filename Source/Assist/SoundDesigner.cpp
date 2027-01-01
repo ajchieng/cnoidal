@@ -583,7 +583,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         working = candidate;
         rulesBroken = bankRuleProblems (working.patch, working.values);
         rulesBroken.addArray (designProblems (working.patch, working.values));
-        rulesBroken.addArray (nameProblems (working.patch, working.values, fresh ? nullptr : &began.patch));
+        // (with what the musician typed, now and earlier about this sound: a name they chose is theirs)
+        rulesBroken.addArray (nameProblems (working.patch, working.values, fresh ? nullptr : &began.patch, fresh ? nullptr : &began.values,
+                                            requests.joinIntoString ("\n") + "\n" + request));
         std::vector<Miss> misses;
         if (listen)
         {

@@ -299,6 +299,7 @@ AskPage::AskPage (UiContext& c)
 
     styleBox (input);
     input.setComponentID ("askInput");
+    input.setTitle ("Your request");                    // (for a screen reader; "Request" is the NEW / CHANGE switch)
     input.setInputRestrictions (400);
     input.setSelectAllWhenFocused (false);
     input.onReturnKey = [this] { send(); };

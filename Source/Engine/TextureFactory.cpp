@@ -1190,6 +1190,152 @@ Stereo cowbell()
     return s;
 }
 
+// -------------------------------------------------------------------------------------------
+// Made for the 500-sound plan (docs/design-new-material.md), each just before the pack that
+// first plays it.
+// -------------------------------------------------------------------------------------------
+
+// A held C3 on a loop of worn tape, just under two seconds: a warm tone that wows, drifts and
+// flutters, saturates on its way onto the tape, loses its top to the head and sits on hiss 24 dB
+// down, with the splice ticking past once a loop. Every movement turns a whole number of times in
+// the loop and every filter runs round it twice, so the end meets the start with no seam. The
+// splice is the only join heard, and it falls part-way through, not where a note starts.
+Stereo tapeLoop()
+{
+    constexpr int cycles = 256;                                  // of C3 in one loop: 93,936 frames
+    const int n = (int) std::lround (cycles * kRate / kC3);
+    const double loopSeconds = n / kRate;
+    const auto turn = [loopSeconds] (int perLoop, double t, double phase)
+    {
+        return std::sin (2.0 * kPi * ((double) perLoop * t / loopSeconds + phase));
+    };
+
+    // pitch: wow (one and three turns a loop), flutter (14 and 23 turns, 7 and 12 Hz); level: an
+    // uneven coat of oxide; brightness: the head's loss swelling twice a loop
+    Rng rng (611);
+    struct Wobble { int perLoop; double depth, phase; };
+    std::vector<Wobble> pitch, level, bright;
+    for (const auto& [perLoop, cents] : { std::pair { 1, 7.0 }, { 3, 2.5 }, { 14, 1.2 }, { 23, 0.5 } })
+        pitch.push_back ({ perLoop, cents, (double) rng.uni() });
+    for (const auto& [perLoop, db] : { std::pair { 1, 0.6 }, { 5, 0.25 } })
+        level.push_back ({ perLoop, db, (double) rng.uni() });
+    bright.push_back ({ 2, 0.35, (double) rng.uni() });
+    const auto sum = [&turn] (const std::vector<Wobble>& w, double t)
+    {
+        double v = 0.0;
+        for (const auto& x : w) v += x.depth * turn (x.perLoop, t, x.phase);
+        return v;
+    };
+
+    // the tone's phase, scaled so it turns exactly `cycles` times in the loop
+    std::vector<double> phase ((size_t) n);
+    {
+        double acc = 0.0;
+        for (int i = 0; i < n; ++i) { phase[(size_t) i] = acc; acc += std::exp2 (sum (pitch, i / kRate) / 1200.0); }
+        for (auto& p : phase) p *= 2.0 * kPi * cycles / acc;
+    }
+
+    // a warm stack of harmonics, the even ones a little lower, its top rolled off by the head
+    const double f0 = cycles / loopSeconds;
+    const int harmonicsBelow = (int) (12000.0 / f0);
+    std::vector<double> tone ((size_t) n), amp ((size_t) harmonicsBelow + 1);
+    constexpr int kBlock = 32;
+    for (int i = 0; i < n; ++i)
+    {
+        if (i % kBlock == 0)
+        {
+            const double corner = 3200.0 * std::exp2 (sum (bright, i / kRate));
+            for (int k = 1; k <= harmonicsBelow; ++k)
+                amp[(size_t) k] = ((k & 1) ? 1.0 : 0.7) / std::pow ((double) k, 1.1) * std::exp (-k * f0 / corner);
+        }
+        // sin (k x) for every k by the Chebyshev recurrence
+        const double x = phase[(size_t) i], c2 = 2.0 * std::cos (x);
+        double before = 0.0, now = std::sin (x), v = 0.0;
+        for (int k = 1; k <= harmonicsBelow; ++k)
+        {
+            v += amp[(size_t) k] * now;
+            const double next = c2 * now - before;
+            before = now;
+            now = next;
+        }
+        tone[(size_t) i] = v * std::pow (10.0, sum (level, i / kRate) / 20.0);
+    }
+
+    // onto the tape: driven into a soft, slightly lopsided curve (even harmonics)
+    double peak = 1.0e-9;
+    for (double v : tone) peak = std::max (peak, std::abs (v));
+    constexpr double kDrive = 2.4, kBias = 0.08;
+    for (auto& v : tone) v = std::tanh (kDrive * (v / peak + kBias)) - std::tanh (kDrive * kBias);
+
+    // hiss: noise loud only above 1.5 kHz, partly different in each ear
+    std::vector<double> hiss[2] = { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) };
+    for (int i = 0; i < n; ++i)
+    {
+        const double shared = rng.bi();
+        for (auto& h : hiss) h[(size_t) i] = 0.8 * shared + 0.6 * rng.bi();
+    }
+
+    // the head and the tape's band, run twice round the loop so the filters' state meets itself
+    Svf lowCut[2], headLoss[2], hissLow[2], hissHigh[2];
+    for (int c = 0; c < 2; ++c)
+    {
+        lowCut[c].set (35.0, kButterworth);
+        headLoss[c].set (6000.0, kButterworth);
+        hissLow[c].set (1500.0, kButterworth);
+        hissHigh[c].set (11000.0, kButterworth);
+    }
+    Stereo s (n);
+    double toneRms = 0.0, hissRms = 0.0;
+    std::vector<double> shapedHiss[2] = { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) };
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < n; ++i)
+            for (int c = 0; c < 2; ++c)
+            {
+                const double t = headLoss[c].lp (lowCut[c].hp (tone[(size_t) i]));
+                const double h = hissHigh[c].lp (hissLow[c].hp (hiss[c][(size_t) i]));
+                if (pass == 0) continue;
+                (c == 0 ? s.l : s.r)[(size_t) i] = (float) t;
+                shapedHiss[c][(size_t) i] = h;
+                toneRms += t * t;
+                hissRms += h * h;
+            }
+    const double hissGain = std::sqrt (toneRms / std::max (hissRms, 1.0e-30)) * std::pow (10.0, -24.0 / 20.0);
+    for (int i = 0; i < n; ++i)
+    {
+        s.l[(size_t) i] += (float) (hissGain * shapedHiss[0][(size_t) i]);
+        s.r[(size_t) i] += (float) (hissGain * shapedHiss[1][(size_t) i]);
+    }
+
+    // the splice: the level dips 4 dB for 25 ms where the two ends of the tape are joined
+    const int splice = (int) (0.62 * n);
+    const int dip = (int) (0.025 * kRate);
+    for (int i = 0; i < dip; ++i)
+    {
+        const double g = std::pow (10.0, -4.0 / 20.0 * 0.5 * (1.0 - std::cos (2.0 * kPi * i / dip)));
+        s.l[(size_t) (splice - dip / 2 + i)] *= (float) g;
+        s.r[(size_t) (splice - dip / 2 + i)] *= (float) g;
+    }
+    // and ticks: a few milliseconds of crackle, peaking at about the tone's own peak
+    constexpr double kTickPeak = 1.2;
+    Svf tickLow, tickHigh;
+    tickLow.set (900.0, kButterworth);
+    tickHigh.set (6000.0, kButterworth);
+    std::vector<double> tick ((size_t) (0.008 * kRate));
+    double tickPeak = 1.0e-9;
+    for (size_t i = 0; i < tick.size(); ++i)
+    {
+        tick[i] = std::exp (-((double) i / kRate) / 0.0015) * tickHigh.lp (tickLow.hp (rng.bi()));
+        tickPeak = std::max (tickPeak, std::abs (tick[i]));
+    }
+    for (size_t i = 0; i < tick.size(); ++i)
+    {
+        const double v = kTickPeak * tick[i] / tickPeak;
+        s.l[(size_t) splice + i] += (float) v;
+        s.r[(size_t) splice + i] += (float) (0.9 * v);
+    }
+    return s;
+}
+
 struct Def
 {
     FactorySampleInfo info;
@@ -1253,6 +1399,8 @@ const Def kDefs[] = {
     { { "Rim",            "Drums",       60.0f, false }, rimShot,      true },
     { { "Shaker",         "Drums",       60.0f, false }, shaker,       true },
     { { "Cowbell",        "Drums",       60.0f, false }, cowbell,      true },
+    // made for the 500-sound plan; new ones go on the end, so no sample moves in the list
+    { { "Tape Loop",      "Pads",        48.0f, true }, tapeLoop,      false },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));

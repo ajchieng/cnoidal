@@ -1000,6 +1000,12 @@ void FilterFx::process (float* l, float* r, int n, const float* v, int ramp) noe
 // up and the bass 5.5 dB up at the default DETUNE. So the wet is split where the voices part (about
 // 0.7 / the sweep's width in seconds, where delays spread over the sweep stop adding up in step),
 // and each side is taken as it adds up.
+//
+// VOICES changed while sound plays: every voice's share glides to its new value across the tick
+// (a voice that joins comes in from nothing, one that leaves goes out to nothing), and while they
+// glide the wet's two gains are worked out sample by sample from the shares as they are. (The
+// number of voices stepped where the tick began while the gains glided across it: for one tick
+// seven voices played at one voice's gain, or the reverse, a click 5 to 6 dB over the sound.)
 // ---------------------------------------------------------------------------------------------
 namespace
 {
@@ -1019,7 +1025,9 @@ void HyperFx::reset() noexcept
     for (int k = 0; k < 7; ++k) phase[k] = (double) wrap01 (0.137f + 0.381966f * (float) k);
     dimPhase = 0.0f;
     for (auto& s : scale) s.fresh = true;
-    speed.fresh = together.fresh = apart.fresh = true;
+    for (auto& g : voiceL) g.fresh = true;
+    for (auto& g : voiceR) g.fresh = true;
+    speed.fresh = wetMix.fresh = true;
     low[0] = low[1] = 0.0f;
 }
 
@@ -1048,11 +1056,22 @@ void HyperFx::process (float* l, float* r, int n, const float* v, int ramp) noex
     speed.begin (rateHz / sr, ramp, n);
     for (int k = 0; k < 7; ++k)
         scale[k].begin (swing / (1.0f + 0.13f * (float) k) * (0.55f + 0.45f * (float) (k + 1) / (float) voices), ramp, n);
-    together.begin (mix / std::max (sum, 1.0f), ramp, n);
-    apart.begin (mix / std::sqrt (std::max (sumSq, 1.0f)), ramp, n);
+    bool voicesMove = false, sounding[7];
+    for (int k = 0; k < 7; ++k)
+    {
+        voiceL[k].begin (gl[k], ramp, n);
+        voiceR[k].begin (gr[k], ramp, n);
+        const bool moves = voiceL[k].cur != gl[k] || voiceR[k].cur != gr[k];
+        voicesMove = voicesMove || moves;
+        sounding[k] = k < voices || moves;
+    }
+    wetMix.begin (mix, ramp, n);
+    // the wet's gain where the voices move together (below `low`) is MIX over togetherBy, and
+    // where they move apart (above) MIX over apartBy
+    const float togetherBy = std::max (sum, 1.0f), apartBy = std::sqrt (std::max (sumSq, 1.0f));
     const float parting = kHyperParting * sr / std::max (swing, 1.0e-3f);         // Hz
     const float lowCoef = parting > 0.25f * sr ? 1.0f : onePoleCoef (parting, sr);
-    const bool wet = together.cur > 0.0f || together.target > 0.0f;
+    const bool wet = wetMix.cur > 0.0f || wetMix.target > 0.0f;
     const float dimInc = 0.35f / sr;
     const float dimBase = 0.008f * sr, dimSwing = 0.0025f * sr, dimG = dim * 0.7f;
 
@@ -1066,22 +1085,34 @@ void HyperFx::process (float* l, float* r, int n, const float* v, int ramp) noex
         if (wet)
         {
             float wl = 0.0f, wr = 0.0f;
+            float sumL = 0.0f, sumR = 0.0f, sumSqL = 0.0f, sumSqR = 0.0f;       // the shares as they are now
             const double pace = (double) speed.next();
             for (int k = 0; k < 7; ++k)
             {
                 const float sc = scale[k].next();
-                if (k >= voices) continue;
+                const float vl = voiceL[k].next(), vr = voiceR[k].next();
+                if (! sounding[k]) continue;
                 phase[k] += pace * (1.0 + 0.13 * (double) k);
                 if (phase[k] >= 1.0) phase[k] -= 1.0;
                 const float d = base + sc * 2.0f * std::abs ((float) phase[k] - 0.5f);
-                wl += line[0].readLinear (d) * gl[k];
-                wr += line[1].readLinear (d) * gr[k];
+                wl += line[0].readLinear (d) * vl;
+                wr += line[1].readLinear (d) * vr;
+                sumL += vl; sumR += vr; sumSqL += vl * vl; sumSqR += vr * vr;
             }
             low[0] += lowCoef * (wl - low[0]);
             low[1] += lowCoef * (wr - low[1]);
-            const float tg = together.next(), ap = apart.next();
-            outL += low[0] * tg + (wl - low[0]) * ap;
-            outR += low[1] * tg + (wr - low[1]) * ap;
+            const float m = wetMix.next();
+            if (voicesMove)
+            {
+                outL += low[0] * (m / std::max (sumL, 1.0f)) + (wl - low[0]) * (m / std::sqrt (std::max (sumSqL, 1.0f)));
+                outR += low[1] * (m / std::max (sumR, 1.0f)) + (wr - low[1]) * (m / std::sqrt (std::max (sumSqR, 1.0f)));
+            }
+            else
+            {
+                const float tg = m / togetherBy, ap = m / apartBy;
+                outL += low[0] * tg + (wl - low[0]) * ap;
+                outR += low[1] * tg + (wr - low[1]) * ap;
+            }
         }
 
         if (dim > 0.0f)
@@ -1100,7 +1131,9 @@ void HyperFx::process (float* l, float* r, int n, const float* v, int ramp) noex
         r[i] = outR;
     }
     for (auto& s : scale) s.end (ramp, n);
-    speed.end (ramp, n); together.end (ramp, n); apart.end (ramp, n);
+    for (auto& g : voiceL) g.end (ramp, n);
+    for (auto& g : voiceR) g.end (ramp, n);
+    speed.end (ramp, n); wetMix.end (ramp, n);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -10,6 +10,7 @@
 #include "SafeFile.h"
 
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace cnoidal
@@ -77,7 +78,15 @@ constexpr size_t kMaxReplyBytes    = 1024u * 1024u;                 // anything 
 // a name do not count and the two cannot disagree about where a string ends before the reader has
 // given up on the text anyway. A minus sign must start a number (JUCE's reader takes what follows
 // it, after any spaces, for digits, and a failed check of its own says so when it is not).
+//
+// A number may have 18 digits before any point or exponent, and 9 in its exponent. JUCE's reader
+// adds the first up in 64 bits and the second in 32, neither with a check: with more digits the
+// sum overflows, which is undefined in C++ and in practice another number, even of the other sign
+// (a route's amount of 30 digits read as -1). Nothing Cnoidal writes has such a number. The
+// digits after a point are read another way, and may be as many as they like.
 enum class JsonShape { fine, tooDeep, tooMany, tooManyNames, notJson };
+
+constexpr int kMaxJsonWholeDigits = 18, kMaxJsonExponentDigits = 9;
 
 inline JsonShape jsonShape (const juce::String& text, const JsonLimits& limits = {})
 {
@@ -124,6 +133,25 @@ inline JsonShape jsonShape (const juce::String& text, const JsonLimits& limits =
                 ++next;
             if (! juce::CharacterFunctions::isDigit (*next))
                 return JsonShape::notJson;
+        }
+        else if (juce::CharacterFunctions::isDigit (c))
+        {
+            // a number, to its end: the digits before a point, those after it, the exponent
+            for (int whole = 1; juce::CharacterFunctions::isDigit (*p); ++p)
+                if (++whole > kMaxJsonWholeDigits)
+                    return JsonShape::notJson;
+            if (*p == '.')
+                for (++p; juce::CharacterFunctions::isDigit (*p);)
+                    ++p;
+            if (*p == 'e' || *p == 'E')
+            {
+                ++p;
+                if (*p == '+' || *p == '-')
+                    ++p;
+                for (int exponent = 0; juce::CharacterFunctions::isDigit (*p); ++p)
+                    if (++exponent > kMaxJsonExponentDigits)
+                        return JsonShape::notJson;
+            }
         }
         else if ((c == ']' || c == '}') && depth > 0)
             --depth;
@@ -176,6 +204,71 @@ inline juce::Result parseJsonFile (const juce::File& file, juce::var& result, si
     return parseJson (text, result, maxBytes, limits);
 }
 
+// A surrogate is one of the two halves UTF-16 writes a character beyond U+FFFF as (an emoji, say).
+// On its own it is no character, and its three bytes are not UTF-8. But Windows hands a typed
+// emoji to a text box as its two halves, a character each, a juce::String holds them so, and so
+// they were written into a project's state: which was then refused as bytes that are not text,
+// and the project opened on Init. In `bytes`, every pair of halves becomes the character it stands
+// for (four bytes), and a half on its own is left out. True if anything was changed.
+inline bool joinSurrogates (std::string& bytes)
+{
+    const auto byte = [&bytes] (size_t i) { return (unsigned int) (unsigned char) bytes[i]; };
+    const auto half = [&] (size_t i, unsigned int from, unsigned int to)        // the three bytes of one, its second byte in that range
+    {
+        return i + 2 < bytes.size() && byte (i) == 0xed && byte (i + 1) >= from && byte (i + 1) <= to && (byte (i + 2) & 0xc0) == 0x80;
+    };
+    std::string out;
+    bool changed = false;
+    for (size_t i = 0; i < bytes.size();)
+    {
+        if (half (i, 0xa0, 0xaf) && half (i + 3, 0xb0, 0xbf))                   // the first half, then the second
+        {
+            const unsigned int first = ((byte (i + 1) & 0x0f) << 6) | (byte (i + 2) & 0x3f),
+                               second = ((byte (i + 4) & 0x0f) << 6) | (byte (i + 5) & 0x3f);
+            const unsigned int c = 0x10000u + (first << 10) + second;
+            out += (char) (0xf0 | (c >> 18));
+            out += (char) (0x80 | ((c >> 12) & 0x3f));
+            out += (char) (0x80 | ((c >> 6) & 0x3f));
+            out += (char) (0x80 | (c & 0x3f));
+            i += 6;
+            changed = true;
+        }
+        else if (half (i, 0xa0, 0xbf))                                          // one on its own
+        {
+            i += 3;
+            changed = true;
+        }
+        else
+            out += bytes[i++];
+    }
+    if (changed)
+        bytes = std::move (out);
+    return changed;
+}
+
+// Text as it was typed or handed over, with the same done to it.
+inline juce::String withSurrogatesJoined (const juce::String& text)
+{
+    std::string bytes = text.toStdString();
+    return joinSurrogates (bytes) ? juce::String::fromUTF8 (bytes.data(), (int) bytes.size()) : text;
+}
+
+// Bytes as text, if they are UTF-8, or are once their surrogates have been joined. Any others are
+// not text Cnoidal wrote: false, and not turned into some text.
+inline bool textFromUtf8 (const char* bytes, size_t size, juce::String& text)
+{
+    if (juce::CharPointer_UTF8::isValidString (bytes, (int) size))
+    {
+        text = juce::String::fromUTF8 (bytes, (int) size);
+        return true;
+    }
+    std::string joined (bytes, size);
+    if (! joinSurrogates (joined) || ! juce::CharPointer_UTF8::isValidString (joined.data(), (int) joined.size()))
+        return false;
+    text = juce::String::fromUTF8 (joined.data(), (int) joined.size());
+    return true;
+}
+
 // Text from a stream that says nothing true about its length (packed data, a reply from a
 // server): read until it ends, or false as soon as there turns out to be more than `maxBytes`,
 // or if it is not UTF-8.
@@ -193,10 +286,7 @@ inline bool readTextUpTo (juce::InputStream& in, juce::String& text, size_t maxB
         out.write (piece.getData(), (size_t) got);
     }
     // (bytes that are not UTF-8 are not text Cnoidal wrote: refused, not turned into some text)
-    if (! juce::CharPointer_UTF8::isValidString (static_cast<const char*> (out.getData()), (int) out.getDataSize()))
-        return false;
-    text = out.toUTF8();
-    return true;
+    return textFromUtf8 (static_cast<const char*> (out.getData()), out.getDataSize(), text);
 }
 
 } // namespace cnoidal

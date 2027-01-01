@@ -304,10 +304,13 @@ public:
     bool ownTempoShown = false;
 
     // ---- tuning (message thread) ----
-    // A Scala scale (.scl) and keyboard mapping (.kbm): the pitch of every key. Like MPE it
-    // belongs to the project, not to the sound: a preset plays in the tuning that is set (both
-    // sides of A/B too), and the project saves it. Without a mapping, middle C plays the scale's
-    // first note at its usual pitch. Not a step of undo.
+    // A Scala scale (.scl) and keyboard mapping (.kbm): the pitch of every key. It is part of the
+    // sound (Patch::tuning): a preset may carry one, A and B each keep their own, a saved preset
+    // and the project keep it. Loading a preset puts its tuning in place, or twelve equal steps
+    // for a preset with none, unless keepsTuning(); a sound from ASK keeps the tuning that is set.
+    // Without a mapping, middle C plays the scale's first note at its usual pitch. Choosing one
+    // here marks the sound changed and is not a step of undo; loading a preset is one step with
+    // its tuning.
     juce::String loadTuningFile (const juce::File&);         // a .scl or a .kbm; an error, or empty
     juce::String setScale (const juce::String& scl, const juce::String& name);       // an error, or empty
     juce::String setKeyMap (const juce::String& kbm, const juce::String& name);
@@ -316,9 +319,14 @@ public:
     juce::String scaleName() const;                          // empty for twelve equal steps
     juce::String keyMapName() const;                         // empty for the usual mapping
 
+    // "Keep my tuning": while on, loading a preset (or Init) leaves the tuning as it is. The
+    // person's setting, kept with the window size and author (Plugin/Settings.h), not the project's.
+    static bool keepsTuning();
+    static void setKeepsTuning (bool keep);
+
     // Not empty when the host handed over a state this version cannot read, or can read only in
-    // part (one saved by a newer Cnoidal): what to tell the player. That state is saved back
-    // unchanged until something is edited.
+    // part (one saved by a newer Cnoidal, or one that is damaged or over this version's limits):
+    // what to tell the player. That state is saved back unchanged until something is edited.
     juce::String stateNotice() const;
 
     // A preset or sound loaded with parts this version does not know (one from a newer Cnoidal):
@@ -331,14 +339,19 @@ public:
     // naming: the name, category and kind a preset is loaded as, put in place before the host is
     // told (it read the name inside the file otherwise, where the file had been renamed)
     struct Naming { juce::String name, category; bool keepCategory = false, user = false; };
-    juce::String applyState (const juce::var& data, bool isPreset, const Naming* naming = nullptr);
+    // Which tuning a sound loaded as a preset plays in: its own (twelve equal steps if it has none),
+    // its own unless the player keeps theirs (keepsTuning), or the one already set.
+    enum class TuningOnLoad { sound, unlessKept, current };
+    juce::String applyState (const juce::var& data, bool isPreset, const Naming* naming = nullptr,
+                             TuningOnLoad tuningOnLoad = TuningOnLoad::sound);
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::shared_ptr<const cno::Resources> withPreview (std::shared_ptr<const cno::Resources> res) const;
     // applyState for a sound already read: data is what it was read from (for the session, and
     // for what a newer version wrote), or nothing for a sound held whole, as A/B holds the other side
-    void applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming);
+    void applySound (Patch p, const float* values, const juce::var& data, bool isPreset, const Naming* naming,
+                     TuningOnLoad tuningOnLoad = TuningOnLoad::sound);
     void sendPatchToEngine();
     void markModified();
     void tellHostStateChanged();
@@ -392,15 +405,21 @@ private:
 
     // ---- A/B compare ----
     std::shared_ptr<const KeptSound> keepCurrent() const;   // the sound playing now, whole (stateLock)
-    std::shared_ptr<const KeptSound> otherSound;            // the other side; empty until the first switch (stateLock)
+    // The other side; empty until the first switch. Changed only by setOtherSound, with stateLock
+    // and patchLock both held, so either is enough to read it: recording an edit reads it under
+    // patchLock alone (see addEdit).
+    std::shared_ptr<const KeptSound> otherSound;
+    void setOtherSound (std::shared_ptr<const KeptSound> sound);    // (the caller holds stateLock)
     std::atomic<int> compareAt { 0 };
     int compareSteps = 0;                                    // for the steps' keys: no two are joined
     int pastes = 0;                                          // the same, for module pastes
 
     // ---- tuning ----
-    struct TuningFiles { juce::String scl, sclName, kbm, kbmName; };
-    TuningFiles tuningFiles;                                 // the texts the tuning was made from (stateLock)
+    using TuningFiles = SoundTuning;
+    TuningFiles tuningFiles;                                 // the tuning the engine plays now (stateLock)
     juce::String useTuning (const TuningFiles&);             // made and sent to the engine; an error, or empty
+    juce::String setSoundTuning (const TuningFiles&);        // the sound's own, from the TUNING menu
+    void syncTuning();                                       // the engine to the sound's tuning (stateLock)
 
     // ---- undo ----
     mutable juce::CriticalSection historyLock;
@@ -435,6 +454,7 @@ private:
     std::unique_ptr<ControllerValue[]> controllerValues;       // one per parameter
     std::atomic<bool> controllersDirty { false };
     std::atomic<int> learnTarget { -1 }, heardController { -1 };
+    int lastController = -1;                        // (audio thread) the learnable controller heard last
     std::atomic<int> learnEvents { 0 }, learnedCc { -1 }, learnedParam { -1 };
     juce::uint32 learnStarted = 0;
     juce::uint32 lastSettingsLook = 0;
@@ -483,9 +503,11 @@ private:
     int failedStep = -1, failedStepFrom = -1;       // a preset stepped to that could not be loaded, and the sound's index then
     juce::String loadPresetFrom (const PresetInfo& info, const juce::var& data);
 
-    // a state this version could not read, or read only in part (partly: what it plays is what it
-    // knows), kept to be handed back as it was (stateLock)
-    void keepUnreadable (const void* data, int sizeInBytes, bool partly);
+    // a state this version could not read, kept to be handed back as it was (stateLock). Why not:
+    // a newer version's (in part: what plays is what this one knows of it), or one of this
+    // version's that is damaged, cut short or over one of its limits
+    enum class Unread { newer, newerInPart, damaged };
+    void keepUnreadable (const void* data, int sizeInBytes, Unread why);
     juce::MemoryBlock unreadableState;
     juce::String unreadableNotice;
     std::atomic<int> loadNotices { 0 };

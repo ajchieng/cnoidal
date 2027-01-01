@@ -170,7 +170,7 @@ because looking through several presets in a row counts as one step, a single un
 back to where you started.
 
 Not part of it: automation played by the host, and the things that do not belong to a sound,
-such as the window size, the tuning, MIDI controller assignments and the preset files on disk (undo does
+such as the window size, a tuning chosen from the TUNING menu, MIDI controller assignments and the preset files on disk (undo does
 not un-save or un-delete a preset). The history belongs to the plug-in while it is open in a
 project; it starts empty when the project is loaded again.
 
@@ -340,7 +340,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 55 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 56 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -671,10 +671,10 @@ the rack opens with the effects it had switched on, in their old order.
 | **Shifter** | MODE Shift moves every frequency by the same number of hertz (FREQ, up or down), which makes harmonic sounds clang; Ring multiplies the sound by a sine (both directions at once). FEEDBACK, STEREO (the right side moves the other way), MIX |
 | **Pitch** | A copy SEMI semitones and FINE cents away. GRAIN is the length of the pieces it is cut into (short: grainy and quick; long: smoother but smeared). FEEDBACK sends the copy back in, so it climbs or falls in steps; TONE darkens it. MIX |
 | **Vowel** | Three formant filters that make the sound say A, E, I, O or U (VOWEL, and the shades between). SHIFT moves them up or down, RES sharpens them. RATE and DEPTH move the vowel by an LFO of its own, FOLLOW by how loud the sound is. MIX |
-| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording once it holds enough of the sound (after a reset it records on until then), so the grains keep playing what they hold |
+| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording once it holds enough of the sound (after a reset it records on until then), so the grains keep playing what they hold. A sound saved with FREEZE on holds the sound as it is once it has stopped growing louder, not its first moment |
 | **Stutter** | Time is cut into slices of LENGTH, REPEATS of them to a group. At the start of each group a weighted coin (CHANCE) decides whether it stutters: if it does, the first slice plays and then repeats for the rest of the group, each repeat quieter (DECAY) and lower (DROP). The same place in a song always decides the same way. MIX |
 | **Resonator** | Four tuned strings the sound rings through. FOLLOW Keys tunes them to the key played most recently, Fixed to NOTE. CHORD: Unison, Octave, Fifth, Major, Minor, Sus. DECAY (how long they ring), BRIGHT, MIX |
-| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it (once a full window of sound has come in), TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
+| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it (once a full window of sound has come in; a sound saved with FREEZE on holds the sound as it is once it has stopped growing louder), TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
 
 After the effects comes the **MASTER** volume and then a **limiter** that stops the output
 from clipping. On the VOICE page, an orange line in the output meter (in 03 OUT) grows from the
@@ -687,7 +687,7 @@ In the Play row at the bottom left:
 
 | Control | What it does |
 | --- | --- |
-| MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note, also on a key still held that it goes back to when the newer one is let go. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes, and slides back the same way |
+| MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note, also on a key still held that it goes back to when the newer one is let go. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes, and slides back the same way. Changed while keys are held, they play on: from Poly the newest key goes on and the others wait behind it; to Poly every held key sounds |
 | VOICES | The most notes that can sound at once in Poly mode, 1 to 32. When more are played, a note that is already dying away makes room, or else the oldest one; a note that makes room fades out over a few milliseconds |
 | GLIDE | Time to slide from one note's pitch to the next |
 | LEGATO | Glide only between overlapping notes |
@@ -725,10 +725,18 @@ the usual twelve equal steps.
   the scale, which key is tuned to which frequency, and which keys play nothing (in a mapping of
   a seven-note scale to the white keys, say).
 
-Like the MPE settings, the tuning belongs to what you are playing rather than to a sound: it
-stays as it is while you change presets, both sides of [A/B](#ab-compare) play in it, and it is
-saved with the project, not with presets. Choosing a tuning is not a step of undo. TUNE and
-TRANSPOSE still move every key, and pitch bend and glide work as before. Notes held while the tuning changes move to their new pitch; one on a key the new tuning leaves out ends, as if let go. A file that cannot be
+The tuning is part of the sound. A preset can carry one, and loading it puts that tuning in
+place; a preset without one puts twelve equal steps back. Saving a preset keeps the tuning that
+is set (the save dialog says so), each side of [A/B](#ab-compare) keeps its own, and the project
+keeps it. A sound from ASK plays in the tuning that is set. Choosing a tuning marks the sound as
+changed but is not a step of undo; undoing a preset load puts the tuning before it back.
+
+- **Keep my tuning when a preset loads**, at the top of the menu: while it is ticked, loading a
+  preset or Init leaves the tuning as it is, so you can browse sounds in your own scale. A small
+  padlock on TUNING shows it is on. It is your setting, kept for every project and instance, like
+  the window size.
+
+TUNE and TRANSPOSE still move every key, and pitch bend and glide work as before. Notes held while the tuning changes move to their new pitch; one on a key the new tuning leaves out ends, as if let go. A file that cannot be
 read is refused with a note saying why, and the tuning stays as it was. MTS-ESP is not
 supported.
 
@@ -884,11 +892,14 @@ oscillator A, its notes, and what the answer measured as:
 Before an answer reaches the synth, Cnoidal holds it to the rules the factory sounds follow,
 plays it silently and measures it, and sets its level to match the factory sounds (a slow
 swell in a kind the bank plays in short notes, such as chords, is also played held, and levelled
-on the louder of the two). One of
+on the louder of the two, whether an envelope or an LFO makes the swell; a sound that starts late
+is heard the same way). One of
 those rules is about names: a synth sound is not named, described or filed (Keys, Strings,
 Brass) as a real instrument such as a piano, a cello or a horn unless it plays a factory sample
 of that instrument ("keys" asks for an organ, "strings" for the string ensemble), and never after
-a maker or a model. No factory sample counts as a piano (Felt Piano does not sound like one), so
+a maker or a model. Nor may a name use tine, mallet, nylon, finger, fanfare, tubular or ensemble.
+A name you give yourself in the request ("call it Midnight Piano") is kept as you typed it. No
+factory sample counts as a piano (Felt Piano does not sound like one), so
 ask for a piano and you get a struck, piano-like sound with a name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still

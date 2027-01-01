@@ -8,7 +8,6 @@
 // clock, random draw and counter runs sample by sample, settings change where a control tick
 // begins, and what ramps (FxRamp) arrives where the tick ends.
 #include "Effects.h"
-#include "Fft.h"
 
 namespace cno
 {
@@ -167,7 +166,10 @@ namespace
 {
     constexpr float kRotSplitHz = 800.0f;
     constexpr float kRotRate[2][2] = { { 0.67f, 5.7f }, { 0.8f, 6.7f } };      // [drum, horn][slow, fast]
-    constexpr float kRotDelayMs[2] = { 2.0f, 1.5f };
+    // (The same for both: the two bands of the split add back flat only when they are read at the
+    // same delay. With the horn at 1.5 ms, half a millisecond ahead of the drum, they cancelled
+    // around the split: 10 dB down at 800 Hz with DEPTH at 0, where the sound should pass as it is.)
+    constexpr float kRotDelayMs[2] = { 2.0f, 2.0f };
     constexpr float kRotSwingMs[2] = { 0.35f, 1.0f };
     constexpr float kRotAm[2]      = { 0.3f, 0.5f };
 }
@@ -693,6 +695,13 @@ void VowelFx::process (float* l, float* r, int n, const float* v, int ramp) noex
 // as the grains reach back over: it records on, frozen or not, until that much has gone in
 // without a pause. (It used to stop at once, and after any reset, the line forgotten, a sound
 // saved with FREEZE on played silence for good.)
+//
+// A line that filled while it was frozen (after a reset: a sound saved with FREEZE on, reopened
+// or bounced) holds the first of the sound, which with a slow attack is the quiet foot of the
+// note, 13 to 33 dB under what the player had frozen. So for a second after it has filled, a
+// sound more than 1 dB louder than anything in it is taken in as well, as the first was, and the
+// second starts again: the line ends up holding the sound as it was when it stopped growing.
+// Frozen by hand while the sound plays, the line is held as it is.
 // ---------------------------------------------------------------------------------------------
 double GrainsFx::timeSeconds (const float* v, double bpm) noexcept
 {
@@ -716,8 +725,8 @@ void GrainsFx::reset() noexcept
     for (auto& g : grains) g.live = false;
     last[0] = last[1] = 0.0f;
     untilNext = 0.0;
-    heard = 0.0f;
-    heardFor = 0;
+    heard = coming = comingPeak = 0.0f;
+    heardFor = rising = 0;
     held = false;
     rng.seed (0x6A41u);
     mix.fresh = true;
@@ -745,6 +754,7 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
     for (int i = 0; i < n; ++i)
     {
         const bool recording = ! freeze || ! held;
+        coming = std::max ({ std::abs (l[i]), std::abs (r[i]), coming * heardFall });
         if (recording)
         {
             float loudest = 0.0f;
@@ -756,7 +766,14 @@ void GrainsFx::process (float* l, float* r, int n, const float* v, const FxConte
             }
             heard = std::max (loudest, heard * heardFall);
             heardFor = heard > 1.0e-4f ? std::min (heardFor + 1, (int) cap) : 0;
+            comingPeak = heardFor > 0 ? std::max (comingPeak, coming) : 0.0f;
             held = heardFor >= needed;
+            rising = freeze && held ? (int) sr : 0;
+        }
+        else if (rising > 0)
+        {
+            if (coming > 1.122f * comingPeak) { held = false; heardFor = 0; comingPeak = 0.0f; }
+            else                              --rising;
         }
 
         untilNext -= 1.0;
@@ -909,6 +926,14 @@ void StutterFx::process (float* l, float* r, int n, const float* v, const FxCont
 // sharp at BRIGHT 0 %, over +100 cents at note 96), and it did not stop the ring at 0 Hz but
 // moved it up: with chord Octave on note 69, the string on note 93 also rang at 40 Hz, as loud
 // as the strings on their notes (a sine there came out 16 dB up; now 16 dB down).
+//
+// Following the keys, every new key retunes the strings while they ring, and a ringing line read
+// at a moving place is left with a mean that is not zero, which the loop then holds for as long
+// as DECAY (at the defaults an offset 6 dB under the sound itself, at DECAY 10 s nearly full
+// scale, and nothing after the rack takes it out). So the strings' sum goes through a high-pass
+// on its way out, outside the loops, where it changes neither their tuning nor how long they
+// ring: two poles at 20 Hz, or an octave under the lowest string where that is lower, so that no
+// string's own note loses more than a quarter of a decibel.
 // ---------------------------------------------------------------------------------------------
 namespace
 {
@@ -957,6 +982,8 @@ void ResonatorFx::reset() noexcept
     for (auto& s : lp) s = 0.0f;
     for (auto& s : low) s[0] = s[1] = 0.0f;
     for (auto& t : tunedFor) std::fill (t, t + 3, 0.0f);
+    for (auto& h : outHigh) h.reset();
+    outHighAt = 0.0f;
     root = -1.0f;
     fresh = true;
     mix.fresh = true;
@@ -999,6 +1026,12 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
         std::copy (readTo, readTo + kStrings, readAt);
         fresh = false;
     }
+    const float outHighWanted = std::min (20.0f, 0.5f * sr / *std::max_element (target, target + kStrings));
+    if (outHighWanted != outHighAt)
+    {
+        for (auto& h : outHigh) h.butterworth (outHighWanted, sr, true);
+        outHighAt = outHighWanted;
+    }
     float* ch[2] = { l, r };
     mix.begin (clamp01 (v[pid::ResoMix]), ramp, n);
 
@@ -1021,7 +1054,7 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
             out[1] += y * gr[k];
         }
         const float m = mix.next();
-        for (int c = 0; c < 2; ++c) ch[c][i] += m * (out[c] - ch[c][i]);
+        for (int c = 0; c < 2; ++c) ch[c][i] += m * ((float) outHigh[c].tick (out[c]) - ch[c][i]);
     }
     mix.end (ramp, n);
 }
@@ -1030,11 +1063,22 @@ void ResonatorFx::process (float* l, float* r, int n, const float* v, const FxCo
 // Spectral - each frame's magnitudes are blurred into the last (or held: Freeze), tilted about
 // 1 kHz, and moved up or down (each bin to its new place, its phase running at its new speed).
 // Unmoved and unfrozen, each bin keeps the phase it came with, so a frame comes back as it went.
+// (Both sides go through one FFT each way, and a bin that keeps its phase is scaled to its new size,
+// not rebuilt from cos and sin. With an FFT per side each way, and cos, sin, a pow and atan2 twice
+// per bin, Pad / Glacier took more than twice what Granular Voices does on Linux, where the maths
+// library's calls cost more.)
 //
 // Freeze holds a frame worth holding: one whose window, and the one before it (whose phases give
 // the bins' frequencies), were full of sound. Until there is one, frozen or not, each frame is taken
 // as it comes. (It used to hold the first frame after a reset, mostly silence, or a quiet frame
 // with every bin mistuned: a sound saved with FREEZE on played silence for good.)
+//
+// A frame taken while frozen (after a reset: a sound saved with FREEZE on, reopened or bounced) is
+// the first that was full of sound, which with a slow attack is the quiet foot of the note, 22 to
+// 42 dB under what the player had frozen. So for a second after it was taken, a full frame more
+// than 1 dB louder (both sides together) takes its place, and the second starts again: what is
+// held in the end is the sound as it was when it stopped growing. Frozen by hand while the sound
+// plays, the frame then held stays.
 // ---------------------------------------------------------------------------------------------
 void SpectralFx::prepare (float sampleRate)
 {
@@ -1049,10 +1093,28 @@ void SpectralFx::prepare (float sampleRate)
         freq[c].assign (kBins, 0.0f);
         lastPhase[c].assign (kBins, 0.0f);
         synthPhase[c].assign (kBins, 0.0f);
+        bins[c].assign (kBins, {});
     }
     newMag.assign (kBins, 0.0f);
     newFreq.assign (kBins, 0.0f);
-    spec.assign (kSize, {});
+    tiltGain.assign (kBins, 1.0f);
+    gainBinHz = 0.0f;
+    unit.assign (kBins, {});
+    buf.assign (kSize, {});
+
+    // the FFT's twiddles, e^(-2 pi i j / N), worked out in double, and its bit-reversed order
+    twiddle.resize (kSize / 2);
+    for (int j = 0; j < kSize / 2; ++j)
+        twiddle[(size_t) j] = { (float) std::cos (kTwoPi * j / kSize), (float) -std::sin (kTwoPi * j / kSize) };
+    reversed.resize (kSize);
+    int bits = 0;
+    while ((1 << bits) < kSize) ++bits;
+    for (int i = 0; i < kSize; ++i)
+    {
+        int r = 0;
+        for (int b = 0; b < bits; ++b) if ((i >> b) & 1) r |= 1 << (bits - 1 - b);
+        reversed[(size_t) i] = r;
+    }
     reset();
 }
 
@@ -1070,36 +1132,103 @@ void SpectralFx::reset() noexcept
         fresh[c] = true;
         heardFor[c] = 0;
         held[c] = false;
+        rising[c] = 0;
     }
+    heldLevel = 0.0;
     fill = pos = 0;
     mix.fresh = true;
 }
 
-void SpectralFx::frame (int c, const float* v) noexcept
+// A radix-2 FFT of `buf`, in place, not scaled (forward: e^-i, as cno::fft). The twiddles come from
+// the table, and the first two passes, whose twiddles are 1 and -i (+i going back), multiply nothing.
+void SpectralFx::transform (bool inverse) noexcept
 {
-    // the last kSize inputs, oldest first (the oldest sits where the next one goes)
-    for (int k = 0; k < kSize; ++k)
-        spec[(size_t) k] = { in[c][(size_t) ((pos + k) & (kSize - 1))] * window[(size_t) k], 0.0f };
-    fft (spec.data(), kSize, false);
+    std::complex<float>* a = buf.data();
+    for (int i = 0; i < kSize; ++i)
+    {
+        const int j = reversed[(size_t) i];
+        if (i < j) std::swap (a[i], a[j]);
+    }
+    for (int i = 0; i < kSize; i += 2)
+    {
+        const std::complex<float> u = a[i], w = a[i + 1];
+        a[i] = u + w;
+        a[i + 1] = u - w;
+    }
+    for (int i = 0; i < kSize; i += 4)
+    {
+        const std::complex<float> u0 = a[i], v0 = a[i + 2], u1 = a[i + 1], x = a[i + 3];
+        const std::complex<float> v1 = inverse ? std::complex<float> (-x.imag(), x.real()) : std::complex<float> (x.imag(), -x.real());
+        a[i] = u0 + v0;
+        a[i + 2] = u0 - v0;
+        a[i + 1] = u1 + v1;
+        a[i + 3] = u1 - v1;
+    }
+    const float sign = inverse ? -1.0f : 1.0f;
+    for (int len = 8; len <= kSize; len <<= 1)
+    {
+        const int half = len >> 1, step = kSize / len;
+        for (int i = 0; i < kSize; i += len)
+            for (int j = 0; j < half; ++j)
+            {
+                const std::complex<float> w = twiddle[(size_t) (j * step)];
+                const float wr = w.real(), wi = sign * w.imag();
+                const std::complex<float> p = a[i + j], q = a[i + j + half];
+                const float xr = q.real() * wr - q.imag() * wi, xi = q.real() * wi + q.imag() * wr;
+                a[i + j] = { p.real() + xr, p.imag() + xi };
+                a[i + j + half] = { p.real() - xr, p.imag() - xi };
+            }
+    }
+}
 
+void SpectralFx::analyse() noexcept
+{
+    // the last kSize inputs of each side, oldest first (the oldest sits where the next one goes),
+    // left as the real part and right as the imaginary, through one FFT
+    for (int k = 0; k < kSize; ++k)
+    {
+        const size_t at = (size_t) ((pos + k) & (kSize - 1));
+        buf[(size_t) k] = { in[0][at] * window[(size_t) k], in[1][at] * window[(size_t) k] };
+    }
+    transform (false);
+
+    // and apart again: left = (Z[k] + conj Z[N-k]) / 2, right = (Z[k] - conj Z[N-k]) / 2i
+    for (int k = 0; k < kBins; ++k)
+    {
+        const std::complex<float> z = buf[(size_t) k], y = buf[(size_t) ((kSize - k) & (kSize - 1))];
+        bins[0][(size_t) k] = { 0.5f * (z.real() + y.real()), 0.5f * (z.imag() - y.imag()) };
+        bins[1][(size_t) k] = { 0.5f * (z.imag() + y.imag()), 0.5f * (y.real() - z.real()) };
+    }
+}
+
+bool SpectralFx::frame (int c, const float* v, bool louder) noexcept
+{
+    std::complex<float>* z = bins[c].data();
     const bool freeze = v[pid::SpecFreeze] > 0.5f;
     const float blur = 0.97f * std::sqrt (clamp01 (v[pid::SpecBlur]));
     const float tilt = clamp (v[pid::SpecTilt], -1.0f, 1.0f);
     const float ratio = semisToRatio (clamp (v[pid::SpecShift], -12.0f, 12.0f));
     const bool moved = std::abs (ratio - 1.0f) > 1.0e-4f;
+    const bool keepPhase = ! moved && ! freeze;
     const float expect = kTwoPiF * (float) kHop / (float) kSize;     // a bin's turn per hop, per bin
     const float binHz = sr / (float) kSize;
 
-    // analysis: each bin's magnitude and true frequency (in radians per hop)
+    // analysis: each bin's magnitude and true frequency (in radians per hop); kept, its phase as it came
     for (int k = 0; k < kBins; ++k)
     {
-        const auto z = spec[(size_t) k];
-        const float ph = std::arg (z);
+        const std::complex<float> b = z[k];
+        const double re = b.real(), im = b.imag(), m = std::sqrt (re * re + im * im);   // (in double: a bin too small to square in float)
+        const float ph = std::arg (b);
         float dev = ph - lastPhase[c][(size_t) k] - expect * (float) k;
         dev -= kTwoPiF * std::round (dev / kTwoPiF);
         lastPhase[c][(size_t) k] = ph;
-        newMag[(size_t) k] = std::abs (z);
+        newMag[(size_t) k] = (float) m;
         newFreq[(size_t) k] = expect * (float) k + dev;
+        if (keepPhase)
+        {
+            synthPhase[c][(size_t) k] = ph;
+            unit[(size_t) k] = m > 0.0 ? std::complex<float> ((float) (re / m), (float) (im / m)) : std::complex<float> (1.0f, 0.0f);
+        }
     }
 
     // whether the newest hop held anything, and so whether the window, and the one before, are full of it
@@ -1110,8 +1239,10 @@ void SpectralFx::frame (int c, const float* v) noexcept
         hop += (double) x * (double) x;
     }
     heardFor[c] = hop > 1.0e-9 * kHop ? std::min (heardFor[c] + 1, 64) : 0;
+    const bool full = heardFor[c] > kSize / kHop;
+    bool taken = false;
 
-    if (! freeze || ! held[c])
+    if (! freeze || ! held[c] || (louder && full))
     {
         const bool asItComes = fresh[c] || freeze;      // (frozen and waiting: each frame whole, not blurred into silence)
         for (int k = 0; k < kBins; ++k)
@@ -1120,12 +1251,18 @@ void SpectralFx::frame (int c, const float* v) noexcept
             m = asItComes ? newMag[(size_t) k] : newMag[(size_t) k] + blur * (m - newMag[(size_t) k]);
             freq[c][(size_t) k] = newFreq[(size_t) k];
         }
-        held[c] = heardFor[c] > kSize / kHop;
+        held[c] = full;
+        taken = freeze && full;
     }
 
-    const bool keepPhase = ! moved && ! freeze;
-    if (keepPhase)
-        for (int k = 0; k < kBins; ++k) synthPhase[c][(size_t) k] = std::arg (spec[(size_t) k]);
+    // the tilt's gain for each bin, worked out again only when TILT (or the rate) has changed
+    if (tilt != 0.0f && (tilt != gainTilt || binHz != gainBinHz))
+    {
+        for (int to = 0; to < kBins; ++to)
+            tiltGain[(size_t) to] = std::pow (std::max ((float) to * binHz, 20.0f) / 1000.0f, tilt);
+        gainTilt = tilt;
+        gainBinHz = binHz;
+    }
 
     // synthesis: tilt, move, and give each bin its phase
     std::fill (newMag.begin(), newMag.end(), 0.0f);
@@ -1134,26 +1271,46 @@ void SpectralFx::frame (int c, const float* v) noexcept
     {
         const int to = moved ? (int) std::lround ((float) k * ratio) : k;
         if (to < 0 || to >= kBins) continue;
-        const float g = tilt == 0.0f ? 1.0f : std::pow (std::max ((float) to * binHz, 20.0f) / 1000.0f, tilt);
+        const float g = tilt == 0.0f ? 1.0f : tiltGain[(size_t) to];
         newMag[(size_t) to] += mag[c][(size_t) k] * g;
         newFreq[(size_t) to] = freq[c][(size_t) k] * (moved ? ratio : 1.0f);
     }
+    if (keepPhase)
+        for (int k = 0; k < kBins; ++k) z[k] = newMag[(size_t) k] * unit[(size_t) k];
+    else
+        for (int k = 0; k < kBins; ++k)
+        {
+            float& ph = synthPhase[c][(size_t) k];
+            ph += newFreq[(size_t) k];
+            ph -= kTwoPiF * std::floor (ph / kTwoPiF);
+            z[k] = std::polar (newMag[(size_t) k], ph);
+        }
+    z[0] = { z[0].real(), 0.0f };
+    z[kBins - 1] = { z[kBins - 1].real(), 0.0f };
+    fresh[c] = false;
+    return taken;
+}
+
+void SpectralFx::synthesise() noexcept
+{
+    // both sides back through one inverse FFT: X = left + i right, each side's bins above the
+    // middle the mirror (the conjugate) of those below, so left comes back as the real part
     for (int k = 0; k < kBins; ++k)
     {
-        float& ph = synthPhase[c][(size_t) k];
-        if (! keepPhase) { ph += newFreq[(size_t) k]; ph -= kTwoPiF * std::floor (ph / kTwoPiF); }
-        spec[(size_t) k] = std::polar (newMag[(size_t) k], ph);
-        if (k > 0 && k < kSize / 2) spec[(size_t) (kSize - k)] = std::conj (spec[(size_t) k]);
+        const std::complex<float> l = bins[0][(size_t) k], r = bins[1][(size_t) k];
+        buf[(size_t) k] = { l.real() - r.imag(), l.imag() + r.real() };
+        if (k > 0 && k < kSize / 2) buf[(size_t) (kSize - k)] = { l.real() + r.imag(), r.real() - l.imag() };
     }
-    spec[0] = { spec[0].real(), 0.0f };
-    spec[kSize / 2] = { spec[kSize / 2].real(), 0.0f };
-    fft (spec.data(), kSize, true);
+    transform (true);
 
     // overlap-add: four windows (Hann on both sides) sum to 1.5, so each frame is scaled by 2/3
     const float scale = (2.0f / 3.0f) / (float) kSize;
     for (int k = 0; k < kSize; ++k)
-        out[c][(size_t) ((pos + k) & (kSize - 1))] += spec[(size_t) k].real() * window[(size_t) k] * scale;
-    fresh[c] = false;
+    {
+        const size_t at = (size_t) ((pos + k) & (kSize - 1));
+        out[0][at] += buf[(size_t) k].real() * window[(size_t) k] * scale;
+        out[1][at] += buf[(size_t) k].imag() * window[(size_t) k] * scale;
+    }
 }
 
 void SpectralFx::process (float* l, float* r, int n, const float* v, int ramp) noexcept
@@ -1173,8 +1330,29 @@ void SpectralFx::process (float* l, float* r, int n, const float* v, int ramp) n
         if (++fill >= kHop)
         {
             fill = 0;
-            frame (0, v);
-            frame (1, v);
+            // Frozen, with no frame held yet or one taken within the last second: how loud the two
+            // windows are now, and whether that is more than 1 dB over the frame held (see above).
+            const bool freeze = v[pid::SpecFreeze] > 0.5f;
+            double level = 0.0;
+            if (freeze && (rising[0] > 0 || rising[1] > 0 || ! held[0] || ! held[1]))
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < kSize; ++k)                 // (through the window, as the frame takes them)
+                    {
+                        const double x = (double) in[c][(size_t) ((pos + k) & (kSize - 1))] * (double) window[(size_t) k];
+                        level += x * x;
+                    }
+            const bool louder = level > 1.2589 * heldLevel;
+            bool taken = false;
+            analyse();
+            for (int c = 0; c < 2; ++c)
+            {
+                const bool took = frame (c, v, louder && rising[c] > 0);
+                if (! freeze)            rising[c] = 0;
+                else if (took)           { rising[c] = (int) (sr / (float) kHop); taken = true; }
+                else if (rising[c] > 0)  --rising[c];
+            }
+            synthesise();
+            if (taken) heldLevel = level;
         }
         float dry, wet;
         blend (mix.next(), dry, wet);

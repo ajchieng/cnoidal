@@ -80,8 +80,8 @@ One pack of about 50 sounds at a time, one session each.
 `docs/presets-500-plan.md` holds every sound made after it to more than the rules above. A sound
 counts as new when its name is not in `Tests/reference/pre-plan-sounds.txt` (the 510 sounds of
 the bank when the plan was made, written once by `CnoidalTool pre-plan --write`; the
-`presets-pre-plan` test fails if one of them leaves the bank). The shipped sounds keep their
-names and settings.
+`presets-pre-plan` test fails if one of them leaves the bank, or if the list no longer holds 510
+names). The shipped sounds keep their names and settings.
 
 - **Names.** No genre, scene or culture word (`genreWords()` in `Source/Plugin/NameRules.h`,
   rule R3), and no real instrument unless the sound plays that instrument's sample (the rule
@@ -90,7 +90,9 @@ names and settings.
   it when it speaks, stops or holds outside its category's limits (the plan's "Solid by default"
   table; `quality::solidLimits` in `Tools/BankQuality.cpp`).
 - **Polished.** `check` also measures body (100–500 Hz) for Pad, Chords, Bass and Vocal, a tone
-  that moves inside a held note, three takes of a note that do not sound the same, no fizz at
+  that moves inside a held note (its first half second against its last; a sound that is over
+  within a second, the first half of it against the second), three takes of a note that do not
+  sound the same, no fizz at
   3–8 kHz above 0.5–2 kHz, the mono sum and the low end below 200 Hz, and no single bare
   oscillator, at the limits in `quality::Thresholds` (`Tools/BankQuality.h`). A miss fails the
   build, as a solid miss does. Drums, FX and Cinematic are held only to the mono check, Bells are

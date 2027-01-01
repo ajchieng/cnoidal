@@ -595,7 +595,8 @@ private:
     float dimPhase = 0.0f;
     FxRamp scale[7];                         // each voice's sweep, in samples (glided: it moves where the voice is read)
     FxRamp speed;                            // the sweeps' pace, in turns a sample (glided: a step in it is a step in pitch)
-    FxRamp together, apart;                  // the wet's gain where the voices move together (below `low`) and apart (above)
+    FxRamp voiceL[7], voiceR[7];             // each voice's share of the left and of the right (glided: VOICES changes them all)
+    FxRamp wetMix;                           // MIX, which the wet's two gains are worked out from (see Effects.cpp)
     float low[2] {};                         // the wet below the frequency where the voices part
 };
 
@@ -767,6 +768,9 @@ private:
     float heard = 0.0f;                     // how loud what has gone into the line lately is
     int heardFor = 0;                       // samples in a row of something heard going into the line (to the line's length)
     bool held = false;                      // the line holds enough of the sound to freeze
+    float coming = 0.0f;                    // how loud what comes in is (as `heard`, without what is fed back)
+    float comingPeak = 0.0f;                // the loudest `coming` has been over those samples
+    int rising = 0;                         // samples for which a frozen line still takes a louder sound in (see MoreEffects.cpp)
     Rng rng;
     FxRamp mix;
 };
@@ -801,12 +805,16 @@ private:
     float period[kStrings] {}, lp[kStrings] {}, low[kStrings][2] {};   // (low: each string's two DC blockers on the way in)
     float readAt[kStrings] {}, readTo[kStrings] {};     // how far back each line is read, and where that is gliding to
     float tunedFor[kStrings][3] {};                     // the period, low-pass and decay readTo was worked out for
+    BiquadD outHigh[2];                                 // the strings' sum on its way out, rid of what a retuning leaves at 0 Hz
+    float outHighAt = 0.0f;                             // the frequency outHigh is set to (0: not set yet)
     bool fresh = true;
     FxRamp mix;
 };
 
 // A short-time spectrum of each side, 2048 points every 512 samples: its wet signal is one frame
-// (2048 samples) late. The dry signal is not delayed.
+// (2048 samples) late. The dry signal is not delayed. The two sides share one FFT each way (left as
+// the real part, right as the imaginary), and each bin keeps its phase, when nothing moves it, by
+// being scaled to its new size: half as many FFTs as one per side, and no cos or sin per bin.
 class SpectralFx
 {
 public:
@@ -816,15 +824,22 @@ public:
     void process (float* l, float* r, int n, const float* v, int ramp) noexcept;
     static int latency() noexcept { return kSize; }
 private:
-    void frame (int channel, const float* v) noexcept;
+    void analyse() noexcept;                                            // the window of both sides into bins[0] and bins[1]
+    bool frame (int channel, const float* v, bool louder) noexcept;    // true: frozen, it has taken a frame to hold
+    void synthesise() noexcept;                                         // bins[0] and bins[1] back, added into `out`
+    void transform (bool inverse) noexcept;                             // `buf` in place, not scaled
     float sr = 48000.0f;
-    std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq;
-    std::vector<std::complex<float>> spec;
+    std::vector<float> window, in[2], out[2], mag[2], freq[2], lastPhase[2], synthPhase[2], newMag, newFreq, tiltGain;
+    std::vector<std::complex<float>> buf, bins[2], twiddle, unit;      // (unit: each bin's phase as a point on the circle)
+    std::vector<int> reversed;                                          // each index with its bits the other way round
+    float gainTilt = 0.0f, gainBinHz = 0.0f;                            // what tiltGain was worked out for (0 Hz: not yet)
     int fill = 0;                           // samples since the last frame
     int pos = 0;                            // where the next sample goes in the rings
     bool fresh[2] { true, true };           // no frame analysed yet since the reset
     int heardFor[2] {};                     // frames in a row whose newest hop held something
     bool held[2] {};                        // the frame in `mag` is one worth freezing
+    double heldLevel = 0.0;                 // how loud the two windows were when a frozen frame was last taken
+    int rising[2] {};                       // frames for which a louder one still takes a frozen frame's place (see MoreEffects.cpp)
     FxRamp mix;
 };
 

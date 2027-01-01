@@ -36,7 +36,8 @@ target_compile_definitions(CnoidalTool PRIVATE
     CNOIDAL_COMPANY_NAME="${CNOIDAL_COMPANY_NAME}"
     CNOIDAL_SOURCE_URL="${CNOIDAL_SOURCE_URL}"
     # JUCE's own checks (jassert), which a Release build leaves out: here a failed one writes
-    # "JUCE Assertion failure in <file>:<line>" and the test goes on (scripts/sanitize.sh counts them)
+    # "JUCE Assertion failure in <file>:<line>", the test goes on, and the tool then ends with
+    # status 1, so the test fails (scripts/sanitize.sh counts the lines as well)
     JUCE_LOG_ASSERTIONS=1
     # whether the CLAP format, and so its licences, are in this build (the test in Licences.cmake)
     CNOIDAL_HAS_CLAP=$<TARGET_EXISTS:Cnoidal_CLAP>)
@@ -136,8 +137,8 @@ set_tests_properties(presets-code PROPERTIES TIMEOUT 300)
 # Every factory preset still sounds as it did when Tests/reference/presets.json was recorded.
 add_test(NAME presets-reference COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> fingerprint)
 # No part of the engine loses the last sound that used it, no expression share falls below its
-# aim, and the gaps listed in Tests/reference/coverage-gaps.txt (none since every effect of the
-# rack has a factory sound) are still gaps.
+# aim, and the gaps listed in Tests/reference/coverage-gaps.txt (a sample and the tags that no
+# factory sound uses yet) are still gaps.
 add_test(NAME presets-coverage COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> coverage
                                        --allowed "${CMAKE_SOURCE_DIR}/Tests/reference/coverage-gaps.txt")
 # No two factory sounds are near-copies, by ear or by their settings. What it heard is kept in the
@@ -145,11 +146,17 @@ add_test(NAME presets-coverage COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool>
 add_test(NAME presets-similar COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> similar
                                       --cache "${CMAKE_BINARY_DIR}/similar-cache.json")
 # The checks for sounds made after docs/presets-500-plan.md (Tools/BankQuality.h): each catches a
-# sound built to miss it and passes one built to meet it, and every sound the plan's list says
-# predates it is still in the bank. `check` holds the new sounds to them; `similar` to the novelty gate.
+# sound built to miss it and passes one built to meet it, every category has the limits of the
+# plan's table and is held to the checks BankQuality.h says, and every sound the plan's list says
+# predates it is still in the bank, with no sound added to that list since. `check` holds the new
+# sounds to them; `similar` to the novelty gate.
 add_test(NAME presets-quality  COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> quality-check)
 add_test(NAME presets-pre-plan COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> pre-plan)
 list(APPEND CNOIDAL_BANK_TESTS presets-reference presets-coverage presets-similar presets-quality presets-pre-plan)
+# Every factory sample made after the plan keeps 4 dB from every other factory sample, by the bands
+# `similar` hears sounds by (docs/design-new-material.md); the older ones are listed in
+# Tests/reference/pre-plan-material.txt.
+add_test(NAME material-apart COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> material)
 set_tests_properties(engine ${CNOIDAL_BANK_TESTS} PROPERTIES TIMEOUT 900)
 
 # The user's own presets (save, list, step, import, session). Runs in a scratch folder inside the
@@ -194,8 +201,9 @@ set_tests_properties(processor PROPERTIES TIMEOUT 600)
 # checks and the repair loop, all with scripted replies, so no model has to be running.
 add_test(NAME assist COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> assist-check)
 # (about 80 s on a quiet M5 Pro; its answers are made on a low-priority thread, which a busy Mac
-# runs several times slower)
-set_tests_properties(assist PROPERTIES TIMEOUT 600)
+# runs several times slower: 328 s by itself on a busy one, and past 600 s beside the other tests
+# at a load of over 100. Its own waits follow the work, so this limit is for a run that hangs.)
+set_tests_properties(assist PROPERTIES TIMEOUT 1800)
 
 # Talking to the model's server, against a scripted server on this computer that answers at
 # endless length, redirects, trickles, goes quiet or is not there (Tests/AssistServerTests.cpp).
@@ -212,6 +220,12 @@ set_tests_properties(user-folder-guard PROPERTIES TIMEOUT 600)
 # seed, and a sound played again ranks itself first among the bank.
 add_test(NAME ask-bench COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> ask-bench check)
 set_tests_properties(ask-bench PROPERTIES TIMEOUT 600)
+
+# CnoidalTool's own workings, where the tests above rest on them: a failed JUCE check ends a run
+# with status 1, a wait for work on another thread follows the work, `fingerprint --write` says
+# what it changes in Tests/reference/presets.json, and `presets` clears what a stopped run left.
+add_test(NAME tool COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalTool> tool-check)
+set_tests_properties(tool PROPERTIES TIMEOUT 300)
 
 # The manual page built into the plug-in has to match docs/MANUAL.md.
 find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -235,7 +249,16 @@ if(TARGET Cnoidal_CLAP)
     target_include_directories(CnoidalClapSmoke PRIVATE clap-juce-extensions/clap-libs/clap/include)
     target_link_libraries(CnoidalClapSmoke PRIVATE ${CMAKE_DL_LIBS})
     add_dependencies(CnoidalClapSmoke Cnoidal_CLAP)
+    # The host loads the plug-in itself, which makes no scratch folder as CnoidalTool does: without
+    # one given here it would read the real ~/Music/Cnoidal and the real settings, and what it
+    # finds there could decide the test.
+    set(CNOIDAL_TEST_CLAP_DIR "${CMAKE_BINARY_DIR}/test-clap-folder")
+    add_test(NAME clap-smoke-clean COMMAND ${CMAKE_COMMAND} -E rm -rf "${CNOIDAL_TEST_CLAP_DIR}")
     add_test(NAME clap-smoke COMMAND ${CNOIDAL_RUN} $<TARGET_FILE:CnoidalClapSmoke> $<TARGET_FILE:Cnoidal_CLAP>)
+    set_tests_properties(clap-smoke-clean PROPERTIES FIXTURES_SETUP clap_folder)
+    set_tests_properties(clap-smoke PROPERTIES
+        FIXTURES_REQUIRED clap_folder
+        ENVIRONMENT "CNOIDAL_USER_DIR=${CNOIDAL_TEST_CLAP_DIR}")
 endif()
 
 # Under a sanitizer everything runs several times slower (the thread sanitizer about ten times),
@@ -284,7 +307,8 @@ if(CNOIDAL_TEST_TIME_SCALE AND CNOIDAL_ALL_TESTS)
 endif()
 # A CNOIDAL_USER_DIR, CNOIDAL_AI_RUN_DIR or CNOIDAL_AI_PORT exported in the shell (by someone who
 # keeps their library on another disk, say) never reaches a test: the tests given a folder above
-# keep it, and the others make a scratch folder of their own.
+# keep it, and in the others CnoidalTool makes a scratch folder of its own (clap-smoke, which loads
+# the plug-in without CnoidalTool, is one of those given a folder).
 foreach(test IN LISTS CNOIDAL_ALL_TESTS)
     get_test_property(${test} ENVIRONMENT environment)
     set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT_MODIFICATION "CNOIDAL_AI_RUN_DIR=unset:" "CNOIDAL_AI_PORT=unset:")
