@@ -848,8 +848,10 @@ kept in memory and not as the program's own.
 **Asking.** Type in the box and press Return or SEND. The switch under the box decides what the
 request is about:
 
-- **NEW** makes a new sound. The model picks the factory sound closest to what you described
-  and changes it. The result replaces the sound that is loaded.
+- **NEW** makes a new sound. It begins as the factory sound whose name, category, tags and
+  notes share the most words with what you typed, and the model changes that. The result
+  replaces the sound that is loaded. The next three matches wait under the conversation
+  (3 MORE, below).
 - **CHANGE** changes the sound that is loaded, whichever it is: a factory preset, one of your
   own, or the last answer with everything you have moved by hand since. After the first
   answer the switch moves to CHANGE by itself.
@@ -859,10 +861,11 @@ one about 10, and longer when the sound has to be sent back (the longest of thir
 requests took 48 seconds). The answer is worked out at a low priority so that the music comes
 first: on a Mac busy with other work, a large session playing say, it can take several times
 as long. The line under your request says what is happening
-(choosing a starting point, writing the sound, playing and measuring it, repairing it) and for
-how long. For a new sound, the factory sound the model begins from goes into the synth as soon
-as it is chosen, about 7 seconds in, so there is something to play while the rest is written; the line says
-"playing" and its name. The finished sound then takes its place, and undo treats the two as one
+(waiting for the model, writing the sound, playing and measuring it, repairing it) and for
+how long. For a new sound, the factory sound it begins from goes into the synth at once,
+before the model is even asked (while it wakes or loads, too), so there is something to play
+while the rest is written; the line says "playing" and its name. With no model running, a
+request changes nothing and the conversation says to press START. The finished sound then takes its place, and undo treats the two as one
 step. You can go on playing and use the other pages meanwhile; the request carries on with
 the window closed. CANCEL gives up. It leaves the sound as it is, or, once a starting sound has
 gone in, leaves that one in the synth: undo goes back to the sound from before. One request
@@ -872,6 +875,13 @@ while you wait (move a control, choose another preset, undo), the answer is not 
 arrives. It waits, and the page offers two buttons: LOAD IT puts the answer in the synth in
 place of what is there now, as one step for undo; KEEP MINE drops it and leaves the synth as
 it is. Sending another request drops it too.
+
+**3 MORE.** After a new sound, a row under the conversation shows the three factory sounds
+that matched your words next best. Click one to hear it at once, as it is; the model then
+writes your request into it, as it did for the first, and the result takes its place as one
+undo step. One that has been made already comes back at once, with no wait. Choosing another
+while one is still being written gives that one up for it. The row stays until you ask for
+something else.
 
 **What comes back.** **01 CONVERSATION** shows the model's own account of what it did, the
 name it gave the sound, how many things it changed and how long it took. **02 CHANGES** lists

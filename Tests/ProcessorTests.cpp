@@ -1092,7 +1092,6 @@ void untrustedJson()
         bool applied = true;
         timed ("a reply of 100,000 nested lists", [&] { applied = assist::applyReply (deep, sound, report, error); });
         expect (! applied, "... and it is not taken for a sound");
-        expect (assist::parseChoice (deep).isEmpty(), "... nor for the choice of a starting point");
     }
 
     // ---- the clipboard: a right-click on any module reads whatever text is there, to offer Paste

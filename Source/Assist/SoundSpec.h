@@ -55,8 +55,6 @@ bool usesSequencers (const Sound& sound) noexcept;
 // `named` is for a new sound, which has to be given a name, a category and notes; without it they
 // may be left out, as a small change to a sound that has them should.
 juce::String replyGrammar (bool named = true);
-juce::String choiceGrammar (const juce::StringArray& names);        // {"start": "<one of names>"}
-juce::String parseChoice (const juce::String& reply);               // the name, or empty
 
 // The reply that turns `from` into `to` (same shape the model writes). Parts a reply cannot
 // express (a drawn LFO shape, an imported wavetable, a sample file) are left out.
