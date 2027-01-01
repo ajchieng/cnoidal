@@ -1,3 +1,6 @@
+// Part of Cnoidal. Licensed under the GNU Affero General Public License, version 3 (LICENSE),
+// with the additional terms under its section 7 that NOTICE.md sets out.
+
 // Cnoidal - what people type, and the words the factory bank uses for it.
 //
 // ASK's shortlist (SoundDesigner::shortlist) finds starting sounds by the words a request shares
