@@ -1,24 +1,23 @@
 {
   "cnoidal": 1,
-  "name": "Basic Bell",
+  "name": "Drop Chime",
   "author": "Cnoidal",
-  "category": "Templates",
-  "notes": "A plain FM bell to build glassy trap and plugg bells from: two sine operators at 1 to 3.5, the brightness falling away as the note rings, dry. Play single notes and simple shapes high up; it rings for about two seconds. M1 tone, M2 metal, M3 length, M4 space; hard notes are brighter, and the mod wheel adds vibrato.",
-  "pack": "Templates",
+  "category": "Bells",
+  "notes": "A round, glassy chime for pluggnb melodies that drops into each note from an octave up, over a sine with a soft FM edge. Played lightly the drop is a whisper, played hard it sparkles; play single notes and short phrases. M1 tone, M2 drop, M3 length, M4 space; the mod wheel adds vibrato.",
+  "pack": "Soft Focus",
   "tags": [
     "trap",
-    "hip-hop",
+    "r&b",
     "glassy",
-    "clean",
+    "plucky",
     "dry",
     "fm",
     "wavetable",
     "velocity",
-    "mod-wheel",
-    "aftertouch"
+    "mod-wheel"
   ],
   "params": {
-    "master_volume": 0.7,
+    "master_volume": 3.6,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 12,
@@ -117,13 +116,13 @@
     "delay_mix": 0.3,
     "reverb_on": true,
     "reverb_size": 0.5,
-    "reverb_decay": 1.5,
-    "reverb_predelay": 30.0,
+    "reverb_decay": 1.4,
+    "reverb_predelay": 25.0,
     "reverb_damp": 0.6,
     "reverb_lowcut": 300.0,
-    "reverb_highcut": 6000.0,
+    "reverb_highcut": 6500.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.0,
+    "reverb_mix": 0.06,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -147,7 +146,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Wavetable",
-    "oscA_level": 0.8,
+    "oscA_level": 0.75,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -158,7 +157,7 @@
     "oscA_warp": 0.0,
     "oscA_xmod_mode": "FM",
     "oscA_xmod_src": "Osc B",
-    "oscA_xmod": 0.07,
+    "oscA_xmod": 0.02,
     "oscA_uni_voices": 1,
     "oscA_uni_detune": 0.25,
     "oscA_uni_blend": 0.7,
@@ -187,8 +186,8 @@
     "oscB_level": 0.0,
     "oscB_pan": 0.0,
     "oscB_octave": 1,
-    "oscB_semi": 9,
-    "oscB_fine": 69.0,
+    "oscB_semi": 7,
+    "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
     "oscB_pos": 0.0,
     "oscB_warp_mode": "Off",
@@ -279,27 +278,27 @@
     "env1_delay": 0.0,
     "env1_attack": 0.001,
     "env1_hold": 0.0,
-    "env1_decay": 1.8,
+    "env1_decay": 1.5,
     "env1_sustain": 0.0,
-    "env1_release": 0.6,
+    "env1_release": 0.5,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
     "env1_rel_curve": -0.45,
     "env2_delay": 0.0,
-    "env2_attack": 0.001,
+    "env2_attack": 0.0,
     "env2_hold": 0.0,
-    "env2_decay": 1.0,
+    "env2_decay": 0.03,
     "env2_sustain": 0.0,
-    "env2_release": 0.4,
+    "env2_release": 0.03,
     "env2_atk_curve": 0.0,
     "env2_dec_curve": -0.45,
     "env2_rel_curve": -0.45,
     "env3_delay": 0.0,
-    "env3_attack": 0.001,
+    "env3_attack": 0.0,
     "env3_hold": 0.0,
     "env3_decay": 0.4,
     "env3_sustain": 0.0,
-    "env3_release": 0.25,
+    "env3_release": 0.3,
     "env3_atk_curve": 0.0,
     "env3_dec_curve": -0.45,
     "env3_rel_curve": -0.45,
@@ -312,9 +311,9 @@
     "env4_atk_curve": 0.0,
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
-    "lfo1_type": "Shape",
-    "lfo1_sync": true,
-    "lfo1_rate": 2.0,
+    "lfo1_type": "Smooth Random",
+    "lfo1_sync": false,
+    "lfo1_rate": 0.22,
     "lfo1_div": "1/4",
     "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
@@ -330,9 +329,9 @@
     "lfo2_delay": 0.0,
     "lfo2_fade": 0.0,
     "lfo2_smooth": 0.0,
-    "lfo3_type": "Smooth Random",
-    "lfo3_sync": false,
-    "lfo3_rate": 0.22,
+    "lfo3_type": "Shape",
+    "lfo3_sync": true,
+    "lfo3_rate": 2.0,
     "lfo3_div": "1/4",
     "lfo3_mode": "Trigger",
     "lfo3_phase": 0.0,
@@ -366,9 +365,9 @@
     "seq2_glide": 0.0,
     "seq2_swing": 0.0,
     "seq2_start": 1,
-    "stereo_on": false,
+    "stereo_on": true,
     "stereo_width": 1.0,
-    "stereo_mono": 0.0,
+    "stereo_mono": 200.0,
     "stereo_pan": 0.0,
     "stereo_out": 0.0,
     "trem_on": false,
@@ -388,7 +387,7 @@
     "tape_on": true,
     "tape_wow": 0.0,
     "tape_flutter": 0.0,
-    "tape_sat": 0.15,
+    "tape_sat": 0.2,
     "tape_hiss": 0.0,
     "tape_age": 0.2,
     "tape_mix": 1.0,
@@ -461,18 +460,28 @@
   "mod": [
     {
       "src": "env2",
+      "dst": "oscA_coarse",
+      "amt": 0.125
+    },
+    {
+      "src": "env2",
+      "dst": "oscB_coarse",
+      "amt": 0.125
+    },
+    {
+      "src": "env3",
       "dst": "oscA_xmod",
-      "amt": 0.25
+      "amt": 0.1
     },
     {
       "src": "velocity",
       "dst": "oscA_xmod",
-      "amt": 0.2
+      "amt": 0.1
     },
     {
-      "src": "aftertouch",
-      "dst": "oscA_xmod",
-      "amt": 0.1
+      "src": "velocity",
+      "dst": "env2_decay",
+      "amt": 0.03
     },
     {
       "src": "lfo4",
@@ -489,13 +498,13 @@
       "via": "modwheel"
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "oscA_fine",
       "amt": 0.012,
       "bi": true
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "oscB_fine",
       "amt": -0.01,
       "bi": true
@@ -503,59 +512,25 @@
     {
       "src": "macro1",
       "dst": "oscA_xmod",
-      "amt": 0.2
+      "amt": 0.1
     },
     {
       "src": "macro2",
-      "dst": "oscB_coarse",
-      "amt": 0.010416667
+      "dst": "env2_decay",
+      "amt": 0.05
     },
     {
       "src": "macro3",
       "dst": "env1_decay",
-      "amt": 0.15
+      "amt": 0.12
     },
     {
       "src": "macro4",
       "dst": "reverb_mix",
-      "amt": 0.3
+      "amt": 0.25
     }
   ],
   "lfo": [
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
     [
       [
         0.0,
@@ -580,6 +555,40 @@
       [
         1.0,
         0.5,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
         0.0
       ]
     ],
@@ -619,7 +628,7 @@
     "phaser",
     "delay",
     "reverb",
-    "eq"
+    "stereo"
   ],
   "fx": [
     "distortion",
@@ -650,7 +659,7 @@
   ],
   "macros": [
     "TONE",
-    "METAL",
+    "DROP",
     "LENGTH",
     "SPACE",
     "MACRO 5",

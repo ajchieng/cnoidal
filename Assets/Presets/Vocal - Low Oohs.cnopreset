@@ -1,30 +1,30 @@
 {
   "cnoidal": 1,
-  "name": "Round Kick",
+  "name": "Low Oohs",
   "author": "Cnoidal",
-  "category": "Drums",
-  "notes": "A round, long sub kick for drill and dark trap: the tuned Sub Boom sample with the Kick sample's click on top, warmed by tape, tuned by the key you play. Play it on the bass line's notes; a new hit cuts the last. M1 tone, M2 warmth, M3 length, M4 knock; hard hits click harder, and the mod wheel lengthens it.",
-  "pack": "Weight",
+  "category": "Vocal",
+  "notes": "Soft, close \"ooh\" voices for R&B hooks and slow hip-hop: the Ooh voices over a plain sine, rounded further by the Vowel effect, dry. Hold chords behind a vocal; they speak at once, hold, and stop half a second after you let go. M1 tone, M2 vowel, M3 time, M4 space; hard notes and aftertouch open the vowel, and the mod wheel adds vibrato.",
+  "pack": "Soft Focus",
   "tags": [
-    "drill",
+    "r&b",
     "hip-hop",
-    "deep",
-    "sub",
+    "soft",
     "smooth",
     "dry",
     "sample",
+    "wavetable",
     "velocity",
-    "mod-wheel",
-    "mono"
+    "aftertouch",
+    "mod-wheel"
   ],
   "params": {
-    "master_volume": 4.1,
+    "master_volume": 9.0,
     "master_tune": 0.0,
     "transpose": 0,
-    "poly_voices": 16,
-    "voice_mode": "Mono",
+    "poly_voices": 8,
+    "voice_mode": "Poly",
     "glide_time": 0.0,
-    "glide_legato": true,
+    "glide_legato": false,
     "bend_up": 2,
     "bend_down": 2,
     "vel_sens": 0.5,
@@ -115,15 +115,15 @@
     "delay_lowcut": 120.0,
     "delay_highcut": 8000.0,
     "delay_mix": 0.3,
-    "reverb_on": false,
-    "reverb_size": 0.6,
-    "reverb_decay": 2.5,
-    "reverb_predelay": 10.0,
-    "reverb_damp": 0.5,
-    "reverb_lowcut": 100.0,
-    "reverb_highcut": 12000.0,
+    "reverb_on": true,
+    "reverb_size": 0.5,
+    "reverb_decay": 1.4,
+    "reverb_predelay": 30.0,
+    "reverb_damp": 0.6,
+    "reverb_lowcut": 300.0,
+    "reverb_highcut": 6000.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.25,
+    "reverb_mix": 0.06,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -147,7 +147,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Sample",
-    "oscA_level": 0.85,
+    "oscA_level": 0.6,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -167,12 +167,12 @@
     "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
     "oscA_keytrack": true,
-    "oscA_smp_loop": "One Shot",
+    "oscA_smp_loop": "Loop",
     "oscA_smp_loop_start": 0.0,
     "oscA_smp_loop_end": 1.0,
     "oscA_smp_xfade": 0.1,
     "oscA_smp_reverse": false,
-    "oscA_smp_root": 36,
+    "oscA_smp_root": 48,
     "oscA_grn_size": 0.12,
     "oscA_grn_density": 25.0,
     "oscA_grn_spray": 0.1,
@@ -183,8 +183,8 @@
     "oscA_grn_reverse": 0.0,
     "oscA_direct": false,
     "oscB_on": true,
-    "oscB_type": "Sample",
-    "oscB_level": 0.35,
+    "oscB_type": "Wavetable",
+    "oscB_level": 0.4,
     "oscB_pan": 0.0,
     "oscB_octave": 0,
     "oscB_semi": 0,
@@ -203,8 +203,8 @@
     "oscB_phase": 0.0,
     "oscB_phase_rand": 1.0,
     "oscB_filter_bal": 0.0,
-    "oscB_keytrack": false,
-    "oscB_smp_loop": "One Shot",
+    "oscB_keytrack": true,
+    "oscB_smp_loop": "Loop",
     "oscB_smp_loop_start": 0.0,
     "oscB_smp_loop_end": 1.0,
     "oscB_smp_xfade": 0.1,
@@ -257,12 +257,12 @@
     "oscC_grn_reverse": 0.0,
     "oscC_direct": false,
     "flt1_on": true,
-    "flt1_type": "LP 24",
-    "flt1_cutoff": 3000.0,
+    "flt1_type": "LP 12",
+    "flt1_cutoff": 3500.0,
     "flt1_res": 0.05,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
-    "flt1_keytrack": 0.3,
+    "flt1_keytrack": 0.4,
     "flt1_mix": 1.0,
     "flt1_level": 0.0,
     "flt1_pan": 0.0,
@@ -277,14 +277,14 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.0005,
+    "env1_attack": 0.012,
     "env1_hold": 0.0,
-    "env1_decay": 1.8,
-    "env1_sustain": 0.0,
-    "env1_release": 0.3,
+    "env1_decay": 0.6,
+    "env1_sustain": 0.9,
+    "env1_release": 0.4,
     "env1_atk_curve": 0.0,
-    "env1_dec_curve": -0.25,
-    "env1_rel_curve": -0.4,
+    "env1_dec_curve": -0.45,
+    "env1_rel_curve": -0.45,
     "env2_delay": 0.0,
     "env2_attack": 0.001,
     "env2_hold": 0.0,
@@ -312,9 +312,9 @@
     "env4_atk_curve": 0.0,
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
-    "lfo1_type": "Shape",
-    "lfo1_sync": true,
-    "lfo1_rate": 2.0,
+    "lfo1_type": "Smooth Random",
+    "lfo1_sync": false,
+    "lfo1_rate": 0.22,
     "lfo1_div": "1/4",
     "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
@@ -340,8 +340,8 @@
     "lfo3_fade": 0.0,
     "lfo3_smooth": 0.0,
     "lfo4_type": "Shape",
-    "lfo4_sync": true,
-    "lfo4_rate": 2.0,
+    "lfo4_sync": false,
+    "lfo4_rate": 5.0,
     "lfo4_div": "1/4",
     "lfo4_mode": "Trigger",
     "lfo4_phase": 0.0,
@@ -366,9 +366,9 @@
     "seq2_glide": 0.0,
     "seq2_swing": 0.0,
     "seq2_start": 1,
-    "stereo_on": false,
+    "stereo_on": true,
     "stereo_width": 1.0,
-    "stereo_mono": 0.0,
+    "stereo_mono": 200.0,
     "stereo_pan": 0.0,
     "stereo_out": 0.0,
     "trem_on": false,
@@ -386,11 +386,11 @@
     "rot_drive": 0.2,
     "rot_mix": 1.0,
     "tape_on": true,
-    "tape_wow": 0.0,
-    "tape_flutter": 0.0,
-    "tape_sat": 0.4,
+    "tape_wow": 0.03,
+    "tape_flutter": 0.02,
+    "tape_sat": 0.25,
     "tape_hiss": 0.0,
-    "tape_age": 0.3,
+    "tape_age": 0.2,
     "tape_mix": 1.0,
     "lofi_on": false,
     "lofi_rate": 12000.0,
@@ -418,14 +418,14 @@
     "pitch_fb": 0.0,
     "pitch_tone": 1.0,
     "pitch_mix": 0.5,
-    "vowel_on": false,
-    "vowel_vowel": 0.0,
+    "vowel_on": true,
+    "vowel_vowel": 3.5,
     "vowel_shift": 0.0,
-    "vowel_res": 0.5,
-    "vowel_rate": 0.5,
-    "vowel_depth": 0.0,
+    "vowel_res": 0.4,
+    "vowel_rate": 0.25,
+    "vowel_depth": 0.1,
     "vowel_follow": 0.0,
-    "vowel_mix": 1.0,
+    "vowel_mix": 0.5,
     "grain_on": false,
     "grain_sync": false,
     "grain_time": 250.0,
@@ -461,13 +461,51 @@
   "mod": [
     {
       "src": "velocity",
-      "dst": "oscB_level",
-      "amt": 0.3
+      "dst": "vowel_vowel",
+      "amt": -0.15
     },
     {
-      "src": "modwheel",
-      "dst": "env1_decay",
-      "amt": 0.3
+      "src": "aftertouch",
+      "dst": "vowel_vowel",
+      "amt": -0.15
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscA_fine",
+      "amt": 0.06,
+      "bi": true,
+      "via": "modwheel"
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscB_fine",
+      "amt": 0.06,
+      "bi": true,
+      "via": "modwheel"
+    },
+    {
+      "src": "lfo1",
+      "dst": "oscA_fine",
+      "amt": 0.012,
+      "bi": true
+    },
+    {
+      "src": "lfo1",
+      "dst": "oscB_fine",
+      "amt": -0.01,
+      "bi": true
+    },
+    {
+      "src": "lfo1",
+      "dst": "flt1_cutoff",
+      "amt": 0.012041159,
+      "bi": true
+    },
+    {
+      "src": "random",
+      "dst": "flt1_cutoff",
+      "amt": 0.020068599,
+      "bi": true
     },
     {
       "src": "macro1",
@@ -476,35 +514,55 @@
     },
     {
       "src": "macro2",
-      "dst": "tape_sat",
-      "amt": 0.4
+      "dst": "vowel_vowel",
+      "amt": -0.12
+    },
+    {
+      "src": "macro2",
+      "dst": "oscA_level",
+      "amt": -0.2
     },
     {
       "src": "macro3",
-      "dst": "env1_decay",
-      "amt": 0.3
+      "dst": "env1_attack",
+      "amt": 0.15
+    },
+    {
+      "src": "macro3",
+      "dst": "env1_release",
+      "amt": 0.2
     },
     {
       "src": "macro4",
-      "dst": "oscB_level",
-      "amt": 0.35
+      "dst": "reverb_mix",
+      "amt": 0.3
     }
   ],
   "lfo": [
     [
       [
         0.0,
-        0.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.25,
+        1.0,
+        0.2062
       ],
       [
         0.5,
-        1.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.75,
+        0.0,
+        0.2062
       ],
       [
         1.0,
-        0.0,
+        0.5,
         0.0
       ]
     ],
@@ -545,17 +603,27 @@
     [
       [
         0.0,
-        0.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.25,
+        1.0,
+        0.2062
       ],
       [
         0.5,
-        1.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.75,
+        0.0,
+        0.2062
       ],
       [
         1.0,
-        0.0,
+        0.5,
         0.0
       ]
     ]
@@ -564,11 +632,11 @@
     "distortion",
     "tape",
     "filter",
+    "vowel",
     "chorus",
     "phaser",
-    "delay",
     "reverb",
-    "eq"
+    "stereo"
   ],
   "fx": [
     "distortion",
@@ -586,11 +654,11 @@
   "osc": [
     {
       "table": "factory:Basic Shapes",
-      "sample": "factory:Sub Boom"
+      "sample": "factory:Choir Ooh"
     },
     {
-      "table": "factory:Basic Shapes",
-      "sample": "factory:Kick"
+      "table": "factory:Sine",
+      "sample": "factory:Analog Strings"
     },
     {
       "table": "factory:Basic Shapes",
@@ -599,9 +667,9 @@
   ],
   "macros": [
     "TONE",
-    "WARMTH",
-    "LENGTH",
-    "KNOCK",
+    "VOWEL",
+    "TIME",
+    "SPACE",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

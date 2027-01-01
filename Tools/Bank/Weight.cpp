@@ -19,8 +19,7 @@
 //              an FM shadow an octave down; 95 ms), Fold Slide (a growling folded sine for hard
 //              trap and drill; 140 ms), Velvet Slide (R&B: a warm triangle over a sub an octave
 //              down, a slow chorus above 200 Hz; 85 ms; MPE bends and slide)
-//   Rings      Ringing Sub (plugg: a long, clean ring under the key, an octave that fades),
-//              Humming Sub (a long sub with a soft hum an octave up that reads on small speakers)
+//   Rings      Ringing Sub (plugg: a long, clean ring under the key, an octave that fades)
 //   Split      Split Drive Sub (rage: a clean mono sine under a ladder-driven layer kept above
 //              110 Hz), Crushed Split (a clean sine under a stepped, crushed layer above)
 //   Kick-bass  Kick Sub (club rap: the Kick sample over a sine that stays on one pitch, short)
@@ -36,11 +35,7 @@
 //              note, over a pure sub an octave down), Short Thump (a short, punchy sub with a
 //              triangle thump on the front), Worn Sub (a warm sub through tape with wow, age
 //              and hiss, for boom bap and lo-fi)
-//   Drums      Drop Kick (the Kick sample over a sine that drops two octaves into the note,
-//              clipped), Round Kick (the Sub Boom sample with the Kick's click, round and
-//              long), Bounce Kick (the Kick sample short and bouncy over a sine fixed on G),
-//              Rattle Boom (the Sub Boom sample folded into a rattle), Pillow Boom (the Sub
-//              Boom sample with no click, soft)
+//   Drums      Rattle Boom (the Sub Boom sample folded into a rattle)
 //   Sequence   half-time patterns of roots, octaves and slides, rhythmic gestures with no tune:
 //              Octave Hop (root hits and an octave hop that slides back), Slide Steps (long
 //              roots sliding up an octave and down), Drop Steps (roots dropping an octave,
@@ -49,7 +44,12 @@
 // Distinct from the shipped bank (`novelty "Weight"`): `similar` hears a mono bass at the top
 // note of its chord, E4, so a bass differs there by its upper harmonics, a sub-octave, a formant
 // or the noise on it; the R&B basses carry a sub an octave down, the knocks and Hollow Slide FM
-// partials of their own, Humming Sub its hum, Worn Sub its hiss.
+// partials of their own, Worn Sub its hiss.
+//
+// Dropped after the user listened (2027-01-02), with no notes: Humming Sub and four of the five
+// drums, Drop Kick, Round Kick, Bounce Kick and Pillow Boom. 5 of 27, under the plan's 20 % stop
+// line, but the sub kicks as drums are the one role that mostly failed; Kick Sub, the kick-bass
+// filed under Bass, and Rattle Boom were kept.
 #include "../PresetBuilder.h"
 
 namespace cnoidal::bank
@@ -167,26 +167,6 @@ void addWeight (Bank& b)
         .macro (2, "RING").mod (M::Macro3, envP (0, EnvP::Decay), 0.15f)
         .macro (3, "KNOCK").mod (M::Macro4, envP (1, EnvP::Decay), 0.08f)
         .tags ({ "trap", "hip-hop", "sub", "clean", "long", "smooth", "deep", "dry", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
-
-    b.add ("Bass", "Humming Sub", "A long, warm sub with a soft hum on top, for trap and R&B: a sine that rings while held, and a vowel-like hum above it that carries on phones and laptops. Hold notes to let it ring, overlap them for a slide. M1 tone, M2 vowel, M3 length, M4 sub; hard notes open the hum toward an ah, aftertouch brings it forward, and the mod wheel opens it.")
-        .wave (A, "Sine", 0.0f, 0.85f).phase (A, 0.0f, 0.0f)
-        .wave (B, "Hum to Ah", 0.0f, 0.5f).tune (B, 1).phase (B, 0.0f, 0.0f)
-        .env (2, 0.001f, 0.7f, 0.0f, 0.2f).mod (M::Env3, pos (B), 0.5f)
-        .sub (SubShape::Sine, -1, 0.0f)
-        .filter (0, FT::LP12, 1500.0f, 0.05f, 0.0f, 0.3f)
-        .env (1, 0.0005f, 0.02f, 0.0f, 0.02f).mod (M::Env2, pitch (A), st (4.0f))
-        .env (0, 0.001f, 3.0f, 0.3f, 0.25f)
-        .mono (0.07f, true, true)
-        .tape (0.0f, 0.0f, 0.2f, 0.0f, 0.2f)
-        .mod (M::Velocity, pos (B), 0.3f)
-        .mod (M::Aftertouch, level (B), 0.15f)
-        .mod (M::ModWheel, pos (B), 0.5f)
-        .drift (2)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), oct (1.5f))
-        .macro (1, "VOWEL").mod (M::Macro2, pos (B), 0.6f)
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Sustain), 0.3f)
-        .macro (3, "SUB").mod (M::Macro4, pid::SubLevel, 0.4f)
-        .tags ({ "trap", "r&b", "deep", "warm", "long", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
     // =========================================================================================
     // Split: a clean mono sub below about 80 Hz, a driven layer above
@@ -432,55 +412,8 @@ void addWeight (Bank& b)
         .tags ({ "lo-fi", "hip-hop", "warm", "vintage", "deep", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch", "mono" });
 
     // =========================================================================================
-    // Drums: sub kicks on the Kick and Sub Boom samples
+    // Drums: a sub boom on the Sub Boom sample
     // =========================================================================================
-    b.add ("Drums", "Drop Kick", "A deep trap sub kick: the Kick sample's click over a sine that drops two octaves into the note, clipped so the boom carries, tuned by the key you play. Play it as the kick and the bass at once, one note at a time; a new hit cuts the last. M1 tone, M2 drive, M3 length, M4 knock; hard hits click harder, and the mod wheel lengthens the boom.")
-        .sample (A, "Kick", 0.6f).fixedPitch (A)
-        .wave (B, "Sine", 0.0f, 0.9f).phase (B, 0.0f, 0.0f)
-        .env (1, 0.0005f, 0.09f, 0.0f, 0.05f).envShape (1, 0.0f, -0.4f, 0.0f).mod (M::Env2, pitch (B), st (24.0f))
-        .filter (0, FT::LP24, 6000.0f, 0.05f)
-        .env (0, 0.0005f, 1.1f, 0.0f, 0.25f).envShape (0, 0.0f, -0.3f, -0.4f)
-        .mono (0.0f, false)
-        .dist (DistType::HardClip, 0.3f, 0.5f)
-        .mod (M::Velocity, level (A), 0.3f)
-        .mod (M::ModWheel, envP (0, EnvP::Decay), 0.3f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), -oct (2.0f))
-        .macro (1, "DRIVE").mod (M::Macro2, pid::DistDrive, 0.4f)
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.22f)
-        .macro (3, "KNOCK").mod (M::Macro4, level (A), 0.3f)
-        .tags ({ "trap", "hip-hop", "sub", "deep", "punchy", "dry", "sample", "wavetable", "velocity", "mod-wheel", "mono" });
-
-    b.add ("Drums", "Round Kick", "A round, long sub kick for drill and dark trap: the tuned Sub Boom sample with the Kick sample's click on top, warmed by tape, tuned by the key you play. Play it on the bass line's notes; a new hit cuts the last. M1 tone, M2 warmth, M3 length, M4 knock; hard hits click harder, and the mod wheel lengthens it.")
-        .sample (A, "Sub Boom", 0.85f)
-        .sample (B, "Kick", 0.35f).fixedPitch (B)
-        .filter (0, FT::LP24, 3000.0f, 0.05f, 0.0f, 0.3f)
-        .env (0, 0.0005f, 1.8f, 0.0f, 0.3f).envShape (0, 0.0f, -0.25f, -0.4f)
-        .mono (0.0f, false)
-        .tape (0.0f, 0.0f, 0.4f, 0.0f, 0.3f)
-        .mod (M::Velocity, level (B), 0.3f)
-        .mod (M::ModWheel, envP (0, EnvP::Decay), 0.3f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), oct (1.5f))
-        .macro (1, "WARMTH").mod (M::Macro2, pid::TapeSat, 0.4f)
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.3f)
-        .macro (3, "KNOCK").mod (M::Macro4, level (B), 0.35f)
-        .tags ({ "drill", "hip-hop", "deep", "sub", "smooth", "dry", "sample", "velocity", "mod-wheel", "mono" });
-
-    b.add ("Drums", "Bounce Kick", "A short, bouncy sub kick for Jersey club and club rap: the Kick sample punched up by a transient shaper over a low sine that stays on one pitch. Every key plays the same drum; play the bouncing pattern on one key. M1 tone, M2 punch, M3 length, M4 sub; hard hits are louder and punchier, and the mod wheel lengthens it.")
-        .sample (A, "Kick", 0.6f).fixedPitch (A)
-        .wave (B, "Sine", 0.0f, 0.8f).tune (B, -2, 7).fixedPitch (B).phase (B, 0.0f, 0.0f)
-        .filter (0, FT::LP24, 7000.0f, 0.05f)
-        .env (0, 0.0005f, 0.32f, 0.0f, 0.1f).envShape (0, 0.0f, -0.35f, -0.3f)
-        .mono (0.0f, false)
-        .dist (DistType::SoftClip, 0.3f, 0.5f)
-        .transient (0.25f, -0.4f, 0.5f)
-        .mod (M::Velocity, level (A), 0.3f)
-        .mod (M::ModWheel, envP (0, EnvP::Decay), 0.25f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), -oct (2.0f))
-        .macro (1, "PUNCH").mod (M::Macro2, pid::TransAttack, 0.15f)
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
-        .macro (3, "SUB").mod (M::Macro4, level (B), 0.4f)
-        .tags ({ "hip-hop", "house", "punchy", "short", "percussive", "dry", "sample", "wavetable", "velocity", "mod-wheel", "mono" });
-
     b.add ("Drums", "Rattle Boom", "A distorted, rattling sub boom for phonk, Brazilian funk and hard trap: the tuned Sub Boom sample folded until it buzzes, with a clean sine under it. Play it on the bass line's notes, one at a time; a new hit cuts the last. M1 tone, M2 drive, M3 length, M4 sub; hard hits rattle harder, and the mod wheel lengthens it.")
         .sample (A, "Sub Boom", 0.8f)
         .wave (B, "Sine", 0.0f, 0.2f).phase (B, 0.0f, 0.0f)
@@ -495,21 +428,6 @@ void addWeight (Bank& b)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.3f)
         .macro (3, "SUB").mod (M::Macro4, level (B), 0.4f)
         .tags ({ "trap", "hip-hop", "gritty", "dirty", "aggressive", "sub", "dry", "sample", "wavetable", "velocity", "mod-wheel", "mono" });
-
-    b.add ("Drums", "Pillow Boom", "A soft, round sub boom for R&B and lo-fi beats: the tuned Sub Boom sample with its click filtered away and warmed by tape, so it lands like a pillow. Play it on the bass line's notes; a new hit cuts the last. M1 tone, M2 warmth, M3 length, M4 sub; hard hits are brighter, and the mod wheel lengthens it.")
-        .sample (A, "Sub Boom", 0.9f)
-        .wave (B, "Sine", 0.0f, 0.0f).phase (B, 0.0f, 0.0f)
-        .filter (0, FT::LP12, 300.0f, 0.05f, 0.0f, 0.5f)
-        .env (0, 0.002f, 1.4f, 0.0f, 0.3f).envShape (0, 0.0f, -0.25f, -0.4f)
-        .mono (0.0f, false)
-        .tape (0.03f, 0.02f, 0.35f, 0.0f, 0.5f)
-        .mod (M::Velocity, cut (0), oct (1.0f))
-        .mod (M::ModWheel, envP (0, EnvP::Decay), 0.3f)
-        .macro (0, "TONE").mod (M::Macro1, cut (0), oct (1.5f))
-        .macro (1, "WARMTH").mod (M::Macro2, pid::TapeSat, 0.4f)
-        .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.3f)
-        .macro (3, "SUB").mod (M::Macro4, level (B), 0.3f)
-        .tags ({ "r&b", "lo-fi", "hip-hop", "soft", "deep", "warm", "dry", "sample", "wavetable", "velocity", "mod-wheel", "mono" });
 
     // =========================================================================================
     // Sequences: half-time patterns of roots, octaves and slides; rhythm, no tune

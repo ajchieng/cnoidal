@@ -1,31 +1,31 @@
 {
   "cnoidal": 1,
-  "name": "Basic Slide Sub",
+  "name": "Drift Porta",
   "author": "Cnoidal",
-  "category": "Templates",
-  "notes": "A plain slide sub to build a trap, drill or plugg bass from: a sine with a soft octave that settles after a short knock at the front, mono and dry. Overlap notes to slide over about a seventh of a second; notes played apart land clean. M1 tone, M2 drive, M3 length, M4 knock; hard notes drive harder, aftertouch opens it, and the mod wheel adds a slow vibrato.",
-  "pack": "Templates",
+  "category": "Lead",
+  "notes": "A soft, warm mono lead for R&B and slow trap that glides into every note, played apart or together, over about a tenth of a second: a triangle-to-saw over a sine, lightly filtered. Play slow lines and let each note slide in from the last; it stops a fifth of a second after you let go. M1 tone, M2 warmth, M3 length, M4 space; hard notes and aftertouch are brighter, and the mod wheel adds vibrato.",
+  "pack": "Soft Focus",
   "tags": [
+    "r&b",
     "trap",
-    "hip-hop",
-    "sub",
-    "deep",
+    "soft",
+    "warm",
     "dry",
     "wavetable",
     "velocity",
-    "mod-wheel",
     "aftertouch",
+    "mod-wheel",
     "glide",
     "mono"
   ],
   "params": {
-    "master_volume": 2.8,
+    "master_volume": 9.1,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
-    "voice_mode": "Legato",
-    "glide_time": 0.14,
-    "glide_legato": true,
+    "voice_mode": "Mono",
+    "glide_time": 0.09,
+    "glide_legato": false,
     "bend_up": 2,
     "bend_down": 2,
     "vel_sens": 0.5,
@@ -66,11 +66,11 @@
     "arp_gate": 0.5,
     "arp_swing": 0.0,
     "arp_hold": false,
-    "dist_on": true,
-    "dist_type": "Tube",
-    "dist_drive": 0.2,
+    "dist_on": false,
+    "dist_type": "Soft Clip",
+    "dist_drive": 0.35,
     "dist_tone": 1.0,
-    "dist_mix": 0.5,
+    "dist_mix": 1.0,
     "dist_level": 0.0,
     "comp_on": false,
     "comp_thresh": -18.0,
@@ -116,15 +116,15 @@
     "delay_lowcut": 120.0,
     "delay_highcut": 8000.0,
     "delay_mix": 0.3,
-    "reverb_on": false,
-    "reverb_size": 0.6,
-    "reverb_decay": 2.5,
-    "reverb_predelay": 10.0,
-    "reverb_damp": 0.5,
-    "reverb_lowcut": 100.0,
-    "reverb_highcut": 12000.0,
+    "reverb_on": true,
+    "reverb_size": 0.5,
+    "reverb_decay": 1.2,
+    "reverb_predelay": 25.0,
+    "reverb_damp": 0.6,
+    "reverb_lowcut": 300.0,
+    "reverb_highcut": 6500.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.25,
+    "reverb_mix": 0.06,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -148,13 +148,13 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Wavetable",
-    "oscA_level": 0.8,
+    "oscA_level": 0.5,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
     "oscA_fine": 0.0,
     "oscA_coarse": 0.0,
-    "oscA_pos": 0.0,
+    "oscA_pos": 0.2,
     "oscA_warp_mode": "Off",
     "oscA_warp": 0.0,
     "oscA_xmod_mode": "Off",
@@ -165,7 +165,7 @@
     "oscA_uni_blend": 0.7,
     "oscA_uni_width": 0.9,
     "oscA_phase": 0.0,
-    "oscA_phase_rand": 0.0,
+    "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
     "oscA_keytrack": true,
     "oscA_smp_loop": "Loop",
@@ -185,9 +185,9 @@
     "oscA_direct": false,
     "oscB_on": true,
     "oscB_type": "Wavetable",
-    "oscB_level": 0.28,
+    "oscB_level": 0.5,
     "oscB_pan": 0.0,
-    "oscB_octave": 1,
+    "oscB_octave": 0,
     "oscB_semi": 0,
     "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
@@ -202,7 +202,7 @@
     "oscB_uni_blend": 0.7,
     "oscB_uni_width": 0.9,
     "oscB_phase": 0.0,
-    "oscB_phase_rand": 0.0,
+    "oscB_phase_rand": 1.0,
     "oscB_filter_bal": 0.0,
     "oscB_keytrack": true,
     "oscB_smp_loop": "Loop",
@@ -258,12 +258,12 @@
     "oscC_grn_reverse": 0.0,
     "oscC_direct": false,
     "flt1_on": true,
-    "flt1_type": "LP 24",
-    "flt1_cutoff": 600.0,
+    "flt1_type": "LP 12",
+    "flt1_cutoff": 2200.0,
     "flt1_res": 0.1,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
-    "flt1_keytrack": 0.3,
+    "flt1_keytrack": 0.5,
     "flt1_mix": 1.0,
     "flt1_level": 0.0,
     "flt1_pan": 0.0,
@@ -278,29 +278,29 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.001,
+    "env1_attack": 0.005,
     "env1_hold": 0.0,
-    "env1_decay": 1.6,
-    "env1_sustain": 0.6,
-    "env1_release": 0.2,
+    "env1_decay": 0.6,
+    "env1_sustain": 0.85,
+    "env1_release": 0.18,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
     "env1_rel_curve": -0.45,
     "env2_delay": 0.0,
-    "env2_attack": 0.0005,
+    "env2_attack": 0.001,
     "env2_hold": 0.0,
-    "env2_decay": 0.02,
+    "env2_decay": 0.4,
     "env2_sustain": 0.0,
-    "env2_release": 0.02,
+    "env2_release": 0.25,
     "env2_atk_curve": 0.0,
     "env2_dec_curve": -0.45,
     "env2_rel_curve": -0.45,
     "env3_delay": 0.0,
     "env3_attack": 0.001,
     "env3_hold": 0.0,
-    "env3_decay": 0.7,
+    "env3_decay": 0.4,
     "env3_sustain": 0.0,
-    "env3_release": 0.2,
+    "env3_release": 0.25,
     "env3_atk_curve": 0.0,
     "env3_dec_curve": -0.45,
     "env3_rel_curve": -0.45,
@@ -313,9 +313,9 @@
     "env4_atk_curve": 0.0,
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
-    "lfo1_type": "Shape",
-    "lfo1_sync": true,
-    "lfo1_rate": 2.0,
+    "lfo1_type": "Smooth Random",
+    "lfo1_sync": false,
+    "lfo1_rate": 0.22,
     "lfo1_div": "1/4",
     "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
@@ -331,9 +331,9 @@
     "lfo2_delay": 0.0,
     "lfo2_fade": 0.0,
     "lfo2_smooth": 0.0,
-    "lfo3_type": "Smooth Random",
-    "lfo3_sync": false,
-    "lfo3_rate": 0.22,
+    "lfo3_type": "Shape",
+    "lfo3_sync": true,
+    "lfo3_rate": 2.0,
     "lfo3_div": "1/4",
     "lfo3_mode": "Trigger",
     "lfo3_phase": 0.0,
@@ -342,7 +342,7 @@
     "lfo3_smooth": 0.0,
     "lfo4_type": "Shape",
     "lfo4_sync": false,
-    "lfo4_rate": 5.0,
+    "lfo4_rate": 5.5,
     "lfo4_div": "1/4",
     "lfo4_mode": "Trigger",
     "lfo4_phase": 0.0,
@@ -367,9 +367,9 @@
     "seq2_glide": 0.0,
     "seq2_swing": 0.0,
     "seq2_start": 1,
-    "stereo_on": false,
+    "stereo_on": true,
     "stereo_width": 1.0,
-    "stereo_mono": 0.0,
+    "stereo_mono": 200.0,
     "stereo_pan": 0.0,
     "stereo_out": 0.0,
     "trem_on": false,
@@ -386,9 +386,9 @@
     "rot_depth": 0.6,
     "rot_drive": 0.2,
     "rot_mix": 1.0,
-    "tape_on": false,
-    "tape_wow": 0.3,
-    "tape_flutter": 0.2,
+    "tape_on": true,
+    "tape_wow": 0.03,
+    "tape_flutter": 0.02,
     "tape_sat": 0.3,
     "tape_hiss": 0.0,
     "tape_age": 0.2,
@@ -461,63 +461,43 @@
   },
   "mod": [
     {
-      "src": "env2",
-      "dst": "oscA_coarse",
-      "amt": 0.052083332
-    },
-    {
-      "src": "env2",
-      "dst": "oscB_coarse",
-      "amt": 0.052083332
-    },
-    {
-      "src": "env3",
-      "dst": "flt1_cutoff",
-      "amt": 0.200686
-    },
-    {
-      "src": "env3",
-      "dst": "oscB_level",
-      "amt": 0.2
-    },
-    {
       "src": "velocity",
-      "dst": "dist_drive",
-      "amt": 0.25
+      "dst": "flt1_cutoff",
+      "amt": 0.080274396
     },
     {
       "src": "aftertouch",
       "dst": "flt1_cutoff",
-      "amt": 0.100343
+      "amt": 0.0602058
     },
     {
       "src": "lfo4",
       "dst": "oscA_fine",
-      "amt": 0.06,
+      "amt": 0.07,
       "bi": true,
       "via": "modwheel"
     },
     {
       "src": "lfo4",
       "dst": "oscB_fine",
-      "amt": 0.06,
+      "amt": 0.07,
       "bi": true,
       "via": "modwheel"
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "oscA_fine",
       "amt": 0.012,
       "bi": true
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "oscB_fine",
       "amt": -0.01,
       "bi": true
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "flt1_cutoff",
       "amt": 0.012041159,
       "bi": true
@@ -535,60 +515,26 @@
     },
     {
       "src": "macro1",
-      "dst": "oscB_level",
-      "amt": 0.3
+      "dst": "oscA_pos",
+      "amt": 0.4
     },
     {
       "src": "macro2",
-      "dst": "dist_drive",
+      "dst": "tape_sat",
       "amt": 0.4
     },
     {
       "src": "macro3",
-      "dst": "env1_sustain",
-      "amt": 0.3
+      "dst": "env1_release",
+      "amt": 0.1
     },
     {
       "src": "macro4",
-      "dst": "env2_decay",
-      "amt": 0.08
+      "dst": "reverb_mix",
+      "amt": 0.25
     }
   ],
   "lfo": [
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
-    [
-      [
-        0.0,
-        0.0,
-        0.0
-      ],
-      [
-        0.5,
-        1.0,
-        0.0
-      ],
-      [
-        1.0,
-        0.0,
-        0.0
-      ]
-    ],
     [
       [
         0.0,
@@ -613,6 +559,40 @@
       [
         1.0,
         0.5,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
+        0.0
+      ]
+    ],
+    [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        1.0,
+        0.0
+      ],
+      [
+        1.0,
+        0.0,
         0.0
       ]
     ],
@@ -646,13 +626,13 @@
   ],
   "rack": [
     "distortion",
+    "tape",
     "filter",
     "chorus",
     "phaser",
     "delay",
     "reverb",
-    "eq",
-    "compressor"
+    "stereo"
   ],
   "fx": [
     "distortion",
@@ -669,11 +649,11 @@
   ],
   "osc": [
     {
-      "table": "factory:Sine",
+      "table": "factory:Tri to Saw",
       "sample": "factory:Analog Strings"
     },
     {
-      "table": "factory:Triangle",
+      "table": "factory:Sine",
       "sample": "factory:Analog Strings"
     },
     {
@@ -683,9 +663,9 @@
   ],
   "macros": [
     "TONE",
-    "DRIVE",
+    "WARMTH",
     "LENGTH",
-    "KNOCK",
+    "SPACE",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

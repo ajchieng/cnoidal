@@ -607,6 +607,6 @@ void addHipHopRnB (Bank&);         // Tools/Bank/HipHopRnB.cpp: hip-hop and R&B:
 void addLeadsExpressive (Bank&);   // Tools/Bank/LeadsExpressive.cpp: mono and gliding leads and plucks, most of them MPE
 void addDrumsLab (Bank&);          // Tools/Bank/DrumsLab.cpp: hip-hop drums on the sampled kit, and drum patterns
 void addWeight (Bank&);            // Tools/Bank/Weight.cpp: slide, ringing, split and kick subs, R&B basses, FM knocks, sub kicks, half-time patterns
-void addRoleTemplates (Bank&);     // Tools/Bank/RoleTemplates.cpp: templates for a role (slide sub, chords, dry pad, bell, breath lead)
+void addSoftFocus (Bank&);         // Tools/Bank/SoftFocus.cpp: FM and warm poly chords, pure and lush pads, soft bells, soft leads, vowel voices
 
 } // namespace cnoidal::bank

@@ -1,31 +1,30 @@
 {
   "cnoidal": 1,
-  "name": "Humming Sub",
+  "name": "Silk Line",
   "author": "Cnoidal",
-  "category": "Bass",
-  "notes": "A long, warm sub with a soft hum on top, for trap and R&B: a sine that rings while held, and a vowel-like hum above it that carries on phones and laptops. Hold notes to let it ring, overlap them for a slide. M1 tone, M2 vowel, M3 length, M4 sub; hard notes open the hum toward an ah, aftertouch brings it forward, and the mod wheel opens it.",
-  "pack": "Weight",
+  "category": "Lead",
+  "notes": "A pure, smooth sine lead for pluggnb and R&B lines: a sine with a faint partial two octaves up that breathes a soft FM edge into each note and settles pure, warmed by tape, sliding 20 ms between overlapping notes. Play one note at a time and overlap them to slide; it stops a fifth of a second after you let go. M1 tone, M2 warmth, M3 length, M4 space; hard notes are brighter, aftertouch adds vibrato, and so does the mod wheel.",
+  "pack": "Soft Focus",
   "tags": [
     "trap",
     "r&b",
-    "deep",
-    "warm",
-    "long",
+    "clean",
+    "smooth",
     "dry",
+    "fm",
     "wavetable",
     "velocity",
-    "mod-wheel",
     "aftertouch",
-    "glide",
+    "mod-wheel",
     "mono"
   ],
   "params": {
-    "master_volume": 6.2,
+    "master_volume": 7.5,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
     "voice_mode": "Legato",
-    "glide_time": 0.07,
+    "glide_time": 0.02,
     "glide_legato": true,
     "bend_up": 2,
     "bend_down": 2,
@@ -45,10 +44,10 @@
     "macro6": 0.0,
     "macro7": 0.0,
     "macro8": 0.0,
-    "sub_on": true,
+    "sub_on": false,
     "sub_shape": "Sine",
     "sub_octave": -1,
-    "sub_level": 0.0,
+    "sub_level": 0.75,
     "sub_pan": 0.0,
     "sub_filter_bal": 0.0,
     "sub_direct": false,
@@ -117,15 +116,15 @@
     "delay_lowcut": 120.0,
     "delay_highcut": 8000.0,
     "delay_mix": 0.3,
-    "reverb_on": false,
-    "reverb_size": 0.6,
-    "reverb_decay": 2.5,
-    "reverb_predelay": 10.0,
-    "reverb_damp": 0.5,
-    "reverb_lowcut": 100.0,
-    "reverb_highcut": 12000.0,
+    "reverb_on": true,
+    "reverb_size": 0.5,
+    "reverb_decay": 1.2,
+    "reverb_predelay": 25.0,
+    "reverb_damp": 0.6,
+    "reverb_lowcut": 300.0,
+    "reverb_highcut": 6500.0,
     "reverb_mod": 0.3,
-    "reverb_mix": 0.25,
+    "reverb_mix": 0.06,
     "eq_on": false,
     "eq_low_freq": 120.0,
     "eq_low_gain": 0.0,
@@ -149,7 +148,7 @@
     "hyper_mix": 0.4,
     "oscA_on": true,
     "oscA_type": "Wavetable",
-    "oscA_level": 0.85,
+    "oscA_level": 0.75,
     "oscA_pan": 0.0,
     "oscA_octave": 0,
     "oscA_semi": 0,
@@ -158,7 +157,7 @@
     "oscA_pos": 0.0,
     "oscA_warp_mode": "Off",
     "oscA_warp": 0.0,
-    "oscA_xmod_mode": "Off",
+    "oscA_xmod_mode": "FM",
     "oscA_xmod_src": "Osc B",
     "oscA_xmod": 0.0,
     "oscA_uni_voices": 1,
@@ -166,7 +165,7 @@
     "oscA_uni_blend": 0.7,
     "oscA_uni_width": 0.9,
     "oscA_phase": 0.0,
-    "oscA_phase_rand": 0.0,
+    "oscA_phase_rand": 1.0,
     "oscA_filter_bal": 0.0,
     "oscA_keytrack": true,
     "oscA_smp_loop": "Loop",
@@ -186,9 +185,9 @@
     "oscA_direct": false,
     "oscB_on": true,
     "oscB_type": "Wavetable",
-    "oscB_level": 0.5,
+    "oscB_level": 0.12,
     "oscB_pan": 0.0,
-    "oscB_octave": 1,
+    "oscB_octave": 2,
     "oscB_semi": 0,
     "oscB_fine": 0.0,
     "oscB_coarse": 0.0,
@@ -203,7 +202,7 @@
     "oscB_uni_blend": 0.7,
     "oscB_uni_width": 0.9,
     "oscB_phase": 0.0,
-    "oscB_phase_rand": 0.0,
+    "oscB_phase_rand": 1.0,
     "oscB_filter_bal": 0.0,
     "oscB_keytrack": true,
     "oscB_smp_loop": "Loop",
@@ -260,11 +259,11 @@
     "oscC_direct": false,
     "flt1_on": true,
     "flt1_type": "LP 12",
-    "flt1_cutoff": 1500.0,
+    "flt1_cutoff": 3000.0,
     "flt1_res": 0.05,
     "flt1_drive": 0.0,
     "flt1_morph": 0.0,
-    "flt1_keytrack": 0.3,
+    "flt1_keytrack": 0.5,
     "flt1_mix": 1.0,
     "flt1_level": 0.0,
     "flt1_pan": 0.0,
@@ -279,29 +278,29 @@
     "flt2_level": 0.0,
     "flt2_pan": 0.0,
     "env1_delay": 0.0,
-    "env1_attack": 0.001,
+    "env1_attack": 0.004,
     "env1_hold": 0.0,
-    "env1_decay": 3.0,
-    "env1_sustain": 0.3,
-    "env1_release": 0.25,
+    "env1_decay": 0.6,
+    "env1_sustain": 0.85,
+    "env1_release": 0.18,
     "env1_atk_curve": 0.0,
     "env1_dec_curve": -0.45,
     "env1_rel_curve": -0.45,
     "env2_delay": 0.0,
-    "env2_attack": 0.0005,
+    "env2_attack": 0.0,
     "env2_hold": 0.0,
-    "env2_decay": 0.02,
+    "env2_decay": 0.8,
     "env2_sustain": 0.0,
-    "env2_release": 0.02,
+    "env2_release": 0.1,
     "env2_atk_curve": 0.0,
     "env2_dec_curve": -0.45,
     "env2_rel_curve": -0.45,
     "env3_delay": 0.0,
     "env3_attack": 0.001,
     "env3_hold": 0.0,
-    "env3_decay": 0.7,
+    "env3_decay": 0.4,
     "env3_sustain": 0.0,
-    "env3_release": 0.2,
+    "env3_release": 0.25,
     "env3_atk_curve": 0.0,
     "env3_dec_curve": -0.45,
     "env3_rel_curve": -0.45,
@@ -314,9 +313,9 @@
     "env4_atk_curve": 0.0,
     "env4_dec_curve": -0.45,
     "env4_rel_curve": -0.45,
-    "lfo1_type": "Shape",
-    "lfo1_sync": true,
-    "lfo1_rate": 2.0,
+    "lfo1_type": "Smooth Random",
+    "lfo1_sync": false,
+    "lfo1_rate": 0.22,
     "lfo1_div": "1/4",
     "lfo1_mode": "Trigger",
     "lfo1_phase": 0.0,
@@ -332,9 +331,9 @@
     "lfo2_delay": 0.0,
     "lfo2_fade": 0.0,
     "lfo2_smooth": 0.0,
-    "lfo3_type": "Smooth Random",
+    "lfo3_type": "Shape",
     "lfo3_sync": false,
-    "lfo3_rate": 0.22,
+    "lfo3_rate": 5.2,
     "lfo3_div": "1/4",
     "lfo3_mode": "Trigger",
     "lfo3_phase": 0.0,
@@ -342,8 +341,8 @@
     "lfo3_fade": 0.0,
     "lfo3_smooth": 0.0,
     "lfo4_type": "Shape",
-    "lfo4_sync": true,
-    "lfo4_rate": 2.0,
+    "lfo4_sync": false,
+    "lfo4_rate": 5.5,
     "lfo4_div": "1/4",
     "lfo4_mode": "Trigger",
     "lfo4_phase": 0.0,
@@ -368,9 +367,9 @@
     "seq2_glide": 0.0,
     "seq2_swing": 0.0,
     "seq2_start": 1,
-    "stereo_on": false,
+    "stereo_on": true,
     "stereo_width": 1.0,
-    "stereo_mono": 0.0,
+    "stereo_mono": 200.0,
     "stereo_pan": 0.0,
     "stereo_out": 0.0,
     "trem_on": false,
@@ -388,9 +387,9 @@
     "rot_drive": 0.2,
     "rot_mix": 1.0,
     "tape_on": true,
-    "tape_wow": 0.0,
-    "tape_flutter": 0.0,
-    "tape_sat": 0.2,
+    "tape_wow": 0.02,
+    "tape_flutter": 0.02,
+    "tape_sat": 0.35,
     "tape_hiss": 0.0,
     "tape_age": 0.2,
     "tape_mix": 1.0,
@@ -462,44 +461,62 @@
   },
   "mod": [
     {
-      "src": "env3",
-      "dst": "oscB_pos",
-      "amt": 0.5
-    },
-    {
       "src": "env2",
-      "dst": "oscA_coarse",
-      "amt": 0.041666668
+      "dst": "oscA_xmod",
+      "amt": 0.25
     },
     {
       "src": "velocity",
-      "dst": "oscB_pos",
-      "amt": 0.3
-    },
-    {
-      "src": "aftertouch",
       "dst": "oscB_level",
       "amt": 0.15
     },
     {
-      "src": "modwheel",
-      "dst": "oscB_pos",
-      "amt": 0.5
+      "src": "velocity",
+      "dst": "env2_decay",
+      "amt": 0.04
     },
     {
       "src": "lfo3",
+      "dst": "oscA_fine",
+      "amt": 0.07,
+      "bi": true,
+      "via": "aftertouch"
+    },
+    {
+      "src": "lfo3",
+      "dst": "oscB_fine",
+      "amt": 0.07,
+      "bi": true,
+      "via": "aftertouch"
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscA_fine",
+      "amt": 0.06,
+      "bi": true,
+      "via": "modwheel"
+    },
+    {
+      "src": "lfo4",
+      "dst": "oscB_fine",
+      "amt": 0.06,
+      "bi": true,
+      "via": "modwheel"
+    },
+    {
+      "src": "lfo1",
       "dst": "oscA_fine",
       "amt": 0.012,
       "bi": true
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "oscB_fine",
       "amt": -0.01,
       "bi": true
     },
     {
-      "src": "lfo3",
+      "src": "lfo1",
       "dst": "flt1_cutoff",
       "amt": 0.012041159,
       "bi": true
@@ -512,40 +529,50 @@
     },
     {
       "src": "macro1",
-      "dst": "flt1_cutoff",
-      "amt": 0.1505145
+      "dst": "oscB_level",
+      "amt": 0.2
     },
     {
       "src": "macro2",
-      "dst": "oscB_pos",
-      "amt": 0.6
+      "dst": "tape_sat",
+      "amt": 0.4
     },
     {
       "src": "macro3",
-      "dst": "env1_sustain",
-      "amt": 0.3
+      "dst": "env1_release",
+      "amt": 0.1
     },
     {
       "src": "macro4",
-      "dst": "sub_level",
-      "amt": 0.4
+      "dst": "reverb_mix",
+      "amt": 0.25
     }
   ],
   "lfo": [
     [
       [
         0.0,
-        0.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.25,
+        1.0,
+        0.2062
       ],
       [
         0.5,
-        1.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.75,
+        0.0,
+        0.2062
       ],
       [
         1.0,
-        0.0,
+        0.5,
         0.0
       ]
     ],
@@ -596,17 +623,27 @@
     [
       [
         0.0,
-        0.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.25,
+        1.0,
+        0.2062
       ],
       [
         0.5,
-        1.0,
-        0.0
+        0.5,
+        -0.2062
+      ],
+      [
+        0.75,
+        0.0,
+        0.2062
       ],
       [
         1.0,
-        0.0,
+        0.5,
         0.0
       ]
     ]
@@ -619,7 +656,7 @@
     "phaser",
     "delay",
     "reverb",
-    "eq"
+    "stereo"
   ],
   "fx": [
     "distortion",
@@ -640,7 +677,7 @@
       "sample": "factory:Analog Strings"
     },
     {
-      "table": "factory:Hum to Ah",
+      "table": "factory:Sine",
       "sample": "factory:Analog Strings"
     },
     {
@@ -650,9 +687,9 @@
   ],
   "macros": [
     "TONE",
-    "VOWEL",
+    "WARMTH",
     "LENGTH",
-    "SUB",
+    "SPACE",
     "MACRO 5",
     "MACRO 6",
     "MACRO 7",

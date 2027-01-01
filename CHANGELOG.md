@@ -155,18 +155,29 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
-32 more factory sounds, 542 in all, the first made after `docs/presets-500-plan.md` and held to
-its solid, polished and novelty checks. **Weight** has 18 basses, 5 sub kicks and 4 bass
+22 more factory sounds, 532 in all, the first made after `docs/presets-500-plan.md` and held to
+its solid, polished and novelty checks. **Weight** has 17 basses, a sub boom and 4 bass
 patterns for trap, drill, plugg, rage, R&B and amapiano: slides that glide 85 to 140 ms in
-Legato and only between overlapping notes, long rings under the key, clean subs split from a
-driven layer, a kick-bass on one pitch, round R&B basses, three FM knocks, sub kicks on the Kick
-and Sub Boom samples, and half-time patterns of roots, octaves and slides. Every bass stops
-within 0.8 s of the key, uses no reverb and keeps M4 for SUB or KNOCK. **Templates** has five
-starting points for a role, dry and with expression routed: Basic Slide Sub, Basic Chords,
-Basic Dry Pad, Basic Bell and Basic Breath Lead. For the four requests ASK's listening notes
-said it got wrong (a long sub with a little distortion, a trap sub kick, a rubbery bass, a
-punchy short bass), its shortlist now has Long Drive Sub, Drop Kick, Rubbery Sub and Short
-Thump in its top three.
+Legato and only between overlapping notes, a long ring under the key, clean subs split from a
+driven layer, a kick-bass on one pitch, round R&B basses, three FM knocks, a folded sub boom on
+the Sub Boom sample, and half-time patterns of roots, octaves and slides. Every bass stops
+within 0.8 s of the key, uses no reverb and keeps M4 for SUB or KNOCK. For the four requests
+ASK's listening notes said it got wrong (a long sub with a little distortion, a trap sub kick,
+a rubbery bass, a punchy short bass), its shortlist now has Long Drive Sub, Rubbery Sub and
+Short Thump in its top three, and the kick-bass Kick Sub fourth for the sub kick.
+
+20 more, 552 in all, in **Soft Focus**: the soft side of R&B, pluggnb and lo-fi hip-hop, held to
+the same solid, polished and novelty checks. Four chord sounds (two bell-like FM chords, a warm
+poly chord with a closed vowel in it and one that sways in dotted eighths, all voicing ninths and
+slash chords cleanly), six pads (three pure, dry ones with wear on M2 and three lusher ones with
+chorus and a quiet dotted-eighth echo), four glassy or dark bells that are soft by their tone and
+velocity rather than a slow start, four leads (a sine glide lead, a breathy one on the Breath
+sample, a soft one that glides into every note, a hollow one) and two vowel pads on the voice
+samples. Each keeps at least 4.3 dB from every sound older than the plan. None is named, filed or
+built as keys or an electric piano. Seven more were built and dropped after listening, among them
+both quick comping chords and the lo-fi chords. ASK's shortlist now has Pale Bell first for a soft
+pluggnb bell, Breathy Line first for a breathy pluggnb lead, Candle Pad second for a lush R&B pad
+and Porcelain Chords third for bell-like FM chords.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
