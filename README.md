@@ -93,7 +93,9 @@ To use the plug-ins in a host, install them for your user account:
 scripts/install-local.sh
 ```
 
-That copies them into `~/Library/Audio/Plug-Ins` (no administrator password needed). Remove
+That copies them into `~/Library/Audio/Plug-Ins` (no administrator password needed). Each is
+checked with `codesign --verify --strict` beside the copy it replaces, and only then swapped in;
+a bundle that fails leaves the one installed as it was, and the script ends with status 1. Remove
 them again with `scripts/uninstall-macos.sh`; with `sudo` in front it also removes what the
 installer put in `/Library` and `/Applications`. It says what it could not remove (and then
 ends with status 1) and where your sounds and settings are, which it leaves alone. The scripts
