@@ -299,6 +299,22 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
 - `material` holds every factory sample made after the plan 4 dB apart from every other sample,
   by the bands `similar` hears sounds by. The samples from before it are listed in
   `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).
+- A new pack, **Club Rap & Footwork** (25 sounds, pack 4 of the 500-sound plan), for Jersey,
+  Baltimore and Philly club, footwork, ghettotech, Miami bass, bounce, crunk and hyphy: a kick-bass
+  for one key, a long sinking boom, a sub that flicks up on hard hits, a formant slap and a
+  stuttering sub; a rubbery squeak, a short stacked kick, layered claps and snaps, a skittering
+  tom, a choked hat and a rim tuned by a comb; a kick pattern, triplet hats, a chopped-voice
+  rhythm and a clap roll on the wheel; a scratch, a whistle trill and a spin-back; three leads
+  (a comb squeal, a bleat, a chirp); a shouted "hey" and a chant; and a dark chord stab that falls
+  as it is let go. Every kick and bass carries a sub and drive, and the drums are layered and
+  clipped to hit full.
+- Its new material: the **Rubber** wavetable (Digital; 113 tables in all), a firm fundamental under
+  a second partial that bends from 1:2 to 1:2.4 across the table with fainter stretched partials
+  above, and the **Rubber Squeak** sample (Drums, on E5; 57 samples in all), half a second of a
+  stick-slip model: a block of rubber dragged while the pressure on it swells and eases, so it
+  squeals, bends down three semitones and back. `material` now holds new tables apart as well:
+  each keeps 4 dB from every other table, heard as its frames' harmonics at C3 (the 112 tables
+  from before the plan are listed in `Tests/reference/pre-plan-material.txt`).
 - Checked by the tests `presets-quality` (each check catches a sound built to miss it and passes
   one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
   `docs/design-preset-tuning.md` and `docs/design-new-material.md`.

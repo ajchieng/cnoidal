@@ -7,8 +7,10 @@ table and sample is built just before the pack that first needs it.
 (test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
 keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
 frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
-93,952 frames, 256 cycles 0.3 cents under C3). Tables are not measured by it yet; the first new
-table (Rubber, pack 4) brings their half of the check.
+93,952 frames, 256 cycles 0.3 cents under C3). Tables are held to it too: each table not listed
+keeps 4 dB from every other table, heard as its frames' harmonics at C3 (one patch, carried alike
+by every pack that builds a table). Rubber and Rubber Squeak (2027-01-02, for pack 4): Rubber is
+4.81 dB from Soliton Train, its nearest; Rubber Squeak, 0.5 s on E5, is 13.2 dB from Choir Aah.
 
 ## Rules for the material
 
