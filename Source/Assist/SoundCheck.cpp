@@ -149,6 +149,55 @@ juce::StringArray dropLeftoverRoutes (Patch& patch, const cno::ParamValues& valu
     return dropped;
 }
 
+juce::StringArray switchOnEdited (Patch& patch, cno::ParamValues& values, const cno::ParamValues& before)
+{
+    using namespace cno;
+    struct Module { int first, end, on, fx; };                 // settings first..end-1, switched by `on`; fx: the effect, or -1
+    std::vector<Module> modules;
+    for (int o = 0; o < kNumOscs; ++o)       modules.push_back ({ oscParam (o, 0), oscParam (o, OscP::Count), oscParam (o, OscP::On), -1 });
+    for (int f = 0; f < kNumFilters; ++f)    modules.push_back ({ filterParam (f, 0), filterParam (f, FltP::Count), filterParam (f, FltP::On), -1 });
+    modules.push_back ({ pid::SubOn, pid::SubDirect + 1, pid::SubOn, -1 });
+    modules.push_back ({ pid::NoiseOn, pid::NoiseDirect + 1, pid::NoiseOn, -1 });
+    for (int fx = 0; fx < Fx::Count; ++fx)   modules.push_back ({ fxOnParam (fx), fxOnParam (fx) + fxParamCount (fx), fxOnParam (fx), fx });
+
+    juce::StringArray switched;
+    for (const auto& m : modules)
+    {
+        if (values[m.on] > 0.5f || before[m.on] > 0.5f)
+            continue;                                               // heard, or switched off by the change itself
+
+        // (as in differences: a value that only went through the preset format and back is no change)
+        juce::StringArray moved;
+        bool lowered = false;
+        for (int p = m.first; p < m.end; ++p)
+        {
+            const auto& info = paramInfo (p);
+            const float by = info.toNorm (values[p]) - info.toNorm (before[p]);
+            if (p == m.on || std::abs (by) <= 1.0e-6f)
+                continue;
+            moved.add (info.id);
+            lowered = lowered || (by < 0.0f && (info.type == PType::Float || info.type == PType::Int));
+        }
+        if (moved.isEmpty() || lowered)
+            continue;                                               // a setting turned down may have meant less of it: off is least
+
+        values[m.on] = 1.0f;
+        if (m.fx >= 0)
+        {
+            const FxRack rack = FxRack::adding (patch.fxRack, m.fx, values.v);
+            if (! rack.contains (m.fx))
+            {
+                values[m.on] = 0.0f;                                // no room: the rack's effects that are on stay
+                continue;
+            }
+            patch.fxRack = rack;
+        }
+        switched.add (juce::String (paramInfo (m.on).id) + ": switched on, because the change set " + moved.joinIntoString (", ")
+                      + ", which do nothing while it is off");
+    }
+    return switched;
+}
+
 juce::StringArray designProblems (const Patch&, const cno::ParamValues& values)
 {
     using namespace cno;

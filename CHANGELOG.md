@@ -772,8 +772,15 @@ first run was listened to).
   (808, Juno, Rhodes), from the same list the factory bank is held to, which now lives in
   `Source/Plugin/NameRules.h`. A change to a sound is held only to the name it gives, not to the
   one it already had.
+- A change that moves the settings of a module that is off (an effect, a filter, an oscillator,
+  the sub or the noise) and leaves it off switches it on, when every number it moved went up: in
+  the second listening round, "more reverb" twice doubled the decay and mix of a reverb that was
+  off, and the sound did not change. A change that turned any of them down ("less reverb" on a
+  sound with none) leaves the module off, since off is already least, and an effect with no room
+  in the rack stays off.
 - Checked by `assist-check`: the unit each destination's grammar takes, each unit's depth, the
-  units refused, the octaves the model is shown and a route repeated in them, and the names.
+  units refused, the octaves the model is shown and a route repeated in them, the names, and the
+  modules a change switches on.
 - On the bench against 1.2.0's own bank (60 lines of each list, two seeds), new sounds came 4 s
   sooner (40 s) and changes 2 s sooner (11 s); replies named after an instrument went from 44 to
   15, each of those 15 on a sample of it; the round trip ranked the right sound a little nearer
