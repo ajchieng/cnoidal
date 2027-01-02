@@ -620,5 +620,6 @@ void addWallOfFuzz (Bank&);        // Tools/Bank/WallOfFuzz.cpp: fuzz walls, tre
 void addTapeWorkshop (Bank&);      // Tools/Bank/TapeWorkshop.cpp: radiophonic and tape-studio sounds, lab oscillators, early computer music, long sequences
 void addMicrosound (Bank&);        // Tools/Bank/Microsound.cpp: clicks, grains, stutters, dropouts and data noise, each on a body
 void addConsoleEra (Bank&);        // Tools/Bank/ConsoleEra.cpp: game-console and home-computer chip sounds finished over a full body
+void addMirrorball (Bank&);        // Tools/Bank/Mirrorball.cpp: disco, Italo, boogie, filter-house and city-pop basses, loops, chords, leads and pads
 
 } // namespace cnoidal::bank

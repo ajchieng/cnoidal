@@ -789,6 +789,7 @@ lists those sounds.
 | Tape Workshop | 25 | The old electronic studios: lab-oscillator and ring-modulated leads, tape loops, splices and varispeed, long sequences, additive and shifted bells, warm valve and wire-recorder pads, a split bass |
 | Microsound | 25 | Clicks, tiny grains, stutters, dropouts, stepped and bitwise waves and data noise, each on a body: beds, hits, plucks, patterns, pads, leads and a bass |
 | Console Era | 25 | Old game-console and home-computer chip sounds finished over a full body: FM leads and bells, 4-bit wave-channel leads and basses, tracker arps that fake chords, noise-channel drums, low-rate sampler plucks and game gestures |
+| Mirrorball | 25 | Octave, wah and bubbling basses, pumping and gated chord loops, flanged stabs and glassy FM chords, spinning and gliding leads, lush pads and arps for disco, boogie, filter house and city pop |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 
