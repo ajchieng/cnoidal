@@ -368,6 +368,22 @@ the centre to near a corner; and the **Spring Tank** sample (Cinematic, one-shot
 samples in all), a spring tank struck once, whose drips fall from about 3 kHz to the bass and
 grow longer with every pass along the springs. `material` now holds new wavetables apart too:
 each keeps 4 dB from every other table, heard as its frames' harmonics at C3.
+25 more factory sounds, 535 in all, in the pack **Body & Voice** (pack 18 of
+`docs/presets-500-plan.md`, held to its solid, polished and novelty checks): voices and the body
+as instruments. Ten voices (a random vowel each note, a chant whose syllables the step sequencer
+steps, a growl, a scream, a close whisper, a nasal hum, a throat's rasp over an undertone, a voice
+that flips into a head tone as it climbs past middle C, chords that talk, a breathed "hah"), five
+hits of the mouth and body (a lip boom with a real sub under it, a "pf", a "ts", a tongue click, a
+thigh slap), three leads (a croon whose vibrato grows under aftertouch, a falsetto that cracks, a
+mouth twang), three pads (a room of hums, a slow tide through every vowel, pitched whispers), two
+textures (scattered gasps, mouth clicks) and two effects (a rising scream, a sigh). They are the
+first factory sounds to use the Vowel effect, with a random vowel each note, S1 stepping it and its
+own slow motion. Four new pieces of material are made in code for them: the **Undertones** table
+(the undertone series of a root, filling in from the top down), the **Tube Air** table (a closed
+tube's odd harmonics with breath in the upper partials), the **Body Hits** sample (a chest thump,
+a thigh slap and a snap, picked by the start) and the **Breath Chant** sample (one voice singing
+"oo" and "ah" on a breath, made to loop). `material` now holds new wavetables apart as well as
+new samples: each keeps 4 dB from every other table.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

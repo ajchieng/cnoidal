@@ -794,6 +794,7 @@ lists those sounds.
 | Drone & Ornament | 25 | Buzzing and clean drones that hold, leads that bend, scoop and shake, a quarter-tone wheel and six sounds tuned to Rast, tuned resonances that ring along, pulses in 7/8 and 9/8, a low and a high drum stroke |
 | Between the Keys | 25 | Just intonation and the harmonic series: one-key pure chords, undertones, beating and pure-interval drones, and sounds in Bohlen-Pierce, 7, 19 and 31 equal steps and other tunings |
 | Resonant Bodies | 25 | Struck, plucked, rubbed and blown objects (glass, springs, wire, plates, tubes, clay, cardboard, water) on combs and the Resonator, each with a body under its ring |
+| Body & Voice | 25 | Voices and the body as instruments: mouth and body percussion, chant, whispers, hums, a throat's rasp, a growl and a scream, leads that croon and crack, pads of hums and vowels |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

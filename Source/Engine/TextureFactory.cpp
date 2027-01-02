@@ -1426,6 +1426,70 @@ Stereo mainsHum()
     constexpr int cycles = 196;
     const double g1 = 440.0 * std::exp2 ((31 - 69) / 12.0);
     const int n = 32 * (int) std::lround (cycles * kRate / g1 / 32.0);
+// Three hits of the body, half a second apart, for a sound to pick by its start: a flat hand on the
+// chest at 0 (a deep thump with a dull slap on it), a slap on the thigh at 1/3 (a shorter, higher
+// thump under a bright smack of skin, two contacts a few milliseconds apart) and a finger snap at
+// 2/3 (a crack of two narrow bands over a small knock). Each is made at full strength and ends well
+// before the next begins, so a sound playing one with a decay under 0.4 s never hears the next.
+Stereo bodyHits()
+{
+    constexpr double slot = 0.5;
+    Stereo s ((int) (kRate * slot * 3.0));
+    const auto place = [&s] (Stereo hit, int at, double peakTarget)
+    {
+        normalisePeak (hit, (float) peakTarget);
+        for (int i = 0; i < hit.size() && at + i < s.size(); ++i)
+        {
+            s.l[(size_t) (at + i)] += hit.l[(size_t) i];
+            s.r[(size_t) (at + i)] += hit.r[(size_t) i];
+        }
+    };
+
+    {   // chest: a falling thump with its weight at 70-110 Hz, the flesh's dull slap and a little boom
+        Stereo h ((int) (kRate * 0.42));
+        addDrop (h, 150.0, 68.0, 0.018, 0.004, 0.11, 1.0, 1.6);
+        addDrop (h, 260.0, 170.0, 0.012, 0.0, 0.04, 0.35, 0.8);
+        addNoise (h, 180.0, 1400.0, 0.9, 0.3, 621, [] (double t) { return std::min (1.0, t / 0.0008) * std::exp (-t / 0.018); });
+        addNoise (h, 1200.0, 4200.0, 0.25, 0.4, 622, [] (double t) { return std::exp (-t / 0.006); });
+        fadeOut (h, (int) (0.08 * kRate));
+        place (std::move (h), 0, 1.0);
+    }
+    {   // thigh: a shorter, higher thump and a bright smack, the palm landing in two contacts
+        Stereo h ((int) (kRate * 0.36));
+        addDrop (h, 210.0, 105.0, 0.012, 0.0, 0.075, 0.8, 1.4);
+        const auto smack = [] (double t)
+        {
+            const double first = std::min (1.0, t / 0.0005) * std::exp (-t / 0.010);
+            const double second = t < 0.0045 ? 0.0 : 0.8 * std::exp (-(t - 0.0045) / 0.022);
+            return first + second;
+        };
+        addNoise (h, 700.0, 3600.0, 1.0, 0.5, 631, smack);
+        addNoise (h, 3000.0, 9000.0, 0.22, 0.6, 632, smack);
+        addNoise (h, 150.0, 700.0, 0.5, 0.2, 633, [] (double t) { return std::exp (-t / 0.03); });
+        fadeOut (h, (int) (0.06 * kRate));
+        place (std::move (h), (int) (kRate * slot), 0.95);
+    }
+    {   // snap: two narrow cracks, where the finger hits the palm, over a small knock of the hand
+        Stereo h ((int) (kRate * 0.3));
+        addModes (h, { { 2250.0, 1.0, 0.045, -0.1 }, { 3350.0, 0.6, 0.03, 0.15 }, { 1380.0, 0.35, 0.05, 0.0 }, { 5200.0, 0.2, 0.015, 0.2 } }, 641);
+        addNoise (h, 1800.0, 7000.0, 1.2, 0.4, 642, [] (double t) { return std::min (1.0, t / 0.0003) * std::exp (-t / 0.004); });
+        addDrop (h, 320.0, 210.0, 0.008, 0.0, 0.03, 0.35, 0.6);
+        fadeOut (h, (int) (0.05 * kRate));
+        place (std::move (h), (int) (kRate * slot * 2.0), 0.85);
+    }
+    fadeOut (s, 1200);
+    return s;
+}
+
+// One voice singing C3 on a breath: a glottal buzz, warm and rounded, through formants that move
+// from "oo" to "ah" and back once a loop, holding on each, with the air of the breath under it.
+// The pitch carries a singer's slow vibrato and a little wander, the level a little shimmer; every
+// movement turns a whole number of times in the loop and the breath's filters run round it twice,
+// so the end meets the start with no seam. Made to loop: 512 cycles of C3, a multiple of 32 frames.
+Stereo breathChant()
+{
+    constexpr int cycles = 512;
+    const int n = 32 * (int) std::lround (cycles * kRate / kC3 / 32.0);
     const double loopSeconds = n / kRate;
     const auto turn = [loopSeconds] (int perLoop, double t, double phase)
     {
@@ -1765,6 +1829,113 @@ Stereo springTank()
         s.r[(size_t) i] = (float) low[1].lp (high[1].hp (s.r[(size_t) i]));
     }
     fadeOut (s, (int) (0.3 * kRate));
+    // the vowel: 0 = oo, 1 = ah; one turn a loop, resting on each end
+    const auto vowelAt = [&] (double t) { return smoothstep (0.5 - 0.62 * turn (1, t, 0.25)); };
+
+    // pitch: vibrato at about 5 Hz (20 turns a loop), a slow wander, in cents
+    Rng rng (651);
+    const double vibPhase = rng.uni(), wanderA = rng.uni(), wanderB = rng.uni();
+    const auto cents = [&] (double t)
+    {
+        const double vibDepth = 11.0 + 5.0 * turn (2, t, 0.1);
+        return vibDepth * turn (20, t, vibPhase) + 4.0 * turn (1, t, wanderA) + 2.0 * turn (3, t, wanderB);
+    };
+    std::vector<double> phase ((size_t) n);
+    {
+        double acc = 0.0;
+        for (int i = 0; i < n; ++i) { phase[(size_t) i] = acc; acc += std::exp2 (cents (i / kRate) / 1200.0); }
+        for (auto& p : phase) p *= 2.0 * kPi * cycles / acc;
+    }
+
+    // formants of the two vowels (Hz, bandwidth, gain), blended in log frequency
+    const Formant oo[] = { { 330.0, 70.0, 1.0 }, { 760.0, 110.0, 0.45 }, { 2450.0, 190.0, 0.07 }, { 3300.0, 250.0, 0.03 } };
+    const Formant ah[] = { { 730.0, 100.0, 1.0 }, { 1120.0, 120.0, 0.7 }, { 2650.0, 190.0, 0.22 }, { 3550.0, 260.0, 0.1 } };
+    const auto blend = [&] (double v, Formant* out)
+    {
+        for (int k = 0; k < 4; ++k)
+            out[k] = { oo[k].freq * std::pow (ah[k].freq / oo[k].freq, v), oo[k].bw + (ah[k].bw - oo[k].bw) * v, oo[k].gain + (ah[k].gain - oo[k].gain) * v };
+    };
+
+    // the voice: the glottal buzz's harmonics, falling 9 dB an octave, shaped by the formants
+    const double f0 = cycles / loopSeconds;
+    const int count = (int) (9000.0 / f0);
+    std::vector<double> voice ((size_t) n), amp ((size_t) count + 1);
+    constexpr int kBlock = 32;
+    for (int i = 0; i < n; ++i)
+    {
+        if (i % kBlock == 0)
+        {
+            Formant fm[4];
+            blend (vowelAt (i / kRate), fm);
+            for (int k = 1; k <= count; ++k)
+                amp[(size_t) k] = std::pow ((double) k, -1.5) * (0.25 + 3.0 * formantGain (k * f0, fm, 4, 0.0)) * std::exp (-k * f0 / 3800.0);
+        }
+        const double x = phase[(size_t) i], c2 = 2.0 * std::cos (x);
+        double before = 0.0, now = std::sin (x), v = 0.0;
+        for (int k = 1; k <= count; ++k)
+        {
+            v += amp[(size_t) k] * now;
+            const double next = c2 * now - before;
+            before = now;
+            now = next;
+        }
+        voice[(size_t) i] = v * (1.0 + 0.05 * turn (7, i / kRate, 0.3) + 0.03 * turn (11, i / kRate, 0.7));
+    }
+
+    // a little warmth: the buzz driven softly, lopsided
+    double peak = 1.0e-9;
+    for (double v : voice) peak = std::max (peak, std::abs (v));
+    for (auto& v : voice) v = std::tanh (1.3 * (v / peak + 0.06)) - std::tanh (1.3 * 0.06);
+
+    // the breath: noise through the same formants, opened a little wider and kept under 3.6 kHz, with
+    // a little air above; louder on "ah", partly different in each ear. Run twice round the loop so
+    // the filters meet themselves.
+    std::vector<double> noise[2] = { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) };
+    for (int i = 0; i < n; ++i)
+    {
+        const double shared = rng.bi();
+        for (auto& b : noise) b[(size_t) i] = 0.75 * shared + 0.66 * rng.bi();
+    }
+    Svf band[2][4], air[2], top[2], lowCut[2];
+    for (int c = 0; c < 2; ++c)
+    {
+        air[c].set (4500.0, 0.6);
+        top[c].set (3600.0, kButterworth);
+        lowCut[c].set (60.0, kButterworth);
+    }
+    Stereo s (n);
+    std::vector<double> breath[2] = { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) };
+    double voiceRms = 0.0, breathRms = 0.0;
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < n; ++i)
+        {
+            Formant fm[4];
+            if (i % kBlock == 0)
+            {
+                blend (vowelAt (i / kRate), fm);
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < 4; ++k) band[c][k].set (fm[k].freq, fm[k].freq / (1.8 * fm[k].bw));
+            }
+            const double openness = 0.7 + 0.3 * vowelAt (i / kRate);
+            for (int c = 0; c < 2; ++c)
+            {
+                const double x = noise[c][(size_t) i];
+                const double b = top[c].lp (band[c][0].bp (x) + 0.6 * band[c][1].bp (x) + 0.3 * band[c][2].bp (x) + 0.18 * band[c][3].bp (x))
+                               + 0.1 * air[c].bp (x);
+                const double v = lowCut[c].hp (voice[(size_t) i]);
+                if (pass == 0) continue;
+                breath[c][(size_t) i] = b * openness;
+                (c == 0 ? s.l : s.r)[(size_t) i] = (float) v;
+                voiceRms += v * v;
+                breathRms += b * b * openness * openness;
+            }
+        }
+    const double breathGain = std::sqrt (voiceRms / std::max (breathRms, 1.0e-30)) * std::pow (10.0, -17.0 / 20.0);
+    for (int i = 0; i < n; ++i)
+    {
+        s.l[(size_t) i] += (float) (breathGain * breath[0][(size_t) i]);
+        s.r[(size_t) i] += (float) (breathGain * breath[1][(size_t) i]);
+    }
     return s;
 }
 
@@ -1837,6 +2008,8 @@ const Def kDefs[] = {
     { { "Mains Hum",      "Atmospheres", 31.0f, true }, mainsHum,      false },
     { { "Modem",          "Machines",    60.0f, false }, modem,        true },
     { { "Spring Tank",    "Cinematic",   60.0f, false }, springTank,   true },
+    { { "Body Hits",      "Drums",       60.0f, false }, bodyHits,     true },
+    { { "Breath Chant",   "Voices",      48.0f, true }, breathChant,   false },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));

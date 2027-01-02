@@ -625,5 +625,6 @@ void addLatinPulse (Bank&);        // Tools/Bank/LatinPulse.cpp: reggaeton, demb
 void addDroneOrnament (Bank&);     // Tools/Bank/DroneOrnament.cpp: drones, ornamented leads, quarter-tone and odd-meter sounds (plan pack 15)
 void addBetweenKeys (Bank&);       // Tools/Bank/BetweenKeys.cpp: just intonation, the harmonic series and tunings between the keys
 void addResonantBodies (Bank&);    // Tools/Bank/ResonantBodies.cpp: struck, plucked, rubbed and blown objects: combs, the Resonator, plates
+void addBodyVoice (Bank&);         // Tools/Bank/BodyVoice.cpp: mouth and body percussion, throat, whisper, chant, growl and scream
 
 } // namespace cnoidal::bank
