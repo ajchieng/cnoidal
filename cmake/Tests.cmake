@@ -249,6 +249,15 @@ if(APPLE)
                                             ${CNOIDAL_SIGNED_BUNDLES})
 endif()
 
+# macOS: scripts/install-local.sh with a home folder of its own (nothing real is touched): a build
+# installs and passes the strict check, and a copy, signature, check or rename that fails leaves
+# what was installed as it was, with status 1 (Tests/install-test.sh).
+if(APPLE)
+    add_test(NAME install-local COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/install-test.sh" "${CMAKE_SOURCE_DIR}/scripts/install-local.sh"
+                                        "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/test-install")
+    set_tests_properties(install-local PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()
+
 # The uninstaller, on a folder that stands in for / (nothing real is touched).
 if(APPLE)
     add_test(NAME uninstaller COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/uninstall-test.sh" "${CMAKE_SOURCE_DIR}/scripts/uninstall-macos.sh"
