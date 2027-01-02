@@ -1251,6 +1251,37 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ================= made for the 500-sound plan (docs/design-new-material.md) =================
+    // new ones go on the end, so no table moves in the list
+
+    { "Just Stack", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a just chord on one key: the played note and its octave as a firm root underneath, then two
+        // octaves up the chord in whole-number ratios (harmonics 4, 5, 6 and 7: the root, 5:4, 3:2 and
+        // 7:4), each a soft tone with partials of its own. Along the table 9:8 comes in and then 11:8,
+        // an octave higher (harmonics 9 and 11), and the chord's partials brighten a little. Every
+        // harmonic has a phase of its own, so the tones that share a partial add up rather than cancel
+        // and the cycle stays round
+        std::array<double, 97> amp {};
+        amp[1] = 1.0;
+        amp[2] = 0.55;                                                    // (no third harmonic: the fifth is the chord's)
+        const double tilt = 2.2 - 0.7 * t;                                // each tone's partials fall as 1 / k^tilt
+        const auto tone = [&amp, tilt] (int n, double a)
+        {
+            for (int k = 1; n * k < (int) amp.size(); ++k)
+                amp[(size_t) (n * k)] += a * std::pow ((double) k, -tilt);
+        };
+        tone (4, 0.50);
+        tone (5, 0.42);
+        tone (6, 0.40);
+        tone (7, 0.36);
+        tone (9, 0.36 * smooth01 ((t - 0.1) / 0.45));
+        tone (11, 0.28 * smooth01 ((t - 0.5) / 0.45));
+        for (int h = 1; h < (int) amp.size(); ++h)
+            if (amp[(size_t) h] > 0.0)
+                sp.polar (h, amp[(size_t) h], kPi * (double) (h * h) / 12.0);
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

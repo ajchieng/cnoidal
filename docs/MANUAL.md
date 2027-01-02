@@ -273,7 +273,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 [Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
 up picks up tones that do not belong to the note.
 
-There are 112 wavetables built in. To use your own, choose **Import wavetable** from the list,
+There are 113 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -754,7 +754,7 @@ and whose tags say techno. Clicking a preset loads it at once so you can play it
 CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
-**The factory sounds.** 510 sounds in 13 packs. Every sound outside Core also carries tags: its
+**The factory sounds.** 535 sounds in 14 packs. Every sound outside Core also carries tags: its
 genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
 the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
 lists those sounds.
@@ -774,6 +774,7 @@ lists those sounds.
 | Hip-Hop & R&B | 43 | Pure, nearly dry pads with vinyl wear, drill and pluggnb sounds, comping chords, effects for the turns of a beat |
 | Leads & Expressive | 27 | Gliding, talking and pure leads, most played with aftertouch or MPE |
 | Drums & Lab | 16 | One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns |
+| Dub Chambers | 25 | Whole chords from one key, echoes and rooms played as instruments, for dub, dub techno and minimal: stabs, chops, subs, pads, beds and throws |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 
