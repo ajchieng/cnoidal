@@ -155,6 +155,20 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
+25 more factory sounds, 535 in all, held to `docs/presets-500-plan.md`'s solid, polished and
+novelty checks. **Creatures & Machines** has animals and machines you can play: a songbird whose
+chirp is new every note, a bullfrog's croak, bat clicks, a hoot and a gull's cry; a dawn chorus,
+tree frogs, a cicada's swell, an insect swarm and a purr as held beds; a whale and a wolf as
+gliding formant leads; an engine whose key is the gear and whose mod wheel is the throttle; a
+servo, a turbine spooling up, mains hum, a television's whine and a server room; Geiger clicks,
+dial tones and a dot-matrix printer as patterns with no tune; and interface sounds (a soft
+notification, an error buzz, a confirm click). Each has a layer for body under its character,
+so it sits in a track rather than only as a novelty. Three new samples, made in code, carry
+them: **Bird Chirps** (fourteen FM bird calls with contours of their own, one every half
+second), **Frog and Insect** (five croaks, pulsed formants, then three kinds of stridulation)
+and **Engine** (a four-cylinder engine on C2, firing through a resonant exhaust, made to loop);
+59 samples in all.
+
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,

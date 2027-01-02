@@ -3,7 +3,7 @@
 Written 2026-12-31 for decision 5 of `docs/presets-500-plan.md`, which the owner approved. Each
 table and sample is built just before the pack that first needs it.
 
-**Built so far:** Tape Loop (2027-01-01, for pack 1). The check is `CnoidalTool material`
+**Built so far:** Tape Loop (2027-01-01, for pack 1); Bird Chirps, Frog and Insect and Engine (2027-01-02, for pack 20, on its branch). The check is `CnoidalTool material`
 (test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
 keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
 frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is

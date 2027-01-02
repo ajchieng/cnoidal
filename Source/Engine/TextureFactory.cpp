@@ -1339,6 +1339,282 @@ Stereo tapeLoop()
     return s;
 }
 
+// ---- creatures and machines (pack 20 of the 500-sound plan) ----
+
+// Fourteen bird calls, one every half second, for grains and for a sample start that lands on a
+// call. Each call is a few syllables of a sine whose pitch follows a contour of its own (a sweep
+// up or down, bent early or late, a trill, a warble), frequency-modulated by its own second
+// harmonic with an index that fades through the syllable, so the calls are full, not bare
+// whistles. The calls sit between 1.4 and 6 kHz at C4 and pan about the middle; a faint, warm
+// air runs under them so a grain between calls is not silence.
+Stereo birdChirps()
+{
+    constexpr int kCalls = 14;
+    constexpr double kSlot = 0.5;
+    Stereo s ((int) (kRate * kCalls * kSlot));
+    Rng rng (701);
+
+    struct Syllable { double at, length, f0, f1, curve, fm, trillHz, trillDepth, amp; };
+    const auto sing = [&s] (const Syllable& y, double callStart, double pan)
+    {
+        const int start = (int) ((callStart + y.at) * kRate), len = (int) (y.length * kRate);
+        const float gl = (float) std::sqrt (0.5 * (1.0 - pan)), gr = (float) std::sqrt (0.5 * (1.0 + pan));
+        double ph = 0.0;
+        for (int i = 0; i < len && start + i < s.size(); ++i)
+        {
+            const double u = (double) i / len, t = (double) i / kRate;
+            const double f = std::clamp (y.f0 * std::pow (y.f1 / y.f0, std::pow (u, y.curve)) * (1.0 + y.trillDepth * std::sin (kTwoPi * y.trillHz * t)), 900.0, 8500.0);
+            ph += kTwoPi * f / kRate;
+            if (ph > 1000.0 * kTwoPi) ph -= 1000.0 * kTwoPi;
+            const double attack = std::min (1.0, t / 0.004), env = attack * std::pow (std::sin (kPi * u), 0.6);
+            const double index = y.fm * (1.0 - 0.7 * u);
+            const double v = y.amp * env * (std::sin (ph + index * std::sin (2.0 * ph)) + 0.22 * std::sin (2.0 * ph + 0.3));
+            s.l[(size_t) (start + i)] += (float) v * gl;
+            s.r[(size_t) (start + i)] += (float) v * gr;
+        }
+    };
+
+    // the styles in an order that does not repeat in fives
+    const int styles[kCalls] = { 0, 2, 1, 4, 3, 1, 0, 2, 4, 3, 2, 0, 4, 1 };
+    for (int c = 0; c < kCalls; ++c)
+    {
+        const double callStart = c * kSlot + 0.01, pan = 0.6 * rng.bi();
+        const double base = 1700.0 + 1900.0 * rng.uni();
+        std::vector<Syllable> call;
+        switch (styles[c])
+        {
+            case 0:     // sweeps: three to five, each rising or falling by up to an octave
+            {
+                const int count = 3 + (int) (rng.uni() * 3.0f);
+                double at = 0.0;
+                for (int k = 0; k < count && at < 0.4; ++k)
+                {
+                    const double length = 0.055 + 0.04 * rng.uni(), sweep = (rng.uni() < 0.6f ? 1.0 : -1.0) * (0.3 + 0.7 * rng.uni());
+                    call.push_back ({ at, length, base, base * std::exp2 (sweep), 0.5 + 1.5 * rng.uni(), 0.5 + 0.6 * rng.uni(), 0.0, 0.0, 0.8 + 0.2 * rng.uni() });
+                    at += length + 0.018 + 0.03 * rng.uni();
+                }
+                break;
+            }
+            case 1:     // a trill: quick falling chips, twelve to sixteen a second
+            {
+                const int count = 6 + (int) (rng.uni() * 5.0f);
+                const double step = 1.0 / (12.0 + 4.0 * rng.uni());
+                for (int k = 0; k < count && k * step < 0.42; ++k)
+                    call.push_back ({ k * step, 0.6 * step, base * 1.3, base * 0.8, 0.7, 0.7, 0.0, 0.0, 0.7 + 0.3 * (1.0 - (double) k / count) });
+                break;
+            }
+            case 2:     // a warble: one long tone that rises and falls, shaken 20-30 times a second
+                call.push_back ({ 0.0, 0.32 + 0.08 * rng.uni(), base * 0.85, base * (1.1 + 0.3 * rng.uni()), 0.8, 0.4, 20.0 + 10.0 * rng.uni(), 0.06, 0.9 });
+                break;
+            case 3:     // a two-part whistle: a held tone and a second that bends away from it
+            {
+                const double first = 0.13 + 0.05 * rng.uni();
+                call.push_back ({ 0.0, first, base, base * 1.04, 1.0, 0.25, 0.0, 0.0, 0.9 });
+                const double bendTo = base * (rng.uni() < 0.5f ? 0.82 : 1.2);
+                call.push_back ({ first + 0.04, 0.16 + 0.06 * rng.uni(), base * 0.9, bendTo, 0.6, 0.35, 6.0, 0.015, 0.85 });
+                break;
+            }
+            default:    // chatter: short chips with contours of their own, at uneven times
+            {
+                double at = 0.0;
+                for (int k = 0; k < 7 && at < 0.42; ++k)
+                {
+                    const double f0 = base * (0.8 + 0.5 * rng.uni()), f1 = f0 * std::exp2 (1.2 * rng.bi());
+                    call.push_back ({ at, 0.022 + 0.02 * rng.uni(), f0, f1, 1.0, 0.9, 0.0, 0.0, 0.6 + 0.4 * rng.uni() });
+                    at += 0.045 + 0.05 * rng.uni();
+                }
+                break;
+            }
+        }
+        for (const auto& y : call) sing (y, callStart, pan);
+    }
+
+    // a faint, warm air under the calls, 34 dB down, partly different in each ear
+    addNoise (s, 250.0, 3000.0, 0.02, 0.7, 702, [] (double) { return 1.0; });
+    fadeOut (s, 2400);
+    return s;
+}
+
+// Frogs, then insects: five croaks in the first half, three kinds of stridulation in the second.
+// A croak is a pulse train (the larynx) through three formants, pulsed again at 9 to 45 Hz (the
+// trill of a croak): a bullfrog's deep "o", two short high calls, a toad's long pulsed trill and a
+// second, lower bullfrog. The insects are click trains, each click a ringing of the body at 2.6
+// to 7 kHz: a cicada's buzz that swells, a katydid's rasps and a low, pulsed trill. Croaks come
+// first, so a start or a grain position under one half picks frogs and over the other insects.
+Stereo frogAndInsect()
+{
+    Stereo s ((int) (kRate * 8.0));
+    Rng rng (711);
+
+    struct Croak { double at, length, f0, fall, amHz, amDepth; Formant fm[3]; double amp, pan; };
+    const auto croak = [&s, &rng] (const Croak& c)
+    {
+        const int start = (int) (c.at * kRate), len = (int) (c.length * kRate);
+        Svf res[3];
+        for (int k = 0; k < 3; ++k) res[k].set (c.fm[k].freq, c.fm[k].freq / c.fm[k].bw);
+        Svf glottis;
+        glottis.set (c.f0 * 6.0, kButterworth);
+        const float gl = (float) std::sqrt (0.5 * (1.0 - c.pan)), gr = (float) std::sqrt (0.5 * (1.0 + c.pan));
+        double ph = 0.0, body = 0.0;
+        for (int i = 0; i < len && start + i < s.size(); ++i)
+        {
+            const double u = (double) i / len, t = (double) i / kRate;
+            const double f = c.f0 * (1.0 - c.fall * u) * (1.0 + 0.004 * rng.bi());
+            ph += f / kRate;
+            double pulse = 0.0;
+            if (ph >= 1.0) { ph -= 1.0; pulse = 1.0; }
+            body += kTwoPi * f / kRate;
+            const double src = glottis.lp (pulse * 40.0) + 0.02 * rng.bi();
+            double v = 0.0;
+            for (int k = 0; k < 3; ++k) v += c.fm[k].gain * res[k].bp (src);
+            v += 0.35 * std::sin (body);                                          // the throat's own low note
+            const double am = 1.0 - c.amDepth * (0.5 - 0.5 * std::cos (kTwoPi * c.amHz * t));
+            const double env = std::min (1.0, t / 0.015) * std::min (1.0, (c.length - t) / 0.06);
+            const float out = (float) (c.amp * env * am * v);
+            s.l[(size_t) (start + i)] += out * gl;
+            s.r[(size_t) (start + i)] += out * gr;
+        }
+    };
+    // formants: 'o' for the bullfrogs, brighter for the small frogs
+    croak ({ 0.08, 1.0, 112.0, 0.12, 11.0, 0.8, { { 330.0, 90.0, 1.0 }, { 640.0, 140.0, 0.6 }, { 1700.0, 260.0, 0.2 } }, 1.0, -0.15 });
+    croak ({ 1.3, 0.09, 262.0, 0.05, 44.0, 0.9, { { 900.0, 180.0, 1.0 }, { 1900.0, 300.0, 0.7 }, { 2900.0, 400.0, 0.3 } }, 0.55, 0.4 });
+    croak ({ 1.45, 0.12, 250.0, 0.08, 44.0, 0.9, { { 880.0, 180.0, 1.0 }, { 1850.0, 300.0, 0.7 }, { 2900.0, 400.0, 0.3 } }, 0.6, 0.4 });
+    croak ({ 1.8, 0.09, 275.0, 0.05, 48.0, 0.9, { { 950.0, 180.0, 1.0 }, { 2000.0, 300.0, 0.7 }, { 3000.0, 400.0, 0.3 } }, 0.5, -0.45 });
+    croak ({ 2.1, 1.3, 168.0, -0.04, 22.0, 0.95, { { 500.0, 110.0, 1.0 }, { 1100.0, 200.0, 0.55 }, { 2300.0, 330.0, 0.2 } }, 0.8, 0.2 });
+    croak ({ 3.55, 0.8, 88.0, 0.1, 9.0, 0.75, { { 290.0, 80.0, 1.0 }, { 580.0, 130.0, 0.55 }, { 1500.0, 240.0, 0.15 } }, 1.0, -0.3 });
+
+    // a click train: each click a short ringing of the body at `carrier` (and a weaker ring an
+    // octave up), at `rate` a second, under an envelope
+    struct Train { double at, length, rate, carrier, ring, amp, pan; };
+    const auto stridulate = [&s, &rng] (const Train& tr, auto&& envelope)
+    {
+        const int start = (int) (tr.at * kRate), len = (int) (tr.length * kRate);
+        const double w1 = kTwoPi * tr.carrier / kRate, w2 = kTwoPi * tr.carrier * 1.97 / kRate;
+        const double r1 = std::exp (-1.0 / (tr.ring * kRate)), r2 = std::exp (-1.0 / (0.6 * tr.ring * kRate));
+        double ph = 0.0, a1 = 0.0, b1 = 0.0, a2 = 0.0, b2 = 0.0;
+        const float gl = (float) std::sqrt (0.5 * (1.0 - tr.pan)), gr = (float) std::sqrt (0.5 * (1.0 + tr.pan));
+        for (int i = 0; i < len && start + i < s.size(); ++i)
+        {
+            const double t = (double) i / kRate;
+            ph += tr.rate * (1.0 + 0.03 * rng.bi()) / kRate;
+            const double e = envelope (t / tr.length, t);
+            if (ph >= 1.0) { ph -= 1.0; a1 += e * (0.8 + 0.2 * rng.uni()); a2 += 0.35 * e; }
+            // two decaying rotators: a click rings and dies within a millisecond or two
+            const double na1 = r1 * (a1 * std::cos (w1) - b1 * std::sin (w1)), nb1 = r1 * (a1 * std::sin (w1) + b1 * std::cos (w1));
+            const double na2 = r2 * (a2 * std::cos (w2) - b2 * std::sin (w2)), nb2 = r2 * (a2 * std::sin (w2) + b2 * std::cos (w2));
+            a1 = na1; b1 = nb1; a2 = na2; b2 = nb2;
+            const float out = (float) (tr.amp * (b1 + b2));
+            s.l[(size_t) (start + i)] += out * gl;
+            s.r[(size_t) (start + i)] += out * gr;
+        }
+    };
+    // a cicada: 380 clicks a second at 4.3 kHz, swelling and fading, shaken at 28 Hz
+    stridulate ({ 4.6, 1.5, 380.0, 4300.0, 0.0012, 0.55, 0.25 },
+                [] (double u, double t) { return std::sin (kPi * std::pow (u, 0.7)) * (0.75 + 0.25 * std::sin (kTwoPi * 28.0 * t)); });
+    // a katydid: four rasps of about 20 clicks at 6.5 kHz
+    stridulate ({ 6.25, 0.75, 420.0, 6500.0, 0.0006, 0.5, -0.4 },
+                [] (double, double t) { const double p = std::fmod (t, 0.19); return p < 0.05 ? std::sin (kPi * p / 0.05) : 0.0; });
+    // a low trill at 2.6 kHz, pulsed 50 times a second
+    stridulate ({ 7.1, 0.8, 900.0, 2600.0, 0.0015, 0.45, 0.1 },
+                [] (double u, double t) { const double p = std::fmod (t, 0.02); return (p < 0.008 ? 1.0 : 0.0) * std::min (1.0, (1.0 - u) / 0.1); });
+    fadeOut (s, 2400);
+    return s;
+}
+
+// An engine held at one speed, on C2: 128 firings in just under two seconds (a four-cylinder
+// engine's four strokes, 32 turns of the cam), each a pressure pulse and a burst of combustion
+// noise, the four cylinders a little unequal, so the crank and cam turn under the note as a
+// rumble. The pulses ring a resonant exhaust (a pipe's modes and a muffler) and are driven into a
+// soft clip; the valves tick once a stroke and the intake hisses with each firing. The speed wavers
+// by a few cents, once and three times a loop. Every movement turns a whole number of times in the
+// loop and every filter runs round it twice, so it has no seam.
+Stereo engine()
+{
+    constexpr int firings = 128;
+    const int n = 32 * (int) std::lround (firings * kRate / kC2 / 32.0);
+    const double loopSeconds = n / kRate;
+    Rng rng (721);
+
+    // where each firing falls: the speed wavers, scaled so exactly `firings` fit in the loop
+    const double w1 = (double) rng.uni(), w3 = (double) rng.uni();
+    std::vector<double> at;
+    {
+        std::vector<double> phase ((size_t) n + 1);
+        double acc = 0.0;
+        for (int i = 0; i <= n; ++i)
+        {
+            phase[(size_t) i] = acc;
+            const double t = i / kRate;
+            acc += std::exp2 ((4.0 * std::sin (kTwoPi * (t / loopSeconds + w1)) + 1.5 * std::sin (kTwoPi * (3.0 * t / loopSeconds + w3))) / 1200.0);
+        }
+        for (auto& p : phase) p *= firings / acc;
+        int next = 0;
+        for (int i = 0; i < n && next < firings; ++i)
+            if (phase[(size_t) i + 1] >= next)
+            {
+                at.push_back (i + (next - phase[(size_t) i]) / std::max (1.0e-9, phase[(size_t) i + 1] - phase[(size_t) i]));
+                ++next;
+            }
+    }
+
+    // the excitation: pulses and combustion noise, wrapped round the loop; the valve ticks apart
+    std::vector<double> pulse ((size_t) n), hiss ((size_t) n), tick ((size_t) n);
+    const double cylinder[4] = { 1.0, 0.84, 0.95, 0.76 };
+    const double tau = 0.0008;
+    for (int k = 0; k < firings; ++k)
+    {
+        const double amp = cylinder[k % 4] * (1.0 + 0.05 * rng.bi());
+        const int first = (int) std::floor (at[(size_t) k]);
+        for (int i = 0; i < (int) (0.012 * kRate); ++i)
+        {
+            const double x = (first + i - at[(size_t) k]) / kRate;
+            if (x < 0.0) continue;
+            const size_t idx = (size_t) ((first + i) % n);
+            pulse[idx] += amp * (x / tau) * std::exp (1.0 - x / tau);
+            hiss[idx] += amp * std::exp (-x / 0.003) * rng.bi();
+        }
+        for (int i = 0; i < (int) (0.002 * kRate); ++i)          // a valve: a tick a stroke
+            tick[(size_t) ((first + (int) (0.35 * kRate / kC2) + i) % n)] += (0.6 + 0.4 * rng.uni()) * std::exp (-i / (0.0003 * kRate)) * rng.bi();
+    }
+
+    // the exhaust: a pipe's modes and a muffler, then a soft clip; the intake and valves above it
+    struct Mode2 { double hz, q, gain; };
+    const Mode2 pipe[] = { { 98.0, 3.0, 0.9 }, { 196.0, 4.0, 0.6 }, { 305.0, 5.0, 0.5 }, { 720.0, 6.0, 0.4 }, { 1380.0, 4.0, 0.3 }, { 2600.0, 3.0, 0.15 } };
+    constexpr int kModes = (int) (sizeof (pipe) / sizeof (pipe[0]));
+    Svf modes[2][kModes], muffler[2], lowCut[2], hissBand[2][2], tickHigh[2], top[2];
+    for (int c = 0; c < 2; ++c)
+    {
+        for (int k = 0; k < kModes; ++k) modes[c][k].set (pipe[k].hz * (c ? 1.012 : 0.988), pipe[k].q);
+        muffler[c].set (800.0, kButterworth);
+        lowCut[c].set (28.0, kButterworth);
+        hissBand[c][0].set (500.0, kButterworth);
+        hissBand[c][1].set (3200.0, kButterworth);
+        tickHigh[c].set (2500.0, kButterworth);
+        top[c].set (6500.0, kButterworth);
+    }
+    std::vector<double> breeze[2] = { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) };
+    for (int i = 0; i < n; ++i)
+    {
+        const double shared = rng.bi();
+        for (auto& b : breeze) b[(size_t) i] = 0.2 * shared + 0.2 * rng.bi();
+    }
+    Stereo s (n);
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < n; ++i)
+            for (int c = 0; c < 2; ++c)
+            {
+                const double x = pulse[(size_t) i] + 0.25 * hiss[(size_t) i];
+                double v = 1.1 * muffler[c].lp (x);
+                for (int k = 0; k < kModes; ++k) v += pipe[k].gain * modes[c][k].bp (x);
+                v = std::tanh (2.0 * lowCut[c].hp (v));
+                const double air = 0.11 * hissBand[c][1].lp (hissBand[c][0].hp (hiss[(size_t) i] + breeze[c][(size_t) i]));
+                const double valve = 0.05 * tickHigh[c].hp (tick[(size_t) i]);
+                const double out = top[c].lp (v + air + valve);
+                if (pass == 1) (c == 0 ? s.l : s.r)[(size_t) i] = (float) out;
+            }
+    return s;
+}
+
 struct Def
 {
     FactorySampleInfo info;
@@ -1404,6 +1680,9 @@ const Def kDefs[] = {
     { { "Cowbell",        "Drums",       60.0f, false }, cowbell,      true },
     // made for the 500-sound plan; new ones go on the end, so no sample moves in the list
     { { "Tape Loop",      "Pads",        48.0f, true }, tapeLoop,      false },
+    { { "Bird Chirps",    "Atmospheres", 60.0f, false }, birdChirps,   true },
+    { { "Frog and Insect", "Atmospheres", 48.0f, false }, frogAndInsect, true },
+    { { "Engine",         "Atmospheres", 36.0f, true }, engine,        false },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));
