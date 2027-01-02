@@ -273,7 +273,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 [Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
 up picks up tones that do not belong to the note.
 
-There are 112 wavetables built in. To use your own, choose **Import wavetable** from the list,
+There are 122 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -340,7 +340,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 56 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 65 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -754,7 +754,7 @@ and whose tags say techno. Clicking a preset loads it at once so you can play it
 CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
-**The factory sounds.** 552 sounds in 15 packs. Every sound outside Core also carries tags: its
+**The factory sounds.** 1052 sounds in 35 packs. Every sound outside Core also carries tags: its
 genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
 the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
 lists those sounds.
@@ -776,6 +776,26 @@ lists those sounds.
 | Drums & Lab | 16 | One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns |
 | Weight | 22 | Slide, ringing, split and kick-bass subs, round R&B basses, FM knocks, a sub boom and half-time bass patterns |
 | Soft Focus | 20 | FM and warm poly chords, pure dry pads and lusher pads, soft bells, soft leads and two vowel pads on the voices |
+| Slowed Down | 25 | Pads, chords, voices and basses that drag, slur and smear: copies pitched down under them, tape that slows, spectral blur, a slow rotary, grains frozen or run backwards |
+| Blown Out | 25 | The harsh camp of phonk, Brazilian funk and rage: clipped, folded and rectified leads and subs, clanging metal tones, blown-out chords and drums, and a signal blast, an engine rev and a mute before the drop |
+| Knock & Shuffle | 25 | Knock basses, a gated sub, tuned toms, a granular shaker and a clap in a short room, quick pads, call leads, swung patterns and a rolling build, for amapiano, gqom, afro house and their neighbours |
+| Club Rap & Footwork | 25 | Kick-basses for one key, long booms, a squeak, layered claps, chopped rhythms, shouts, calls and a falling stab |
+| Rave Science | 25 | Diving and grinding leads, reeses and rolling basses, distorted kicks, risers and falls, gated patterns and two stabs for breakbeat, jungle, hard dance and psytrance |
+| Grime & Garage | 25 | Pitch-drop square and sine basses, talking and gargling basses, glassy plucks, square leads, a vocal-chop lead, 2-step drums, stab chords, vocal chops, pads and gated chords |
+| Concrete & Steel | 25 | Industrial and cold sounds: rolling and gated basses, metal drums with weight under them, noise and machinery beds, cold leads, dark pads, metal loops, a surge and a slam |
+| Dub Chambers | 25 | Whole chords from one key, echoes and rooms played as instruments, for dub, dub techno and minimal: stabs, chops, subs, pads, beds and throws |
+| Wall of Fuzz | 25 | Walls of fuzz, tremolo shred, octave-up and howling leads, power fifths, fuzz over clean subs: big from density, with the reverb on M4 |
+| Tape Workshop | 25 | The old electronic studios: lab-oscillator and ring-modulated leads, tape loops, splices and varispeed, long sequences, additive and shifted bells, warm valve and wire-recorder pads, a split bass |
+| Microsound | 25 | Clicks, tiny grains, stutters, dropouts, stepped and bitwise waves and data noise, each on a body: beds, hits, plucks, patterns, pads, leads and a bass |
+| Console Era | 25 | Old game-console and home-computer chip sounds finished over a full body: FM leads and bells, 4-bit wave-channel leads and basses, tracker arps that fake chords, noise-channel drums, low-rate sampler plucks and game gestures |
+| Mirrorball | 25 | Octave, wah and bubbling basses, pumping and gated chord loops, flanged stabs and glassy FM chords, spinning and gliding leads, lush pads and arps for disco, boogie, filter house and city pop |
+| Latin Pulse | 25 | Riddim, kick and scooping basses, squeaky and ringing plucks, tremolo and talking leads, a rim, a clap, a shell hit and a scraper, 3+3+2 and 3-2 patterns, a riser and a stop, two pads and a comping chord, for reggaeton, dembow, dancehall, cumbia, guaracha and soca |
+| Drone & Ornament | 25 | Buzzing and clean drones that hold, leads that bend, scoop and shake, a quarter-tone wheel and six sounds tuned to Rast, tuned resonances that ring along, pulses in 7/8 and 9/8, a low and a high drum stroke |
+| Between the Keys | 25 | Just intonation and the harmonic series: one-key pure chords, undertones, beating and pure-interval drones, and sounds in Bohlen-Pierce, 7, 19 and 31 equal steps and other tunings |
+| Resonant Bodies | 25 | Struck, plucked, rubbed and blown objects (glass, springs, wire, plates, tubes, clay, cardboard, water) on combs and the Resonator, each with a body under its ring |
+| Body & Voice | 25 | Voices and the body as instruments: mouth and body percussion, chant, whispers, hums, a throat's rasp, a growl and a scream, leads that croon and crack, pads of hums and vowels |
+| Gloss Pop | 25 | Bright but full pop: rubbery and chirping drums, square and FM plucks, stacked, squeaky and glitching leads, springy and crunchy basses, glossy chords, pitched-up voices, glitter and zips |
+| Creatures & Machines | 25 | Birds, frogs, insects, a whale, a wolf and a purr; machines you can play (an engine, a servo, a turbine), hum, a server room, telephone and modem tones, interface sounds |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

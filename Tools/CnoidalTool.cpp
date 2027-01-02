@@ -11787,14 +11787,28 @@ int prePlan (const juce::StringArray& args)
     return missing == 0 && ! quality::prePlanNames().empty() ? 0 : 1;
 }
 
-// New factory samples (docs/design-new-material.md): each one made after the plan has to sound at
-// least kNoveltyDb apart from every other factory sample, by the same 24 bands and distance that
-// `similar` hears sounds by, taken over the whole sample as it plays at its root note. The samples
-// that predate the plan are listed in Tests/reference/pre-plan-material.txt and only reported.
-// --as-new <name> holds a listed one to the rule as well, to see the check fail; --all lists the
-// older ones' nearest too; --bands prints a new one's bands beside its nearest's. Fails, too, when
-// the list is empty or names a sample that is gone.
+// New factory samples and wavetables (docs/design-new-material.md): each one made after the plan
+// has to sound at least kNoveltyDb apart from every other factory sample, or every other factory
+// table, by the same 24 bands and distance that `similar` hears sounds by. A sample is taken over
+// the whole of it as it plays at its root note; a table as it plays at C3 with its position swept
+// evenly from the first frame to the last. The samples and tables that predate the plan are listed
+// in Tests/reference/pre-plan-material.txt and only reported. --as-new <name> holds a listed one to
+// the rule as well, to see the check fail; --all lists the older ones' nearest too; --bands prints a
+// new one's bands beside its nearest's. Fails, too, when the list names no samples or no tables, or
+// names one that is gone.
 juce::File prePlanMaterialFile() { return juce::File (CNOIDAL_SOURCE_DIR).getChildFile ("Tests/reference/pre-plan-material.txt"); }
+
+Heard24 heardFromPower (const double* power)
+{
+    Heard24 h;
+    double loudest = 1.0e-30;
+    for (int b = 0; b < Heard24::kBands; ++b) loudest = juce::jmax (loudest, power[b]);
+    for (int b = 0; b < Heard24::kBands; ++b)
+        h.band[b] = (float) juce::jmax (-60.0, 10.0 * std::log10 (juce::jmax (power[b], 1.0e-30) / loudest));
+    return h;
+}
+
+int heardBand (double hz) { return juce::jlimit (0, Heard24::kBands - 1, (int) (std::log2 (hz / 40.0) / std::log2 (400.0) * Heard24::kBands)); }
 
 Heard24 sampleSpectrum (const cno::SampleData& s)
 {
@@ -11812,23 +11826,37 @@ Heard24 sampleSpectrum (const cno::SampleData& s)
             {
                 const double hz = (double) k * s.sampleRate / (double) size;
                 if (hz < 40.0 || hz >= 16000.0) continue;
-                power[juce::jlimit (0, Heard24::kBands - 1, (int) (std::log2 (hz / 40.0) / std::log2 (400.0) * Heard24::kBands))] += std::norm (buffer[(size_t) k]);
+                power[heardBand (hz)] += std::norm (buffer[(size_t) k]);
             }
         }
-    Heard24 h;
-    double loudest = 1.0e-30;
-    for (double p : power) loudest = juce::jmax (loudest, p);
-    for (int b = 0; b < Heard24::kBands; ++b)
-        h.band[b] = (float) juce::jmax (-60.0, 10.0 * std::log10 (juce::jmax (power[b], 1.0e-30) / loudest));
-    return h;
+    return heardFromPower (power);
+}
+
+// Each frame's harmonics as they sound at C3, every frame weighing as it plays (the table's own
+// levels, after its normalising), summed as power into the bands.
+Heard24 tableSpectrum (const cno::Wavetable& t)
+{
+    constexpr double root = 130.8128;                                   // C3
+    double power[Heard24::kBands] {};
+    std::vector<float> magnitude (1023);
+    for (int f = 0; f < t.numFrames(); ++f)
+    {
+        cno::wave::harmonics (t.sourceFrame (f), magnitude.data(), (int) magnitude.size());
+        for (int h = 1; h <= (int) magnitude.size() && root * h < 16000.0; ++h)
+            power[heardBand (root * h)] += juce::square ((double) magnitude[(size_t) h - 1]);
+    }
+    return heardFromPower (power);
 }
 
 int material (const juce::StringArray& args)
 {
-    std::set<juce::String> old;
+    std::set<juce::String> oldSamples, oldTables;
     for (const auto& line : juce::StringArray::fromLines (prePlanMaterialFile().loadFileAsString()))
-        if (const juce::String t = line.trim(); t.startsWith ("sample/"))
-            old.insert (t.fromFirstOccurrenceOf ("sample/", false, false));
+    {
+        const juce::String t = line.trim();
+        if (t.startsWith ("sample/")) oldSamples.insert (t.fromFirstOccurrenceOf ("sample/", false, false));
+        if (t.startsWith ("table/"))  oldTables.insert (t.fromFirstOccurrenceOf ("table/", false, false));
+    }
     const juce::String asNew = option (args, "--as-new");
 
     const int n = cno::numFactorySamples();
@@ -11848,52 +11876,68 @@ int material (const juce::StringArray& args)
             oddLoops.add (names.back() + " is a seamless loop of " + juce::String (sample->numFrames) + " frames, not a multiple of "
                           + juce::String (kHalvesEvenly) + ": played high, its smallest copy meets its start half a frame early");
     }
+    std::vector<juce::String> tableNames;
+    std::vector<Heard24> tableHeard;
+    for (int i = 0; i < cno::numFactoryTables(); ++i)
+    {
+        tableNames.push_back (cno::factoryTableInfo (i).name);
+        const auto table = cno::buildFactoryTable (i);
+        tableHeard.push_back (table != nullptr ? tableSpectrum (*table) : Heard24 {});
+    }
 
     int problems = oddLoops.size();
     for (const auto& line : oddLoops)
         std::cout << "FAIL " << line << std::endl;
-    for (const auto& o : old)
-        if (std::find (names.begin(), names.end(), o) == names.end())
+
+    // one kind at a time: samples against samples, tables against tables
+    const auto compare = [&] (const char* kind, const std::vector<juce::String>& all, const std::vector<Heard24>& spectra, const std::set<juce::String>& old)
+    {
+        for (const auto& o : old)
+            if (std::find (all.begin(), all.end(), o) == all.end())
+            {
+                ++problems;
+                std::cout << "FAIL " << o << " is listed in " << prePlanMaterialFile().getFileName() << " and is not a factory " << kind << std::endl;
+            }
+        if (old.empty())
         {
             ++problems;
-            std::cout << "FAIL " << o << " is listed in " << prePlanMaterialFile().getFileName() << " and is not a factory sample" << std::endl;
+            std::cout << "FAIL " << prePlanMaterialFile().getFullPathName() << " lists no " << kind << "s, so every one would count as new" << std::endl;
         }
-    if (old.empty())
-    {
-        ++problems;
-        std::cout << "FAIL " << prePlanMaterialFile().getFullPathName() << " lists no samples, so every one would count as new" << std::endl;
-    }
 
-    double closestOld = 1.0e9;
-    juce::String closestOldPair;
-    for (int i = 0; i < n; ++i)
-    {
-        const bool isNew = old.count (names[(size_t) i]) == 0 || names[(size_t) i] == asNew;
-        int nearest = -1;
-        double distance = 1.0e9;
-        for (int j = 0; j < n; ++j)
-            if (j != i)
-                if (const double d = spectrumDistance (heard[(size_t) i], heard[(size_t) j]); d < distance) { distance = d; nearest = j; }
-        if (nearest < 0) continue;
-        if (! isNew && old.count (names[(size_t) nearest]) > 0 && distance < closestOld)
+        const int count = (int) all.size();
+        double closestOld = 1.0e9;
+        juce::String closestOldPair;
+        for (int i = 0; i < count; ++i)
         {
-            closestOld = distance;
-            closestOldPair = names[(size_t) i] + " and " + names[(size_t) nearest];
+            const bool isNew = old.count (all[(size_t) i]) == 0 || all[(size_t) i] == asNew;
+            int nearest = -1;
+            double distance = 1.0e9;
+            for (int j = 0; j < count; ++j)
+                if (j != i)
+                    if (const double d = spectrumDistance (spectra[(size_t) i], spectra[(size_t) j]); d < distance) { distance = d; nearest = j; }
+            if (nearest < 0) continue;
+            if (! isNew && old.count (all[(size_t) nearest]) > 0 && distance < closestOld)
+            {
+                closestOld = distance;
+                closestOldPair = all[(size_t) i] + " and " + all[(size_t) nearest];
+            }
+            if (! isNew && ! args.contains ("--all"))
+                continue;
+            const bool fails = isNew && distance < kNoveltyDb;
+            problems += fails ? 1 : 0;
+            std::cout << (fails ? "FAIL " : (isNew ? "ok   " : "     ")) << kind << " " << all[(size_t) i] << (isNew ? " (new)" : "") << ": nearest "
+                      << all[(size_t) nearest] << ", " << juce::String (distance, 2) << " dB apart"
+                      << (fails ? " (under " + juce::String (kNoveltyDb, 1) + " dB)" : juce::String()) << std::endl;
+            if (isNew && args.contains ("--bands"))              // where the two differ, to steer the new one
+                for (int b = 0; b < Heard24::kBands; ++b)
+                    std::cout << "       " << juce::String (juce::roundToInt (40.0 * std::pow (400.0, (double) b / Heard24::kBands))).paddedLeft (' ', 6) << " Hz  "
+                              << juce::String (spectra[(size_t) i].band[b], 1).paddedLeft (' ', 6) << juce::String (spectra[(size_t) nearest].band[b], 1).paddedLeft (' ', 7) << " dB" << std::endl;
         }
-        if (! isNew && ! args.contains ("--all"))
-            continue;
-        const bool fails = isNew && distance < kNoveltyDb;
-        problems += fails ? 1 : 0;
-        std::cout << (fails ? "FAIL " : (isNew ? "ok   " : "     ")) << names[(size_t) i] << (isNew ? " (new)" : "") << ": nearest "
-                  << names[(size_t) nearest] << ", " << juce::String (distance, 2) << " dB apart"
-                  << (fails ? " (under " + juce::String (kNoveltyDb, 1) + " dB)" : juce::String()) << std::endl;
-        if (isNew && args.contains ("--bands"))              // where the two differ, to steer the new one
-            for (int b = 0; b < Heard24::kBands; ++b)
-                std::cout << "       " << juce::String (juce::roundToInt (40.0 * std::pow (400.0, (double) b / Heard24::kBands))).paddedLeft (' ', 6) << " Hz  "
-                          << juce::String (heard[(size_t) i].band[b], 1).paddedLeft (' ', 6) << juce::String (heard[(size_t) nearest].band[b], 1).paddedLeft (' ', 7) << " dB" << std::endl;
-    }
-    std::cout << n << " factory samples, " << n - (int) old.size() << " made after the plan; the closest two from before it are "
-              << closestOldPair << ", " << juce::String (closestOld, 2) << " dB apart. A new one keeps " << kNoveltyDb << " dB from every other." << std::endl;
+        std::cout << count << " factory " << kind << "s, " << count - (int) old.size() << " made after the plan; the closest two from before it are "
+                  << closestOldPair << ", " << juce::String (closestOld, 2) << " dB apart. A new one keeps " << kNoveltyDb << " dB from every other." << std::endl;
+    };
+    compare ("sample", names, heard, oldSamples);
+    compare ("table", tableNames, tableHeard, oldTables);
     return problems == 0 ? 0 : 1;
 }
 

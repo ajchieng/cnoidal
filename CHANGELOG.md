@@ -179,6 +179,268 @@ both quick comping chords and the lo-fi chords. ASK's shortlist now has Pale Bel
 pluggnb bell, Breathy Line first for a breathy pluggnb lead, Candle Pad second for a lush R&B pad
 and Porcelain Chords third for bell-like FM chords.
 
+500 more factory sounds in twenty packs, 1052 in all: the rest of `docs/presets-500-plan.md`,
+every sound held to the same solid, polished and novelty checks, every pack listened to before it
+went in, and no name with a genre word in it. Ten new wavetables (122 in all) and nine new
+samples (65 in all) are made in code for them, and `material` now holds tables apart as it holds
+samples. No sound from before changes.
+
+**Slowed Down** is for chopped and screwed, cloud rap, vaporwave, witch house, slowed + reverb
+edits, lo-fi house and bedroom pop. Where the bank's lo-fi sounds wear a sound out, these drag,
+slur and smear it, with parts of the engine no shipped sound used: the Pitch effect (a copy an
+octave down under a pad and a bass, a twelfth under a bell, a fifth over a pad, a loop that steps
+down or climbs), the Tape effect's wow, the Spectral effect's blur, tilt and gliding shift, the
+Rotary, the Grains, Stutter, Vowel and Shifter effects, and granular scan run slow, frozen or
+backwards: 5 pads, 3 chords, 3 leads, 3 basses, 3 voices, 3 textures, 2 sequences, 2 effects and
+a bell. Rewound Pad and Wobbling Steps play the Tape Loop sample.
+
+**Blown Out** is the harsh camp of rap and club music: drift and Memphis-revival phonk, Brazilian
+funk, rage's distorted side, jerk and digicore. It has 5 leads (a clipped squeal that whips up
+into each note, a folded and crushed saw stack whose tails sag a semitone, a formant square that
+flicks into each note, a pulse that splinters into grains and stutters, a siren that whoops three
+semitones every eighth note), 4 basses (a rectified sub that rattles, a quarter-second folded
+knock, a downsampled ladder high-pass over a clean sub, a legato slide bass through tape and
+Multiband), 4 metal tones for melodies, 4 drums on the factory samples (a kick clipped toward a
+square, a six-bit clap, a glass knock, a downsampled hat that rolls on M1), 2 blown-out chords, 3
+effects (a one-bar dive into silence, a blast fired three times, an engine revved with the mod
+wheel), a pitched-up shout and 2 patterns on the held key. It leans on the drives the bank had
+barely used (Rectify, Sine Fold, Wavefold, Multiband, Transient and the Shifter) and keeps a
+clean sine or triangle under every driven layer so the low end stays whole. Needle Squeal and
+Smoke Bass switch MPE on.
+
+**Knock & Shuffle** carries the synth roles of amapiano, gqom, afro house, kwaito, kuduro,
+singeli, Afrobeats and alte: four FM knock basses at ratios and envelopes of their own (a 6:1
+ping over a sub, a soft triangle knock, a 1:1 knock in Legato that slurs between knocks, a
+growling knock struck from an octave below), a slow round bass through the ladder LP12, a sub the
+step sequencer gates in 3+3+2, the knock voiced high as a pluck, a comb tick, a scooped pluck and
+a frantic stab downsampled only on top, tuned toms with long and velocity-deep pitch drops, the
+Shaker sample in sprayed grains, a clap in a short room with pre-delay, three pads that speak at
+once (a Phaser filter, a pitch shimmer, a Notch filter), a formant cry with a vibrato an envelope
+brings in, an MPE lead whose slide morphs its filter, a square with triplet vibrato, three
+one-key patterns of rhythm, roots, octaves and fifths, soft FM chords auto-panned in eighths, and
+a rolling build.
+
+**Club Rap & Footwork** is for Jersey, Baltimore and Philly club, footwork, ghettotech, Miami
+bass, bounce, crunk and hyphy: a kick-bass for one key, a long sinking boom, a sub that flicks up
+on hard hits, a formant slap and a stuttering sub; a rubbery squeak, a short stacked kick,
+layered claps and snaps, a skittering tom, a choked hat and a rim tuned by a comb; a kick
+pattern, triplet hats, a chopped-voice rhythm and a clap roll on the wheel; a scratch, a whistle
+trill and a spin-back; three leads (a comb squeal, a bleat, a chirp); a shouted "hey" and a
+chant; and a dark chord stab that falls as it is let go. Every kick and bass carries a sub and
+drive, and the drums are layered and clipped to hit full. Its new material: the **Rubber**
+wavetable (Digital), a firm fundamental under a second partial that bends from 1:2 to 1:2.4
+across the table with fainter stretched partials above, and the **Rubber Squeak** sample (Drums,
+on E5), half a second of a stick-slip model: a block of rubber dragged while the pressure on it
+swells and eases, so it squeals, bends down three semitones and back.
+
+**Rave Science** has 5 leads, 5 basses, 4 drums, 4 effects, 3 patterns, 2 chords and 2 pads for
+breakbeat hardcore, jungle and darkcore, happy hardcore, hard dance and psytrance, on parts of
+the engine the bank had barely used: PWM warp, Hyper, the Pitch effect, the Flanger, the Phaser,
+Stutter and drive in stages. A pulse-width stack that dives an octave into each note, a grinder
+whose pulse width and filter sweep on one macro, a reese through the Pitch effect's short grains,
+a sub that dives as it is let go, a rolling triplet bass, a hard kick's tail as a bass, kicks
+driven in stages on the Kick and Kick Punch samples, a riser, a buffer mash and a fall, patterns
+gated in a break, at 1/16 and at 1/32, a dark stab an octave down and a bright one an octave up.
+Every tonal sound has a body layer under it and a mono low end, and its length and space come in
+on M3 and M4.
+
+**Grime & Garage** is for grime and eskibeat, sino-grime, UK garage and 2-step, speed garage,
+bassline, UK funky, wave, future garage and deep 140: seven basses (a square and a sine that drop
+an octave into each note, a sub that dives into the note, a saw that says a new vowel on every
+note, a gargling formant bass, a sub that swings ghost notes, a sub that leans once a bar, a soft
+triangle reese), four plucks, three leads (one opens its filter with the pitch bend, note by note
+with MPE), three drums on the Bowed Metal, Snare and Closed Hat samples, two stab chords, two
+vocal chops, two pads and two gated chord patterns. Each small signature sound of the scene, a
+bare square, a stab, a tick, sits on a body an octave down with Tube or Tape saturation. Basses
+stop within 0.8 s of the key and use no reverb.
+
+**Concrete & Steel** is the hard, cold and metallic end: industrial and its rhythmic,
+hard-techno, noise, cold and dark offshoots, post-punk and minimal synth, and the rap that
+borrows from them. Four basses (a saw that rolls in sixteenths with an accent every fourth step,
+a distorted sub whose dark reverb is cut the moment the note ends, a pulse with a deep chorus
+above 200 Hz, a ring-modulated grinder), five drums with weight under the metal (an anvil ringing
+through the Resonator, a girder into a low Comb -, a kick feeding a driven reverb rumble, a
+granular pile of falling metal, a piston's hiss falling through a Notch), four beds (a noise wall
+through Rectify and Multiband, a factory of shifted metal over the mains, a cooling tower's
+beating sines, a wire's feedback squeal), four cold leads (chorused pulse, a square through
+Ladder HP24, a flanged saw, a lead shifted 13 Hz), three dark pads, three loops of metal and toms
+that play rhythm and octaves but no tune, an electrical surge and a bunker door. The Shifter and
+the Resonator appear in the bank for the first time. A new sample, **Mains Hum** (Atmospheres, on
+G1), is made for it: four seconds of a transformer's hum at 49 Hz and twice it, under a
+rectifier's buzz whose level and brightness come and go with the load. The line wanders a few
+cents and an arc crackles now and then. It loops with no seam, and Factory Floor and Power Surge
+play it.
+
+**Dub Chambers** is for dub, dub techno and minimal: echoes and rooms played as instruments, and
+whole chords from one key. Six mono chords each play a minor seventh, a minor ninth, a sus chord
+or a just seventh from a single key, so a run of keys is a run of chords; with them come four
+basses (a sub pushed by the Transient effect, a woody bass whose filter follows the key all the
+way, a sub with one echo above 300 Hz, a square in a slow phaser), four effects (a runaway echo
+throw, a spring crash, an echo whose time dives and one whose repeats climb through the Shifter),
+three pads, three beds (tape hiss, random drips, a breathing comb), three sequences and two
+plucks. Every sound starts dry or with one short echo and stops within its category's limits: the
+long throws are on M3 and the rooms on M4. A new wavetable, **Just Stack** (Spectral), plays a
+just chord from one key: the played note and its octave under harmonics 4 to 7 (the root, 5:4,
+3:2 and 7:4), with 9:8 and 11:8 coming in along the table.
+
+**Wall of Fuzz** has the synth roles of shoegaze, dream pop, post-rock, slowcore, doom and noise
+pop, and of the hip-hop and R&B that borrow their walls. The wall comes from density, not from a
+tail: drive, Hyper, the Tremolo, the Pitch effect and the Resonator, with every sound quick to
+speak and quick to stop and the reverb at zero until M4 brings it in. Eight pads, four leads,
+three chords, three basses, three textures, two effects and two sequences. They use a new
+wavetable, **Fuzz Stack** (Analog): a saw leaning into a square, with a saw an octave up stacked
+on it, hard-clipped harder along the table, with a clean root and octave added after the clipper
+and the top falling away as through a speaker, so each voice is fuzzed on its own and a chord
+keeps its notes.
+
+**Tape Workshop** is the old electronic studios, built on full bodies with Tape or Tube warmth
+rather than bare test tones. Four leads (a lab sine with AM on the wheel, a ring-modulated vowel
+voice, a lead that Env 4 sweeps up an octave over three seconds, three sines a quarter-tone
+apart), five sequences (driving eighths whose filter rises over 32 steps of the second sequencer,
+root-fifth-octave runs, a 12-step rhythm against a 13-step one, the Tape Loop material as a
+spliced loop, random steps like early computer music), four textures (Grains scattering what is
+played, a varispeed tape loop, a hum whose partials drift one by one, a chord smeared and shifted
+by Spectral), four effects (a passing beacon, a tape snapping off its reel, a ring-modulated
+swoop, shortwave tuning with the Shifter), two bells (an FM bell the Shifter makes inharmonic, an
+additive chime on Env 3 and Env 4), three pads (one orbiting on the Stereo effect's PAN, a Ladder
+LP12 sweep, a wire recording) and three basses (driving eighths, a bass and lab lead split by the
+Key source, a bass with a spring boing). FREEZE is a switch no route can move, so where the plan
+asked for it on the wheel, the wheel holds the sound by turning the Grains feedback or the
+Spectral blur up instead.
+
+**Microsound** is sounds made of very small things, for the clicks and cuts end of electronic
+music and for beats that want a digital edge: four beds (five millisecond grains of a struck
+glass, a quiet bed of soft clicks and air, data errors, a warm bed that drops out), five hits (a
+sine thump and click, a snare cut to 40 ms and downsampled, a hat of static, a pop in steps, a
+crumb of fire crackle), four plucks (15 ms grains, an FM ping that stutters, a water drop in
+steps, a bitwise pluck), four patterns (a seven-step line against a sixteen-step one, a random
+matrix, ratchets that roll and stutter, bursts of data noise), three effects (a freeze that
+crumbles, a modem line corrupting, falling stepped blips), two pads (8 ms grains at nearly 200 a
+second, a pad through an unsteady lo-fi clock), two leads (one that stutters into each note, one
+on a random place in the Fractal table) and a bass whose bits fall as you play harder. Every
+click sits on a body (a low thump, a sine an octave down, a warm triangle, tape or a tube), and
+no sequence carries a tune. Two pieces of new material come with it: the **Periodic Noise**
+wavetable (Digital; one cycle of seeded noise over its root and octave, frames from a pitched
+buzz to a hiss) and the **Modem** sample (Machines, on C4; a dial tone, key tones, an answer
+tone, a handshake and data hiss, through a telephone line's band).
+
+**Console Era** is the sound chips and early samplers of old game consoles and home computers,
+each finished like a modern record rather than played as the raw chip. Five leads (four-operator
+FM with feedback and a late vibrato, a square that slides up into each note, a 4-bit wave-channel
+lead, a synced and ring-modulated pulse, and a lead answered by a detuned copy an eighth later),
+four basses whose chip layer sits over a clean mono sine (a root-and-octave trill in
+sixty-fourths, a stepped triangle, pitched noise, a bass at 8 kHz and 8 bits), four arps that are
+rhythm over the held notes (a chord arpeggiated in sixty-fourths until it buzzes, a triad trill,
+FM pings in sixteenth triplets, a pulse arp through the Phaser), four drums from the noise
+channel and the sampler (a crack, a thump, a digital tick, the Clap sample at 6 kHz and 8 bits),
+three plucks, two bells and three game gestures (a jump, a pickup, a hit). Four Op Lead plays MPE
+(bend each note, slide to open it, press for more bite). A new wavetable, **Soft 4-bit** (Chip):
+a sine that becomes a triangle and then a rounded pulse, reduced to a 4-bit wave channel's 16
+levels on every frame but the first, over a smooth fundamental and second harmonic, with a soft
+top.
+
+**Mirrorball** is for disco, Italo and hi-NRG, boogie and electro-funk, filter house and
+nu-disco, city pop and future funk: an octave bass in rolling sixteenths, a square bass whose
+filter pops only on hard notes, an envelope-wah bass on the Vowel effect following its own level,
+a bubbling sine-square bass; a chord loop pumping through the Filter effect, sixteenth steps
+through a slow flanger, a space pulse of octaves and a fifth, and a gated chord with ghost notes;
+a flanged stab, glassy FM city-pop chords and chords chopped by Stutter as if from a record;
+vocoder-band, spinning-speaker (the Rotary), phased and long-gliding leads; a glittering, a plush
+and a silky FM pad; arps with flanger and ping-pong, with every step gliding (the arpeggiator
+driving a legato voice) and in thirty-second FM glints; a muted scratch and an FM glint pluck;
+and two risers. Every sound has a body layer an octave down, Tape and a mono low end, and no more
+than a short room until M4; the loops and arps play rhythm on the chord or note you hold, never a
+chord change or a tune. The plan's Velour Pad is called Plush Pad, since Soft Focus has a Velour
+Pad.
+
+**Latin Pulse** has the synth roles of reggaeton and dembow, Latin trap, digital dancehall,
+moombahton, cumbia digital, guaracha and soca, which nothing in the bank was made for. Five
+basses (a hollow one-key riddim bass, a kick-bass on the Kick sample that drops into each note, a
+bass that dives and one that scoops up two semitones, a sub that dips under aftertouch), four
+plucks (a flick with one dotted-eighth echo, a comb that squeals, a formant, a ringing FM drop),
+four leads (detuned squares, a 1/32 Tremolo flutter, a soft square, a formant on the mod wheel),
+three drums on the Rim, Clap and Tom High samples and a noise scraper, three S1 patterns (3+3+2,
+the 3-2 clave, swung ticks), a riser through a Tremolo that speeds up, a whoosh cut off by the
+Stutter, an auto-panning pad, a dark pad with the Grains effect behind it, and soft comping
+chords with an echo on the swung eighth. Every sound has a body layer under its character and
+stops within its category's limit; the basses keep a mono sub and no reverb. The sub that dips
+under aftertouch is an MPE sound.
+
+**Drone & Ornament** plays the synth roles of desi hip-hop and Bollywood, Arabic pop and
+mahraganat, rai electro, Turkish arabesk, Persian pop and Ethio-groove, each named for what it
+does: 7 leads that bend, scoop into a note, shake under aftertouch, pinch through a formant or
+wail with a fast vibrato; 4 drones that hold full and stop within 2.5 s of the key; 4 plucks,
+among them one that rings tuned resonances; 3 pads; 2 basses; 2 pulses of one held note in 7/8
+and 9/8 from S1; and a low and a high drum stroke on the Tom Low and Rim samples. The mod wheel
+lowers the quarter-tone sounds 50 cents, and six sounds carry a tuning, Rast on C (E and B a
+quarter-tone flat). A new wavetable, **Jawari Buzz** (Spectral), the buzz of a wide bridge: a
+full root under a band of upper partials that blooms across the table.
+
+**Between the Keys** plays between the twelve notes: one key sounds a pure chord (a 4:5:6:7
+harmonic seventh, 4:5:6 major, 10:12:15 minor, an 11:9 neutral third, a 3:2 dyad), its undertones
+or a septimal drone, tuned in cents so nothing beats; a pad drifts up a comma and back over
+thirty seconds; two sines beat across the stereo field at a rate set by the mod wheel; noise
+sounds a pure chord through a comb and the Resonator; bells and chimes are built from high
+harmonics and scattered partials; leads are harmonised in pure fifths and fourths or leap through
+their own harmonics; an arp climbs the harmonic series and another steps the Spectral shift
+through pure intervals. Five carry their own tuning: Bohlen-Pierce, 19 equal steps, seven equal
+steps and the overtone scale on the white keys, and a five-step scale from septimal ratios on C,
+D, E, G and A. Each is tagged `microtonal` where it plays off the twelve steps.
+
+**Resonant Bodies** is objects and materials struck, plucked, rubbed and blown. Six plucks (a
+glass rod on a high-Q comb, a spring that boings into the note, a fence wire whose two combs beat
+and choke on release, a hollow tube on a key-tracked Comb −, a ceramic tab, a ruler twanged over
+a desk), four drums (a clay pot, a cardboard box, a stretched skin, a metal bin into the
+Resonator), three bells (a steel plate, a water glass, a brake drum), four textures (rain on a
+tin roof, a creaking door, wind on a wire, a simmering pot), three pads (a room ringing the chord
+back, a rubbed metal rim, pulsing plate resonances), two leads (a blown bottle, and a whirled
+tube whose pitch the mod wheel, or an MPE slide, jumps up its harmonics), two effects (a snapping
+cable, a dropped tray spinning to rest) and a bass with a water tank's short ring. They play the
+engine's resonant parts, which the bank had hardly used: the Resonator, Comb + and Comb −, Peak
+and Morph. Each object has a body under its ring (a low mode, a thump or a fuller strike), so
+none is a tinny ping. Two new pieces of material are made for it: the **Plate Modes** wavetable
+(Spectral), a square plate's modes over a soft body, its frames moving the strike from the centre
+to near a corner; and the **Spring Tank** sample (Cinematic, one-shot, on C4), a spring tank
+struck once, whose drips fall from about 3 kHz to the bass and grow longer with every pass along
+the springs.
+
+**Body & Voice** is voices and the body as instruments. Ten voices (a random vowel each note, a
+chant whose syllables the step sequencer steps, a growl, a scream, a close whisper, a nasal hum,
+a throat's rasp over an undertone, a voice that flips into a head tone as it climbs past middle
+C, chords that talk, a breathed "hah"), five hits of the mouth and body (a lip boom with a real
+sub under it, a "pf", a "ts", a tongue click, a thigh slap), three leads (a croon whose vibrato
+grows under aftertouch, a falsetto that cracks, a mouth twang), three pads (a room of hums, a
+slow tide through every vowel, pitched whispers), two textures (scattered gasps, mouth clicks)
+and two effects (a rising scream, a sigh). They are the first factory sounds to use the Vowel
+effect, with a random vowel each note, S1 stepping it and its own slow motion. Four new pieces of
+material are made in code for them: the **Undertones** table (the undertone series of a root,
+filling in from the top down), the **Tube Air** table (a closed tube's odd harmonics with breath
+in the upper partials), the **Body Hits** sample (a chest thump, a thigh slap and a snap, picked
+by the start) and the **Breath Chant** sample (one voice singing "oo" and "ah" on a breath, made
+to loop).
+
+**Gloss Pop** is the bright, maximal sheen of hyperpop and bubblegum bass, glitchcore's stutters
+and the pitched-up voices of nightcore and anime pop, with weight under the shine. Every sound
+has a body layer under what sparkles and a soft top that keeps 3–8 kHz from fizzing. Five drums
+(Latex Snap, Bubble Pop, Tuned Clap, Metal Splash, Rubber Thud), five plucks, five leads (among
+them Glitch Lead, whose notes each draw their own chance of stuttering), three basses, two chords
+(Glossy Chords through the Multiband effect, Sheen Chords with the Shifter), two voices and three
+effects. A new wavetable, **Gloss Saw** (Analog, 48 frames): a saw whose top is softened and
+lifted in octave-wide bands, bright without fizz, with its root and octave whole. Gloss Pop's
+leads and chords use it.
+
+**Creatures & Machines** has animals and machines you can play: a songbird whose chirp is new
+every note, a bullfrog's croak, bat clicks, a hoot and a gull's cry; a dawn chorus, tree frogs, a
+cicada's swell, an insect swarm and a purr as held beds; a whale and a wolf as gliding formant
+leads; an engine whose key is the gear and whose mod wheel is the throttle; a servo, a turbine
+spooling up, mains hum, a television's whine and a server room; Geiger clicks, dial tones and a
+dot-matrix printer as patterns with no tune; and interface sounds (a soft notification, an error
+buzz, a confirm click). Each has a layer for body under its character, so it sits in a track
+rather than only as a novelty. Three new samples, made in code, carry them: **Bird Chirps**
+(fourteen FM bird calls with contours of their own, one every half second), **Frog and Insect**
+(five croaks, pulsed formants, then three kinds of stridulation) and **Engine** (a four-cylinder
+engine on C2, firing through a resonant exhaust, made to loop).
+
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,
@@ -319,10 +581,12 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
 - A new sample, **Tape Loop** (Pads, on C3; 56 samples in all), the first of the plan's new
   material: a held note on just under two seconds of worn tape. It wows and flutters by about
   12 cents, saturates, loses its top to the head and sits on hiss 24 dB down, and once a loop the
-  splice dips the level and ticks. It loops with no seam. No sound uses it yet.
+  splice dips the level and ticks. It loops with no seam. Slowed Down's Rewound Pad and Wobbling
+  Steps play it.
 - `material` holds every factory sample made after the plan 4 dB apart from every other sample,
-  by the bands `similar` hears sounds by. The samples from before it are listed in
-  `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).
+  and every table made after it 4 dB apart from every other table (heard as its frames' harmonics
+  at C3), by the bands `similar` hears sounds by. The samples and tables from before it are
+  listed in `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).
 - Checked by the tests `presets-quality` (each check catches a sound built to miss it and passes
   one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
   `docs/design-preset-tuning.md` and `docs/design-new-material.md`.

@@ -1251,6 +1251,263 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ================= made for the 500-sound plan (docs/design-new-material.md) =================
+    // new ones go on the end, so no table moves in the list
+
+    { "Rubber", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a stretched, bending wave, for squeaks and bounces: a firm fundamental under a loud second
+        // partial whose ratio slides from 1:2 to 1:2.4 along the table, as rubber pulled tighter,
+        // with fainter partials above it stretched the same way (the k-th at k to the power 1 + s,
+        // s growing so the second lands on 2.4), the fourth a little louder. One cycle cannot hold
+        // a partial between harmonics, so each bent partial is a sine at its ratio under a window
+        // that closes at the cycle's ends: the wave never jumps, and each partial spreads over the
+        // harmonics around it, its peak moving up as the rubber stretches. A soft, lopsided curve
+        // thickens the whole with a little grain
+        const double s = std::log2 (1.0 + 0.2 * t);
+        sp.fromFunction ([s] (double p)
+        {
+            const double w = std::pow (std::sin (kPi * p), 2.0);
+            double v = std::sin (kTwoPi * p);
+            for (int k = 2; k <= 24; ++k)
+            {
+                const double amp = k == 2 ? 2.5 : (k == 4 ? 1.0 : 0.15 / std::sqrt ((double) k));
+                v += amp * w * std::sin (kTwoPi * std::pow ((double) k, 1.0 + s) * p + 0.7 * k);
+            }
+            return std::tanh (0.5 * v + 0.2) - std::tanh (0.2);
+        });
+    } },
+
+    { "Just Stack", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a just chord on one key: the played note and its octave as a firm root underneath, then two
+        // octaves up the chord in whole-number ratios (harmonics 4, 5, 6 and 7: the root, 5:4, 3:2 and
+        // 7:4), each a soft tone with partials of its own. Along the table 9:8 comes in and then 11:8,
+        // an octave higher (harmonics 9 and 11), and the chord's partials brighten a little. Every
+        // harmonic has a phase of its own, so the tones that share a partial add up rather than cancel
+        // and the cycle stays round
+        std::array<double, 97> amp {};
+        amp[1] = 1.0;
+        amp[2] = 0.55;                                                    // (no third harmonic: the fifth is the chord's)
+        const double tilt = 2.2 - 0.7 * t;                                // each tone's partials fall as 1 / k^tilt
+        const auto tone = [&amp, tilt] (int n, double a)
+        {
+            for (int k = 1; n * k < (int) amp.size(); ++k)
+                amp[(size_t) (n * k)] += a * std::pow ((double) k, -tilt);
+        };
+        tone (4, 0.50);
+        tone (5, 0.42);
+        tone (6, 0.40);
+        tone (7, 0.36);
+        tone (9, 0.36 * smooth01 ((t - 0.1) / 0.45));
+        tone (11, 0.28 * smooth01 ((t - 0.5) / 0.45));
+        for (int h = 1; h < (int) amp.size(); ++h)
+            if (amp[(size_t) h] > 0.0)
+                sp.polar (h, amp[(size_t) h], kPi * (double) (h * h) / 12.0);
+    } },
+
+    { "Fuzz Stack", "Analog", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // A saw leaning into a square, with a saw an octave up stacked on it, driven into a hard
+        // clipper that grips ten times harder along the table: from a warm, lightly clipped edge to a
+        // dense, flat-topped wall. A clean sine at the root and its octave, added after the clipper,
+        // keep the low end round at any drive; the clipped partials are lifted towards the middle
+        // and fall away steeply above the 26th, as through a speaker, so the fuzz is thick, not fizzy.
+        const double lean = smooth01 (1.4 * t), drive = 1.3 * std::pow (10.0, t);
+        sp.fromFunction ([lean, drive] (double p)
+        {
+            const double saw = 2.0 * frac (p + 0.5) - 1.0, square = frac (p) < 0.5 ? 1.0 : -1.0, octave = 2.0 * frac (2.0 * p + 0.5) - 1.0;
+            const double x = drive * ((1.0 - lean) * saw + 0.8 * lean * square + 0.5 * octave);
+            return std::clamp (x, -1.0, 1.0) + 0.6 * std::sin (kTwoPi * p) + 0.6 * std::sin (2.0 * kTwoPi * p);
+        });
+        sp.shape ([] (int h) { return (h < 3 ? 1.0 : std::pow (h / 3.0, 0.7)) / std::sqrt (1.0 + std::pow (h / 26.0, 12.0)); });
+    }, true },
+
+    { "Periodic Noise", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // One cycle of seeded noise, played over and over: a buzz with the grain of noise in it, as
+        // a sound chip's short noise loop makes it. The noise is low-passed, its corner rising from
+        // the 5th harmonic to the 300th along the table, and it grows from under the root to well
+        // over it, so the frames run from a pitched buzz to a hiss. The root and its octave stay
+        // under every frame (the hiss end keeps them about 10 dB under the noise), so a sound built
+        // on any frame still has a note and a body. The noise is the same in every frame, only
+        // filtered and louder, so a sweep along the table never cancels itself.
+        static const auto noise = []
+        {
+            std::vector<double> v (2 * (size_t) (H + 1), 0.0);          // magnitudes, then phases
+            Rng rng (0x9E71C0u);
+            for (int h = 1; h <= H; ++h)
+            {
+                // a complex Gaussian's magnitude (Rayleigh): what one cycle of white noise holds
+                const double u = std::max (1.0e-9, (double) rng.uni());
+                v[(size_t) h] = std::sqrt (-2.0 * std::log (u));
+                v[(size_t) (H + 1 + h)] = rng.uni() * kTwoPi;
+            }
+            return v;
+        }();
+        const double corner = 5.0 * std::pow (60.0, t);
+        const double share = 0.4 + 2.8 * t * t;
+        const double scale = share / std::sqrt (1.2 * corner);        // the noise's power, whatever its width
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.5);
+        for (int h = 2; h <= H; ++h)
+        {
+            const double x = h / corner;
+            sp.polar (h, scale * noise[(size_t) h] / std::sqrt (1.0 + x * x * x * x), noise[(size_t) (H + 1 + h)]);
+        }
+    } },
+
+    { "Soft 4-bit", "Chip", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // A sine that turns into a triangle and then a rounded pulse (a sine driven into soft
+        // clipping, leaning narrower at the end) along the table, reduced to the 16 levels of a 4-bit
+        // wave channel on the upper frames only: the first frame stays smooth, and the steps come in
+        // over the first third. Every shape here has slopes, so the steps are heard on all of them.
+        // Under the steps a smooth fundamental and second harmonic keep the body, and the top rolls
+        // off gently, so the stepping reads as grain over a full tone, not a bare, buzzing chip wave.
+        const double toTri = smooth01 (t / 0.4), toPulse = smooth01 ((t - 0.4) / 0.45);
+        const double lean = 0.3 * smooth01 ((t - 0.7) / 0.3);                  // the pulse narrows a little at the end
+        const double steps = smooth01 ((t - 0.02) / 0.33);                     // none on the first frame, all by a third
+        sp.fromFunction ([=] (double p)
+        {
+            const double sine = std::sin (kTwoPi * p);
+            const double q = frac (p + 0.25);
+            const double tri = q < 0.5 ? 4.0 * q - 1.0 : 3.0 - 4.0 * q;         // in phase with the sine
+            const double pulse = std::tanh (2.0 * (sine + lean)) / std::tanh (2.0 * (1.0 + lean));
+            const double shape = mix (mix (sine, tri, toTri), pulse, toPulse);
+            const double four = std::round ((0.5 + 0.5 * std::clamp (shape, -1.0, 1.0)) * 15.0) / 7.5 - 1.0;
+            const double body = sine + 0.42 * std::sin (2.0 * kTwoPi * p + 0.6);
+            return 0.74 * mix (shape, four, steps) + 0.34 * body;
+        });
+        sp.shape ([] (int h) { return 1.0 / std::sqrt (1.0 + std::pow (h / 48.0, 4.0)); });
+    } },
+
+    { "Jawari Buzz", "Spectral", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // A held note on a wide, curved bridge that the vibrating wire grazes once a cycle (a
+        // jawari): the grazing knocks the upper partials up into a bright, buzzing band. Along the
+        // table the band blooms, from a nearly plain, warm tone to a full buzz whose centre climbs
+        // from the 8th harmonic to about the 20th, with notches from the point of contact moving
+        // through it. A stiff wire's partials run a little sharp of the harmonics, more the higher
+        // they go (B n^2); one cycle cannot hold them there, so each one is shared between the two
+        // harmonics it falls between, which leaves the band uneven, and their phases run as a
+        // stiff wire's do, so the slap spreads into a short chirp instead of a click. The root and
+        // its octave stay full under all of it, the 3rd to 6th harmonics stay low so that the buzz
+        // stands apart from the body, and the top falls away above the 26th harmonic, so the buzz
+        // sits at 1-3 kHz on a middle note and does not fizz.
+        static const auto jitter = []
+        {
+            std::array<double, 97> v {};
+            Rng rng (0x7A4A11u);
+            for (auto& x : v) x = 0.72 + 0.56 * rng.uni();
+            return v;
+        }();
+        const double bloom = 0.12 + 0.88 * smooth01 (1.15 * t);
+        const double centre = 8.0 * std::pow (2.0, 1.3 * t);
+        const double contact = 1.0 / (7.3 + 3.1 * t);
+        const double stiffness = 0.00025 + 0.0005 * t;
+        sp.sine (1, 1.0);
+        sp.sine (2, -0.8);
+        sp.sine (3, 0.1);
+        for (int n = 3; n <= 96; ++n)
+        {
+            const double band = gauss (std::log2 (n / centre) / 0.6);
+            const double notch = 0.3 + 0.7 * std::abs (std::sin (kPi * n * contact));
+            const double amp = std::pow ((double) n, -0.85) * (0.04 + 6.0 * bloom * band) * notch * jitter[(size_t) n]
+                             * std::abs (lowpass2 (n / 26.0, 0.7));
+            const double f = n * std::sqrt (1.0 + stiffness * n * n);
+            const int low = (int) std::floor (f);
+            const double share = f - low, phase = 0.9 * n + 0.018 * n * n;
+            sp.polar (low, amp * (1.0 - share), phase);
+            sp.polar (low + 1, amp * share, phase);
+        }
+    } },
+
+    // A struck square plate over a soft body. A square plate held at its edges rings in modes (m, n)
+    // at frequencies in the ratio m^2 + n^2, so with the cycle's own fundamental an octave under the
+    // plate's lowest mode, (1, 1), every mode lands on a whole harmonic: 2, 5, 8, 10, 13, 17, 18,
+    // 20, 25 ... an inharmonic ring that needs no detuning, under which harmonic 1 stays a plain
+    // body. Along the table the strike moves from the plate's centre, which rings only the modes odd
+    // both ways (round and hollow), out towards a corner, which rings them all, and the plate grows
+    // brighter. Modes (m, n) and (n, m) ring at one frequency and are added; every mode has a phase
+    // of its own, so the cycle has no single spike in it. The lowest mode never falls under about
+    // two thirds of the body, wherever the plate is struck: the table keeps its first two harmonics.
+    { "Plate Modes", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        sp.sine (1, 0.85);
+        const double x = mix (0.5, 0.13, t), y = mix (0.5, 0.31, t);           // where the plate is struck
+        const double fall = mix (1.35, 0.75, t);                                  // how fast the modes fall with frequency
+        for (int m = 1; m <= 14; ++m)
+            for (int n = m; n <= 14; ++n)
+            {
+                const int h = m * m + n * n;
+                if (h > 160) continue;
+                double a = std::sin (kPi * m * x) * std::sin (kPi * n * y);
+                if (n != m) a += std::sin (kPi * n * x) * std::sin (kPi * m * y);
+                a = std::abs (a) * std::pow (0.5 * h, -fall) * std::exp (-h / 120.0);
+                if (h == 2) a = std::max (a, 0.55);
+                sp.polar (h, a, 0.9 + 2.39996 * (m * 17 + n));
+            }
+    } },
+
+    { "Undertones", "Vocal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // the undertone series of a root: the root divided by 2, 3, 4, 6 and 8. One cycle cannot
+        // hold a tone below its own pitch, so the cycle is 24 of the root's periods long: the root is
+        // the 24th harmonic and its undertones fall on whole harmonics (1/2 on the 12th, 1/3 on the
+        // 8th, 1/4 on the 6th, 1/6 on the 4th, 1/8 on the 3rd). The deepest two, 1/24 and 1/12, are
+        // the key and its octave: a firm body, always there. The root sits on top, always there and
+        // faint, a glint four and a half octaves up; along the table its undertones come in one by
+        // one, 1/2 first and 1/8 last, so the stack fills from the top down. Every member is a pure
+        // tone and the harmonics between them stay empty: dark and hollow
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.5);
+        sp.sine (24, 0.11);
+        static const int member[5] = { 12, 8, 6, 4, 3 };                 // 1/2, 1/3, 1/4, 1/6, 1/8 of the root
+        for (int k = 0; k < 5; ++k)
+        {
+            const double in = smooth01 (t * 5.0 - k * 0.9);
+            sp.sine (member[k], alt (member[k]) * in * std::pow ((double) member[k], -0.75));
+        }
+    } },
+
+    { "Tube Air", "Instrument", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int frame)
+    {
+        // a tube closed at one end: odd harmonics over a firm root, the 2nd kept for body, and breath
+        // in the upper partials. The breath is a bed of every harmonic from about the 9th up, each at
+        // a level and phase drawn afresh for every frame, peaking where a blown tube hisses, so that
+        // a moving position makes it shift like air. Along the table the tube is blown harder: the
+        // odd harmonics climb and the air grows
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.28 + 0.06 * t);
+        for (int h = 3; h <= 31; h += 2)
+            sp.sine (h, alt (h) * std::pow ((double) h, -1.7 + 0.8 * t) * std::exp (-(double) h / (6.0 + 14.0 * t)));
+        Rng rng (0x7ABEu + (uint32_t) frame * 7919u);
+        const double air = 0.05 + 0.09 * t;
+        for (int h = 9; h <= 90; ++h)
+        {
+            const double shape = std::exp (-0.5 * std::pow (std::log2 (h / 22.0) / 0.9, 2.0));     // peaks near the 22nd
+            const double a = air * shape * (0.35 + 0.65 * rng.uni()) / std::sqrt ((double) h / 9.0);
+            sp.polar (h, a, kTwoPi * rng.uni());
+        }
+    } },
+
+    { "Gloss Saw", "Analog", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a saw with a glossy top, bright without fizz: the top softened (a gentle slope from the
+        // 12th harmonic, opening to the 24th along the table) and lifted in alternating bands an
+        // octave wide, peaked on the root's octaves (the 4th, 8th, 16th ... harmonics) and dipped
+        // between them, the peaks moving a tenth of an octave up along the table. The root and its
+        // octave are left whole, for body.
+        const double hc = 12.0 * std::pow (2.0, t), depth = 0.8 + 0.15 * t, shift = 0.1 * t;
+        addSaw (sp, 1.0);
+        sp.shape ([hc, depth, shift] (int h)
+        {
+            const double soft = 1.0 / std::sqrt (1.0 + (h / hc) * (h / hc));
+            return h < 3 ? soft : soft * (1.0 + depth * std::cos (kTwoPi * (std::log2 ((double) h) - shift)));
+        });
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

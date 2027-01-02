@@ -608,5 +608,25 @@ void addLeadsExpressive (Bank&);   // Tools/Bank/LeadsExpressive.cpp: mono and g
 void addDrumsLab (Bank&);          // Tools/Bank/DrumsLab.cpp: hip-hop drums on the sampled kit, and drum patterns
 void addWeight (Bank&);            // Tools/Bank/Weight.cpp: slide, ringing, split and kick subs, R&B basses, FM knocks, sub kicks, half-time patterns
 void addSoftFocus (Bank&);         // Tools/Bank/SoftFocus.cpp: FM and warm poly chords, pure and lush pads, soft bells, soft leads, vowel voices
+void addSlowedDown (Bank&);        // Tools/Bank/SlowedDown.cpp: sounds that drag, slur and smear (pack 1 of the 500-sound plan)
+void addBlownOut (Bank&);          // Tools/Bank/BlownOut.cpp: the harsh camp: clipped subs, metal tones, blown-out leads and drums
+void addKnockShuffle (Bank&);      // Tools/Bank/KnockShuffle.cpp: knocks, tuned toms, shakers and swung patterns (500-sound plan, pack 3)
+void addClubRap (Bank&);           // Tools/Bank/ClubRap.cpp: club rap and footwork: kick-basses, squeaks, chops, shouts
+void addRaveScience (Bank&);       // Tools/Bank/RaveScience.cpp: rave stabs, dives and hoovers, rolling and distorted basses, hard kicks, risers
+void addGrimeGarage (Bank&);       // Tools/Bank/GrimeGarage.cpp: grime and UK garage: pitch-drop squares, talking basses, stabs, 2-step gates
+void addConcreteSteel (Bank&);     // Tools/Bank/ConcreteSteel.cpp: industrial basses, metal drums, noise beds, cold leads
+void addDubChambers (Bank&);       // Tools/Bank/DubChambers.cpp: one-key chords, echoes and rooms as instruments, for dub and dub techno
+void addWallOfFuzz (Bank&);        // Tools/Bank/WallOfFuzz.cpp: fuzz walls, tremolo shred, octave fuzz and feedback, reverb only on M4
+void addTapeWorkshop (Bank&);      // Tools/Bank/TapeWorkshop.cpp: radiophonic and tape-studio sounds, lab oscillators, early computer music, long sequences
+void addMicrosound (Bank&);        // Tools/Bank/Microsound.cpp: clicks, grains, stutters, dropouts and data noise, each on a body
+void addConsoleEra (Bank&);        // Tools/Bank/ConsoleEra.cpp: game-console and home-computer chip sounds finished over a full body
+void addMirrorball (Bank&);        // Tools/Bank/Mirrorball.cpp: disco, Italo, boogie, filter-house and city-pop basses, loops, chords, leads and pads
+void addLatinPulse (Bank&);        // Tools/Bank/LatinPulse.cpp: reggaeton, dembow, dancehall and cumbia roles: riddim and kick-bass, squeaks, tremolo, 3+3+2
+void addDroneOrnament (Bank&);     // Tools/Bank/DroneOrnament.cpp: drones, ornamented leads, quarter-tone and odd-meter sounds (plan pack 15)
+void addBetweenKeys (Bank&);       // Tools/Bank/BetweenKeys.cpp: just intonation, the harmonic series and tunings between the keys
+void addResonantBodies (Bank&);    // Tools/Bank/ResonantBodies.cpp: struck, plucked, rubbed and blown objects: combs, the Resonator, plates
+void addBodyVoice (Bank&);         // Tools/Bank/BodyVoice.cpp: mouth and body percussion, throat, whisper, chant, growl and scream
+void addGlossPop (Bank&);          // Tools/Bank/GlossPop.cpp: pack 19 of the 500-sound plan, bright but full pop: chirps, squares, glossy chords
+void addCreaturesMachines (Bank&); // Tools/Bank/CreaturesMachines.cpp: animals and playable machines, interface sounds (plan pack 20)
 
 } // namespace cnoidal::bank
