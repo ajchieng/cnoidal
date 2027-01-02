@@ -821,7 +821,8 @@ void Session::performAsk (Job& job)
     const juce::int64 number = ++requestsTaken;
 
     // A request with no model to write it changes nothing (waitForModel says why). Where there is
-    // one, even asleep or still loading, a new sound's start goes in before it is waited for.
+    // one, even asleep or still loading, a starting sound the player chose goes in before it is
+    // waited for.
     bool modelThere = true;
     if (! testing)
     {
@@ -833,42 +834,52 @@ void Session::performAsk (Job& job)
         modelThere = state == State::ready || state == State::asleep || state == State::loading;
     }
 
-    // ---- a new sound begins as the factory sound that best matches its words, or the candidate
-    // the player chose. No model is needed for that, so it goes into the synth at once, before
-    // the model is even waited for: there is something to play straight away.
+    // ---- a new sound begins as the factory sound the model picks, which goes into the synth as
+    // soon as it is picked (designer->ask says when, below), or as the candidate the player chose
+    // from 3 MORE. That one needs no model, so it goes in at once, before the model is even
+    // waited for. Either plays while the changes are written.
+    const bool chosenStart = job.mode == Mode::newSound && job.startName.isNotEmpty();
     juce::String start;
-    const auto begin = [&]
+    const auto putIn = [&] (const Sound& sound, const juce::String& name)
     {
-        const auto options = designer->candidates (job.request);
-        const CatalogEntry* chosen = job.startName.isNotEmpty() ? designer->find (job.startName) : nullptr;
-        if (chosen == nullptr && ! options.empty()) chosen = options.front();
-        if (chosen == nullptr) chosen = designer->find ("Init");
-        if (chosen == nullptr)
-            return false;
-        start = chosen->name;
+        start = name;
         {
             const juce::ScopedLock sl (lock);
-            if (job.startName.isEmpty())    // a request of its own: its own candidates
-            {
-                shown.candidates.clear();
-                for (const auto* o : options)
-                    shown.candidates.push_back ({ o->name, o->category, false });
-                shown.candidateRequest = job.request;
-                made.clear();
-            }
-            shown.candidateChosen = start;
-            startUnderWay = start;
-            early = SoundDesigner::asStart (*chosen);
+            shown.candidateChosen = name;
+            startUnderWay = name;
+            early = sound;
             earlyName = stepNameFor (job.request);
             earlyRevision = job.revision;
             earlyJob = number;
         }
         touched();
         triggerAsyncUpdate();
+    };
+    const auto begin = [&]
+    {
+        const CatalogEntry* chosen = designer->find (job.startName);
+        if (chosen == nullptr)
+            return false;
+        putIn (SoundDesigner::asStart (*chosen), chosen->name);
         return true;
     };
-    const juce::String noStart = "There are no factory sounds to start from.";
-    if (job.mode == Mode::newSound && modelThere && ! begin())
+    // the model's pick, and with it this request's own candidates: the pick, then the best word matches
+    const SoundDesigner::Started picked = [&] (const Sound& sound, const juce::String& name, const juce::StringArray& names)
+    {
+        {
+            const juce::ScopedLock sl (lock);
+            shown.candidates.clear();
+            for (const auto& n : names)
+                if (const auto* e = designer->find (n))
+                    shown.candidates.push_back ({ e->name, e->category, false });
+            shown.candidateRequest = job.request;
+            shown.candidateChosen = name;   // (with the list, so the page never shows the pick among 3 MORE)
+            made.clear();
+        }
+        putIn (sound, name);
+    };
+    const juce::String noStart = "The factory sound " + job.startName + " could not be found.";
+    if (chosenStart && modelThere && ! begin())
     {
         add (entry (Entry::Kind::error, noStart));
         finish();
@@ -935,18 +946,20 @@ void Session::performAsk (Job& job)
         }
     }
 
-    if (job.mode == Mode::newSound && start.isEmpty() && ! begin())      // (the model came while it was waited for)
+    if (chosenStart && start.isEmpty() && ! begin())      // (the model came while it was waited for)
     {
         add (entry (Entry::Kind::error, noStart));
         finish();
         return;
     }
-    if (job.mode == Mode::newSound)
+    if (chosenStart)
         designer->startNewFrom (start);
+    else if (job.mode == Mode::newSound)
+        designer->startNew();
     else
         designer->startFrom (job.sound, job.earlier);
 
-    const Turn turn = designer->ask (job.request, [this] (const juce::String& stage, const juce::String&) { setStage (stage); });
+    const Turn turn = designer->ask (job.request, [this] (const juce::String& stage, const juce::String&) { setStage (stage); }, picked);
     over();
 
     if (turn.cancelled || cancelled.load())

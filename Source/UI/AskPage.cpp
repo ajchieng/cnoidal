@@ -37,6 +37,7 @@ namespace
         if (stage == "reference")   return "The model is reading Cnoidal's reference";
         if (stage == "wake")        return "Waking the model";
         if (stage == "listen")      return "Playing and measuring the sound";
+        if (stage == "start")       return "Choosing a starting point";
         if (stage == "write")       return "Writing the sound";
         if (stage == "repair")      return "Repairing the sound";
         return "Getting ready";
@@ -473,7 +474,7 @@ void AskPage::refresh()
         mode.setSelected (1);
     repliesSeen = replies;
 
-    // 3 MORE: the candidates other than the one the sound began as, best match first
+    // 3 MORE: the candidates other than the one the sound began as, best word match first
     moreNames.clear();
     juce::StringArray moreTips;
     for (const auto& c : view.candidates)
