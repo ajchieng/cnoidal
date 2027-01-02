@@ -815,10 +815,11 @@ ASK finds a starting sound from the words a musician uses, not only the bank's o
 ASK catches two more changes that cannot be heard (found by ear in round 2, part B: "more reverb"
 on a music box had no reverb at all).
 
-- A change that moves the settings of a module it leaves switched off (raising reverb_mix and
-  reverb_decay on a reverb that stays off, or a cutoff on a filter that is off) is sent back to
-  the model, which switches the module on or leaves its settings alone. In earlier bench runs
-  this would have sent back 10 of 303 changes, every one of them a reverb or delay left off.
+- A change that moves the settings of a module it leaves switched off, and that ASK does not
+  switch on itself (above: some of those settings went down, or an effect had no room in the
+  rack), is sent back to the model, which switches the module on or leaves its settings alone.
+  Before either fix, 10 of 303 changes in earlier bench runs left a module off like this, every
+  one of them a reverb or delay.
 - A note that has died away under the key, such as a pluck, a bell or a music box, has no tail
   after the key to measure, so ASK's own listen let a longer or shorter tail on one through
   unchecked. How long it rings from the strike is now compared instead, and a change too small
