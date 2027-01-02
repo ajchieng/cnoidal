@@ -4,10 +4,10 @@
 // Cnoidal - a conversation that ends in a sound.
 //
 // "Warm pad that opens slowly", then "brighter", then "less reverb": each request is one turn.
-// A new sound begins as the factory sound whose description shares the most words with the
-// request (no model is asked for that: the next three are offered beside it). A turn asks the
-// model for changes, applies them, holds the result to the factory bank's rules, plays it offline
-// and measures it, and sends anything broken back to the model to repair.
+// For a new sound the model first picks a factory sound to begin from, out of those whose
+// descriptions share the most words with the request (three more are offered beside it). A turn
+// asks the model for changes, applies them, holds the result to the factory bank's rules, plays
+// it offline and measures it, and sends anything broken back to the model to repair.
 #pragma once
 
 #include "ModelClient.h"
@@ -73,7 +73,7 @@ struct Turn
     juce::String error;
     juce::String request;
     juce::String startedFrom;       // for a new sound: the factory sound it began as
-    juce::StringArray candidates;   // for a new sound: the factory sounds it could begin as (see candidates()), best first
+    juce::StringArray candidates;   // for a new sound: the one it began as, then the best word matches besides it (kCandidates in all)
     ApplyReport report;             // the plan, what changed, what could not be used
     std::vector<Change> changes;    // how the finished sound differs from the one the request began with
     Aim aim;                        // what the model said the sound should measure as
@@ -93,7 +93,7 @@ class SoundDesigner
 public:
     SoundDesigner (ModelClient& model, std::vector<CatalogEntry> factorySounds, Listener listener);
 
-    // stage: "write" (writing the changes) or "repair".
+    // stage: "start" (choosing a starting point), "write" (writing the changes) or "repair".
     using Progress = std::function<void (const juce::String& stage, const juce::String& replySoFar)>;
 
     // Has the model read the fixed part of every request (the reference), so that the first real
@@ -121,10 +121,8 @@ public:
     };
     std::vector<Listed> listed (const juce::String& request) const;
 
-    // The factory sounds a new sound may begin as: the first kCandidates of the shortlist. The
-    // first is the one a request begins as unless another is chosen (startNewFrom). No model is
-    // asked: on the bench its choice was no better than the best word match (9 to 10 s for
-    // nothing), while the nearest of the first four was far nearer than either.
+    // The best word matches for a new sound: the first kCandidates of the shortlist. Besides the
+    // one the model picks, the first three of these are offered to begin from instead (3 MORE).
     std::vector<const CatalogEntry*> candidates (const juce::String& request) const;
     static constexpr int kCandidates = 4;
 
@@ -134,12 +132,15 @@ public:
     // A factory sound as a new sound begins from it: out of the factory's pack, and without its tags.
     static Sound asStart (const CatalogEntry& entry);
 
-    // One request. With no sound yet it begins as the best of candidates(), or as the factory
-    // sound startNewFrom() chose.
-    Turn ask (const juce::String& request, const Progress& progress = {});
+    // One request. With no sound yet the model first picks a factory sound to begin from, out of
+    // the shortlist, unless startNewFrom() chose one; `started`, when given, is told the model's
+    // pick as soon as it is made, before any changes are written (so that it can be played while
+    // they are), with turn.candidates: the pick first, then the best word matches besides it.
+    using Started = std::function<void (const Sound& startingSound, const juce::String& name, const juce::StringArray& candidates)>;
+    Turn ask (const juce::String& request, const Progress& progress = {}, const Started& started = {});
 
     void startNew();                                                     // the next request begins a new sound
-    void startNewFrom (const juce::String& factoryName);                 // the same, as this factory sound (the musician's choice)
+    void startNewFrom (const juce::String& factoryName);                 // the same, as this factory sound (the musician's choice: no model picks)
     void startFrom (const Sound& sound);                                 // the next request changes this one
 
     // The same, for a sound that is already part of a conversation: `earlier` is what was asked
