@@ -1251,6 +1251,33 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ================= made for the 500-sound plan (docs/design-new-material.md) =================
+    // new ones go on the end, so no table moves in the list
+
+    { "Rubber", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a stretched, bending wave, for squeaks and bounces: a firm fundamental under a loud second
+        // partial whose ratio slides from 1:2 to 1:2.4 along the table, as rubber pulled tighter,
+        // with fainter partials above it stretched the same way (the k-th at k to the power 1 + s,
+        // s growing so the second lands on 2.4), the fourth a little louder. One cycle cannot hold
+        // a partial between harmonics, so each bent partial is a sine at its ratio under a window
+        // that closes at the cycle's ends: the wave never jumps, and each partial spreads over the
+        // harmonics around it, its peak moving up as the rubber stretches. A soft, lopsided curve
+        // thickens the whole with a little grain
+        const double s = std::log2 (1.0 + 0.2 * t);
+        sp.fromFunction ([s] (double p)
+        {
+            const double w = std::pow (std::sin (kPi * p), 2.0);
+            double v = std::sin (kTwoPi * p);
+            for (int k = 2; k <= 24; ++k)
+            {
+                const double amp = k == 2 ? 2.5 : (k == 4 ? 1.0 : 0.15 / std::sqrt ((double) k));
+                v += amp * w * std::sin (kTwoPi * std::pow ((double) k, 1.0 + s) * p + 0.7 * k);
+            }
+            return std::tanh (0.5 * v + 0.2) - std::tanh (0.2);
+        });
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

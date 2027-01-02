@@ -273,7 +273,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 [Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
 up picks up tones that do not belong to the note.
 
-There are 112 wavetables built in. To use your own, choose **Import wavetable** from the list,
+There are 113 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -340,7 +340,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 56 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 57 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -780,6 +780,7 @@ lists those sounds.
 | Slowed Down | 25 | Pads, chords, voices and basses that drag, slur and smear: copies pitched down under them, tape that slows, spectral blur, a slow rotary, grains frozen or run backwards |
 | Blown Out | 25 | The harsh camp of phonk, Brazilian funk and rage: clipped, folded and rectified leads and subs, clanging metal tones, blown-out chords and drums, and a signal blast, an engine rev and a mute before the drop |
 | Knock & Shuffle | 25 | Knock basses, a gated sub, tuned toms, a granular shaker and a clap in a short room, quick pads, call leads, swung patterns and a rolling build, for amapiano, gqom, afro house and their neighbours |
+| Club Rap & Footwork | 25 | Kick-basses for one key, long booms, a squeak, layered claps, chopped rhythms, shouts, calls and a falling stab |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

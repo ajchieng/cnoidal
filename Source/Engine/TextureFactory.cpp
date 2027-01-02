@@ -1339,6 +1339,83 @@ Stereo tapeLoop()
     return s;
 }
 
+// A rubber squeak, about half a second, from a stick-slip model: a block of rubber with three modes
+// (the 2nd and 3rd at 2.31 and 3.9 times the first, as a soft block's are) dragged along by a
+// surface moving at a steady speed while the pressure on it swells and eases. The friction
+// between them falls as they slide faster (Smith and Serafin's smooth curve), so the block sticks,
+// is pulled until the friction lets go, slips back and sticks again, once a cycle: a buzzing,
+// harmonic squeal. Pressed harder, it sticks longer and the squeal bends down by about three
+// semitones, and the rubber stiffens a little, so the pitch falls and rises again as the pressure
+// comes and goes. The surface is rough, so the speed wavers and no two cycles are alike; each ear
+// hears the modes in a different balance, with a little hiss from the rub. It sits on E5.
+Stereo rubberSqueak()
+{
+    constexpr int kOver = 16;                                           // the friction is stiff: run it at 768 kHz
+    constexpr double dt = 1.0 / (kRate * kOver);
+    constexpr double seconds = 0.46, f0 = 800.0, speed = 0.2, sharp = 4000.0;
+    constexpr double pressLow = 250.0, pressHigh = 2800.0;
+    struct BlockMode { double ratio, q, push, left, right; };
+    const BlockMode modes[] = { { 1.0, 30.0, 1.0, 1.0, 0.9 }, { 2.31, 22.0, 0.5, 0.8, 1.0 }, { 3.9, 16.0, 0.3, 1.0, 0.7 } };
+    constexpr int kModes = 3;
+
+    const int n = (int) ((seconds + 0.04) * kRate);
+    Stereo s (n);
+    Rng rng (4217);
+    double x[kModes] {}, v[kModes] {};
+    double rough = 0.0, accL = 0.0, accR = 0.0, accRub = 0.0;
+    const double curve = std::sqrt (2.0 * sharp);
+    std::vector<double> rub ((size_t) n);
+    for (int i = 0; i < n * kOver; ++i)
+    {
+        const double t = i * dt;
+        const double press = std::pow (std::sin (kPi * std::clamp (t / seconds, 0.0, 1.0)), 1.5);
+        const double normal = pressLow + (pressHigh - pressLow) * press;
+        rough += 0.005 * ((double) rng.bi() - rough);
+        const double drag = (1.0 + 0.1 * rough) * speed * std::min (1.0, t / 0.012) * std::clamp ((seconds - t) / 0.03, 0.0, 1.0);
+        double slide = drag;
+        for (double m : v) slide -= m;
+        const double force = normal * curve * slide * std::exp (-sharp * slide * slide + 0.5);
+        const double stiff = 1.0 + 0.18 * press;
+        for (int k = 0; k < kModes; ++k)
+        {
+            const double w = kTwoPi * f0 * modes[k].ratio * stiff;
+            v[k] += dt * (-w * w * x[k] - (w / modes[k].q) * v[k] + modes[k].push * force);
+            x[k] += dt * v[k];
+        }
+        for (int k = 0; k < kModes; ++k) { accL += modes[k].left * v[k]; accR += modes[k].right * v[k]; }
+        accRub += std::abs (slide);
+        if (i % kOver == kOver - 1)
+        {
+            const size_t j = (size_t) (i / kOver);
+            s.l[j] = (float) (accL / kOver);
+            s.r[j] = (float) (accR / kOver);
+            rub[j] = accRub / kOver;
+            accL = accR = accRub = 0.0;
+        }
+    }
+
+    // the rub's hiss, as loud as the slip is fast, only above 2.5 kHz; a soft top and no rumble
+    Svf hissLow[2], hissHigh[2], lowCut[2], top[2];
+    double peakRub = 1.0e-9, peakTone = 1.0e-9;
+    for (int i = 0; i < n; ++i) { peakRub = std::max (peakRub, rub[(size_t) i]); peakTone = std::max ({ peakTone, (double) std::abs (s.l[(size_t) i]), (double) std::abs (s.r[(size_t) i]) }); }
+    for (int c = 0; c < 2; ++c)
+    {
+        hissLow[c].set (2500.0, kButterworth);
+        hissHigh[c].set (9000.0, kButterworth);
+        lowCut[c].set (180.0, kButterworth);
+        top[c].set (11000.0, kButterworth);
+    }
+    for (int i = 0; i < n; ++i)
+        for (int c = 0; c < 2; ++c)
+        {
+            auto& ch = c == 0 ? s.l : s.r;
+            const double hiss = hissHigh[c].lp (hissLow[c].hp ((double) rng.bi())) * 0.06 * peakTone * rub[(size_t) i] / peakRub;
+            ch[(size_t) i] = (float) top[c].lp (lowCut[c].hp ((double) ch[(size_t) i] + hiss));
+        }
+    fadeOut (s, (int) (0.01 * kRate));
+    return s;
+}
+
 struct Def
 {
     FactorySampleInfo info;
@@ -1404,6 +1481,7 @@ const Def kDefs[] = {
     { { "Cowbell",        "Drums",       60.0f, false }, cowbell,      true },
     // made for the 500-sound plan; new ones go on the end, so no sample moves in the list
     { { "Tape Loop",      "Pads",        48.0f, true }, tapeLoop,      false },
+    { { "Rubber Squeak",  "Drums",       76.0f, false }, rubberSqueak, true },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));
