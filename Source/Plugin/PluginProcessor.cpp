@@ -2388,6 +2388,10 @@ void CnoidalProcessor::copyToOtherSide()
     setOtherSound (e.otherAfter);
     addEdit (std::move (e));
     patchChanged.sendChangeMessage();
+    // The project holds both sides: the host is told it has changed, though nothing that plays
+    // moved (only the window's own broadcaster heard of it, so a host could close without asking
+    // to save the copy; undoing it was told)
+    tellHostStateChanged();
 }
 
 // =============================================================================================

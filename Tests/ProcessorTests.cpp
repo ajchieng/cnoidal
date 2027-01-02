@@ -1461,6 +1461,41 @@ struct HostEar : public juce::AudioProcessorListener
     juce::String programNameHeard;                      // the program's name when the host was told it changed
 };
 
+// Copying A to B changes the project (it holds both sides) and nothing that plays: the host is
+// told, as it is of the undo. Only the window's own broadcaster heard of it, so a host relying on
+// the notice could close the project without asking to save the copy.
+void copyToOtherSideTellsHost()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+    rig.proc.switchCompare();                                         // (B, a copy of A)
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));      // (B is now Init; A is Acid Arp)
+    rig.proc.switchCompare();                                         // (A playing)
+    std::vector<float> playing;
+    for (int i = 0; i < cno::kNumParams; ++i)
+        playing.push_back (rig.proc.value (i));
+
+    juce::MemoryBlock before, after, undone;
+    rig.proc.getStateInformation (before);
+    HostEar ear (rig.proc);
+    rig.proc.copyToOtherSide();
+    rig.proc.getStateInformation (after);
+    bool samePlaying = true;
+    for (int i = 0; i < cno::kNumParams; ++i)
+        samePlaying = samePlaying && juce::exactlyEqual (playing[(size_t) i], rig.proc.value (i));
+    expect (after != before && rig.proc.otherSoundName() == "Acid Arp" && samePlaying && ear.stateChanges == 1,
+            "copying A to B changes what is saved and nothing that plays, and the host is told once (" + juce::String (ear.stateChanges) + " times)");
+
+    ear.stateChanges = 0;
+    expect (rig.proc.undo() && rig.proc.otherSoundName() == "Init" && ear.stateChanges >= 1, "and undoing it tells the host too");
+    rig.proc.getStateInformation (undone);
+    juce::MemoryBlock redone;
+    ear.stateChanges = 0;
+    expect (rig.proc.redo() && rig.proc.otherSoundName() == "Acid Arp" && ear.stateChanges >= 1, "and so does redoing it");
+    rig.proc.getStateInformation (redone);
+    expect (redone == after && undone != after, "the saved project follows: the copy, back, and the copy again");
+}
+
 // A learned controller while the song plays is most likely recorded data being played back: it
 // moves its parameter, and adds no undo steps, opens no gestures and does not make the sound
 // "modified". Stopped, it is someone's hand. Host automation never counts as editing.
@@ -4689,6 +4724,7 @@ const Case cases[] = {
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
     { "bypass-follows-pedal",  bypassFollowsPedal,     nullptr },
     { "controllers-and-automation", controllersAndAutomation, nullptr },
+    { "copy-to-other-side-told", copyToOtherSideTellsHost, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
