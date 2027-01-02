@@ -1,9 +1,3 @@
 # Parts of the engine no factory sound uses yet, and expression targets the bank misses.
 # Written by `CnoidalTool coverage --write-allowed`; the presets-coverage test fails on any gap not
 # listed here, and on any listed gap that has been filled.
-sample/Tape Loop
-tag/breakbeat
-tag/disco
-tag/game
-tag/industrial
-tag/microtonal

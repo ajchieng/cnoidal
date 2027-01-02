@@ -1277,6 +1277,8 @@ const Def defs[] =
             }
             return std::tanh (0.5 * v + 0.2) - std::tanh (0.2);
         });
+    } },
+
     { "Just Stack", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // a just chord on one key: the played note and its octave as a firm root underneath, then two
@@ -1304,7 +1306,7 @@ const Def defs[] =
             if (amp[(size_t) h] > 0.0)
                 sp.polar (h, amp[(size_t) h], kPi * (double) (h * h) / 12.0);
     } },
-    // ==================== made after docs/presets-500-plan.md (docs/design-new-material.md) ======
+
     { "Fuzz Stack", "Analog", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // A saw leaning into a square, with a saw an octave up stacked on it, driven into a hard
@@ -1321,8 +1323,7 @@ const Def defs[] =
         });
         sp.shape ([] (int h) { return (h < 3 ? 1.0 : std::pow (h / 3.0, 0.7)) / std::sqrt (1.0 + std::pow (h / 26.0, 12.0)); });
     }, true },
-    // ====================== made for the 500-sound plan (docs/design-new-material.md) ======================
-    // New tables go on the end, so no table moves in the list.
+
     { "Periodic Noise", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // One cycle of seeded noise, played over and over: a buzz with the grain of noise in it, as
@@ -1355,6 +1356,8 @@ const Def defs[] =
             const double x = h / corner;
             sp.polar (h, scale * noise[(size_t) h] / std::sqrt (1.0 + x * x * x * x), noise[(size_t) (H + 1 + h)]);
         }
+    } },
+
     { "Soft 4-bit", "Chip", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // A sine that turns into a triangle and then a rounded pulse (a sine driven into soft
@@ -1378,6 +1381,8 @@ const Def defs[] =
             return 0.74 * mix (shape, four, steps) + 0.34 * body;
         });
         sp.shape ([] (int h) { return 1.0 / std::sqrt (1.0 + std::pow (h / 48.0, 4.0)); });
+    } },
+
     { "Jawari Buzz", "Spectral", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // A held note on a wide, curved bridge that the vibrating wire grazes once a cycle (a
@@ -1417,9 +1422,7 @@ const Def defs[] =
             sp.polar (low, amp * (1.0 - share), phase);
             sp.polar (low + 1, amp * share, phase);
         }
-    // ============================= made for the 500-sound plan ==============================
-    // (docs/design-new-material.md), each just before the pack that first plays it. New ones go
-    // on the end, so no table moves in the list.
+    } },
 
     // A struck square plate over a soft body. A square plate held at its edges rings in modes (m, n)
     // at frequencies in the ratio m^2 + n^2, so with the cycle's own fundamental an octave under the
@@ -1446,6 +1449,8 @@ const Def defs[] =
                 if (h == 2) a = std::max (a, 0.55);
                 sp.polar (h, a, 0.9 + 2.39996 * (m * 17 + n));
             }
+    } },
+
     { "Undertones", "Vocal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // the undertone series of a root: the root divided by 2, 3, 4, 6 and 8. One cycle cannot
@@ -1486,7 +1491,8 @@ const Def defs[] =
             const double a = air * shape * (0.35 + 0.65 * rng.uni()) / std::sqrt ((double) h / 9.0);
             sp.polar (h, a, kTwoPi * rng.uni());
         }
-    // ===================== made after the 500-sound plan (docs/design-new-material.md) ==========
+    } },
+
     { "Gloss Saw", "Analog", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
     {
         // a saw with a glossy top, bright without fizz: the top softened (a gentle slope from the

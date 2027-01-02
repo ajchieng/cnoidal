@@ -273,7 +273,7 @@ Sync and Flip are at their cleanest with QUALITY at 2x or 4x (see
 [Voices and global settings](#voices-and-global-settings)). At 1x, Sync on notes from about C4
 up picks up tones that do not belong to the note.
 
-There are 113 wavetables built in. To use your own, choose **Import wavetable** from the list,
+There are 122 wavetables built in. To use your own, choose **Import wavetable** from the list,
 or drop a file onto the oscillator's picture. Cnoidal reads:
 
 - files made for Serum and other synthesizers that mark their frame length in the file,
@@ -340,8 +340,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 57 samples built in. To use your own, choose **Load sample** from the list or drop
-There are 59 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 65 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -755,8 +754,7 @@ and whose tags say techno. Clicking a preset loads it at once so you can play it
 CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
-**The factory sounds.** 552 sounds in 15 packs. Every sound outside Core also carries tags: its
-**The factory sounds.** 535 sounds in 14 packs. Every sound outside Core also carries tags: its
+**The factory sounds.** 1052 sounds in 35 packs. Every sound outside Core also carries tags: its
 genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
 the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
 lists those sounds.
