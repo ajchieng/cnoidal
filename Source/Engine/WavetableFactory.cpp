@@ -1251,6 +1251,31 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    { "Soft 4-bit", "Chip", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // A sine that turns into a triangle and then a rounded pulse (a sine driven into soft
+        // clipping, leaning narrower at the end) along the table, reduced to the 16 levels of a 4-bit
+        // wave channel on the upper frames only: the first frame stays smooth, and the steps come in
+        // over the first third. Every shape here has slopes, so the steps are heard on all of them.
+        // Under the steps a smooth fundamental and second harmonic keep the body, and the top rolls
+        // off gently, so the stepping reads as grain over a full tone, not a bare, buzzing chip wave.
+        const double toTri = smooth01 (t / 0.4), toPulse = smooth01 ((t - 0.4) / 0.45);
+        const double lean = 0.3 * smooth01 ((t - 0.7) / 0.3);                  // the pulse narrows a little at the end
+        const double steps = smooth01 ((t - 0.02) / 0.33);                     // none on the first frame, all by a third
+        sp.fromFunction ([=] (double p)
+        {
+            const double sine = std::sin (kTwoPi * p);
+            const double q = frac (p + 0.25);
+            const double tri = q < 0.5 ? 4.0 * q - 1.0 : 3.0 - 4.0 * q;         // in phase with the sine
+            const double pulse = std::tanh (2.0 * (sine + lean)) / std::tanh (2.0 * (1.0 + lean));
+            const double shape = mix (mix (sine, tri, toTri), pulse, toPulse);
+            const double four = std::round ((0.5 + 0.5 * std::clamp (shape, -1.0, 1.0)) * 15.0) / 7.5 - 1.0;
+            const double body = sine + 0.42 * std::sin (2.0 * kTwoPi * p + 0.6);
+            return 0.74 * mix (shape, four, steps) + 0.34 * body;
+        });
+        sp.shape ([] (int h) { return 1.0 / std::sqrt (1.0 + std::pow (h / 48.0, 4.0)); });
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

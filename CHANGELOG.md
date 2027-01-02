@@ -155,6 +155,24 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
+25 more factory sounds, 535 in all, in a new pack, **Console Era**, pack 12 of
+`docs/presets-500-plan.md` and held to its solid, polished and novelty checks: the sound chips and
+early samplers of old game consoles and home computers, each finished like a modern record rather
+than played as the raw chip. Five leads (four-operator FM with feedback and a late vibrato, a
+square that slides up into each note, a 4-bit wave-channel lead, a synced and ring-modulated
+pulse, and a lead answered by a detuned copy an eighth later), four basses whose chip layer sits
+over a clean mono sine (a root-and-octave trill in sixty-fourths, a stepped triangle, pitched
+noise, a bass at 8 kHz and 8 bits), four arps that are rhythm over the held notes (a chord
+arpeggiated in sixty-fourths until it buzzes, a triad trill, FM pings in sixteenth triplets, a
+pulse arp through the Phaser), four drums from the noise channel and the sampler (a crack, a
+thump, a digital tick, the Clap sample at 6 kHz and 8 bits), three plucks, two bells and three
+game gestures (a jump, a pickup, a hit). Four Op Lead plays MPE (bend each note, slide to open it,
+press for more bite), which keeps the bank's MPE share at 5 %.
+- A new wavetable, **Soft 4-bit** (Chip; 113 tables in all): a sine that becomes a triangle and
+  then a rounded pulse, reduced to a 4-bit wave channel's 16 levels on every frame but the first,
+  over a smooth fundamental and second harmonic, with a soft top. `material` holds it 4 dB from
+  every other table (7.8 dB from the nearest, Phase Distortion).
+
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,

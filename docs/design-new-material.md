@@ -3,12 +3,14 @@
 Written 2026-12-31 for decision 5 of `docs/presets-500-plan.md`, which the owner approved. Each
 table and sample is built just before the pack that first needs it.
 
-**Built so far:** Tape Loop (2027-01-01, for pack 1). The check is `CnoidalTool material`
-(test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
-keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
-frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
-93,952 frames, 256 cycles 0.3 cents under C3). Tables are not measured by it yet; the first new
-table (Rubber, pack 4) brings their half of the check.
+**Built so far:** Tape Loop (2027-01-01, for pack 1); Soft 4-bit (2027-01-02, for pack 12, in the
+Chip category: 48 frames, 7.8 dB from its nearest table, Phase Distortion). The check is
+`CnoidalTool material` (test `material-apart`): every sample not listed in
+`Tests/reference/pre-plan-material.txt` keeps 4 dB from every other factory sample, and every
+sample made to loop is a multiple of 32 frames long, so each reduced copy the oscillator plays
+high halves it evenly (Tape Loop is 93,952 frames, 256 cycles 0.3 cents under C3). Every table not
+listed there keeps 4 dB from every other table, each heard as its frames' harmonics at C3 summed
+in the same 24 bands.
 
 ## Rules for the material
 
