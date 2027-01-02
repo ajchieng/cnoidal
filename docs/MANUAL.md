@@ -790,6 +790,7 @@ lists those sounds.
 | Microsound | 25 | Clicks, tiny grains, stutters, dropouts, stepped and bitwise waves and data noise, each on a body: beds, hits, plucks, patterns, pads, leads and a bass |
 | Console Era | 25 | Old game-console and home-computer chip sounds finished over a full body: FM leads and bells, 4-bit wave-channel leads and basses, tracker arps that fake chords, noise-channel drums, low-rate sampler plucks and game gestures |
 | Mirrorball | 25 | Octave, wah and bubbling basses, pumping and gated chord loops, flanged stabs and glassy FM chords, spinning and gliding leads, lush pads and arps for disco, boogie, filter house and city pop |
+| Latin Pulse | 25 | Riddim, kick and scooping basses, squeaky and ringing plucks, tremolo and talking leads, a rim, a clap, a shell hit and a scraper, 3+3+2 and 3-2 patterns, a riser and a stop, two pads and a comping chord, for reggaeton, dembow, dancehall, cumbia, guaracha and soca |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

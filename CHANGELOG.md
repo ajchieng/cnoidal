@@ -312,6 +312,19 @@ and an FM glint pluck; and two risers. Every sound has a body layer an octave do
 mono low end, and no more than a short room until M4; the loops and arps play rhythm on the
 chord or note you hold, never a chord change or a tune. The plan's Velour Pad is called Plush Pad,
 since Soft Focus has a Velour Pad.
+25 more factory sounds, 535 in all, in the pack **Latin Pulse**, made after
+`docs/presets-500-plan.md` and held to its solid, polished and novelty checks: the synth roles of
+reggaeton and dembow, Latin trap, digital dancehall, moombahton, cumbia digital, guaracha and soca,
+which nothing in the bank was made for. Five basses (a hollow one-key riddim bass, a kick-bass on
+the Kick sample that drops into each note, a bass that dives and one that scoops up two semitones,
+a sub that dips under aftertouch), four plucks (a flick with one dotted-eighth echo, a comb that
+squeals, a formant, a ringing FM drop), four leads (detuned squares, a 1/32 Tremolo flutter, a soft
+square, a formant on the mod wheel), three drums on the Rim, Clap and Tom High samples and a
+noise scraper, three S1 patterns (3+3+2, the 3-2 clave, swung ticks), a riser through a Tremolo that
+speeds up, a whoosh cut off by the Stutter, an auto-panning pad, a dark pad with the Grains effect
+behind it, and soft comping chords with an echo on the swung eighth. Every sound has a body layer
+under its character and stops within its category's limit; the basses keep a mono sub and no
+reverb. The sub that dips under aftertouch is an MPE sound, so the bank keeps 5 % of its sounds MPE.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
