@@ -341,6 +341,7 @@ the editor closes.
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
 There are 57 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 59 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -796,6 +797,7 @@ lists those sounds.
 | Resonant Bodies | 25 | Struck, plucked, rubbed and blown objects (glass, springs, wire, plates, tubes, clay, cardboard, water) on combs and the Resonator, each with a body under its ring |
 | Body & Voice | 25 | Voices and the body as instruments: mouth and body percussion, chant, whispers, hums, a throat's rasp, a growl and a scream, leads that croon and crack, pads of hums and vowels |
 | Gloss Pop | 25 | Bright but full pop: rubbery and chirping drums, square and FM plucks, stacked, squeaky and glitching leads, springy and crunchy basses, glossy chords, pitched-up voices, glitter and zips |
+| Creatures & Machines | 25 | Birds, frogs, insects, a whale, a wolf and a purr; machines you can play (an engine, a servo, a turbine), hum, a server room, telephone and modem tones, interface sounds |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

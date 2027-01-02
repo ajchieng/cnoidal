@@ -7,6 +7,7 @@ table and sample is built just before the pack that first needs it.
 frames, 196 cycles of 49 Hz, on G1, the key nearest 50 Hz mains). The check is `CnoidalTool material`
 **Built so far:** Tape Loop (2027-01-01, for pack 1); Undertones, Tube Air, Body Hits and Breath
 Chant (2027-01-02, for pack 18, Body & Voice). The check is `CnoidalTool material`
+**Built so far:** Tape Loop (2027-01-01, for pack 1); Bird Chirps, Frog and Insect and Engine (2027-01-02, for pack 20, on its branch). The check is `CnoidalTool material`
 (test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
 keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
 frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is

@@ -627,5 +627,6 @@ void addBetweenKeys (Bank&);       // Tools/Bank/BetweenKeys.cpp: just intonatio
 void addResonantBodies (Bank&);    // Tools/Bank/ResonantBodies.cpp: struck, plucked, rubbed and blown objects: combs, the Resonator, plates
 void addBodyVoice (Bank&);         // Tools/Bank/BodyVoice.cpp: mouth and body percussion, throat, whisper, chant, growl and scream
 void addGlossPop (Bank&);          // Tools/Bank/GlossPop.cpp: pack 19 of the 500-sound plan, bright but full pop: chirps, squares, glossy chords
+void addCreaturesMachines (Bank&); // Tools/Bank/CreaturesMachines.cpp: animals and playable machines, interface sounds (plan pack 20)
 
 } // namespace cnoidal::bank

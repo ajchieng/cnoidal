@@ -240,6 +240,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addResonantBodies (all);
     bank::addBodyVoice (all);
     bank::addGlossPop (all);
+    bank::addCreaturesMachines (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
