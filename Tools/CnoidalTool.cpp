@@ -6780,6 +6780,72 @@ int interfaceCases (const juce::String& only, const std::function<void (bool, co
     }
    #endif
 
+    // ---- the Save dialog says SAVE replaces a preset whenever it does: with a category of spaces
+    // (it looked in the top folder while the save went into User), with other capitals, and for a
+    // preset that is saved there from elsewhere while the dialog is open (not replaced until SAVE
+    // is pressed again, once the line has said so).
+    if (wanted ("save-note-replace"))
+    {
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        host.run (2);
+        const juce::File userFolder = Library::presetDir().getChildFile ("User");
+        const juce::File twin = userFolder.getChildFile ("Twin" + PresetManager::fileExtension());
+        const juce::File fresh = userFolder.getChildFile ("Fresh" + PresetManager::fileExtension());
+        expect (proc.saveUserPreset ("Twin", "User", "one").isEmpty() && twin.existsAsFile() && ! fresh.exists(), "save-note-replace: (User / Twin is saved)");
+        const juce::String original = twin.loadFileAsString();
+        {
+            UiDriver d (host);
+            d.cnoidal().showSaveDialog (true);
+            d.settle();
+            auto* dialog = d.first<SaveDialog>();
+            juce::Array<juce::TextEditor*> boxes;               // name, category, author
+            if (dialog != nullptr)
+                for (auto* c : dialog->getChildren())
+                    if (auto* t = dynamic_cast<juce::TextEditor*> (c))
+                        boxes.add (t);
+            expect (dialog != nullptr && boxes.size() == 3, "save-note-replace: (the Save dialog is open, with its three boxes)");
+            if (dialog != nullptr && boxes.size() == 3)
+            {
+                const auto noteFor = [&] (const juce::String& name, const juce::String& category)
+                {
+                    boxes[1]->setText (category, true);
+                    boxes[0]->setText (name, true);
+                    d.settle();
+                    return dialog->noteShown();
+                };
+                for (const char* category : { "   ", "...", "user" })
+                {
+                    const juce::String note = noteFor ("Twin", category);
+                    expect (note.contains ("replace"), "save-note-replace: with the category \"" + juce::String (category)
+                                                           + "\" the line says SAVE replaces User / Twin (\"" + note + "\")");
+                }
+
+                // the line says nothing is there; a preset of that name is then saved from elsewhere
+                juce::String note = noteFor ("Fresh", "   ");
+                expect (note.startsWith ("Will be saved as") && note.contains ("User"), "save-note-replace: (a name not yet there: \"" + note + "\")");
+                const juce::String theirs = "{\"cnoidal\": 1, \"name\": \"Fresh\", \"author\": \"another window\"}";
+                fresh.replaceWithText (theirs);
+                auto* save = buttonSaying (*dialog, "SAVE");
+                if (save != nullptr)
+                    d.click (d.at (*save));
+                d.settle();
+                expect (save != nullptr && dialog->isVisible() && fresh.loadFileAsString() == theirs && dialog->noteShown().contains ("already"),
+                        "save-note-replace: SAVE does not replace a preset that came after the line was written, and says it is there (\""
+                            + dialog->noteShown() + "\")");
+                if (save != nullptr)
+                    d.click (d.at (*save));
+                d.settle();
+                expect (! dialog->isVisible() && fresh.loadFileAsString() != theirs, "save-note-replace: and SAVE again, having been told, replaces it");
+            }
+            d.cnoidal().showSaveDialog (false);
+        }
+        expect (twin.loadFileAsString() == original, "save-note-replace: (User / Twin, not saved over in the dialog, is as it was)");
+        userFolder.deleteRecursively();                          // (deleted, not moved to the real Trash)
+        proc.presets.rescan();
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        host.run (2);
+    }
+
     return ran;
 }
 

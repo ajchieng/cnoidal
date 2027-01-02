@@ -1408,15 +1408,21 @@ void SaveDialog::paint (juce::Graphics& g)
 
 void SaveDialog::updateNote()
 {
-    const juce::String name = PresetManager::legalName (nameBox.getText());
-    const juce::String category = PresetManager::legalName (categoryBox.getText().isEmpty() ? juce::String ("User") : categoryBox.getText());
-    const juce::File folder = Library::presetDir().getChildFile (category);
-    const juce::File file = folder.getChildFile (name + PresetManager::fileExtension());
+    // Where SAVE writes, worked out as the save itself works it out (and checked again then).
+    const auto where = PresetManager::destination (nameBox.getText(), categoryBox.getText());
+    const juce::File file = where.file;
+    replaceShown = where.exists ? file : juce::File();
 
     noteIsError = false;
     bool saves = true;
-    if (name.isEmpty())
+    if (where.name.isEmpty())
         note = "Presets are saved in " + tildePath (Library::presetDir());
+    else if (where.error.isNotEmpty())
+    {
+        note = where.error;
+        noteIsError = true;
+        saves = false;
+    }
     else if (file.isSymbolicLink())
     {
         // A name that is a link. The sound is saved through one that leads to a preset, and not
@@ -1441,9 +1447,14 @@ void SaveDialog::updateNote()
 
 void SaveDialog::commit()
 {
-    const juce::String error = ctx.proc.saveUserPreset (nameBox.getText(), categoryBox.getText(), authorBox.getText());
+    // Only the preset the line under the boxes said would be replaced is replaced: one that has
+    // come since (saved from another window, copied into the folder) is not, and the line then
+    // says it is there, so that SAVE again replaces it knowingly.
+    const juce::File agreed = replaceShown;
+    const juce::String error = ctx.proc.saveUserPreset (nameBox.getText(), categoryBox.getText(), authorBox.getText(), &agreed);
     if (error.isNotEmpty())
     {
+        updateNote();
         note = error;
         noteIsError = true;
         repaint();

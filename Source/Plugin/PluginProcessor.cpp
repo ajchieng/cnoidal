@@ -2167,23 +2167,23 @@ float CnoidalProcessor::valueForState (int id) const noexcept
     return value (id);
 }
 
-juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author)
+juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author,
+                                               const juce::File* agreedToReplace)
 {
     const LongCalls::Scope call (longCalls);
     if (! call)
         return "Cnoidal is closing.";
-    juce::String cleanName = PresetManager::legalName (name);
-    juce::String cleanCategory = PresetManager::legalName (category.isEmpty() ? juce::String ("User") : category);
-    if (cleanName.isEmpty())
-        return "Please give the preset a name.";
-    // spelled as the folder and file it goes into are: the sound is then found in the list as
-    // the preset it was saved as (it was not, when the folder had other capitals)
-    PresetManager::matchSpelling (cleanName, cleanCategory);
+    // Named as the Save dialog showed it (PresetManager::destination): cleaned, User for a
+    // category that cleans to nothing, and spelled as the folder and file it goes into are, so
+    // the sound is then found in the list as the preset it was saved as.
+    const PresetManager::Destination where = PresetManager::destination (name, category);
+    if (where.error.isNotEmpty())
+        return where.error;
+    const juce::String cleanName = where.name, finalCategory = where.category;
 
     // The file is written from a copy carrying the new name; the sound takes the name only once
     // the file is there, so a save that fails changes nothing.
     const juce::ScopedLock state (stateLock);
-    const juce::String finalCategory = cleanCategory.isEmpty() ? juce::String ("User") : cleanCategory;
     const juce::String cleanAuthor = withSurrogatesJoined (author).trim();
     juce::var data = stateToVar (false);
     if (auto* o = data.getDynamicObject())
@@ -2194,7 +2194,7 @@ juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const j
     }
 
     juce::String error;
-    presets.save (cleanName, cleanCategory, data, error);
+    const juce::File saved = presets.save (cleanName, finalCategory, data, error, agreedToReplace);
     if (error.isEmpty())
     {
         {

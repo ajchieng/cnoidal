@@ -177,6 +177,7 @@ private:
     juce::TextEditor nameBox, categoryBox, authorBox;
     FlatButton categories, cancel { "CANCEL" }, ok { "SAVE" };
     juce::String note, prefilledAuthor, suggested;
+    juce::File replaceShown;                // the preset the line says SAVE replaces, or none
     bool noteIsError = false;
 };
 

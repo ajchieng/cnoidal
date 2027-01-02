@@ -385,22 +385,48 @@ void PresetManager::matchSpelling (juce::String& name, juce::String& category)
         name = closest (dir, name, juce::File::findFiles, "*" + fileExtension());
 }
 
-juce::File PresetManager::save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error)
+PresetManager::Destination PresetManager::destination (const juce::String& name, const juce::String& category)
 {
-    juce::String cleanName = legalName (name);
-    juce::String cleanCategory = legalName (category.isEmpty() ? juce::String ("User") : category);
-    matchSpelling (cleanName, cleanCategory);
-    if (cleanName.isEmpty())
+    Destination d;
+    d.name = legalName (name);
+    d.category = legalName (category);
+    if (d.category.isEmpty())                       // (after cleaning: "   " and "..." clean to nothing)
+        d.category = "User";
+    matchSpelling (d.name, d.category);
+    if (d.name.isEmpty())
     {
-        error = "Please give the preset a name.";
-        return {};
+        d.error = "Please give the preset a name.";
+        return d;
     }
 
     const juce::File root = Library::presetDir();
-    const juce::File dir = root.getChildFile (cleanCategory);
+    const juce::File dir = root.getChildFile (d.category);
     if (! dir.isAChildOf (root) || dir.getParentDirectory() != root)            // (one folder down, and nowhere else)
     {
-        error = "\"" + category + "\" cannot be used as a category.";
+        d.error = "\"" + category + "\" cannot be used as a category.";
+        return d;
+    }
+    d.file = dir.getChildFile (d.name + fileExtension());
+    d.exists = d.file.exists() || d.file.isSymbolicLink();                      // (a link to nothing is there too)
+    return d;
+}
+
+juce::File PresetManager::save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error,
+                                const juce::File* mayReplace)
+{
+    // Looked at again now, as the file is written: what the dialog showed may be out of date.
+    const Destination d = destination (name, category);
+    if (d.error.isNotEmpty())
+    {
+        error = d.error;
+        return {};
+    }
+    const juce::String cleanName = d.name, cleanCategory = d.category;
+    const juce::File file = d.file, dir = file.getParentDirectory();
+    if (mayReplace != nullptr && d.exists && file != *mayReplace)
+    {
+        error = "A preset called \"" + cleanName + "\" is already in " + cleanCategory + ", and it was not the one this save was to replace. "
+                "It was left as it is: SAVE again replaces it.";
         return {};
     }
     if (! dir.isDirectory() && dir.createDirectory().failed())
@@ -409,7 +435,6 @@ juce::File PresetManager::save (const juce::String& name, const juce::String& ca
         return {};
     }
 
-    const juce::File file = dir.getChildFile (cleanName + fileExtension());
     // A link is saved through only to a preset that is there already: one kept in a synced folder
     // and linked in. A link to any other file, or to none, is not the player's preset but
     // something that came with the folder's contents, and saving through it wrote a file of

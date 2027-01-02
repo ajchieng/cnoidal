@@ -2030,6 +2030,63 @@ void damagedSettingsKept()
     if (before.isNotEmpty()) f.replaceWithText (before); else f.deleteFile();
 }
 
+// The Save dialog and the save work out where a preset goes the same way (PresetManager::
+// destination), and the save replaces only the preset the dialog said it would. A category of
+// three spaces looked to the dialog like the top folder, where nothing was, while the save went
+// into User and wrote over User / Twin without a word.
+void presetReplaceNeedsAgreement()
+{
+    Rig rig;
+    const juce::File user = Library::presetDir().getChildFile ("User");
+    const juce::File twin = user.getChildFile ("Twin" + PresetManager::fileExtension());
+    expect (rig.proc.saveUserPreset ("Twin", "User", "one").isEmpty() && twin.existsAsFile(), "(User / Twin is saved, by \"one\")");
+    const juce::String original = twin.loadFileAsString();
+
+    // every spelling of the category that cleans to nothing, or differs only in capitals and
+    // spaces, is that same file, there already
+    for (const char* category : { "   ", "...", "/", " . ", "user", "USER", "  User  ", "" })
+    {
+        const auto where = PresetManager::destination ("  Twin ", category);
+        expect (where.error.isEmpty() && where.file == twin && where.exists && where.category == "User" && where.name == "Twin",
+                "the category \"" + juce::String (category) + "\" goes to User / Twin, there already (it goes to "
+                    + where.file.getFullPathName().fromLastOccurrenceOf (Library::presetDir().getFileName(), false, false) + ")");
+    }
+
+    // a save told of no preset to replace leaves the one there as it is, byte for byte
+    const juce::File none;
+    juce::String error = rig.proc.saveUserPreset ("Twin", "   ", "two", &none);
+    expect (error.isNotEmpty() && twin.loadFileAsString() == original,
+            "a save that was not told it replaces User / Twin leaves it as it was (\"" + error + "\")");
+    error = rig.proc.saveUserPreset ("Twin", "user", "two", &none);
+    expect (error.isNotEmpty() && twin.loadFileAsString() == original, "the same with the category \"user\"");
+
+    // ... and replaces it once told that it does
+    const auto where = PresetManager::destination ("Twin", "   ");
+    error = rig.proc.saveUserPreset ("Twin", "   ", "two", &where.file);
+    expect (error.isEmpty() && twin.loadFileAsString() != original && rig.proc.patch().author == "two" && rig.proc.patch().category == "User",
+            "told that it replaces User / Twin, the save does (" + error + ")");
+
+    // A preset that comes after the dialog looked (saved from another window): not replaced
+    const auto fresh = PresetManager::destination ("Fresh", "User");
+    expect (! fresh.exists, "(User / Fresh is not there when the dialog looks)");
+    const juce::String theirs = "{\"cnoidal\": 1, \"name\": \"Fresh\", \"author\": \"another window\"}";
+    fresh.file.replaceWithText (theirs);
+    const juce::File agreedNone = fresh.exists ? fresh.file : juce::File();
+    error = rig.proc.saveUserPreset ("Fresh", "User", "me", &agreedNone);
+    expect (error.isNotEmpty() && fresh.file.loadFileAsString() == theirs,
+            "a preset that came after the dialog looked is not written over (\"" + error + "\")");
+    const auto now = PresetManager::destination ("Fresh", "User");
+    error = rig.proc.saveUserPreset ("Fresh", "User", "me", now.exists ? &now.file : &agreedNone);
+    expect (error.isEmpty() && fresh.file.loadFileAsString() != theirs, "and is, once the dialog has said so (" + error + ")");
+
+    // Without the dialog (the tools, a script), a preset there is replaced as before
+    error = rig.proc.saveUserPreset ("Twin", "User", "three");
+    expect (error.isEmpty() && rig.proc.patch().author == "three", "saving with no dialog replaces as it always has");
+
+    user.deleteRecursively();
+    rig.proc.presets.rescan();
+}
+
 // Names and categories that would lead out of the preset folder, hide the file or are refused by
 // Windows: the preset is saved inside the preset folder all the same, or refused.
 void presetNamesStayInside()
@@ -4364,6 +4421,7 @@ const Case cases[] = {
     { "destroyed-during-long-call", destroyedDuringLongCall, nullptr },
     { "full-disk",             fullDisk,               nullptr },
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
+    { "preset-replace-agreed", presetReplaceNeedsAgreement, nullptr },
     { "damaged-settings",      damagedSettingsKept,    nullptr },
     { "clicks-while-idle",     clicksWhileIdle,        nullptr },
     { "values-stay-put",       valuesStayPut,          nullptr },

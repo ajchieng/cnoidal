@@ -48,9 +48,28 @@ public:
     int indexOf (const juce::String& name, const juce::String& category, bool preferUser = false) const;
     juce::var load (const PresetInfo& info, juce::String& error) const;
 
+    // Where a user preset saved under this name and category goes, worked out the one way that
+    // the Save dialog shows it and save() writes it: each cleaned (legalName), then User for a
+    // category that cleans to nothing (three spaces, "...", "/"), then spelled as a folder or file
+    // already there (matchSpelling). The dialog used to put User in first, so a category of
+    // spaces looked like the top folder while the save went into User, over a preset there that
+    // the dialog had not said it would replace.
+    struct Destination
+    {
+        juce::String name, category;            // as the file and its folder are (to be) spelled
+        juce::File file;                        // invalid when nothing can be saved under these: see error
+        juce::String error;
+        bool exists = false;                    // something is there under that name already (a file, or a link)
+    };
+    static Destination destination (const juce::String& name, const juce::String& category);
+
     // Writes a user preset (the category becomes its sub-folder). Returns the file, or an
-    // invalid File with a reason.
-    juce::File save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error);
+    // invalid File with a reason. With `mayReplace`, a preset already at the destination is
+    // written over only if it is that very file: the one the person was told would be replaced
+    // (an invalid File: none). Another that is there, one that came after the dialog looked, is
+    // left as it is and `error` says so.
+    juce::File save (const juce::String& name, const juce::String& category, const juce::var& data, juce::String& error,
+                     const juce::File* mayReplace = nullptr);
     bool remove (const PresetInfo& info);
 
     static juce::String fileExtension() { return ".cnopreset"; }

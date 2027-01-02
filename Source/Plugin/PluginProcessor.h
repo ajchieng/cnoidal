@@ -187,7 +187,12 @@ public:
     void stepPresetSoon (int direction, std::function<void (const juce::String&)> then = {});
     int presetBeingLoaded() const noexcept          { return pendingPreset; }      // -1 if none
     void initPatch();
-    juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author);
+    // Saves the sound as a user preset, where PresetManager::destination says. `agreedToReplace`
+    // is for the Save dialog: the preset it said SAVE would replace (an invalid File: none), and
+    // any other found there as the file is written is left alone (PresetManager::save). Without
+    // it, one there is replaced.
+    juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author,
+                                 const juce::File* agreedToReplace = nullptr);
     juce::String loadPresetFile (const juce::File& file);
 
     // Puts a whole new sound in place as one step of its own for undo, called `stepName`. The
