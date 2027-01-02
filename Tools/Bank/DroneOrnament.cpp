@@ -468,7 +468,7 @@ void addDroneOrnament (Bank& b)
 
     quarterToneWheel (b.add ("Pad", "Modal Pad", "A warm, vocal-toned pad for modal chords in Arabic and Turkish pop and hip-hop, tuned to Rast on C, so E and B sit a quarter-tone flat and a chord on C has a neutral third between major and minor. The mod wheel lowers every note a further quarter-tone, and the tone turns slowly once a bar. M1 tone, M2 grain, M3 length, M4 space; hard notes are brighter.")
         .wave (A, "Dual Formant", 0.3f, 0.6f).unison (A, 2, 0.12f, 0.7f, 1.0f)
-        .wave (B, "Sine", 0.0f, 0.55f).tune (B, -1)
+        .wave (B, "Sine", 0.0f, 0.65f).tune (B, -1)
         .wave (C, "Triangle", 0.0f, 0.35f)
         .filter (0, FT::LP24, 1800.0f, 0.15f, 0.1f, 0.4f)
         .lfo (1, LfoShape::sine(), Bar1, LfoMode::Trigger).lfoPhase (1, 0.25f).mod (M::Lfo2, cut (0), oct (0.35f)).mod (M::Lfo2, pos (A), 0.2f)

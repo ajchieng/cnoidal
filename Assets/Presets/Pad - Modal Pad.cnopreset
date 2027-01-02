@@ -17,7 +17,7 @@
     "mod-wheel"
   ],
   "params": {
-    "master_volume": -1.1,
+    "master_volume": -2.3,
     "master_tune": 0.0,
     "transpose": 0,
     "poly_voices": 16,
@@ -183,7 +183,7 @@
     "oscA_direct": false,
     "oscB_on": true,
     "oscB_type": "Wavetable",
-    "oscB_level": 0.55,
+    "oscB_level": 0.65,
     "oscB_pan": 0.0,
     "oscB_octave": -1,
     "oscB_semi": 0,
