@@ -432,6 +432,19 @@ ASK offers three more starting points beside the one the model picks.
   written gives that one up. The row stays until the next request. On the bench the nearest of
   the first four word matches had a median rank of 49 (186 requests) where the model's single
   answer had 81 (479 answers).
+- ASK's sound search: besides your words, ASK finds factory sounds by how they sound. Every
+  factory sound was heard ahead of time by LAION-CLAP (laion/clap-htsat-unfused, Apache 2.0),
+  and the result, with a small adapter trained on the bank's own names, notes and tags, is built
+  in (`Assets/Assist/clap-bank.bin`, 3.6 MB). At a request, CLAP's text half runs on a second
+  llama-server that START starts beside the model when `clap-htsat-unfused-text-f16.gguf` is
+  there; the nearest sounds are blended with the word matches (words decide the type when the
+  request names one; reciprocal rank fusion inside it), for the 30 the model chooses from and
+  for 3 MORE, which is kept apart by sound. Without the file, or for a factory sound changed
+  since the map was made, ASK goes by words alone. `scripts/clap/` rebuilds the map and the
+  model file; `CnoidalTool shortlist --clap-port`, `ask-bench retrieval --clap-port` and
+  `clap-live` try it. Measured in `reports/ask-clap-hybrid` (a branch of its own): on the round
+  trips the best of the four was 1.4 times nearer the sound asked for; in a blind listening test
+  of 20 requests on the prototype, the word match was preferred 9 to 6, with 5 the same.
 - `ask-bench` records each new sound's candidates and, for the round trip, the rank of the
   nearest of them as they are ("Best of its candidates, unedited").
 - Checked by `assist-check` with scripted replies (the model's pick and the candidates beside

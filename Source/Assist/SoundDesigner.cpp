@@ -2,6 +2,7 @@
 // with the additional terms under its section 7 that NOTICE.md sets out.
 
 #include "SoundDesigner.h"
+#include "SoundSearch.h"
 #include "Synonyms.h"
 
 #include <array>
@@ -169,7 +170,7 @@ std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& r
     return chosen;
 }
 
-std::vector<SoundDesigner::Listed> SoundDesigner::listed (const juce::String& request) const
+std::vector<SoundDesigner::Listed> SoundDesigner::listed (const juce::String& request, int most) const
 {
     // The request's own words (less those it turns around: "reverb" in "no reverb"), and the
     // bank's words it reaches through the synonym table, grouped by the word or phrase they came from.
@@ -278,7 +279,7 @@ std::vector<SoundDesigner::Listed> SoundDesigner::listed (const juce::String& re
     std::set<size_t> taken;
     for (const auto& [score, i] : scored)
     {
-        if (score <= 0 || (int) chosen.size() >= kShortlist) break;
+        if (score <= 0 || (int) chosen.size() >= most) break;
         Listed l;
         l.entry = &factory[i];
         const Score sc = scoreOf (factory[i], &l.why);
@@ -289,11 +290,11 @@ std::vector<SoundDesigner::Listed> SoundDesigner::listed (const juce::String& re
     }
 
     // the places left: one sound of each category in turn, in the bank's order
-    for (bool added = true; added && (int) chosen.size() < kShortlist;)
+    for (bool added = true; added && (int) chosen.size() < most;)
     {
         added = false;
         std::set<juce::String> thisRound;
-        for (size_t i = 0; i < factory.size() && (int) chosen.size() < kShortlist; ++i)
+        for (size_t i = 0; i < factory.size() && (int) chosen.size() < most; ++i)
             if (taken.count (i) == 0 && ! leaveOut.contains (factory[i].name) && thisRound.insert (factory[i].category).second)
             {
                 chosen.push_back ({ &factory[i], 0, 0, {} });
@@ -313,6 +314,107 @@ std::vector<SoundDesigner::Listed> SoundDesigner::listed (const juce::String& re
         chosen.push_back (l);
     }
     return chosen;
+}
+
+void SoundDesigner::useSoundMap (std::shared_ptr<const SoundMap> map)
+{
+    soundMap = std::move (map);
+    soundVectors.assign (factory.size(), nullptr);
+    if (soundMap != nullptr)
+        for (size_t i = 0; i < factory.size(); ++i)
+            soundVectors[i] = soundMap->soundVector (factory[i].name, soundFingerprint (factory[i].sound));
+}
+
+SoundDesigner::Blend SoundDesigner::blend (const juce::String& request) const
+{
+    Blend b;
+    std::vector<float> heard;
+    if (soundMap != nullptr && hearRequest)
+        heard = hearRequest (request);
+    if (soundMap == nullptr || (int) heard.size() != soundMap->width())
+    {
+        b.offered = shortlist (request);                                // words alone, as before
+        return b;
+    }
+    b.bySound = true;
+
+    // the pool: the types the request names, or every sound ASK can begin from
+    juce::StringArray categories;
+    for (const auto& e : factory) categories.addIfNotAlreadyThere (e.category);
+    b.types = blend::namedTypes (request, categories);
+    std::vector<size_t> pool, rest;
+    for (size_t i = 0; i < factory.size(); ++i)
+        if (factory[i].category != "Templates" && factory[i].name != "Init" && ! leaveOut.contains (factory[i].name))
+            (b.types.isEmpty() || b.types.contains (factory[i].category) ? pool : rest).push_back (i);
+    if (pool.empty()) std::swap (pool, rest);
+
+    // the word ranking of the whole bank, and how near each sound is to the request
+    std::map<const CatalogEntry*, size_t> place;
+    for (size_t i = 0; i < factory.size(); ++i) place[&factory[i]] = i;
+    std::vector<size_t> wordOrder;
+    for (const auto& l : listed (request, (int) factory.size()))
+        wordOrder.push_back (place[l.entry]);
+    std::vector<double> near (factory.size(), -2.0);
+    const size_t width = heard.size();
+    for (size_t i = 0; i < factory.size(); ++i)
+        if (const float* v = soundVectors[i]; v != nullptr)
+        {
+            double dot = 0.0;
+            for (size_t k = 0; k < width; ++k) dot += (double) heard[k] * v[k];
+            near[i] = dot;
+        }
+
+    const auto fused = [&] (const std::vector<size_t>& set, std::vector<double>& score)
+    {
+        std::vector<bool> in (factory.size(), false);
+        for (size_t i : set) in[i] = true;
+        std::vector<size_t> words, sound (set);
+        for (size_t i : wordOrder) if (in[i]) words.push_back (i);
+        for (size_t i : set) if (std::find (words.begin(), words.end(), i) == words.end()) words.push_back (i);
+        std::stable_sort (sound.begin(), sound.end(), [&near] (size_t x, size_t y) { return near[x] > near[y]; });
+        return blend::fuse (words, sound, factory.size(), &score);
+    };
+    std::vector<double> restScore;
+    b.ranked = fused (pool, b.score);
+    const auto after = fused (rest, restScore);
+    b.ranked.insert (b.ranked.end(), after.begin(), after.end());
+    for (size_t i : after) b.score[i] = restScore[i] - 1.0;          // (always below the pool's)
+
+    for (size_t i : b.ranked)
+    {
+        if ((int) b.offered.size() >= kShortlist) break;
+        b.offered.push_back (&factory[i]);
+    }
+    if (const auto* init = find ("Init"); init != nullptr && std::find (b.offered.begin(), b.offered.end(), init) == b.offered.end())
+        b.offered.push_back (init);
+    return b;
+}
+
+juce::StringArray SoundDesigner::more (const Blend& b, const CatalogEntry* chosen) const
+{
+    juce::StringArray names;
+    if (! b.bySound)
+    {
+        for (const auto* option : b.offered)
+            if (names.size() < kCandidates - 1 && option != chosen)
+                names.add (option->name);
+        return names;
+    }
+    std::vector<size_t> kept;
+    for (size_t i = 0; i < factory.size(); ++i)
+        if (&factory[i] == chosen) kept.push_back (i);
+    const auto alike = [this] (size_t x, size_t y)
+    {
+        const float* a = soundVectors[x];
+        const float* c = soundVectors[y];
+        if (a == nullptr || c == nullptr) return 0.5f;          // not known: neither alike nor unlike
+        double dot = 0.0;
+        for (int k = 0; k < soundMap->width(); ++k) dot += (double) a[k] * c[k];
+        return (float) dot;
+    };
+    for (size_t i : blend::spread (b.ranked, b.score, alike, kept, kCandidates - 1))
+        names.add (factory[i].name);
+    return names;
 }
 
 std::vector<const CatalogEntry*> SoundDesigner::candidates (const juce::String& request) const
@@ -451,7 +553,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         // ---- which factory sound to begin from: the musician's choice, or the model's -----------
         const CatalogEntry* entry = startName.isNotEmpty() ? find (startName) : nullptr;
         chosenStart = entry != nullptr;
-        const auto options = shortlist (request);
+        const Blend offer = blend (request);
+        const auto& options = offer.offered;
+        turn.bySound = offer.bySound;
         if (entry == nullptr)
         {
             juce::StringArray names;
@@ -495,11 +599,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
             return done (false, "There are no factory sounds to start from.");
         turn.startedFrom = entry->name;
 
-        // 3 MORE: the best word matches besides the one begun from
+        // 3 MORE: the best matches besides the one begun from
         turn.candidates.add (entry->name);
-        for (const auto* option : options)
-            if (turn.candidates.size() < kCandidates && option->name != entry->name)
-                turn.candidates.add (option->name);
+        turn.candidates.addArray (more (offer, entry));
 
         working = asStart (*entry);
         if (startedWith && ! chosenStart) startedWith (working, entry->name, turn.candidates);

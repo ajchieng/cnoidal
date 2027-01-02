@@ -138,6 +138,7 @@ juce_add_binary_data(CnoidalAssets
         "Assets/Manual/Cnoidal Manual.html"
         "${CNOIDAL_LICENCES_FILE}"
         Assets/Assist/synonyms.txt
+        Assets/Assist/clap-bank.bin
         Assets/Bank/factory.cnobank)
 set_target_properties(CnoidalAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

@@ -880,12 +880,24 @@ place of what is there now, as one step for undo; KEEP MINE drops it and leaves 
 it is. Sending another request drops it too.
 
 **3 MORE.** After a new sound, a row under the conversation shows three more factory sounds:
-those that matched your words best, besides the one the model picked. Click one to hear it at
+those that matched your request best, besides the one the model picked. Where the sound search
+is installed (below), they are chosen by sound as well as by words, and kept apart so that
+they do not all sound alike. Click one to hear it at
 once, as it is; the model then
 writes your request into it, as it did for the first, and the result takes its place as one
 undo step. One that has been made already comes back at once, with no wait. Choosing another
 while one is still being written gives that one up for it. The row stays until you ask for
 something else.
+
+**The sound search.** Besides your words, ASK can find factory sounds by how they sound. Every
+factory sound was played and heard ahead of time by LAION-CLAP, a model that places sounds and
+descriptions of them side by side, and the result is built into the plug-in. When you ask for a
+new sound, CLAP's text half reads your request, and the sounds nearest to it are blended with
+the best word matches: words still decide the type when you name one ("bass", "pad", "keys").
+That blend is what the model chooses from, and where 3 MORE comes from. It needs the file
+`clap-htsat-unfused-text-f16.gguf` (about 250 MB) beside the model's; START then starts it too,
+on its own small server, and the model panel says whether starting sounds are found by words
+and by sound or by words only. Without it, ASK works as before, by words alone.
 
 **What comes back.** **01 CONVERSATION** shows the model's own account of what it did, the
 name it gave the sound, how many things it changed and how long it took. **02 CHANGES** lists
