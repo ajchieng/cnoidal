@@ -797,6 +797,12 @@ void AskPage::paintModel (juce::Graphics& g)
     if (view.modelBusy && state != State::loading && ! view.modelReading && view.modelKnown)
         title = state == State::stopped || state == State::failed ? "Starting" : "Stopping";
 
+    // how the starting sounds are found, once there is a model to make sounds from them
+    if (view.modelKnown && ! view.modelReading && (state == State::ready || state == State::asleep))
+        detail << "\n\n" << (view.searchesBySound() ? "Starting sounds are found by words and by sound."
+                               : view.searchInstalled ? "Starting sounds are found by words only: the sound search is not running."
+                                                      : "Starting sounds are found by words only.");
+
     // the state: a dot that is filled in orange when the model can be asked
     const float sy = top + 40.0f;
     const juce::Rectangle<float> dot (x + 1.0f, sy + 7.0f, 9.0f, 9.0f);

@@ -27,7 +27,8 @@ set(_parts
     "zlib|Compression of saved sessions.|${_juce}/juce_core/zip/zlib/LICENSE"
     "libpng|Image decoding.|${_juce}/juce_graphics/image_formats/pnglib/LICENSE"
     "HarfBuzz|Text layout.|${_juce}/juce_graphics/fonts/harfbuzz/COPYING"
-    "SheenBidi|Text layout.|${_juce}/juce_graphics/unicode/sheenbidi/LICENSE")
+    "SheenBidi|Text layout.|${_juce}/juce_graphics/unicode/sheenbidi/LICENSE"
+    "LAION-CLAP model (laion/clap-htsat-unfused)|ASK's sound search: the sound map built into the plug-in holds this model's text head and every factory sound as its audio half heard them, and the search runs its text half. By LAION (https://github.com/LAION-AI/CLAP). Not the CLAP plug-in format.|${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/Apache-2.0.txt")
 
 # CLAP is built only when asked for and fetched (the same test as in CMakeLists.txt), and only then
 # is its code inside the plug-in.

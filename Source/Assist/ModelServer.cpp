@@ -319,12 +319,49 @@ ModelServer::Config ModelServer::Config::fromEnvironment()
     return c;
 }
 
+ModelServer::Config ModelServer::Config::searchFromEnvironment()
+{
+    Config c = fromEnvironment();
+    c.kind = Kind::search;
+   #if CNOIDAL_DEVELOPMENT
+    if (const juce::String model = environment ("CNOIDAL_CLAP_MODEL"); model.isNotEmpty())
+        c.model = juce::File::createFileWithoutCheckingPath (model);
+    else
+   #endif
+        c.model = c.model.getSiblingFile ("clap-htsat-unfused-text-f16.gguf");
+    c.port = 8092;
+    if (const int port = environment ("CNOIDAL_CLAP_PORT").getIntValue(); port > 0)
+        c.port = port;
+    c.context = 512;                                            // as long as a request it reads can be
+    c.pidFile = c.pidFile.getSiblingFile ("cnoidal-clap-server.pid");
+    c.logFile = c.logFile.getSiblingFile ("cnoidal-clap-server.log");
+    return c;
+}
+
 // One request at a time, thinking switched off (the reply's own "plan" is where the model
 // reasons), and the sampling the model's makers suggest for answers without thinking: the same
 // as scripts/ai-server.sh. The model is let go of when nobody has asked for a while, because
 // nobody may remember to press STOP.
 juce::StringArray ModelServer::Config::command() const
 {
+    if (kind == Kind::search)
+    {
+        // Vectors, not replies: one request at a time, all of it read at once, and the first
+        // token's output, which CLAP's own small head turns into its vector (SoundSearch.h). It
+        // has no reference to keep between loads.
+        juce::StringArray c { program.getFullPathName(), "-m", model.getFullPathName(), "--host", "127.0.0.1", "--port", juce::String (port),
+                              "--embeddings", "--pooling", "cls", "-c", juce::String (context), "-b", juce::String (context),
+                              "-ub", juce::String (context), "-np", "1" };
+        if (idleSeconds > 0)
+        {
+            c.add ("--sleep-idle-seconds");
+            c.add (juce::String (idleSeconds));
+        }
+        c.add ("--api-key-file");
+        c.add (keyFile().getFullPathName());
+        return c;
+    }
+
     juce::StringArray c { program.getFullPathName(), "-m", model.getFullPathName(), "--host", "127.0.0.1", "--port", juce::String (port),
                           "-c", juce::String (context), "-np", "1", "--reasoning", "off", "--top-k", "20", "--top-p", "0.8" };
     if (idleSeconds > 0)
@@ -903,7 +940,7 @@ juce::String ModelServer::start()
     const juce::String refused = "This host does not let plug-ins start other programs. Start the model from Cnoidal's standalone application, "
                                  "or start llama-server yourself, and this page finds it.";
     if (! makePrivate (settings.pidFile.getParentDirectory()) || ! makePrivate (settings.logFile.getParentDirectory())
-         || ! makePrivate (settings.readsFolder()))
+         || (settings.kind == Config::Kind::chat && ! makePrivate (settings.readsFolder())))
         return "The folder for the model's process file could not be made private: " + settings.pidFile.getParentDirectory().getFullPathName();
 
     // From here until the record is written, no other START (another window or host, or the

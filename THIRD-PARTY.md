@@ -11,6 +11,7 @@ with the latter. The IBM Plex font files are in `Assets/Fonts`.
 | [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) | the CLAP format | MIT |
 | [CLAP](https://github.com/free-audio/clap) and clap-helpers | the CLAP format | MIT |
 | [IBM Plex](https://github.com/IBM/plex) Sans Condensed and Mono | interface typefaces | SIL Open Font License 1.1 (`Assets/Fonts/IBM-Plex-LICENSE.txt`) |
+| [LAION-CLAP](https://github.com/LAION-AI/CLAP), the checkpoint [laion/clap-htsat-unfused](https://huggingface.co/laion/clap-htsat-unfused) (not the CLAP plug-in format) | ASK's sound search: `Assets/Assist/clap-bank.bin` holds the model's text head and the factory sounds as its audio half heard them; its text half runs on a second llama-server and is not in this repository (`scripts/clap/README.md`) | Apache 2.0 (`LICENSES/Apache-2.0.txt`). The model was trained on LAION-Audio-630K and other datasets whose sources carry their own licences; the model's licence does not pass those on |
 
 JUCE in turn bundles third-party code that ends up in the binary, each part under its own
 licence:
