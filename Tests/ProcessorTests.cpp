@@ -13,6 +13,7 @@
 // Nothing here opens a window. Worth running under the sanitizers too (-DCNOIDAL_SANITIZE=address).
 
 #include "Assist/ModelServer.h"
+#include "Assist/Session.h"
 #include "Assist/SoundSpec.h"
 #include "Engine/Scala.h"
 #include "Engine/WavetableFactory.h"
@@ -1695,6 +1696,107 @@ void controllerOvertakenByAutomation()
         rig.proc.serviceControllers();
     }
     ControllerMap::shared().forget (id);
+}
+
+// ---- ASK and the sound in the synth (a scripted model: no model has to be running) ----------------
+namespace askrig
+{
+    // The changes the scripted model makes: a pad that opens slowly, called Slow Harbour.
+    const char* const kPad =
+        "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
+        "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
+        "\"notes\": \"A warm pad that opens over two seconds. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"set\": {\"env1_attack\": 2.0, \"env1_release\": 2.2, \"flt2_cutoff\": 1600.0, \"reverb_decay\": 4.5, \"reverb_mix\": 0.3, \"oscB_level\": 0.55, \"env2_attack\": 2.5}, "
+        "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.35}]}";
+
+    assist::Session& scripted (Rig& rig, std::vector<juce::String> replies, int delayMs)
+    {
+        auto& session = rig.proc.assistSession();
+        auto script = std::make_unique<assist::ScriptedClient>();
+        script->replies = std::move (replies);
+        script->delayMs = delayMs;
+        session.useForTests (std::move (script), assist::ModelServer::Config{});
+        return session;
+    }
+
+    assist::Sound inTheSynth (Rig& rig)
+    {
+        assist::Sound sound;
+        juce::String why;
+        assist::Sound::fromVar (rig.proc.stateToVar (false), sound, why);
+        return sound;
+    }
+
+    // The conversation's lines, for a check that fails.
+    juce::String said (const assist::Session& session)
+    {
+        juce::StringArray lines;
+        for (const auto& e : session.view().log)
+            lines.add (e.text.substring (0, 120));
+        return lines.joinIntoString (" | ");
+    }
+
+    bool drain (assist::Session& session, double ms = 120000.0)
+    {
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        while (! session.isIdle() && juce::Time::getMillisecondCounterHiRes() - start < test::timeLimit (ms))
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        for (int i = 0; i < 5; ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);       // (whatever it posted last)
+        return session.isIdle();
+    }
+}
+
+// A control held and moved while ASK works is an edit from that move on, before the mouse is let
+// go: the answer (and, for a new sound, the starting sound) is held for the player to choose, not
+// put over the move. The undo step the move records is the move, one step, once the mouse is let
+// go. A press that moves nothing holds nothing back, and is no step.
+void askWaitsForHeldControl()
+{
+    using namespace askrig;
+    const int level = cno::pid::AmpLevel;
+    for (const bool newSound : { false, true })
+    {
+        const juce::String what = newSound ? "a new sound" : "a change to the sound";
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        // (a reply or two more than the request takes: it may ask again to check or repair its sound)
+        auto& session = newSound ? scripted (rig, { "{\"start\": \"Init\"}", kPad, kPad, kPad }, 400) : scripted (rig, { kPad, kPad, kPad }, 400);
+        auto& knob = rig.proc.param (level);
+        const float original = knob.getValue();
+        const juce::String undoBefore = rig.proc.undoName();
+        expect (session.ask ("warm pad that opens slowly", newSound ? assist::Session::Mode::newSound : assist::Session::Mode::changeSound, inTheSynth (rig)),
+                "(" + what + ": the request is taken)");
+        knob.beginChangeGesture();
+        knob.setValueNotifyingHost (0.242f);                           // held, and moved
+        const bool idle = drain (session);
+        expect (idle && session.view().held && rig.proc.currentPatchName() == "Acid Arp" && std::abs (knob.getValue() - 0.242f) < 1.0e-4f,
+                what + ": with a control held and moved, the answer is held, not loaded over the move (held " + juce::String ((int) session.view().held)
+                    + ", playing " + rig.proc.currentPatchName() + ", level " + juce::String (knob.getValue(), 3) + "; " + said (session) + ")");
+        knob.endChangeGesture();
+        expect (rig.proc.undoName() == juce::String (cno::paramInfo (level).name) && rig.proc.undo()
+                    && std::abs (knob.getValue() - original) < 1.0e-4f && rig.proc.undoName() == undoBefore,
+                what + ": letting go records the move as one step, which one undo takes back");
+        session.loadHeld();
+        expect (rig.proc.currentPatchName() == "Slow Harbour", what + ": and LOAD IT then puts the answer in");
+    }
+
+    // a press that moves nothing
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        auto& session = scripted (rig, { kPad, kPad, kPad }, 200);
+        auto& knob = rig.proc.param (level);
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::changeSound, inTheSynth (rig));
+        knob.beginChangeGesture();
+        const bool idle = drain (session);
+        const juce::String step = rig.proc.undoName();
+        knob.endChangeGesture();
+        expect (idle && ! session.view().held && rig.proc.currentPatchName() == "Slow Harbour",
+                "a control pressed and not moved holds nothing back: the answer is loaded");
+        expect (rig.proc.undoName() == step && step.startsWith ("Ask"), "and letting go of it adds no step (\"" + rig.proc.undoName() + "\")");
+    }
 }
 
 // A block of no samples (a host's flush) that carries a note-off: the note stops.
@@ -4792,6 +4894,7 @@ const Case cases[] = {
     { "copy-to-other-side-told", copyToOtherSideTellsHost, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
     { "controller-overtaken",  controllerOvertakenByAutomation, nullptr },
+    { "ask-waits-for-held-control", askWaitsForHeldControl, nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },

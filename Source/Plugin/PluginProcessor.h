@@ -372,7 +372,7 @@ private:
     void clearHistory();
     void restore (const Edit& edit, bool back);
     void gestureChanged (int parameterIndex, bool starting);
-    void valueMoved (int parameterIndex);
+    void valueMoved (int parameterIndex, float newValue01);
 
     // controllers
     bool controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept;
@@ -449,7 +449,9 @@ private:
     Edit pendingEdit;
     std::atomic<int> stateEpoch { 0 };              // goes up whenever a whole sound is put in place
     std::vector<float> gestureStart;                // parameter values when their gestures began (message thread)
+    std::vector<float> gestureLast;                 // ... and where they last moved to in them, 0..1
     std::vector<char>  gestureOpen, gestureWasModified;
+    std::vector<char>  gestureMoved;                // the gesture has moved its parameter: an edit, from that move on
     std::vector<int>   gestureEpoch;
     bool controllerGesture = false;                 // the gesture being opened or closed belongs to a MIDI controller
     std::atomic<bool> transportRunning { false };   // the host's song is playing (audio thread writes)

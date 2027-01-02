@@ -129,7 +129,9 @@ struct CnoidalProcessor::ParamWatcher : public juce::AudioProcessorParameter::Li
         for (auto* prm : owner.params) prm->removeListener (this);
     }
 
-    void parameterValueChanged (int index, float) override    { owner.valueMoved (index); }
+    // (JUCE tells its listeners newest first: this one hears of a change before the parameter tree
+    // has the new value, so the value is taken from here)
+    void parameterValueChanged (int index, float value01) override    { owner.valueMoved (index, value01); }
 
     void parameterGestureChanged (int index, bool starting) override   { owner.gestureChanged (index, starting); }
 
@@ -255,7 +257,9 @@ CnoidalProcessor::CnoidalProcessor()
 
     const auto n = (size_t) cno::kNumParams;
     gestureStart.assign (n, 0.0f);
+    gestureLast.assign (n, 0.0f);
     gestureOpen.assign (n, 0);
+    gestureMoved.assign (n, 0);
     gestureWasModified.assign (n, 0);
     gestureEpoch.assign (n, 0);
 
@@ -1826,15 +1830,27 @@ void CnoidalProcessor::clearHistory()
 
 // A gesture is one move of a control on the panel, or of a learned controller: press, turn,
 // let go. Whatever it changed is one step, recorded when it ends.
-void CnoidalProcessor::valueMoved (int parameterIndex)
+void CnoidalProcessor::valueMoved (int parameterIndex, float newValue01)
 {
     // Only a move made in a gesture, on the message thread, is someone editing the sound.
     // (Asked without a lock: host automation comes here on the audio thread, once for every change.)
     if (! onMessageThreadWithoutLocking() || loading.load() || restoring.load() || ! juce::isPositiveAndBelow (parameterIndex, (int) idOfIndex.size()))
         return;
     const int id = idOfIndex[(size_t) parameterIndex];
-    if (id >= 0 && gestureOpen[(size_t) id] && ! modified.exchange (true))
-        updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    if (id < 0 || ! gestureOpen[(size_t) id])
+        return;
+    // An edit from its first move, with the mouse still down: the sound is not the one it was, and
+    // the revision that ASK and a kept state go by says so at once. (It moved only when the gesture
+    // ended: an answer from ASK that came while a knob was held replaced the move without asking.)
+    const auto at = (size_t) id;
+    if (! juce::exactlyEqual (newValue01, gestureLast[at]))
+    {
+        gestureLast[at] = newValue01;
+        gestureMoved[at] = 1;
+        edited();
+        if (! modified.exchange (true))
+            updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    }
 }
 
 void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
@@ -1854,13 +1870,19 @@ void CnoidalProcessor::gestureChanged (int parameterIndex, bool starting)
         if (! controllerGesture && controllerIsOpen[at])
             closeControllerGesture (id);
         gestureStart[at] = value (id);
+        gestureLast[at] = param (id).getValue();
         gestureWasModified[at] = modified.load() ? 1 : 0;
         gestureEpoch[at] = stateEpoch.load();
+        gestureMoved[at] = 0;
         gestureOpen[at] = 1;
         return;
     }
 
     if (! std::exchange (gestureOpen[at], (char) 0))
+        return;
+    // A press that moved nothing is no edit, whatever the sound did meanwhile (a sound from ASK put
+    // in place while the knob was held is not the player's change, and its value is not a move)
+    if (! std::exchange (gestureMoved[at], (char) 0))
         return;
 
     const float before = gestureStart[at], after = value (id);
