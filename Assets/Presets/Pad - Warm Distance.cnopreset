@@ -3,7 +3,7 @@
   "name": "Warm Distance",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm, distant, mellow pad with a slow breathy attack and a late vibrato, soft enough to sit under vocals. M1 bright, M2 hall.",
+  "notes": "A warm, distant pad kept under a low-pass at 900 Hz, with a quick breath of an attack and a vibrato that arrives late. M1 bright, M2 hall.",
   "tags": [
     "downtempo",
     "warm",

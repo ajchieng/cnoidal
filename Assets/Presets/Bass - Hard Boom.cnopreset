@@ -3,7 +3,7 @@
   "name": "Hard Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A hard, clipped, aggressive boom for trap, nearly square at the top of each note and softening as it rings. Hard notes clip harder; the mod wheel and aftertouch bring in a rectified layer that rings an octave up. M1 clip, M2 octave grit, M3 tail.",
+  "notes": "A sine boom pushed into hard clipping, nearly square at first and softening toward a sine as it rings out. Hard notes clip harder; the mod wheel and aftertouch bring in a rectified layer that rings an octave up. M1 clip, M2 octave grit, M3 tail.",
   "pack": "Low End",
   "tags": [
     "dirty",

@@ -3,7 +3,7 @@
   "name": "Soliton Drift",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A wide, evolving ambient pad of narrow soliton pulses whose spacing drifts slowly at random, an octave copy drifting the other way, under a slowly breathing filter. Hard notes start brighter; the mod wheel speeds the drift. M1 drift, M2 width, M3 tone, M4 space.",
+  "notes": "A pad of narrow pulses whose spacing drifts slowly at random, with a second train an octave up drifting against it under a breathing filter. Hard notes start brighter; the mod wheel speeds the drift. M1 drift, M2 width, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

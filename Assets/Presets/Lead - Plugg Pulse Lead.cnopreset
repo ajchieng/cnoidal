@@ -3,7 +3,7 @@
   "name": "Plugg Pulse Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A bright, bouncy pulse lead for plugg and pluggnb that flicks down an octave into every note and slides between overlapping notes, with chorus and echo. Hard notes flick for longer; aftertouch opens it; the mod wheel adds vibrato. M1 flick, M2 width, M3 tone, M4 echo.",
+  "notes": "A bright lead, a pulse an octave over a sine, that flicks down an octave into each note and slides between them, with chorus and echo. Hard notes flick for longer; aftertouch opens it; the mod wheel adds vibrato. M1 flick, M2 width, M3 tone, M4 echo.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",

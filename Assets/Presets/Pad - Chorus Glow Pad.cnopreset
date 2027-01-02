@@ -3,7 +3,7 @@
   "name": "Chorus Glow Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm, glowing, wide pad for pluggnb, trap and R&B: a slowly sweeping pulse wave softened by a low-pass and spread by a lush chorus, swelling in gently. Hard notes and aftertouch open it; the mod wheel speeds the sweep. M1 sweep, M2 tone, M3 chorus, M4 space.",
+  "notes": "A pluggnb pad: one pulse wave with a slowly sweeping width, softened by a low-pass, chorused wide, over a sine an octave down. Hard notes and aftertouch open it; the mod wheel speeds the sweep. M1 sweep, M2 tone, M3 chorus, M4 space.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",

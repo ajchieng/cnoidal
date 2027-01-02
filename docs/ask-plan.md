@@ -129,10 +129,13 @@ is built from them, and later they are the seeds of the dataset. In order of wha
 1. **Coverage.** Every kind of sound people will ask for, including the ones the bank is thin on.
    The held-out requests and the request log (step 4) show where those gaps are. Measure it: for
    each held-out request, is there a factory sound the listener would call close?
-2. **Descriptions that read like a request.** The first sentence of the notes says what the sound
-   is the way a person would ask for it ("A soft, closed-vowel choir for quiet moments"). The
-   style guide (`docs/preset-style-guide.md`) already asks for this; the harness's round trip
-   will show which descriptions fail it.
+2. **Descriptions that tell sounds apart.** The first sentence of the notes says what the sound
+   is and what sets it apart from the rest of its category, in plain words that are true of it
+   ("A dark, closed-vowel choir: a sampled "ooh" doubled by a quieter wavetable choir, swelling
+   slowly into a five-second hall"). The rules are in the style guide
+   (`docs/preset-style-guide.md`, "The first sentence of the notes"). Sentences written the way a
+   person asks for a sound (31 December 2026) piled on the same mood words and uses, and were
+   replaced on 2 January 2027.
 3. **Count.** The 1,000-preset plan already covers this.
 
 The style guide's rule on real instruments applies to ASK too: a synth sound is not named or filed
@@ -591,6 +594,12 @@ What the baseline says:
 alike. It has 229 lines covering 523 things people type, each mapped to words the bank already
 uses. Claude wrote it by hand, strongest in hip-hop and R&B, and the user read it before anything
 was tuned on it.
+
+On 2 January 2027 the repaired first sentences dropped 49 of the words on its right side from
+the bank's vocabulary: mood and genre words such as dusty, retro, soul and moody. 18 of them were
+then in no sound at all. They came out of the table, and three lines were left with nothing and
+went too ("bounce", "festival, big room", "dustier"). The table now has 226 lines covering 518
+things people type. The figures below were measured before that.
 
 **The code:**
 - `Source/Assist/Synonyms.*` reads the table and finds what a request reaches through it.

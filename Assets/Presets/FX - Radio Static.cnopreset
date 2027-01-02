@@ -3,7 +3,7 @@
   "name": "Radio Static",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "Crackling radio static and drifting interference between stations, for lo-fi intros and transitions. M1 tuning, M2 dropouts, M3 crush.",
+  "notes": "Radio static between stations: crackle and a noise wave through a band-pass drifting at random, cut by stepped dropouts, about nine a second. M1 tuning, M2 dropouts, M3 crush.",
   "tags": [
     "lo-fi",
     "experimental",

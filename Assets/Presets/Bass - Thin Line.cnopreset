@@ -3,7 +3,7 @@
   "name": "Thin Line",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A thin, narrow pulse bass with almost no low end, made to sit over a separate sub or kick and carry the notes of the line. Hard notes are brighter; the mod wheel narrows the pulse further. M1 width, M2 high-pass, M3 decay.",
+  "notes": "A thin, narrow pulse bass, high-passed so it has almost no low end, made to sit over a separate sub and carry the notes. Hard notes are brighter; the mod wheel narrows the pulse further. M1 width, M2 high-pass, M3 decay.",
   "pack": "Low End",
   "tags": [
     "thin",

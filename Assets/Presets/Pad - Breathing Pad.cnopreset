@@ -3,7 +3,7 @@
   "name": "Breathing Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm, dry lo-fi pad that breathes, gentle FM swelling it from pure to softly bright, on wowing vinyl with crackle, for hip-hop and R&B. Hard notes breathe brighter; aftertouch holds it brighter; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 breath, M4 age.",
+  "notes": "A breathing FM pad: a sine modulated by another at the same pitch, brightening and settling every few seconds, on wowing vinyl with almost no reverb. Hard notes breathe brighter; aftertouch holds it brighter; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 breath, M4 age.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "lo-fi",

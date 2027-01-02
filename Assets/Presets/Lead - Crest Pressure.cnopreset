@@ -3,7 +3,7 @@
   "name": "Crest Pressure",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A smooth, warm cnoidal lead whose crests sharpen as you press, from a soft, near-sine tone to a narrow, bright pulse, for expressive R&B and pop melodies. MPE: pressing a key sharpens its crests; sliding up opens the filter. On an ordinary keyboard aftertouch sharpens them and the mod wheel does too. Hard notes are brighter. M1 crests, M2 tone, M3 space, M4 echo.",
+  "notes": "A smooth cnoidal-wave lead whose crests sharpen, from an almost-sine tone into a narrow pulse, the harder you press. MPE: pressing a key sharpens its crests; sliding up opens the filter. On an ordinary keyboard aftertouch sharpens them and the mod wheel does too. Hard notes are brighter. M1 crests, M2 tone, M3 space, M4 echo.",
   "pack": "Leads & Expressive",
   "tags": [
     "r&b",

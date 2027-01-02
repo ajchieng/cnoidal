@@ -3,7 +3,7 @@
   "name": "Dust Cloud",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "Sparse, sparkling plucked grains that echo around the note you hold, delicate and twinkly. M1 density, M2 scatter, M3 echo, M4 space.",
+  "notes": "A plucked-grain texture: sampled kalimba and glass-hit grains, only a few at a time, around the note you hold, echoing in triplet eighths. M1 density, M2 scatter, M3 echo, M4 space.",
   "tags": [
     "ambient",
     "experimental",

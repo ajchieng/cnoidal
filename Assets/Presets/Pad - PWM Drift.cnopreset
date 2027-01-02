@@ -3,7 +3,7 @@
   "name": "PWM Drift",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm, vintage pad of two pulse waves whose widths move slowly, for synthwave and retro chords. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.",
+  "notes": "An analog pad of two pulse waves ten cents apart, their widths drifting at different rates, over a triangle sub and a thick chorus. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.",
   "tags": [
     "synthwave",
     "warm",

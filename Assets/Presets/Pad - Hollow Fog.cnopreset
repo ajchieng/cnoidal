@@ -3,7 +3,7 @@
   "name": "Hollow Fog",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, hollow, breathy ambient pad: a breathy sample blurred into long drifting granular grains, over a soft triangle that carries the note. Hard notes thicken the fog; the mod wheel scatters the grains further; aftertouch brightens it. M1 scatter, M2 grain size, M3 tone, M4 space.",
+  "notes": "A hollow granular pad like fog: a sample blurred into drifting, overlapping grains, over a triangle that carries the note. Hard notes thicken the fog; the mod wheel scatters the grains further; aftertouch brightens it. M1 scatter, M2 grain size, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

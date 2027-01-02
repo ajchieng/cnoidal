@@ -3,7 +3,7 @@
   "name": "Barking Bend",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A warm, mellow struck synth pluck that bends and barks when you dig in and rings on as the note holds, for neo-soul, R&B and lo-fi. The mod wheel adds a stereo tremolo. M1 bark, M2 ring, M3 chorus, M4 room.",
+  "notes": "A struck wavetable pluck that bends and barks when you dig in, then rings on over a quiet sine, darkening while the key is held. The mod wheel adds a stereo tremolo. M1 bark, M2 ring, M3 chorus, M4 room.",
   "pack": "Core II",
   "tags": [
     "r&b",

@@ -3,7 +3,7 @@
   "name": "Wood Knock",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A short, hollow, woody tuned knock: two sines at an uneven ratio dropping quickly onto the note, a click of noise at the strike, and almost no ring. Hard notes knock harder and brighter; the mod wheel lets the block ring a little. M1 ring, M2 click, M3 drop, M4 room.",
+  "notes": "A percussive tuned knock: two sines an eleventh apart dropping quickly onto the note, a click of filtered noise at the strike, and almost no ring. Hard notes knock harder and brighter; the mod wheel lets the block ring a little. M1 ring, M2 click, M3 drop, M4 room.",
   "pack": "Struck & Bells",
   "tags": [
     "percussive",

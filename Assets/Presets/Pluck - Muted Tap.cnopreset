@@ -3,7 +3,7 @@
   "name": "Muted Tap",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A soft, warm, muffled tap: a rounded, dull pluck that dies away quickly, with a faint sine an octave up, for lo-fi hip-hop and R&B melodies. Hard notes open it up; the mod wheel lets the notes ring longer. M1 tone, M2 length, M3 shine, M4 room.",
+  "notes": "A dull, muffled tap: a sampled struck tone, low-passed and dying away quickly, with a faint sine an octave up for shape. Hard notes open it up; the mod wheel lets the notes ring longer. M1 tone, M2 length, M3 shine, M4 room.",
   "pack": "Struck & Bells",
   "tags": [
     "lo-fi",

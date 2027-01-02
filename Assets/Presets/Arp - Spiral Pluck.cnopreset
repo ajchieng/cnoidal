@@ -3,7 +3,7 @@
   "name": "Spiral Pluck",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A wide, spiralling pluck arp: hold a chord and a bright pluck that darkens as it dies runs down and back up two octaves in sixteenths, each note panned further round the stereo field. Hard notes are brighter; the mod wheel lets the notes ring longer. M1 tone, M2 spread, M3 echo, M4 space.",
+  "notes": "A spiralling pluck arp running a held chord down two octaves and up in sixteenths, each pluck darkening as it dies, panned further round the stereo. Hard notes are brighter; the mod wheel lets the notes ring longer. M1 tone, M2 spread, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "plucky",

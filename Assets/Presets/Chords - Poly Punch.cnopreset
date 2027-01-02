@@ -3,7 +3,7 @@
   "name": "Poly Punch",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Punchy analog polysynth chord stabs whose filter snaps open on every chord, for synth-pop and synthwave. Aftertouch and velocity brighten it. M1 bright, M2 slower attack, M3 chorus, M4 room.",
+  "notes": "Polysynth chords: two analog saws a few cents apart, the filter snapping open at the start of every chord and settling as they hold. Aftertouch and velocity brighten it. M1 bright, M2 slower attack, M3 chorus, M4 room.",
   "tags": [
     "synthwave",
     "pop",

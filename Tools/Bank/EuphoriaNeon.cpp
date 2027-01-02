@@ -43,7 +43,7 @@ void addEuphoriaNeon (Bank& b)
     // =========================================================================================
     // Chords
     // =========================================================================================
-    b.add ("Chords", "Midnight Drive", "Warm, lush synthwave chords: two drifting saws under a filter that swells open behind every chord, in a deep chorus and big room, for retro pop and R&B. Hard notes and aftertouch open it; the mod wheel adds vibrato. M1 cutoff, M2 slower swell, M3 chorus, M4 space.")
+    b.add ("Chords", "Midnight Drive", "Synthwave chords: two drifting saws beating against each other under a filter that swells open behind every chord, in a strong chorus and big room. Hard notes and aftertouch open it; the mod wheel adds vibrato. M1 cutoff, M2 slower swell, M3 chorus, M4 space.")
         .wave (A, "Analog Saw", 0.5f).unison (A, 2, 0.1f, 0.7f, 0.7f)
         .wave (B, "Analog Saw", 0.5f, 0.6f).tune (B, 0, 0, -9.0f)
         .filter (0, FT::LP24, 900.0f, 0.2f, 0.0f, 0.3f)
@@ -59,7 +59,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "synthwave", "r&b", "warm", "analog", "lush", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Hollow Bloom", "Bright, hollow trance chords that bloom as odd harmonics fill in over the first half second, hollow at first and full after, for trance and progressive house. Hard notes bloom brighter; the mod wheel holds them open. M1 bloom, M2 bloom time, M3 cutoff, M4 space.")
+    b.add ("Chords", "Hollow Bloom", "Bright chords that bloom over the first half second of every chord as odd harmonics fill in, hollow at first, full after, with an octave-up square. Hard notes bloom brighter; the mod wheel holds them open. M1 bloom, M2 bloom time, M3 cutoff, M4 space.")
         .wave (A, "Odd Bloom", 0.1f).unison (A, 2, 0.08f, 0.7f, 0.7f)
         .env (1, 0.4f, 0.8f, 0.6f, 0.5f).mod (M::Env2, pos (A), 0.5f)
         .mod (M::Velocity, pos (A), 0.15f)
@@ -75,7 +75,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "trance", "hollow", "evolving", "bright", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Chrome Chords", "Glassy, shiny digital FM chords: a bright attack ringing off into a soft body of octave sines, in a chorus, for synthwave, city pop and R&B. Hard notes ring brighter; the mod wheel keeps the shine in the held chord. M1 shine, M2 body, M3 length, M4 space.")
+    b.add ("Chords", "Chrome Chords", "Digital chords: a bright FM attack that rings off into a body of octave sines, in a chorus and a three-second reverb. Hard notes ring brighter; the mod wheel keeps the shine in the held chord. M1 shine, M2 body, M3 length, M4 space.")
         .wave (A, "FM 7-2", 0.15f)
         .env (1, 0.0f, 0.4f, 0.0f, 0.3f).mod (M::Env2, pos (A), 0.5f, M::Velocity)
         .mod (M::Velocity, pos (A), 0.1f)
@@ -90,7 +90,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "synthwave", "glassy", "digital", "pop", "r&b", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Drifting Poly", "Warm, vintage polysynth chords, each voice drifting a little out of tune, a square and saw under a low-pass that opens on every chord, for synthwave and lo-fi. The mod wheel makes the drift faster; hard notes open the filter. M1 drift, M2 cutoff, M3 length, M4 chorus.")
+    b.add ("Chords", "Drifting Poly", "Old-polysynth chords, each voice drifting a little out of tune: a square and a saw under a low-pass that opens on every chord. The mod wheel makes the drift faster; hard notes open the filter. M1 drift, M2 cutoff, M3 length, M4 chorus.")
         .wave (A, "Analog Square", 0.5f)
         .wave (B, "Analog Saw", 0.5f, 0.6f).tune (B, 0, 0, 5.0f)
         .lfoHz (0, LfoShape::sine(), 0.5f, LfoMode::Trigger).lfoRandom (0, true)
@@ -110,7 +110,7 @@ void addEuphoriaNeon (Bank& b)
     // =========================================================================================
     // Pads
     // =========================================================================================
-    b.add ("Pad", "Breakdown Rise", "A bright, rising trance breakdown pad: wide saws and their octave under a resonant low-pass that opens over two seconds, for build-ups and breakdowns. Hard notes open it further; the mod wheel opens it at once. M1 rise time, M2 resonance, M3 detune, M4 space.")
+    b.add ("Pad", "Breakdown Rise", "A trance breakdown pad: wide saws and their octave start at once under a resonant low-pass that opens over two seconds, its resonance rising with it. Hard notes open it further; the mod wheel opens it at once. M1 rise time, M2 resonance, M3 detune, M4 space.")
         .wave (A, "Saw").unison (A, 7, 0.3f, 0.75f, 1.0f)
         .wave (B, "Saw", 0.0f, 0.35f).tune (B, 1).unison (B, 3, 0.25f)
         .filter (0, FT::LP24, 300.0f, 0.3f, 0.0f, 0.3f)
@@ -126,7 +126,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "trance", "bright", "evolving", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Gated Strobe", "A rhythmic, gated trance pad: hold a chord and the step sequencer gates a pulse and saw pad in sixteenths, in a three-three-two pattern. The mod wheel softens the gate's edges; hard notes open the filter. M1 cutoff, M2 soften, M3 width, M4 echo.")
+    b.add ("Pad", "Gated Strobe", "Hold a chord: a pulse pad with a saw an octave up, gated by the step sequencer in sixteenths, a hard-edged three-three-two pattern with dotted-eighth echoes. The mod wheel softens the gate's edges; hard notes open the filter. M1 cutoff, M2 soften, M3 width, M4 echo.")
         .wave (A, "Pulse Width", 0.4f).unison (A, 3, 0.15f, 0.75f, 0.9f)
         .wave (B, "Analog Saw", 0.5f, 0.5f).tune (B, 1)
         .seq (0, { 1, -1, -1, 1, -1, -1, 1, -1, 1, -1, -1, 1, -1, -1, 1, 1 }, Sixteenth, SeqMode::Trigger)
@@ -143,7 +143,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "trance", "rhythmic", "sequencer", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Wah Swell", "A warm, hollow, nasal pad: a muted wah that opens over the first second of every chord and closes a little as it holds, for synthwave. Aftertouch and the mod wheel open the wah; hard notes start it wider. M1 wah, M2 swell time, M3 detune, M4 space.")
+    b.add ("Pad", "Wah Swell", "A nasal pad: a muted wah that opens over the first second of every chord and closes a little as it holds, over a quiet triangle. Aftertouch and the mod wheel open the wah; hard notes start it wider. M1 wah, M2 swell time, M3 detune, M4 space.")
         .wave (A, "Muted Horn", 0.1f).unison (A, 3, 0.12f, 0.7f, 0.8f)
         .wave (B, "Triangle", 0.0f, 0.3f)
         .env (1, 1.2f, 1.5f, 0.6f, 1.0f).mod (M::Env2, pos (A), 0.5f)
@@ -158,7 +158,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "synthwave", "warm", "hollow", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Lifting Pad", "A bright, airy trance pad that lifts: a high-pass sweeps up through wide saws over three seconds so the chord thins and rises, for build-ups. The mod wheel lifts it at once; hard notes are brighter. M1 lift, M2 lift time, M3 root, M4 space.")
+    b.add ("Pad", "Lifting Pad", "A pad that lifts: a built-in high-pass sweeps up through five wide saws in three seconds, thinning the chord while a quiet sine keeps the root. The mod wheel lifts it at once; hard notes are brighter. M1 lift, M2 lift time, M3 root, M4 space.")
         .wave (A, "High Pass Sweep", 0.0f).unison (A, 5, 0.2f, 0.75f, 1.0f)
         .env (1, 3.0f, 0.0f, 1.0f, 1.5f).mod (M::Env2, pos (A), 0.6f)
         .mod (M::ModWheel, pos (A), 0.5f)
@@ -173,7 +173,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "trance", "airy", "evolving", "bright", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Hyper Glow", "A soft, dreamy, glowing pad spread very wide: a tilted spectral wavetable with a sine an octave up, for ambient, synthwave and dreamy R&B. The mod wheel tilts it brighter, aftertouch opens it, hard notes start brighter. M1 tilt, M2 spread, M3 cutoff, M4 space.")
+    b.add ("Pad", "Hyper Glow", "A glowing pad spread very wide by a unison spreader: a tilted spectral wavetable with a sine on the octave above. The mod wheel tilts it brighter, aftertouch opens it, hard notes start brighter. M1 tilt, M2 spread, M3 cutoff, M4 space.")
         .wave (A, "Spectral Tilt", 0.55f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, 1)
         .mod (M::ModWheel, pos (A), 0.4f)
@@ -189,7 +189,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "r&b", "dreamy", "wide", "lush", "soft", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Jet Pad", "A vintage eighties jet-sweep pad: analog saws over a square an octave down through a slow, deep flanger with heavy feedback, for synthwave and retro pop. The mod wheel speeds the sweep; hard notes open the filter. M1 cutoff, M2 sweep, M3 depth, M4 space.")
+    b.add ("Pad", "Jet Pad", "A jet-sweep pad from the eighties: analog saws over a square an octave down, through a strong, slow-moving flanger with a lot of feedback. The mod wheel speeds the sweep; hard notes open the filter. M1 cutoff, M2 sweep, M3 depth, M4 space.")
         .wave (A, "Analog Saw", 0.5f).unison (A, 3, 0.12f, 0.7f, 0.8f)
         .wave (B, "Square", 0.0f, 0.35f).tune (B, -1)
         .filter (0, FT::LP24, 2500.0f, 0.15f, 0.0f, 0.3f)
@@ -204,7 +204,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "synthwave", "vintage", "analog", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Neon Haze", "A warm, wide synthwave pad whose square and saw layers sway slowly between the speakers in opposite directions every two beats, for retro eighties chords. The mod wheel opens it, aftertouch opens it more, hard notes start brighter. M1 cutoff, M2 sway, M3 chorus, M4 space.")
+    b.add ("Pad", "Neon Haze", "A synthwave pad whose two layers, a square and a saw seven cents up, sway between the speakers in opposite directions every two beats. The mod wheel opens it, aftertouch opens it more, hard notes start brighter. M1 cutoff, M2 sway, M3 chorus, M4 space.")
         .wave (A, "Analog Square", 0.4f).unison (A, 2, 0.08f, 0.7f, 0.6f)
         .wave (B, "Analog Saw", 0.5f, 0.6f).tune (B, 0, 0, 7.0f)
         .lfo (0, LfoShape::sine(), Half, LfoMode::Free).mod (M::Lfo1, panOf (A), 0.7f, M::Macro2)
@@ -221,7 +221,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "synthwave", "wide", "warm", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Collision Glow", "A dreamy, slowly evolving wavetable pad where two soliton crests meet and pass through each other, with a sine an octave up, for ambient beds and slow intros. The mod wheel speeds the collision; aftertouch and hard notes open it. M1 collide, M2 speed, M3 cutoff, M4 space.")
+    b.add ("Pad", "Collision Glow", "Two wave crests meet and pass through each other very slowly in this wavetable pad, with an octave-up sine and dotted-quarter ping-pong echoes. The mod wheel speeds the collision; aftertouch and hard notes open it. M1 collide, M2 speed, M3 cutoff, M4 space.")
         .wave (A, "Soliton Collision", 0.2f).unison (A, 3, 0.1f, 0.7f, 0.8f)
         .lfoHz (0, LfoShape::triangle(), 0.05f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.4f)
         .mod (M::ModWheel, lfoRate (0), rateX2 * 3.0f)
@@ -237,7 +237,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbDecay, 0.2f)
         .tags ({ "evolving", "dreamy", "long", "cnoidal", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Air Saws", "A thin, bright, airy pad of wide unison saws, high-passed with a breath of noise on top, to sit at the top of a trance mix. The mod wheel brings the body back down; aftertouch adds air; hard notes are a little brighter. M1 body, M2 air, M3 detune, M4 space.")
+    b.add ("Pad", "Air Saws", "Seven wide unison saws, high-passed into a thin pad with a breath of white noise on top, to sit above a trance mix. The mod wheel brings the body back down; aftertouch adds air; hard notes are a little brighter. M1 body, M2 air, M3 detune, M4 space.")
         .wave (A, "Saw").unison (A, 7, 0.35f, 0.75f, 1.0f)
         .noise (NoiseType::White, 0.06f, 0.5f)
         .filter (0, FT::HP12, 700.0f, 0.1f, 0.0f, 0.3f)
@@ -256,7 +256,7 @@ void addEuphoriaNeon (Bank& b)
     // =========================================================================================
     // Plucks
     // =========================================================================================
-    b.add ("Pluck", "Neon Pluck", "A warm, retro synthwave pluck: a square and its octave through a resonant low-pass that snaps shut, in a deep chorus with an echo, for eighties riffs. Hard notes are brighter; the mod wheel lets the filter stay open longer. M1 cutoff, M2 decay, M3 chorus, M4 echo.")
+    b.add ("Pluck", "Neon Pluck", "A synthwave pluck: a square and its octave through a resonant low-pass that snaps shut, in a wide chorus. Hard notes are brighter; the mod wheel lets the filter stay open longer. M1 cutoff, M2 decay, M3 chorus, M4 echo.")
         .wave (A, "Analog Square", 0.5f)
         .wave (B, "Square", 0.0f, 0.2f).tune (B, 1)
         .filter (0, FT::LP24, 1500.0f, 0.25f, 0.0f, 0.5f)
@@ -271,7 +271,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "synthwave", "warm", "plucky", "vintage", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Chop Pluck", "A short vocal chop pluck for future bass and pop: a vowel that snaps from a closed to an open mouth, with a little drop of pitch. Hard notes open the mouth wider; the mod wheel changes the vowel. M1 vowel, M2 length, M3 echo, M4 space.")
+    b.add ("Pluck", "Chop Pluck", "A chopped-vowel pluck for future bass: a synthetic vowel snaps from a closed to an open mouth in a tenth of a second, dipping in pitch. Hard notes open the mouth wider; the mod wheel changes the vowel. M1 vowel, M2 length, M3 echo, M4 space.")
         .wave (A, "Vowels", 0.6f)
         .env (1, 0.0f, 0.12f, 0.0f, 0.1f).modUni (M::Env2, pos (A), -0.4f)
         .mod (M::Velocity, pos (A), 0.15f)
@@ -286,7 +286,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "pop", "plucky", "short", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Backward Pluck", "A reversed, backwards pluck: bright detuned saws swell in over a third of a second, opening as they come, then stop dead, for pop transitions and build-ups. Hard notes open further; the mod wheel makes the swell longer. M1 swell time, M2 cutoff, M3 detune, M4 space.")
+    b.add ("Pluck", "Backward Pluck", "A reversed pluck: bright detuned saws swell in backwards over a third of a second, opening as they come, then cut off, leaving only the room. Hard notes open further; the mod wheel makes the swell longer. M1 swell time, M2 cutoff, M3 detune, M4 space.")
         .wave (A, "Saw").unison (A, 3, 0.15f, 0.75f, 0.8f)
         .filter (0, FT::LP12, 3000.0f, 0.1f, 0.0f, 0.3f)
         .env (1, 0.3f, 0.03f, 0.0f, 0.03f).envShape (1, 0.6f, 0.0f, 0.0f).mod (M::Env2, cut (0), oct (2.0f))
@@ -300,7 +300,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "pop", "experimental", "bright", "detuned", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Pulse Pluck", "A thin, retro pulse pluck whose narrow width wanders slowly by itself, so no two notes are quite alike, into a ping-pong echo, for synthwave riffs. Hard notes are brighter; the mod wheel makes the width wander faster. M1 width, M2 cutoff, M3 decay, M4 echo.")
+    b.add ("Pluck", "Pulse Pluck", "A thin pulse pluck whose narrow width wanders slowly by itself, so no two notes are quite alike, into an eighth-note ping-pong echo. Hard notes are brighter; the mod wheel makes the width wander faster. M1 width, M2 cutoff, M3 decay, M4 echo.")
         .wave (A, "Pulse Width", 0.2f)
         .lfoHz (0, LfoShape::triangle(), 0.3f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.25f)
         .mod (M::ModWheel, lfoRate (0), rateX2 * 3.0f)
@@ -315,7 +315,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "synthwave", "thin", "plucky", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Psy Squelch", "A tight, squelchy, dirty psytrance pluck: a resonant saw through a driven ladder that snaps shut in a few hundredths of a second, with a triplet echo. Hard notes snap from higher; the mod wheel adds resonance. M1 cutoff, M2 snap, M3 resonance, M4 echo.")
+    b.add ("Pluck", "Psy Squelch", "A tight, squelchy psytrance pluck: a resonant saw through a driven ladder filter clamping shut in a few hundredths of a second, with a sixteenth-triplet echo. Hard notes snap from higher; the mod wheel adds resonance. M1 cutoff, M2 snap, M3 resonance, M4 echo.")
         .wave (A, "Resonant Saw", 0.4f)
         .filter (0, FT::LadderLP24, 700.0f, 0.7f, 0.3f, 0.6f)
         .env (1, 0.0f, 0.06f, 0.0f, 0.05f).mod (M::Env2, cut (0), oct (3.0f))
@@ -329,7 +329,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayFb, 0.3f)
         .tags ({ "trance", "short", "dirty", "plucky", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Stutter Pluck", "A bright, rhythmic stutter pluck: the step sequencer repeats each note three more times in sixteenths, each quieter, then stops, for trance and dance riffs. Hard notes are brighter; the mod wheel smooths the repeats together. M1 cutoff, M2 smooth, M3 decay, M4 space.")
+    b.add ("Pluck", "Stutter Pluck", "A stutter pluck, saws with a square an octave up: the step sequencer repeats each note three more times in sixteenths, each quieter, then stops. Hard notes are brighter; the mod wheel smooths the repeats together. M1 cutoff, M2 smooth, M3 decay, M4 space.")
         .wave (A, "Saw").unison (A, 2, 0.1f, 0.7f, 0.7f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, 1)
         .filter (0, FT::LP24, 2200.0f, 0.2f, 0.0f, 0.4f)
@@ -349,7 +349,7 @@ void addEuphoriaNeon (Bank& b)
     // =========================================================================================
     // Leads
     // =========================================================================================
-    b.add ("Lead", "Outrun Lead", "A warm, retro synthwave lead: a square over a saw an octave down, gliding between overlapping notes, chorused with a dotted echo, for outrun and eighties melodies. The mod wheel adds vibrato, aftertouch opens the filter, hard notes are brighter. M1 cutoff, M2 octave, M3 chorus, M4 echo.")
+    b.add ("Lead", "Outrun Lead", "A chorused synthwave lead, a square riding a saw an octave below, that glides and leaves a long dotted-echo tail. The mod wheel adds vibrato, aftertouch opens the filter, hard notes are brighter. M1 cutoff, M2 octave, M3 chorus, M4 echo.")
         .wave (A, "Analog Square", 0.5f, 0.7f)
         .wave (B, "Analog Saw", 0.5f, 0.5f).tune (B, -1)
         .filter (0, FT::LP24, 2600.0f, 0.2f, 0.0f, 0.5f)
@@ -366,7 +366,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "synthwave", "warm", "analog", "vintage", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
-    b.add ("Lead", "Laser Lead", "A bright laser lead that falls into each note from two octaves up, too fast to follow, so every note starts with a zap, for synthwave and electro. Hard notes zap from higher; the mod wheel slows the fall. M1 zap, M2 cutoff, M3 octave, M4 echo.")
+    b.add ("Lead", "Laser Lead", "A square-and-saw lead that falls into every note from two octaves up, so fast that each one starts with a zap. Hard notes zap from higher; the mod wheel slows the fall. M1 zap, M2 cutoff, M3 octave, M4 echo.")
         .wave (A, "Square", 0.0f, 0.8f)
         .wave (B, "Saw", 0.0f, 0.5f).tune (B, 0, 0, 8.0f)
         .env (1, 0.0f, 0.07f, 0.0f, 0.05f)
@@ -383,7 +383,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "synthwave", "electro", "bright", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Riff Lead", "A bright, plucky saw lead for trance riffs that flashes bright then sits back, so fast riffs sparkle and held notes stay out of the way. The mod wheel holds the notes up; hard notes are brighter. M1 cutoff, M2 snap, M3 sustain, M4 echo.")
+    b.add ("Lead", "Riff Lead", "A trance riff lead: detuned saws over a square an octave down, bright for an instant and then sitting back, so riffs sparkle. The mod wheel holds the notes up; hard notes are brighter. M1 cutoff, M2 snap, M3 sustain, M4 echo.")
         .wave (A, "Saw").unison (A, 3, 0.12f, 0.7f, 0.7f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, -1)
         .filter (0, FT::LP24, 1800.0f, 0.25f, 0.0f, 0.5f)
@@ -399,7 +399,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "trance", "plucky", "bright", "unison", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Twisted Lead", "A dirty, squelchy psytrance lead: the acid table twisting in sixteenth triplets through a driven resonant ladder and a phaser. Aftertouch sharpens the resonance; the mod wheel pushes the twist brighter; hard notes snap open. M1 twist, M2 resonance, M3 cutoff, M4 phaser.")
+    b.add ("Lead", "Twisted Lead", "A squelchy psytrance lead: an acid wave and a saw an octave under it, twisting in sixteenth triplets through a driven, resonant ladder and a phaser. Aftertouch sharpens the resonance; the mod wheel pushes the twist brighter; hard notes snap open. M1 twist, M2 resonance, M3 cutoff, M4 phaser.")
         .wave (A, "Acid", 0.4f)
         .lfo (0, LfoShape::triangle(), SixteenthT, LfoMode::Trigger).mod (M::Lfo1, pos (A), 0.25f, M::Macro1)
         .mod (M::ModWheel, pos (A), 0.3f)
@@ -418,7 +418,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "PHASER").mod (M::Macro4, pid::PhaserMix, 0.4f)
         .tags ({ "trance", "dirty", "rhythmic", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch", "mono" });
 
-    b.add ("Lead", "Comb Lead", "A bright, metallic, flanged lead of saws through a comb filter tuned an octave above each note, for synthwave hooks and sci-fi lines. MPE: sliding up a key retunes its comb and pressing makes it ring. On an ordinary keyboard the mod wheel retunes it and aftertouch rings. M1 tune, M2 ring, M3 tone, M4 echo.")
+    b.add ("Lead", "Comb Lead", "A metallic, flanged lead: two detuned saws through a resonant comb filter tuned an octave above each note. MPE: sliding up a key retunes its comb and pressing makes it ring. On an ordinary keyboard the mod wheel retunes it and aftertouch rings. M1 tune, M2 ring, M3 tone, M4 echo.")
         .wave (A, "Saw").unison (A, 2, 0.06f, 0.7f, 0.5f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::CombPlus, 523.25f, 0.8f, 0.0f, 1.0f)
@@ -436,7 +436,7 @@ void addEuphoriaNeon (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "synthwave", "metallic", "bright", "unison", "wavetable", "mpe", "aftertouch", "mod-wheel", "velocity", "glide", "mono" });
 
-    b.add ("Lead", "Euphoria Lead", "A bright, lush, uplifting supersaw lead for trance drops: wide saws scoop up into each note, spread by the hyper effect into a long echo and hall. The mod wheel adds vibrato, aftertouch brings in a sine an octave up, hard notes scoop deeper. M1 scoop, M2 detune, M3 cutoff, M4 hall.")
+    b.add ("Lead", "Euphoria Lead", "A bright, wide trance lead: five detuned saws scooping up into each note, spread wider by extra unison voices, into echo and a four-second hall. The mod wheel adds vibrato, aftertouch brings in a sine an octave up, hard notes scoop deeper. M1 scoop, M2 detune, M3 cutoff, M4 hall.")
         .wave (A, "Saw").unison (A, 5, 0.22f, 0.75f, 0.9f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1)
         .mod (M::Aftertouch, level (B), 0.4f)

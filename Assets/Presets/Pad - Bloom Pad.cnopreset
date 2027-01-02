@@ -3,7 +3,7 @@
   "name": "Bloom Pad",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm, lush, evolving stereo pad: odd harmonics bloom on the left and even ones on the right through two blended filters, for wide R&B and ambient chords. The mod wheel morphs the first filter from low-pass toward band-pass. M1 bloom, M2 cutoff, M3 drift speed, M4 space.",
+  "notes": "A stereo pad that brightens as it is held, odd harmonics blooming on the left and even ones on the right, through two blended filters. The mod wheel morphs the first filter from low-pass toward band-pass. M1 bloom, M2 cutoff, M3 drift speed, M4 space.",
   "pack": "Core II",
   "tags": [
     "r&b",

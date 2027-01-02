@@ -3,7 +3,7 @@
   "name": "Abyss",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A very low, dark drone that shifts slowly, for horror and thriller tension that never resolves. M1 opens it, M2 movement, M3 space.",
+  "notes": "A very low drone, two octaves down: a drone sample, a sine and a slowly morphing wavetable under a drifting filter, with a twelve-second reverb. M1 opens it, M2 movement, M3 space.",
   "tags": [
     "cinematic",
     "dark",

@@ -3,7 +3,7 @@
   "name": "Collision Glow",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A dreamy, slowly evolving wavetable pad where two soliton crests meet and pass through each other, with a sine an octave up, for ambient beds and slow intros. The mod wheel speeds the collision; aftertouch and hard notes open it. M1 collide, M2 speed, M3 cutoff, M4 space.",
+  "notes": "Two wave crests meet and pass through each other very slowly in this wavetable pad, with an octave-up sine and dotted-quarter ping-pong echoes. The mod wheel speeds the collision; aftertouch and hard notes open it. M1 collide, M2 speed, M3 cutoff, M4 space.",
   "pack": "Euphoria & Neon",
   "tags": [
     "evolving",

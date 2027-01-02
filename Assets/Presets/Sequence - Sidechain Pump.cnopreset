@@ -3,7 +3,7 @@
   "name": "Sidechain Pump",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A pumping pad for house and EDM chords: hold a chord and it ducks on every beat as if a kick were pushing it down. M1 pump depth, M2 cutoff, M3 space.",
+  "notes": "A wide, pumping unison pad and sine sub: any held chord ducks on every beat as if sidechained, then rises back. M1 pump depth, M2 cutoff, M3 space.",
   "tags": [
     "house",
     "trance",

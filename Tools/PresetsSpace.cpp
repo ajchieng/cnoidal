@@ -15,7 +15,7 @@ void addSpaceSounds (Bank& b)
     // =========================================================================================
     // Pad
     // =========================================================================================
-    b.add ("Pad", "Warm Analog", "A soft, warm, slowly breathing analog pad, simple and round, for R&B, lo-fi and synthwave chords. M1 cutoff, M2 detune, M3 chorus, M4 space.")
+    b.add ("Pad", "Warm Analog", "A warm analog pad: three saws and a rounder wave an octave down, filtered by a low-pass that opens as each chord starts, then slowly breathes. M1 cutoff, M2 detune, M3 chorus, M4 space.")
         .wave (A, "Analog Saw", 0.8f).unison (A, 2, 0.2f)
         .wave (B, "Analog Saw", 0.8f, 0.7f).tune (B, 0, 0, -8.0f)
         .wave (C, "Basic Shapes", 0.25f, 0.5f).tune (C, -1)
@@ -30,7 +30,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "r&b", "warm", "soft", "analog", "wavetable", "unison" });
 
-    b.add ("Pad", "Evolving Tables", "An evolving pad of two wavetables drifting at different speeds, so it never quite repeats. The mod wheel pushes the scan. M1 scan, M2 dark, M3 echo, M4 space.")
+    b.add ("Pad", "Evolving Tables", "Two wavetables, one an octave down, drifting through their harmonics at different speeds, fourteen and twenty-five seconds a cycle, so the pad never quite repeats. The mod wheel pushes the scan. M1 scan, M2 dark, M3 echo, M4 space.")
         .wave (A, "Harmonic Sweep", 0.3f).unison (A, 3, 0.18f)
         .wave (B, "Spectral Tilt", 0.4f, 0.6f).tune (B, -1).unison (B, 2, 0.15f, 0.7f, 0.3f)
         .lfoHz (0, LfoShape::sine(), 0.07f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.28f)
@@ -45,7 +45,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "experimental", "evolving", "digital", "mod-wheel", "wavetable", "unison" });
 
-    b.add ("Pad", "Velvet", "A smooth, warm, velvety pad with a quiet layer of saws for definition, for R&B and neo-soul chords. M1 saws, M2 tone, M3 space.")
+    b.add ("Pad", "Velvet", "A sampled warm pad with a quiet layer of detuned saws for definition, chorused, taking most of a second to fade in. M1 saws, M2 tone, M3 space.")
         .sample (A, "Warm Pad")
         .wave (B, "Analog Saw", 0.6f, 0.35f).unison (B, 3, 0.2f)
         .filter (0, FT::LP12, 1800.0f, 0.08f, 0.0f, 0.3f)
@@ -56,7 +56,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "hip-hop", "r&b", "warm", "soft", "lush", "smooth", "wavetable", "sample", "unison" });
 
-    b.add ("Pad", "Glass Cathedral", "Glassy, shimmering sustained tones in a huge reverb, for ambient and cinematic swells. M1 glass, M2 echo, M3 space.")
+    b.add ("Pad", "Glass Cathedral", "A glassy pad in a huge reverb: the glass sample under a glass wavetable an octave higher, turning slowly, with dotted-quarter echoes and a seven-second tail. M1 glass, M2 echo, M3 space.")
         .sample (A, "Glass Pad")
         .wave (B, "Glass", 0.4f, 0.4f).tune (B, 1)
         .lfoHz (0, LfoShape::sine(), 0.1f, LfoMode::Free).mod (M::Lfo1, pos (B), 0.3f)
@@ -67,7 +67,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "cinematic", "glassy", "lush", "long", "wavetable", "sample" });
 
-    b.add ("Pad", "Shimmer Rise", "A bright, airy pad whose high sparkle blooms a few seconds into each chord, with octaves climbing up into its hall. M1 sparkle, M2 width, M3 space.")
+    b.add ("Pad", "Shimmer Rise", "A pad whose high sparkle blooms a few seconds into each chord, with a pitch shifter sending octaves climbing into a nine-second hall. M1 sparkle, M2 width, M3 space.")
         .sample (A, "Shimmer")
         .wave (B, "Shimmer", 0.2f, 0.5f)
         .env (1, 2.5f, 2.0f, 1.0f, 2.0f).mod (M::Env2, pos (B), 0.7f)
@@ -78,7 +78,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbDecay, 0.2f)
         .tags ({ "ambient", "bright", "evolving", "airy", "dreamy", "wavetable", "sample" });
 
-    b.add ("Pad", "Deep Space", "A dark, slowly turning drone pad for the low end of a film score or space ambient. M1 opens it, M2 phaser, M3 space.")
+    b.add ("Pad", "Deep Space", "A dark drone pad: a sampled drone, an octave-down sine and a slowly turning wavetable through a phaser, with a ten-second reverb tail. M1 opens it, M2 phaser, M3 space.")
         .sample (A, "Deep Drone")
         .wave (B, "Sine", 0.0f, 0.5f).tune (B, -1)
         .wave (C, "Fractal", 0.3f, 0.3f).unison (C, 2, 0.1f)
@@ -91,7 +91,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.3f)
         .tags ({ "ambient", "cinematic", "dark", "evolving", "deep", "wavetable", "sample", "unison" });
 
-    b.add ("Pad", "PWM Drift", "A warm, vintage pad of two pulse waves whose widths move slowly, for synthwave and retro chords. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.")
+    b.add ("Pad", "PWM Drift", "An analog pad of two pulse waves ten cents apart, their widths drifting at different rates, over a triangle sub and a thick chorus. M1 cutoff, M2 pulse depth, M3 chorus, M4 space.")
         .wave (A, "Pulse Width", 0.3f)
         .wave (B, "Pulse Width", 0.4f, 0.75f).tune (B, 0, 0, 10.0f)
         .sub (SubShape::Triangle, -1, 0.4f)
@@ -106,7 +106,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "warm", "lush", "analog", "vintage", "wavetable" });
 
-    b.add ("Pad", "Slow Sweep", "A wide unison saw pad whose filter slowly opens and closes over four bars, for trance breakdowns and synthwave. M1 cutoff, M2 resonance, M3 phaser, M4 space.")
+    b.add ("Pad", "Slow Sweep", "A unison saw pad: saws and their upper octave under a resonant filter that opens and closes once every four bars, through a phaser. M1 cutoff, M2 resonance, M3 phaser, M4 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 5, 0.28f)
         .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, 1).unison (B, 3, 0.25f)
         .filter (0, FT::LP24, 900.0f, 0.3f, 0.15f, 0.2f)
@@ -119,7 +119,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "trance", "synthwave", "wide", "evolving", "wavetable", "unison" });
 
-    b.add ("Pad", "Granular Cloud", "A soft, drifting cloud of grains through a glass pad, airy and textured. M1 position, M2 scatter, M3 grain size, M4 space.")
+    b.add ("Pad", "Granular Cloud", "A cloud of overlapping grains drifting slowly through the sampled glass pad, over a steady sine, in a seven-second reverb. M1 position, M2 scatter, M3 grain size, M4 space.")
         .grain (A, "Glass Pad", 0.35f, 0.22f, 32.0f).cloud (A, 0.45f, 0.05f, 0.12f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.4f)
         .lfoHz (0, LfoShape::sine(), 0.06f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.25f)
@@ -131,7 +131,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "evolving", "airy", "glassy", "wavetable", "granular" });
 
-    b.add ("Pad", "Cold Steel", "A tense, metallic pad of bowed metal with a ring-modulated edge, slowly spiralling through a frequency shifter, for thrillers and dark cinematic beds. M1 edge, M2 flanger, M3 space.")
+    b.add ("Pad", "Cold Steel", "Sampled bowed metal with a ring-modulated edge an octave above: a bright, metallic pad, flanged and slowly spiralling through a frequency shifter. M1 edge, M2 flanger, M3 space.")
         .sample (A, "Bowed Metal")
         .wave (B, "Ring Metal", 0.2f, 0.3f).tune (B, 1)
         .filter (0, FT::LP12, 3500.0f, 0.2f)
@@ -144,7 +144,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "metallic", "eerie", "wavetable", "sample" });
 
-    b.add ("Pad", "Lush Saws", "The big, wide, lush supersaw pad for trance, EDM and pop chords. M1 cutoff, M2 detune, M3 width, M4 space.")
+    b.add ("Pad", "Lush Saws", "A wide supersaw pad: seven detuned saws with five more an octave up, over a sine sub, the filter opening a little while you hold. M1 cutoff, M2 detune, M3 width, M4 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.3f, 0.75f, 1.0f)
         .wave (B, "Basic Shapes", 0.5f, 0.65f).tune (B, 1).unison (B, 5, 0.34f, 0.75f, 1.0f)
         .sub (SubShape::Sine, -1, 0.45f)
@@ -159,7 +159,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "trance", "pop", "bright", "wide", "lush", "detuned", "wavetable", "unison" });
 
-    b.add ("Pad", "Pale Breeze", "A hollow, breathy pad with a soft, pure tone an octave above, gentle and airy. Vibrato fades in. M1 upper tone, M2 tone, M3 space.")
+    b.add ("Pad", "Pale Breeze", "A hollow pad of one sampled tone with a pure wavetable voice an octave above it, lightly chorused. Vibrato fades in. M1 upper tone, M2 tone, M3 space.")
         .sample (A, "Hollow Reed")
         .wave (B, "Flute", 0.5f, 0.45f).tune (B, 1)
         .filter (0, FT::LP12, 3000.0f, 0.1f)
@@ -171,7 +171,7 @@ void addSpaceSounds (Bank& b)
         .autoVibrato (6.0f, 4.6f, 0.8f, 1.0f)
         .tags ({ "ambient", "airy", "soft", "hollow", "wavetable", "sample" });
 
-    b.add ("Pad", "Stone Nave", "A huge, hollow, reverent chord held in a vast stone hall and heard from far away, for slow intros and church-like moments. M1 upper layer, M2 low layer an octave down, M3 space.")
+    b.add ("Pad", "Stone Nave", "A huge held chord heard from the back of a stone nave: a dark sampled tone and two wavetable layers in a six-second hall. M1 upper layer, M2 low layer an octave down, M3 space.")
         .sample (A, "Organ Hall")
         .wave (B, "Organ", 0.75f, 0.3f)
         .wave (C, "Organ", 0.2f, 0.4f).tune (C, -1)
@@ -183,7 +183,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "cinematic", "dark", "hollow", "long", "wavetable", "sample" });
 
-    b.add ("Pad", "Dusty Memory", "A warm, dusty lo-fi pad on worn tape with vinyl crackle, for chill hip-hop beats. M1 wobble, M2 crackle, M3 tone, M4 space.")
+    b.add ("Pad", "Dusty Memory", "A lo-fi pad on worn tape: a wavetable tone and a saw six cents flat, saturated and wobbling in pitch, over sampled vinyl crackle. M1 wobble, M2 crackle, M3 tone, M4 space.")
         .wave (A, "Electric Piano", 0.15f).unison (A, 2, 0.16f)
         .wave (B, "Analog Saw", 0.45f, 0.45f).tune (B, 0, 0, -6.0f)
         .sample (C, "Vinyl", 0.35f).fixedPitch (C).toFilter2 (C)
@@ -199,7 +199,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "hip-hop", "lo-fi", "warm", "vintage", "noisy", "wavetable", "sample", "unison" });
 
-    b.add ("Pad", "Liquid", "A swirling, liquid pad of phasing, comb-filtered wavetables that move like water. M1 swirl, M2 flanger, M3 dark, M4 space.")
+    b.add ("Pad", "Liquid", "Phasing and comb-filtered wavetables, the comb an octave down, drifting at two different rates, lightly flanged, so this bright pad swirls like water. M1 swirl, M2 flanger, M3 dark, M4 space.")
         .wave (A, "Phaser Sweep", 0.3f).unison (A, 3, 0.2f)
         .wave (B, "Comb Sweep", 0.4f, 0.5f).tune (B, -1)
         .lfoHz (0, LfoShape::sine(), 0.09f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.3f)
@@ -213,7 +213,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "wide", "evolving", "dreamy", "wavetable", "unison" });
 
-    b.add ("Pad", "Aurora", "An airy, shimmering pad where every note of a chord settles on a different overtone. M1 overtone, M2 air, M3 echo, M4 space.")
+    b.add ("Pad", "Aurora", "Each note of a chord settles on its own overtone in this pad, over a sine and sampled air, swelling in over nearly two seconds. M1 overtone, M2 air, M3 echo, M4 space.")
         .wave (A, "Overtones", 0.1f)
         .wave (B, "Sine", 0.0f, 0.5f)
         .sample (C, "Air", 0.4f)
@@ -227,7 +227,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbDecay, 0.2f)
         .tags ({ "ambient", "evolving", "airy", "dreamy", "wavetable", "sample" });
 
-    b.add ("Pad", "Dark Matter", "A low, dark, brooding pad with brown noise in it, for horror, drones and dark ambient. M1 opens it, M2 noise, M3 space.")
+    b.add ("Pad", "Dark Matter", "A low, brooding pad: resonant saws an octave down and brown noise under a closed low-pass that slowly breathes open and shut, into an eight-second reverb. M1 opens it, M2 noise, M3 space.")
         .wave (A, "Resonant Saw", 0.3f).tune (A, -1).unison (A, 3, 0.22f, 0.7f, 0.3f)
         .wave (B, "Spectral Tilt", 0.15f, 0.6f)
         .noise (NoiseType::Brown, 0.25f, -0.3f, false, 0.3f)
@@ -243,7 +243,7 @@ void addSpaceSounds (Bank& b)
     // =========================================================================================
     // Strings
     // =========================================================================================
-    b.add ("Strings", "Analog Strings", "A warm, lush sampled vintage string machine with its ensemble chorus. M1 slower attack, M2 tone, M3 ensemble, M4 hall.")
+    b.add ("Strings", "Analog Strings", "A sampled analog string machine played through its chorus, easing in over about a quarter second and sustaining while held. M1 slower attack, M2 tone, M3 ensemble, M4 hall.")
         .sample (A, "Analog Strings")
         .filter (0, FT::LP12, 5000.0f, 0.05f, 0.0f, 0.3f)
         .env (0, 0.25f, 1.0f, 1.0f, 0.9f)
@@ -254,7 +254,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "warm", "lush", "analog", "vintage", "sample" });
 
-    b.add ("Pad", "Seventies Pad", "A lush, vintage seventies pad: saws through a thick triple chorus, for disco, soul and synthwave. M1 tone, M2 chorus, M3 phaser, M4 hall.")
+    b.add ("Pad", "Seventies Pad", "A bright seventies pad: six saws, three an octave up, through a thick triple chorus, spread wider still, with the lows trimmed by a high-pass. M1 tone, M2 chorus, M3 phaser, M4 hall.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.2f)
         .wave (B, "Basic Shapes", 0.5f, 0.7f).tune (B, 1).unison (B, 3, 0.2f)
         .filter (0, FT::HP12, 220.0f, 0.05f).filter (1, FT::LP12, 3800.0f, 0.08f)
@@ -267,7 +267,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "warm", "wide", "lush", "vintage", "wavetable", "unison" });
 
-    b.add ("Pad", "Late Vibrato", "A soft, warm, buzzing pad that eases in, with a gentle vibrato arriving late, for slow ballads. M1 slower attack, M2 tone, M3 hall.")
+    b.add ("Pad", "Late Vibrato", "A buzzing chord pad of six detuned voices, two an octave down, easing in over half a second with a vibrato arriving late. M1 slower attack, M2 tone, M3 hall.")
         .wave (A, "Strings", 0.4f).unison (A, 4, 0.2f, 0.8f, 1.0f)
         .wave (B, "Strings", 0.6f, 0.6f).tune (B, -1).unison (B, 2, 0.15f, 0.7f, 0.3f)
         .filter (0, FT::LP12, 2600.0f, 0.05f, 0.0f, 0.4f)
@@ -280,7 +280,7 @@ void addSpaceSounds (Bank& b)
         .autoVibrato (7.0f, 5.2f, 0.7f, 1.2f)
         .tags ({ "downtempo", "warm", "soft", "smooth", "wavetable", "unison" });
 
-    b.add ("Pluck", "Quick Pick", "Short, dark, muted plucks in a hall, for quiet staccato patterns and soft film cues. Play harder for a brighter pluck. M1 length, M2 tone, M3 hall.")
+    b.add ("Pluck", "Quick Pick", "Short, muted plucks in a hall: two wavetable tones under a quickly closing low-pass, for quiet staccato patterns. Play harder for a brighter pluck. M1 length, M2 tone, M3 hall.")
         .wave (A, "Strings", 0.5f)
         .wave (B, "Pluck Decay", 0.3f, 0.6f)
         .filter (0, FT::LP12, 900.0f, 0.1f, 0.0f, 0.5f)
@@ -293,7 +293,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "dark", "plucky", "short", "velocity", "wavetable" });
 
-    b.add ("Pad", "Scoring Stage", "A full, wide, cinematic chord over three octaves in a large hall, for film cues and emotional builds. The mod wheel adds brightness for swells. M1 upper octave, M2 lower octave, M3 hall.")
+    b.add ("Pad", "Scoring Stage", "A full, wide chord pad spread over three octaves: the sampled string machine with two detuned wavetable layers above and below, in a large hall. The mod wheel adds brightness for swells. M1 upper octave, M2 lower octave, M3 hall.")
         .sample (A, "Analog Strings")
         .wave (B, "Strings", 0.5f, 0.55f).tune (B, 1).unison (B, 4, 0.22f, 0.8f, 1.0f)
         .wave (C, "Strings", 0.3f, 0.5f).tune (C, -1).unison (C, 2, 0.15f, 0.7f, 0.3f)
@@ -307,7 +307,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "warm", "wide", "lush", "mod-wheel", "wavetable", "sample", "unison" });
 
-    b.add ("Pad", "Nervous Tremolo", "A tense, shivering pad with a fast, nervous tremolo, for suspense and thriller cues. M1 tremolo depth, M2 tremolo speed, M3 hall.")
+    b.add ("Pad", "Nervous Tremolo", "A held chord shivering with a fast, nervous tremolo, eleven pulses a second, over a sampled string machine and a detuned wavetable. M1 tremolo depth, M2 tremolo speed, M3 hall.")
         .wave (A, "Strings", 0.55f).unison (A, 4, 0.2f)
         .sample (B, "Analog Strings", 0.6f)
         .lfoHz (0, LfoShape::triangle(), 11.0f, LfoMode::Trigger).lfoSmooth (0, 0.05f)
@@ -320,7 +320,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "HALL").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "eerie", "rhythmic", "wavetable", "sample", "unison" });
 
-    b.add ("Lead", "Singing Line", "A singing, expressive solo line for slow melodies, with a rasp of noise in it. Overlap notes to slide; vibrato fades in. M1 tone, M2 noise, M3 hall.")
+    b.add ("Lead", "Singing Line", "A singing lead with a rasp of pink noise in its tone and a hall behind it, opening brighter on hard notes. Overlap notes to slide; vibrato fades in. M1 tone, M2 noise, M3 hall.")
         .wave (A, "Strings", 0.6f)
         .noise (NoiseType::Pink, 0.08f, 0.4f)
         .filter (0, FT::LP12, 3000.0f, 0.1f, 0.0f, 0.5f)
@@ -337,7 +337,7 @@ void addSpaceSounds (Bank& b)
     // =========================================================================================
     // Bells
     // =========================================================================================
-    b.add ("Bells", "FM Bell", "A clear, bright digital FM bell that clangs when struck and rings pure, for pop and R&B melodies. Play harder for more clang. M1 clang, M2 chorus, M3 space.")
+    b.add ("Bells", "FM Bell", "A digital FM bell: a sine struck by an inharmonic sine partner, clanging at first, then ringing pure as that fades, lightly chorused. Play harder for more clang. M1 clang, M2 chorus, M3 space.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 10, -31.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.1f)
@@ -350,7 +350,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "pop", "r&b", "bright", "clean", "glassy", "digital", "velocity", "wavetable", "fm" });
 
-    b.add ("Bells", "Glass Bells", "Soft glass struck with a mallet with a high sine singing on top, delicate and airy. M1 glass, M2 echo, M3 space.")
+    b.add ("Bells", "Glass Bells", "Struck glass bells: a glass wavetable, a sampled glass hit and a sine two octaves up singing on top, ringing into a dotted-eighth echo. M1 glass, M2 echo, M3 space.")
         .wave (A, "Glass", 0.55f)
         .sample (B, "Glass Hit", 0.55f)
         .wave (C, "Sine", 0.0f, 0.35f).tune (C, 2)
@@ -362,7 +362,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "pop", "airy", "soft", "glassy", "velocity", "wavetable", "sample" });
 
-    b.add ("Bells", "Tower Bell", "A huge, deep church bell, rich at the strike and long in the ring, for dramatic and cinematic moments. M1 strike, M2 space.")
+    b.add ("Bells", "Tower Bell", "A large church bell, rich at the strike and long in the ring: a sampled bell layered with a bell-tone wavetable. M1 strike, M2 space.")
         .sample (A, "Bell")
         .wave (B, "Bell Tones", 0.5f, 0.5f)
         .env (1, 0.001f, 2.0f, 0.0f, 2.0f).mod (M::Env2, pos (B), 0.4f)
@@ -372,7 +372,7 @@ void addSpaceSounds (Bank& b)
         .macro (1, "SPACE").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "metallic", "deep", "long", "wavetable", "sample" });
 
-    b.add ("Bells", "Crystal", "Thin, icy, ring-modulated chimes with a long echo, metallic and cold. M1 metal, M2 echo, M3 space.")
+    b.add ("Bells", "Crystal", "Thin, metallic ring-modulated chimes doubled an octave up by a sine, high-passed, into a long ping-pong echo and a large reverb. M1 metal, M2 echo, M3 space.")
         .wave (A, "Ring Metal", 0.35f)
         .wave (B, "Sine", 0.0f, 0.5f).tune (B, 1)
         .env (1, 0.001f, 0.4f, 0.0f, 0.4f).mod (M::Env2, pos (A), 0.3f)
@@ -384,7 +384,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "metallic", "glassy", "thin", "eerie", "wavetable" });
 
-    b.add ("Bells", "Lullaby Bell", "A small, sweet, twinkly bell for lullabies, intros and soft hooks. Play harder for more sparkle. M1 body, M2 room.")
+    b.add ("Bells", "Lullaby Bell", "A small, sweet bell: a sampled music box doubled by a simple synth wave, softened by a low-pass and quick to die away. Play harder for more sparkle. M1 body, M2 room.")
         .sample (A, "Music Box")
         .wave (B, "Basic Shapes", 0.2f, 0.5f)
         .filter (0, FT::LP12, 5000.0f, 0.05f, 0.0f, 0.5f)
@@ -395,7 +395,7 @@ void addSpaceSounds (Bank& b)
         .macro (1, "ROOM").mod (M::Macro2, pid::ReverbMix, 0.4f)
         .tags ({ "pop", "plucky", "soft", "short", "velocity", "wavetable", "sample" });
 
-    b.add ("Bells", "Bronze Clang", "Bright, clanging bronze strikes, each tuned a little differently from the last, metallic and exotic. M1 clang, M2 bronze, M3 room.")
+    b.add ("Bells", "Bronze Clang", "Bright, metallic bronze bell strikes: a bell-tone wavetable with an off-ratio FM clang that dies down, each strike tuned a little differently. M1 clang, M2 bronze, M3 room.")
         .wave (A, "Bell Tones", 0.75f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 4, 37.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.12f)
@@ -408,7 +408,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "bright", "metallic", "percussive", "wavetable", "fm" });
 
-    b.add ("Bells", "Lounge Pulse", "A soft, round, mellow struck tone with a pulsing tremolo, for lounge, lo-fi and neo-soul chords. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.")
+    b.add ("Bells", "Lounge Pulse", "A round, struck sine tone with a glassy layer, pulsing through a quick tremolo as it fades over a few seconds. Play harder for more ring. M1 tremolo depth, M2 tremolo speed, M3 room.")
         .wave (A, "Sine")
         .wave (B, "Glass", 0.0f, 0.4f)
         .mod (M::Velocity, level (B), 0.3f)
@@ -420,7 +420,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "lo-fi", "downtempo", "warm", "soft", "velocity", "wavetable" });
 
-    b.add ("Bells", "Ice Bells", "Tiny, icy, very bright bells in a frozen cave, each note landing on its own overtone. M1 overtone, M2 echo, M3 space.")
+    b.add ("Bells", "Ice Bells", "Bright little bells in a frozen cave: each note lands on a random overtone, with a second layer an octave up, into ping-pong echoes and reverb. M1 overtone, M2 echo, M3 space.")
         .wave (A, "Overtones", 0.3f)
         .wave (B, "Overtones", 0.55f, 0.6f).tune (B, 1)
         .mod (M::Random, pos (A), 0.25f).mod (M::Velocity, pos (B), 0.2f)
@@ -431,7 +431,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "cinematic", "bright", "glassy", "thin", "velocity", "wavetable" });
 
-    b.add ("Bells", "Chime Garden", "Sparkling glass chimes scattered wide across the stereo field in triplet echoes, for dreamy intros. M1 scatter, M2 echo, M3 space.")
+    b.add ("Bells", "Chime Garden", "Glass chimes: a sampled glass hit with bell tones an octave up, scattered at random in the stereo field, trailing triplet echoes into a six-second reverb. M1 scatter, M2 echo, M3 space.")
         .sample (A, "Glass Hit")
         .wave (B, "Bell Tones", 0.3f, 0.4f).tune (B, 1)
         .modBi (M::Random, pid::VoicePan, 0.9f, M::Macro1)
@@ -445,7 +445,7 @@ void addSpaceSounds (Bank& b)
     // =========================================================================================
     // Texture
     // =========================================================================================
-    b.add ("Texture", "Ocean Drift", "Ocean surf rolling under a slow harmonic drone, calm and wide. M1 waves, M2 drone, M3 space.")
+    b.add ("Texture", "Ocean Drift", "Sampled ocean surf rolling under a slow, wide drone of detuned sine octaves whose harmonics shift as it is held. M1 waves, M2 drone, M3 space.")
         .sample (A, "Ocean").fixedPitch (A)
         .wave (B, "Sine Octaves", 0.3f, 0.5f).unison (B, 2, 0.12f)
         .lfoHz (0, LfoShape::sine(), 0.07f, LfoMode::Free).mod (M::Lfo1, pos (B), 0.25f)
@@ -456,7 +456,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "wide", "organic", "noisy", "wavetable", "sample", "unison" });
 
-    b.add ("Texture", "Rain Room", "Rain on the window and a struck note dissolving into grains, cosy and melancholy for lo-fi. M1 rain, M2 grains, M3 echo, M4 space.")
+    b.add ("Texture", "Rain Room", "A rain texture: sampled rain on the window and a struck note dissolving into sparse grains, through a dotted-quarter delay into a long reverb. M1 rain, M2 grains, M3 echo, M4 space.")
         .sample (A, "Rain", 0.7f).fixedPitch (A)
         .grain (B, "Felt Piano", 0.15f, 0.3f, 6.0f, 0.7f).cloud (B, 0.3f, 0.0f, 0.0f, 1.0f)
         .env (0, 0.8f, 1.0f, 1.0f, 3.0f)
@@ -467,7 +467,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "lo-fi", "ambient", "organic", "noisy", "dreamy", "sample", "granular" });
 
-    b.add ("Texture", "Wind Tunnel", "Cold wind whistling through a resonant pipe over a low hum, bleak and lonely. M1 whistle, M2 gusts, M3 hum, M4 space.")
+    b.add ("Texture", "Wind Tunnel", "Wind whistling down a tunnel: sampled wind over a low hum of detuned resonant saw two octaves below the key, through a band-pass wandering at random. M1 whistle, M2 gusts, M3 hum, M4 space.")
         .sample (A, "Wind").fixedPitch (A)
         .wave (B, "Resonant Saw", 0.2f, 0.4f).tune (B, -2).unison (B, 2, 0.1f, 0.7f, 0.3f).toFilter2 (B)
         .filter (0, FT::BP12, 700.0f, 0.55f, 0.0f, 0.5f)
@@ -480,7 +480,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "cinematic", "airy", "noisy", "eerie", "wavetable", "sample", "unison" });
 
-    b.add ("Texture", "Frozen Moment", "One moment of a struck note frozen and smeared into a soft, still pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.")
+    b.add ("Texture", "Frozen Moment", "One moment of a sampled struck note frozen in long grains and smeared into a still, dark pad, creeping slowly along the sample. M1 moves the moment, M2 grain size, M3 scatter, M4 space.")
         .grain (A, "Felt Piano", 0.08f, 0.35f, 22.0f).cloud (A, 0.12f, 0.0f, 0.02f, 0.9f)
         .lfoHz (0, LfoShape::sine(), 0.05f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.04f)
         .env (0, 0.5f, 1.0f, 1.0f, 4.0f)
@@ -491,7 +491,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbDecay, 0.2f)
         .tags ({ "ambient", "evolving", "soft", "dreamy", "granular" });
 
-    b.add ("Texture", "Granular Voices", "Two choirs taken apart into grains, some backwards: haunting, wordless and shifting. M1 position, M2 scatter, M3 reverse, M4 space.")
+    b.add ("Texture", "Granular Voices", "Two sampled choirs taken apart into grains: a dense, misty vocal layer with some grains played backwards, and a sparser \"ooh\" an octave up. M1 position, M2 scatter, M3 reverse, M4 space.")
         .grain (A, "Vocal Mist", 0.4f, 0.18f, 35.0f).cloud (A, 0.5f, 0.03f, 0.2f, 1.0f, 0.3f)
         .grain (B, "Choir Ooh", 0.3f, 0.3f, 14.0f, 0.5f).tune (B, 1).cloud (B, 0.4f, 0.0f, 0.1f, 1.0f)
         .env (0, 1.0f, 1.0f, 1.0f, 3.5f)
@@ -502,7 +502,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "experimental", "evolving", "eerie", "granular" });
 
-    b.add ("Texture", "Metal Fog", "Slow, half-reversed grains of bowed metal in a huge space, cold and unsettling. M1 pitch drift, M2 edge, M3 flanger, M4 space.")
+    b.add ("Texture", "Metal Fog", "A bowed-metal texture: large, half-reversed grains over a ringing metal wave, swept by a flanger into a ten-second reverb. M1 pitch drift, M2 edge, M3 flanger, M4 space.")
         .grain (A, "Bowed Metal", 0.5f, 0.4f, 12.0f).cloud (A, 0.6f, 0.08f, -0.1f, 1.0f, 0.5f)
         .wave (B, "Ring Metal", 0.15f, 0.25f).tune (B, -1)
         .filter (0, FT::LP12, 4000.0f, 0.1f)
@@ -514,7 +514,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "ambient", "cinematic", "metallic", "eerie", "long", "wavetable", "granular" });
 
-    b.add ("Texture", "Abyss", "A very low, dark drone that shifts slowly, for horror and thriller tension that never resolves. M1 opens it, M2 movement, M3 space.")
+    b.add ("Texture", "Abyss", "A very low drone, two octaves down: a drone sample, a sine and a slowly morphing wavetable under a drifting filter, with a twelve-second reverb. M1 opens it, M2 movement, M3 space.")
         .sample (A, "Deep Drone")
         .wave (B, "Fractal", 0.2f, 0.4f).tune (B, -2)
         .wave (C, "Sine", 0.0f, 0.5f).tune (C, -2)
@@ -528,7 +528,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.3f)
         .tags ({ "cinematic", "dark", "evolving", "deep", "eerie", "wavetable", "sample" });
 
-    b.add ("Texture", "Air Choir", "Breathy air and a distant, ghostly granular choir, soft and airy. M1 breath, M2 choir position, M3 space.")
+    b.add ("Texture", "Air Choir", "A bright texture of sampled air over a distant granular choir singing \"ooh\", swelling in over about a second into an eight-second reverb. M1 breath, M2 choir position, M3 space.")
         .sample (A, "Air", 0.5f)
         .grain (B, "Choir Ooh", 0.35f, 0.25f, 24.0f).cloud (B, 0.35f, 0.0f, 0.1f, 1.0f)
         .filter (0, FT::HP12, 250.0f, 0.05f)
@@ -539,7 +539,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbDecay, 0.2f)
         .tags ({ "ambient", "airy", "soft", "dreamy", "sample", "granular" });
 
-    b.add ("Texture", "Dust Cloud", "Sparse, sparkling plucked grains that echo around the note you hold, delicate and twinkly. M1 density, M2 scatter, M3 echo, M4 space.")
+    b.add ("Texture", "Dust Cloud", "A plucked-grain texture: sampled kalimba and glass-hit grains, only a few at a time, around the note you hold, echoing in triplet eighths. M1 density, M2 scatter, M3 echo, M4 space.")
         .grain (A, "Kalimba", 0.05f, 0.09f, 14.0f).cloud (A, 0.15f, 0.0f, 0.0f, 1.0f)
         .grain (B, "Glass Hit", 0.02f, 0.12f, 6.0f, 0.6f).tune (B, 1).cloud (B, 0.1f, 0.0f, 0.0f, 1.0f)
         .env (0, 0.3f, 1.0f, 1.0f, 3.0f)
@@ -550,7 +550,7 @@ void addSpaceSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "experimental", "evolving", "organic", "granular" });
 
-    b.add ("Texture", "Old Radio", "A buzzing chord on a worn, crackly old record heard through a tiny speaker: lo-fi, warbly and thin. M1 warble, M2 crackle, M3 fidelity.")
+    b.add ("Texture", "Old Radio", "A buzzing chord on a worn record heard through a small speaker: sampled vinyl under a band-passed, tape-driven wave that warbles slowly in pitch. M1 warble, M2 crackle, M3 fidelity.")
         .sample (A, "Vinyl").fixedPitch (A)
         .wave (B, "Organ", 0.5f, 0.5f)
         .lfoHz (0, LfoShape::sine(), 0.5f, LfoMode::Free).mod (M::Lfo1, fine (B), ct (24.0f), M::Macro1)
@@ -565,7 +565,7 @@ void addSpaceSounds (Bank& b)
     // =========================================================================================
     // Vocal
     // =========================================================================================
-    b.add ("Vocal", "Choir Aah", "A warm, full mixed choir singing an open aah vowel. Vibrato fades in. M1 brightness, M2 chorus, M3 space.")
+    b.add ("Vocal", "Choir Aah", "A mixed choir singing an open \"aah\" vowel: a sampled choir with a wide synth choir behind it, swelling in and darkening as it holds. Vibrato fades in. M1 brightness, M2 chorus, M3 space.")
         .sample (A, "Choir Aah")
         .wave (B, "Choir", 0.9f, 0.35f).unison (B, 3, 0.18f)
         .env (0, 0.3f, 1.0f, 1.0f, 1.0f)
@@ -576,7 +576,7 @@ void addSpaceSounds (Bank& b)
         .autoVibrato (5.0f, 5.0f, 0.8f, 1.0f)
         .tags ({ "cinematic", "warm", "lush", "organic", "wavetable", "sample", "unison" });
 
-    b.add ("Vocal", "Choir Ooh", "A soft, closed-vowel ooh choir for quiet moments and R&B backgrounds. M1 opens the vowel, M2 tone, M3 space.")
+    b.add ("Vocal", "Choir Ooh", "A dark, closed-vowel choir: a sampled \"ooh\" doubled by a quieter wavetable choir, swelling slowly into a five-second hall. M1 opens the vowel, M2 tone, M3 space.")
         .sample (A, "Choir Ooh")
         .wave (B, "Choir", 0.1f, 0.35f).unison (B, 3, 0.16f)
         .filter (0, FT::LP12, 2800.0f, 0.05f)
@@ -587,7 +587,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "cinematic", "r&b", "warm", "soft", "organic", "wavetable", "sample", "unison" });
 
-    b.add ("Vocal", "Vowel Morph", "A talking, voice-like tone that cycles through the vowels A-E-I-O-U every two bars. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.")
+    b.add ("Vocal", "Vowel Morph", "A bright synthetic voice from a vowel wavetable, cycling through the vowels A-E-I-O-U every two bars, detuned in unison and chorused. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.")
         .wave (A, "Vowels", 0.5f).unison (A, 3, 0.16f)
         .lfo (0, LfoShape::triangle(), Bars2, LfoMode::Free).mod (M::Lfo1, pos (A), 0.45f)
         .mod (M::ModWheel, pos (A), 0.4f)
@@ -598,7 +598,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "evolving", "digital", "mod-wheel", "wavetable", "unison" });
 
-    b.add ("Vocal", "Formant Pad", "A singing, vowel-shaped pad of saws drifting between vowels, like a synthetic choir. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.")
+    b.add ("Vocal", "Formant Pad", "A synthetic choir pad: detuned saws over an octave-down saw, sung through a vowel filter drifting between vowels, fading in over a third of a second. The mod wheel picks the vowel. M1 vowel, M2 throat size, M3 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 5, 0.26f)
         .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, -1)
         .filter (0, FT::LP12, 3500.0f, 0.1f)                        // the saws' fizz kept down, as the formant filter did
@@ -611,7 +611,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "evolving", "hollow", "smooth", "mod-wheel", "wavetable", "unison" });
 
-    b.add ("Vocal", "Vocal Mist", "Wordless, breathy voices dissolving into echo, airy and dreamy. M1 breath, M2 echo, M3 space.")
+    b.add ("Vocal", "Vocal Mist", "Bright, wordless sampled voices over a layer of air, fading in and dissolving into quarter-note ping-pong echoes and a seven-second hall. M1 breath, M2 echo, M3 space.")
         .sample (A, "Vocal Mist")
         .sample (B, "Air", 0.35f)
         .env (0, 0.8f, 1.0f, 1.0f, 2.5f)
@@ -623,7 +623,7 @@ void addSpaceSounds (Bank& b)
 
     {
         static const float speech[8] = { 0.1f, 0.7f, 0.35f, 0.9f, 0.2f, 0.55f, 1.0f, 0.4f };
-        b.add ("Vocal", "Robot Voice", "A robotic, vocoder-style voice stepping through eight syllables per half bar. M1 talk speed, M2 slur, M3 crush.")
+        b.add ("Vocal", "Robot Voice", "A bright, robotic voice from a wavetable of vocoder bands, stepping through eight syllables every half bar. M1 talk speed, M2 slur, M3 crush.")
             .wave (A, "Vocoder Bands", 0.0f, 1.0f).unison (A, 2, 0.08f)
             .lfo (0, LfoShape::steps (8, speech), Half, LfoMode::Trigger).lfoSmooth (0, 0.15f).modUni (M::Lfo1, pos (A), 0.9f)
             .env (0, 0.005f, 0.3f, 1.0f, 0.12f)
@@ -635,7 +635,7 @@ void addSpaceSounds (Bank& b)
         .tags ({ "electro", "digital", "glitchy", "rhythmic", "wavetable", "unison", "mono" });
     }
 
-    b.add ("Vocal", "Yai Bass", "A funky talking bass that says \"yai\" on every note, for electro, funk and dubstep. M1 mouth, M2 word length, M3 drive.")
+    b.add ("Vocal", "Yai Bass", "A talking bass an octave down, saying \"yai\" on every note: vowel wave and saw through a formant filter over a sine sub, tube-driven and dry. M1 mouth, M2 word length, M3 drive.")
         .wave (A, "Talk Box", 0.0f).tune (A, -1)
         .wave (B, "Basic Shapes", 0.5f, 0.5f).tune (B, -1)
         .sub (SubShape::Sine, -1, 0.6f, true)
@@ -649,7 +649,7 @@ void addSpaceSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "dubstep", "electro", "punchy", "hollow", "dry", "wavetable", "mono" });
 
-    b.add ("Vocal", "Monks", "Low, dark male voices chanting in a stone hall, solemn and ancient. Vibrato arrives slowly. M1 vowel, M2 tone, M3 space.")
+    b.add ("Vocal", "Monks", "Low male voices chanting in a stone hall: a choir wavetable sounding an octave below the key, its vowel shifting on a ten-second cycle. Vibrato arrives slowly. M1 vowel, M2 tone, M3 space.")
         .wave (A, "Choir", 0.3f).tune (A, -1).unison (A, 4, 0.2f, 0.7f, 0.35f)
         .wave (B, "Formant Sweep", 0.15f, 0.5f).tune (B, -1)
         .filter (0, FT::LP12, 1400.0f, 0.1f)

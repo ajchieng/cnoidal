@@ -44,7 +44,7 @@ void addLeadsExpressive (Bank& b)
     // =========================================================================================
     // Lead
     // =========================================================================================
-    b.add ("Lead", "Sliding Whine", "A thin, high, whining lead that glides into every note, with a vibrato that creeps in as the note holds, for laid-back West Coast hip-hop and G-funk. MPE: sliding up a key adds an edge to the tone; pressing opens the filter. On an ordinary keyboard the mod wheel adds the edge and aftertouch opens the filter. Hard notes are brighter. M1 echo, M2 edge, M3 vibrato, M4 echo.")
+    b.add ("Lead", "Sliding Whine", "A whining lead, mostly sine with a touch of saw, that glides into each note as its vibrato grows, for laid-back West Coast lines. MPE: sliding up a key adds an edge to the tone; pressing opens the filter. On an ordinary keyboard the mod wheel adds the edge and aftertouch opens the filter. Hard notes are brighter. M1 echo, M2 edge, M3 vibrato, M4 echo.")
         .wave (A, "Sine", 0.0f, 0.7f)
         .wave (B, "Saw", 0.0f, 0.25f)
         .set (pid::MpeOn, 1.0f)
@@ -64,7 +64,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "hip-hop", "smooth", "thin", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Lead", "Voice Chop Lead", "An airy vocal chop lead made of grains of a sung ooh, like a chopped vocal sample played up and down, gliding slightly between notes, for hip-hop and R&B. MPE: sliding up a key moves through the voice and changes the vowel; pressing makes the grains denser and smoother. On an ordinary keyboard the mod wheel moves through the voice and aftertouch thickens it. Hard notes are brighter. M1 vowel, M2 grain, M3 pure, M4 space.")
+    b.add ("Lead", "Voice Chop Lead", "A granular lead built from grains of a sampled choir \"ooh\" plus a sine, like a chopped vocal sample played up and down. MPE: sliding up a key moves through the voice and changes the vowel; pressing makes the grains denser and smoother. On an ordinary keyboard the mod wheel moves through the voice and aftertouch thickens it. Hard notes are brighter. M1 vowel, M2 grain, M3 pure, M4 space.")
         .grain (A, "Choir Ooh", 0.4f, 0.09f, 30.0f, 1.0f).cloud (A, 0.05f, 0.0f, 0.0f, 0.5f)
         .wave (B, "Sine", 0.0f, 0.3f)
         .set (pid::MpeOn, 1.0f)
@@ -82,7 +82,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "hip-hop", "r&b", "airy", "granular", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Pressed Vowel", "A bright, hollow, talking vowel lead for funk and R&B lines that seem to say something, built on a table of vowel shapes. MPE: sliding up a key moves it through the vowels; pressing opens it up. On an ordinary keyboard the mod wheel moves the vowel and aftertouch opens it. Hard notes are brighter. M1 vowel, M2 tone, M3 echo, M4 space.")
+    b.add ("Lead", "Pressed Vowel", "A vowel lead that holds one mouth shape until you move it, for funk and R&B lines that seem to say something. MPE: sliding up a key moves it through the vowels; pressing opens it up. On an ordinary keyboard the mod wheel moves the vowel and aftertouch opens it. Hard notes are brighter. M1 vowel, M2 tone, M3 echo, M4 space.")
         .wave (A, "Talk Box", 0.3f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP12, 3500.0f, 0.15f, 0.0f, 0.4f)
@@ -99,7 +99,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "r&b", "vintage", "hollow", "bright", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Tape Wobble Lead", "A soft, warm, wobbly pulse lead on worn tape, its pitch drifting slowly, rounded by a little saturation and gliding between held notes, for lo-fi hip-hop. The mod wheel adds a faster flutter; aftertouch opens the filter; hard notes are brighter. M1 wow, M2 tone, M3 drive, M4 room.")
+    b.add ("Lead", "Tape Wobble Lead", "A pulse-and-sine lead on worn tape, its pitch drifting and light saturation rounding it off. The mod wheel adds a faster flutter; aftertouch opens the filter; hard notes are brighter. M1 wow, M2 tone, M3 drive, M4 room.")
         .wave (A, "Pulse Width", 0.25f, 0.6f)
         .wave (B, "Sine", 0.0f, 0.4f)
         .lfoHz (0, LfoShape::sine(), 0.5f, LfoMode::Free).lfoRandom (0, true)
@@ -117,7 +117,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "lo-fi", "hip-hop", "vintage", "warm", "soft", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Glass Glide", "A soft, glassy FM lead with a shine at the front of each note, gliding between them, for bell-toned plugg, pluggnb and R&B melodies. MPE: sliding up a key adds shine; pressing brings in vibrato. On an ordinary keyboard the mod wheel adds shine and aftertouch brings the vibrato. Hard notes shine brighter. M1 shine, M2 length, M3 chorus, M4 echo.")
+    b.add ("Lead", "Glass Glide", "A glassy FM lead that glides between notes: a sine modulated from an octave above, with a shine at each attack that soon fades. MPE: sliding up a key adds shine; pressing brings in vibrato. On an ordinary keyboard the mod wheel adds shine and aftertouch brings the vibrato. Hard notes shine brighter. M1 shine, M2 length, M3 chorus, M4 echo.")
         .wave (A, "Sine", 0.0f, 0.8f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.1f)
@@ -136,7 +136,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "glassy", "bright", "soft", "hip-hop", "r&b", "fm", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Lead", "Velvet Square", "A soft, warm, rounded square lead, chorused, for smooth R&B, neo-soul and slow jam lines. MPE: sliding up a key hollows the tone; pressing opens the filter. On an ordinary keyboard the mod wheel hollows it and aftertouch opens it. Hard notes are brighter. M1 hollow, M2 tone, M3 chorus, M4 room.")
+    b.add ("Lead", "Velvet Square", "A rounded square lead with its top filtered off, chorused, for smooth R&B and neo-soul lines. MPE: sliding up a key hollows the tone; pressing opens the filter. On an ordinary keyboard the mod wheel hollows it and aftertouch opens it. Hard notes are brighter. M1 hollow, M2 tone, M3 chorus, M4 room.")
         .wave (A, "Square Build", 0.5f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP24, 2000.0f, 0.15f, 0.0f, 0.4f)
@@ -153,7 +153,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "r&b", "warm", "smooth", "soft", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Night Air Lead", "A soft, hollow, breathy lead for dark trap, drill and R&B melodies, its vibrato arriving late, with a little air under every note. MPE: sliding up a key hollows the tone; pressing adds breath. On an ordinary keyboard the mod wheel adds breath and aftertouch adds more. Hard notes are brighter. M1 breath, M2 tone, M3 vibrato, M4 space.")
+    b.add ("Lead", "Night Air Lead", "A dark, hollow lead with pink-noise air under every note and a late vibrato, fading out over four seconds of echoes. MPE: sliding up a key hollows the tone; pressing adds breath. On an ordinary keyboard the mod wheel adds breath and aftertouch adds more. Hard notes are brighter. M1 breath, M2 tone, M3 vibrato, M4 space.")
         .wave (A, "Flute", 0.3f, 0.8f)
         .noise (NoiseType::Pink, 0.08f, 0.0f)
         .set (pid::MpeOn, 1.0f)
@@ -172,7 +172,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "airy", "soft", "dark", "hollow", "hip-hop", "trap", "drill", "r&b", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Lead", "Falling Off", "A smooth, round triangle lead for trap and hip-hop melodies: the phrase drops an octave as you let go of the last note, falling away at the end. The mod wheel makes the fall longer; aftertouch opens the filter; hard notes are brighter. M1 fall, M2 tone, M3 shine, M4 room.")
+    b.add ("Lead", "Falling Off", "A round triangle lead with a quieter sine mixed in; let go of the last note and the phrase drops an octave as it fades. The mod wheel makes the fall longer; aftertouch opens the filter; hard notes are brighter. M1 fall, M2 tone, M3 shine, M4 room.")
         .wave (A, "Triangle", 0.0f, 0.8f).tune (A, -1)
         .wave (B, "Sine", 0.0f, 0.3f)
         .env (1, 0.0f, 0.0f, 1.0f, 0.5f).mod (M::Env2, pitch (A), st (12.0f)).mod (M::Env2, pitch (B), st (12.0f))
@@ -189,7 +189,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "hip-hop", "experimental", "trap", "smooth", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Pure Slide", "A pure, soft, smooth sine lead that gains octaves above it as it slides, clean enough for the quietest R&B line under vocals. MPE: sliding up a key adds the octaves; pressing brings in vibrato. On an ordinary keyboard the mod wheel adds the octaves and aftertouch adds vibrato. Hard notes are a little fuller. M1 octaves, M2 vibrato, M3 room.")
+    b.add ("Lead", "Pure Slide", "A pure sine lead that gains octaves above it as your finger slides up the key, clean enough for the quietest R&B line. MPE: sliding up a key adds the octaves; pressing brings in vibrato. On an ordinary keyboard the mod wheel adds the octaves and aftertouch adds vibrato. Hard notes are a little fuller. M1 octaves, M2 vibrato, M3 room.")
         .wave (A, "Sine Octaves", 0.0f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .mod (M::Slide, pos (A), 0.6f)
@@ -204,7 +204,7 @@ void addLeadsExpressive (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.25f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "r&b", "smooth", "clean", "soft", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Pressure Wah", "A funky, vintage wah lead: each note blips the wah open and pressing opens it wide, for funk, disco and R&B lines. MPE: pressing a key opens its wah; sliding up makes it sharper. On an ordinary keyboard aftertouch opens the wah and the mod wheel works it like a pedal. Hard notes are brighter. M1 wah, M2 sharpness, M3 blip, M4 room.")
+    b.add ("Lead", "Pressure Wah", "A funky saw-and-pulse lead whose resonant band-pass wah blips open on every note and opens further as you press. MPE: pressing a key opens its wah; sliding up makes it sharper. On an ordinary keyboard aftertouch opens the wah and the mod wheel works it like a pedal. Hard notes are brighter. M1 wah, M2 sharpness, M3 blip, M4 room.")
         .wave (A, "Analog Saw", 0.0f, 0.7f)
         .wave (B, "Pulse Width", 0.4f, 0.4f)
         .set (pid::MpeOn, 1.0f)
@@ -223,7 +223,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "r&b", "analog", "vintage", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Octave Glide", "A bright, whining lead of two squares an octave apart, gliding into every note, for West Coast hip-hop and G-funk melodies. The mod wheel adds vibrato; aftertouch brings up the upper octave; hard notes are brighter. M1 echo, M2 tone, M3 upper, M4 echo.")
+    b.add ("Lead", "Octave Glide", "A lead of two squares an octave apart, with a glide into every note and a nasal whine, for G-funk melodies. The mod wheel adds vibrato; aftertouch brings up the upper octave; hard notes are brighter. M1 echo, M2 tone, M3 upper, M4 echo.")
         .wave (A, "Square", 0.0f, 0.6f)
         .wave (B, "Square", 0.0f, 0.4f).tune (B, 1)
         .filter (0, FT::LP24, 2500.0f, 0.2f, 0.1f, 0.4f)
@@ -239,7 +239,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "hip-hop", "bright", "aftertouch", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Lead", "Crest Pressure", "A smooth, warm cnoidal lead whose crests sharpen as you press, from a soft, near-sine tone to a narrow, bright pulse, for expressive R&B and pop melodies. MPE: pressing a key sharpens its crests; sliding up opens the filter. On an ordinary keyboard aftertouch sharpens them and the mod wheel does too. Hard notes are brighter. M1 crests, M2 tone, M3 space, M4 echo.")
+    b.add ("Lead", "Crest Pressure", "A smooth cnoidal-wave lead whose crests sharpen, from an almost-sine tone into a narrow pulse, the harder you press. MPE: pressing a key sharpens its crests; sliding up opens the filter. On an ordinary keyboard aftertouch sharpens them and the mod wheel does too. Hard notes are brighter. M1 crests, M2 tone, M3 space, M4 echo.")
         .wave (A, "Cnoidal", 0.0f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.4f)
@@ -256,7 +256,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "r&b", "smooth", "warm", "cnoidal", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Warm Drift Lead", "A warm, wide, slightly unsteady lead of two hollow saws drifting slowly in and out of tune, chorused, for synthwave and lo-fi melodies. The mod wheel opens the filter; aftertouch opens it further; hard notes are brighter. M1 drift, M2 tone, M3 chorus, M4 room.")
+    b.add ("Lead", "Warm Drift Lead", "A slightly unsteady lead of two hollow saws, one drifting slowly in and out of tune against the other, widely chorused. The mod wheel opens the filter; aftertouch opens it further; hard notes are brighter. M1 drift, M2 tone, M3 chorus, M4 room.")
         .wave (A, "Hollow Saw", 0.2f, 0.7f)
         .wave (B, "Hollow Saw", 0.2f, 0.5f).tune (B, 0, 0, 9.0f)
         .lfoHz (0, LfoShape::sine(), 0.3f, LfoMode::Free).lfoRandom (0, true).mod (M::Lfo1, fine (B), ct (10.0f), M::Macro1)
@@ -273,7 +273,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "warm", "detuned", "smooth", "wide", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Soft Sync Lead", "A smooth, soft sine sync lead that gains a vocal edge as the sync opens, with a little sync sweep at the start of each note. MPE: sliding up a key opens the sync; pressing opens the filter. On an ordinary keyboard the mod wheel opens the sync and aftertouch the filter. Hard notes are brighter. M1 sync, M2 sweep, M3 tone, M4 echo.")
+    b.add ("Lead", "Soft Sync Lead", "A synced sine lead, round until the sync opens and gives it a vocal edge, with a small sync sweep as each note begins. MPE: sliding up a key opens the sync; pressing opens the filter. On an ordinary keyboard the mod wheel opens the sync and aftertouch the filter. Hard notes are brighter. M1 sync, M2 sweep, M3 tone, M4 echo.")
         .wave (A, "Sync Sine", 0.2f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP12, 3000.0f, 0.15f, 0.0f, 0.4f)
@@ -291,7 +291,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "smooth", "bright", "soft", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Humming Lead", "A soft, vocal humming lead that opens from a closed hum toward an \"ah\" as you slide, with a gentle vibrato arriving late, for neo-soul and R&B lines. MPE: sliding up a key opens the hum; pressing brightens it. On an ordinary keyboard the mod wheel opens the hum and aftertouch brightens it. Hard notes are brighter. M1 open, M2 tone, M3 vibrato, M4 space.")
+    b.add ("Lead", "Humming Lead", "A closed-mouth humming wavetable lead that can open toward an \"ah\", with a gentle vibrato arriving late on held notes. MPE: sliding up a key opens the hum; pressing brightens it. On an ordinary keyboard the mod wheel opens the hum and aftertouch brightens it. Hard notes are brighter. M1 open, M2 tone, M3 vibrato, M4 space.")
         .wave (A, "Hum to Ah", 0.0f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.4f)
@@ -309,7 +309,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "r&b", "soft", "organic", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Detuned Pair", "A clean, warm, quietly moving sine lead: two pure sines a few cents apart beating slowly, with a faint octave above, for soft R&B melodies under vocals. The mod wheel brings up the octave; aftertouch detunes the pair further; hard notes add a little of the octave. M1 beat, M2 octave, M3 room.")
+    b.add ("Lead", "Detuned Pair", "A clean sine lead: two pure sines a few cents apart, beating slowly against each other, with a faint octave above. The mod wheel brings up the octave; aftertouch detunes the pair further; hard notes add a little of the octave. M1 beat, M2 octave, M3 room.")
         .wave (A, "Sine", 0.0f, 0.6f)
         .wave (B, "Sine", 0.0f, 0.6f).tune (B, 0, 0, 7.0f)
         .wave (C, "Sine", 0.0f, 0.15f).tune (C, 1)
@@ -324,7 +324,7 @@ void addLeadsExpressive (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.25f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "r&b", "clean", "smooth", "soft", "warm", "detuned", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Sub Octave Lead", "A deep, punchy square lead with a sine an octave below for weight and a filter that snaps on each note, for trap melodies over the drums. The mod wheel opens the filter; aftertouch brings up the sub; hard notes are brighter. M1 tone, M2 sub, M3 drive, M4 room.")
+    b.add ("Lead", "Sub Octave Lead", "A deep square lead with a sine an octave below for weight and a filter that snaps on each attack. The mod wheel opens the filter; aftertouch brings up the sub; hard notes are brighter. M1 tone, M2 sub, M3 drive, M4 room.")
         .wave (A, "Analog Square", 0.0f, 0.6f)
         .sub (SubShape::Sine, -1, 0.5f)
         .filter (0, FT::LP24, 1800.0f, 0.2f, 0.1f, 0.4f)
@@ -341,7 +341,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "hip-hop", "trap", "deep", "punchy", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Scoop Lead", "A soft, smooth lead where every note scoops up a whole step into its pitch, the way a singer slides into a note, for R&B and hip-hop melodies. MPE: sliding up a key brightens it; pressing brings in vibrato. On an ordinary keyboard the mod wheel makes the scoop slower and aftertouch adds vibrato. Hard notes are brighter. M1 scoop, M2 tone, M3 chorus, M4 room.")
+    b.add ("Lead", "Scoop Lead", "A chorused lead where every note scoops up a whole step into pitch, the way a singer slides into a note. MPE: sliding up a key brightens it; pressing brings in vibrato. On an ordinary keyboard the mod wheel makes the scoop slower and aftertouch adds vibrato. Hard notes are brighter. M1 scoop, M2 tone, M3 chorus, M4 room.")
         .wave (A, "Tri to Saw", 0.3f, 0.8f).tune (A, 0, -2)
         .env (1, 0.07f, 0.0f, 1.0f, 0.1f).mod (M::Env2, pitch (A), st (2.0f))
         .set (pid::MpeOn, 1.0f)
@@ -359,7 +359,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "smooth", "hip-hop", "r&b", "soft", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Bending Phase", "A digital phase-distortion lead that goes from a dark, near-sine tone to a bright, nasal peak as you press, for expressive melodies and hooks. MPE: pressing a key brightens its peak; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both brighten it. Hard notes start brighter. M1 peak, M2 tone, M3 space, M4 echo.")
+    b.add ("Lead", "Bending Phase", "A dark, digital phase-distortion lead, near a sine at rest, that brightens into a nasal peak as you press down. MPE: pressing a key brightens its peak; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both brighten it. Hard notes start brighter. M1 peak, M2 tone, M3 space, M4 echo.")
         .wave (A, "Phase Distortion", 0.1f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP12, 3000.0f, 0.15f, 0.0f, 0.4f)
@@ -376,7 +376,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "digital", "bright", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Distant Lead", "A soft, dreamy sine and triangle lead set far back in long, dark echoes and a big hall, for melodies that float behind a hip-hop or R&B beat. The mod wheel pushes it further away; aftertouch brings up the triangle; hard notes too. M1 distance, M2 echo, M3 tone.")
+    b.add ("Lead", "Distant Lead", "A lead set far back in long dotted-quarter echoes and a four-second hall: a sine and a triangle an octave apart, floating behind the beat. The mod wheel pushes it further away; aftertouch brings up the triangle; hard notes too. M1 distance, M2 echo, M3 tone.")
         .wave (A, "Sine", 0.0f, 0.7f)
         .wave (B, "Triangle", 0.0f, 0.3f).tune (B, 1)
         .filter (0, FT::LP12, 4000.0f, 0.1f, 0.0f, 0.3f)
@@ -391,7 +391,7 @@ void addLeadsExpressive (Bank& b)
         .macro (2, "TONE").mod (M::Macro3, cut (0), -oct (1.5f))
         .tags ({ "airy", "ambient", "r&b", "soft", "dreamy", "long", "aftertouch", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Lead", "Tube Triangle", "A dark, gritty triangle lead through a tube stage, clean at rest and growing grit as you press, for darker trap and drill lines. MPE: pressing a key drives it harder; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both drive it. Hard notes are brighter. M1 grit, M2 tone, M3 room.")
+    b.add ("Lead", "Tube Triangle", "A dark, dry triangle lead through a tube stage whose grit grows as you press into the key. MPE: pressing a key drives it harder; sliding up opens the filter. On an ordinary keyboard aftertouch and the mod wheel both drive it. Hard notes are brighter. M1 grit, M2 tone, M3 room.")
         .wave (A, "Triangle", 0.0f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.4f)
@@ -407,7 +407,7 @@ void addLeadsExpressive (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.25f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "gritty", "dirty", "hip-hop", "trap", "drill", "dark", "dry", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Swelling Lead", "A soft, lush, swelling lead where every note blooms in slowly and the filter opens after it, for long, dreamy notes over slow chords. MPE: pressing a key opens it further; sliding up thickens the tone. On an ordinary keyboard aftertouch opens it and the mod wheel opens the filter. Hard notes speak sooner. M1 bloom, M2 tone, M3 chorus, M4 space.")
+    b.add ("Lead", "Swelling Lead", "A soft-attack lead of two detuned voices that blooms in over a quarter second, its filter opening behind the swell. MPE: pressing a key opens it further; sliding up thickens the tone. On an ordinary keyboard aftertouch opens it and the mod wheel opens the filter. Hard notes speak sooner. M1 bloom, M2 tone, M3 chorus, M4 space.")
         .wave (A, "Even Bloom", 0.3f, 0.7f).unison (A, 2, 0.06f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP24, 900.0f, 0.15f, 0.0f, 0.4f)
@@ -428,7 +428,7 @@ void addLeadsExpressive (Bank& b)
     // =========================================================================================
     // Pluck
     // =========================================================================================
-    b.add ("Pluck", "Pressure Pluck", "A soft, mellow pluck that darkens as it dies, over a sine an octave down, for gentle R&B and lo-fi melodies. MPE: pressing a key after striking it holds the note longer; sliding up brightens it. On an ordinary keyboard aftertouch holds the notes and the mod wheel lets them ring. Hard notes are brighter. M1 tone, M2 length, M3 body, M4 room.")
+    b.add ("Pluck", "Pressure Pluck", "An MPE pluck for pressure and slide: a decaying wavetable tone with a sine an octave below it. MPE: pressing a key after striking it holds the note longer; sliding up brightens it. On an ordinary keyboard aftertouch holds the notes and the mod wheel lets them ring. Hard notes are brighter. M1 tone, M2 length, M3 body, M4 room.")
         .wave (A, "Pluck Decay", 0.1f, 0.8f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .set (pid::MpeOn, 1.0f)
@@ -446,7 +446,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "r&b", "plucky", "soft", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Velvet Pluck", "A soft, warm, mellow FM pluck with a rounded attack and a triangle above, lightly chorused, for R&B and neo-soul chords and lines. Hard notes are brighter; the mod wheel widens the chorus; aftertouch lets held notes ring. M1 shine, M2 length, M3 chorus, M4 room.")
+    b.add ("Pluck", "Velvet Pluck", "A dark FM pluck with a rounded attack and a triangle an octave up, lightly chorused, for R&B chords and lines. Hard notes are brighter; the mod wheel widens the chorus; aftertouch lets held notes ring. M1 shine, M2 length, M3 chorus, M4 room.")
         .wave (A, "Sine", 0.0f, 0.8f)
         .wave (B, "Sine", 0.0f, 0.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.0f)
@@ -463,7 +463,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "r&b", "soft", "warm", "plucky", "short", "fm", "aftertouch", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Bent Pluck", "A short, warm pluck through a filter that snaps shut, made for bending: with MPE one note of a chord can slide while the others hold. MPE: sliding up a key brightens the tone; pressing makes the filter ring. On an ordinary keyboard the mod wheel brightens it and aftertouch rings it. Hard notes are brighter. M1 tone, M2 ring, M3 length, M4 echo.")
+    b.add ("Pluck", "Bent Pluck", "A pluck made for bending, a dark, mostly triangle tone whose filter shuts quickly: with MPE one note of a chord can slide while others hold. MPE: sliding up a key brightens the tone; pressing makes the filter ring. On an ordinary keyboard the mod wheel brightens it and aftertouch rings it. Hard notes are brighter. M1 tone, M2 ring, M3 length, M4 echo.")
         .wave (A, "Tri to Saw", 0.2f, 0.8f)
         .set (pid::MpeOn, 1.0f)
         .filter (0, FT::LP24, 600.0f, 0.25f, 0.0f, 0.5f)
@@ -480,7 +480,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f).mod (M::Macro4, pid::DelayFb, 0.2f)
         .tags ({ "plucky", "rhythmic", "short", "mpe", "aftertouch", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Muted Glass", "A muted, glassy pluck: the sampled glass hit muffled and cut short over a faint sine, for soft, dark melodies in trap and R&B. Hard notes are brighter; the mod wheel opens it; aftertouch lets held notes ring. M1 tone, M2 length, M3 body, M4 room.")
+    b.add ("Pluck", "Muted Glass", "A muted glass pluck: the sampled glass hit low-passed and cut off quickly over a faint sine. Hard notes are brighter; the mod wheel opens it; aftertouch lets held notes ring. M1 tone, M2 length, M3 body, M4 room.")
         .sample (A, "Glass Hit", 0.8f)
         .wave (B, "Sine", 0.0f, 0.3f)
         .filter (0, FT::LP12, 2200.0f, 0.1f, 0.0f, 0.5f)
@@ -495,7 +495,7 @@ void addLeadsExpressive (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "trap", "r&b", "glassy", "soft", "short", "plucky", "sample", "aftertouch", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Fifth Pluck", "A bright, bouncy triangle pluck with its fifth above, chorused and echoed, for plugg, pluggnb and trap melodies. Hard notes are brighter; the mod wheel lets the notes ring; aftertouch brings up the fifth. M1 tone, M2 fifth, M3 echo, M4 room.")
+    b.add ("Pluck", "Fifth Pluck", "A triangle pluck with its fifth above, chorused and echoed, for bouncy plugg melodies. Hard notes are brighter; the mod wheel lets the notes ring; aftertouch brings up the fifth. M1 tone, M2 fifth, M3 echo, M4 room.")
         .wave (A, "Triangle", 0.0f, 0.7f)
         .wave (B, "Triangle", 0.0f, 0.45f).tune (B, 0, 7)
         .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.5f)

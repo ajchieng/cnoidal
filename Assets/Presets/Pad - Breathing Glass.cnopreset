@@ -3,7 +3,7 @@
   "name": "Breathing Glass",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, glassy MPE pad for ambient chords: each note swells with your own pressure and brightens as you slide upward, so a chord breathes finger by finger. On an ordinary keyboard, aftertouch swells it and the mod wheel brightens it. M1 glass, M2 shimmer, M3 space.",
+  "notes": "An MPE pad of sampled glass plus a glass wavetable an octave up: each finger's pressure swells its note, and sliding up the key brightens it. On an ordinary keyboard, aftertouch swells it and the mod wheel brightens it. M1 glass, M2 shimmer, M3 space.",
   "pack": "Core II",
   "tags": [
     "glassy",

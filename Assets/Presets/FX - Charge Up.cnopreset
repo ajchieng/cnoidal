@@ -3,7 +3,7 @@
   "name": "Charge Up",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A thin, bright charging whine that climbs two octaves in under a second, faster and faster, with a speeding flutter, then cuts out, for risers and sci-fi. Hard notes charge faster; the mod wheel charges slower. M1 length, M2 flutter, M3 echo.",
+  "notes": "A charging tone: a sine and a sync sine whine up two octaves in under a second, faster and faster, fluttering quicker, then cut out. Hard notes charge faster; the mod wheel charges slower. M1 length, M2 flutter, M3 echo.",
   "pack": "Cinema",
   "tags": [
     "experimental",

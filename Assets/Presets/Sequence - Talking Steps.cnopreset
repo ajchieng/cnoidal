@@ -3,7 +3,7 @@
   "name": "Talking Steps",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A chord that talks in rhythm: hold it and a vowel filter steps to a new vowel every eighth in a phrase of six, so it seems to speak a shifting sentence. Hard notes speak louder and brighter; the mod wheel makes the vowels more pronounced. Aftertouch brightens the voice. M1 vowels, M2 tone, M3 glide, M4 space.",
+  "notes": "A talking saw chord: hold it and a vowel filter steps to a new vowel every eighth in a phrase of six, shifting against the bar. Hard notes speak louder and brighter; the mod wheel makes the vowels more pronounced. Aftertouch brightens the voice. M1 vowels, M2 tone, M3 glide, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "experimental",

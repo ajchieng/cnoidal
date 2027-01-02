@@ -3,7 +3,7 @@
   "name": "Sub Drop",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A deep sine sub drop that dives into the low end, for the bar before the drop and trap transitions. M1 longer, M2 distortion.",
+  "notes": "A deep sub drop: a soft-clipped sine that dives into the sub range and fades out as it falls. M1 longer, M2 distortion.",
   "tags": [
     "hip-hop",
     "trap",

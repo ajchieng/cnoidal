@@ -3,7 +3,7 @@
   "name": "UFO",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A hovering sci-fi saucer: a ring-modulated tone whose wobble speeds up and slows down, eerie and metallic. M1 wobble speed, M2 phaser, M3 echo.",
+  "notes": "A hovering saucer: a metallic tone, a sine ring-modulated by another a fifth up, its pitch wobble speeding and slowing every five seconds, with glide. M1 wobble speed, M2 phaser, M3 echo.",
   "tags": [
     "experimental",
     "evolving",

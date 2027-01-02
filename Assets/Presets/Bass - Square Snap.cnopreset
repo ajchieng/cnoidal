@@ -3,7 +3,7 @@
   "name": "Square Snap",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A plucky, snarling square bass: each note starts with a bright synced snarl that falls back to a plain square. Hard notes snarl more; the mod wheel holds the snarl. M1 snarl, M2 snap length, M3 darker.",
+  "notes": "A snarling hard-synced square bass whose snarl fades to a plain square as the note holds. Hard notes snarl more; the mod wheel holds the snarl. M1 snarl, M2 snap length, M3 darker.",
   "pack": "Low End",
   "tags": [
     "analog",

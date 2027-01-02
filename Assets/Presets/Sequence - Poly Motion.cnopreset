@@ -3,7 +3,7 @@
   "name": "Poly Motion",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A restless, shifting pad: three LFOs of different lengths move the filter, the wavetable and the panning against each other while you hold a chord. M1 filter depth, M2 resonance, M3 echo, M4 space.",
+  "notes": "Hold a chord and three LFOs of different lengths move this pad's filter, wavetable and panning against each other, over two comb wavetables an octave apart. M1 filter depth, M2 resonance, M3 echo, M4 space.",
   "tags": [
     "ambient",
     "experimental",

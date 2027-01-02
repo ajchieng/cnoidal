@@ -3,7 +3,7 @@
   "name": "Silk Drift",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A slow, dark, lush pad of a sampled analog ensemble and drifting pulse waves, thinned by a high-pass, that fades in and lingers, for ambient beds. The mod wheel brings up the pulses; hard notes are brighter. M1 brightness, M2 drift speed, M3 thin, M4 hall.",
+  "notes": "A pad of a sampled analog string machine and three pulse waves whose widths keep drifting, thinned by a steep high-pass, fading in slowly. The mod wheel brings up the pulses; hard notes are brighter. M1 brightness, M2 drift speed, M3 thin, M4 hall.",
   "pack": "Core II",
   "tags": [
     "lush",

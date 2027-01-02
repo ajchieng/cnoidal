@@ -3,7 +3,7 @@
   "name": "Trance Gate",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "The classic trance gate: a sixteen-step chop that turns a held pad into a driving rhythm. Redraw LFO 1 for your own rhythm. M1 cutoff, M2 softer edges, M3 echo, M4 space.",
+  "notes": "A trance gate on a wide unison pad: a sixteen-step chop that repeats the same pattern every bar while you hold a chord. Redraw LFO 1 for your own rhythm. M1 cutoff, M2 softer edges, M3 echo, M4 space.",
   "tags": [
     "trance",
     "wide",

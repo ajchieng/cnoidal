@@ -3,7 +3,7 @@
   "name": "Muted Glass",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A muted, glassy pluck: the sampled glass hit muffled and cut short over a faint sine, for soft, dark melodies in trap and R&B. Hard notes are brighter; the mod wheel opens it; aftertouch lets held notes ring. M1 tone, M2 length, M3 body, M4 room.",
+  "notes": "A muted glass pluck: the sampled glass hit low-passed and cut off quickly over a faint sine. Hard notes are brighter; the mod wheel opens it; aftertouch lets held notes ring. M1 tone, M2 length, M3 body, M4 room.",
   "pack": "Leads & Expressive",
   "tags": [
     "trap",

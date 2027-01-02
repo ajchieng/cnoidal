@@ -3,7 +3,7 @@
   "name": "Twin Square",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A warm, slowly beating bass of two detuned squares over a sine, narrow so the low end stays mono. Hard notes open the low-pass; the mod wheel speeds the beating. M1 cutoff, M2 beat, M3 sub.",
+  "notes": "A slowly beating square-wave bass: two detuned squares seven cents apart over a sine, kept narrow so the low end stays mono. Hard notes open the low-pass; the mod wheel speeds the beating. M1 cutoff, M2 beat, M3 sub.",
   "pack": "Low End",
   "tags": [
     "analog",

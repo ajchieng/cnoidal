@@ -3,7 +3,7 @@
   "name": "Noise Sweep",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A filtered white-noise sweep that rises and falls over two bars for builds and transitions; the mod wheel pushes it higher. M1 resonance, M2 phaser, M3 space.",
+  "notes": "A white-noise sweep: a resonant band-pass climbing and falling back over two bars, over and over while held; the mod wheel pushes it higher. M1 resonance, M2 phaser, M3 space.",
   "tags": [
     "trance",
     "electro",

@@ -3,7 +3,7 @@
   "name": "Sync Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A zippy hard-sync pluck with a vocal, biting attack. M1 sync depth, M2 decay, M3 echo.",
+  "notes": "A hard-sync pluck: three detuned saws whose synced sweep gives each note a vocal, zippy attack, into a dotted-eighth echo. M1 sync depth, M2 decay, M3 echo.",
   "tags": [
     "electro",
     "bright",

@@ -3,7 +3,7 @@
   "name": "Three Against Four",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A hollow, polyrhythmic pulse: hold a chord and its volume pulses every three sixteenths while the filter sweeps every four, lining up only once every three beats. Hard notes are brighter; the mod wheel gives the sweep a resonant edge. M1 cutoff, M2 resonance, M3 echo, M4 space.",
+  "notes": "A hollow, polyrhythmic pulse on a held chord: its volume pulses every three sixteenths while the filter sweeps every four, lining up once every three beats. Hard notes are brighter; the mod wheel gives the sweep a resonant edge. M1 cutoff, M2 resonance, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "electro",

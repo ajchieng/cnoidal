@@ -66,7 +66,7 @@ void addHipHopRnB (Bank& b)
     // =========================================================================================
     // Pure, dry pads with record wear
     // =========================================================================================
-    b.add ("Pad", "Worn Sine Pad", "A warm, plain, dry sine pad on old vinyl: a pure tone and its octave, slow wow drifting the pitch and surface crackle, for lo-fi hip-hop and R&B. Hard notes bring the octave up; aftertouch swells it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 octave, M4 age.")
+    b.add ("Pad", "Worn Sine Pad", "A plain sine and its octave on an old record, wow drifting the pitch, surface crackle on the vinyl and only the faintest reverb. Hard notes bring the octave up; aftertouch swells it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 octave, M4 age.")
         .wave (A, "Sine", 0.0f, 0.8f)
         .wave (B, "Sine", 0.0f, 0.22f).tune (B, 1)
         .noise (NoiseType::Crackle, 0.08f, 0.0f, true)
@@ -87,7 +87,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "soft", "smooth", "vintage", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Old Pressing", "A soft, dusty, dry lo-fi pad off a worn vinyl pressing: beating triangles squeezed into a narrow mid band over crackle and slow wow, for hip-hop and R&B. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 band, M4 tone.")
+    b.add ("Pad", "Old Pressing", "A pad heard off a worn vinyl pressing: two triangles gently beating, squeezed into a narrow mid band, over steady crackle and wow, with no reverb. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 band, M4 tone.")
         .wave (A, "Triangle", 0.0f, 0.7f)
         .wave (B, "Triangle", 0.0f, 0.5f).tune (B, 0, 0, 6.0f)
         .noise (NoiseType::Crackle, 0.1f, 0.0f, true)
@@ -106,7 +106,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "TONE").mod (M::Macro4, cut (0), oct (1.5f))
         .tags ({ "lo-fi", "hip-hop", "r&b", "vintage", "warm", "soft", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Hollow Groove", "A hollow, soft, round lo-fi pad of odd harmonics with no buzz, dry on slowly wowing vinyl with a little crackle, for hip-hop and R&B. Aftertouch blooms more odd harmonics in; hard notes start a little brighter; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 bloom, M4 age.")
+    b.add ("Pad", "Hollow Groove", "A hollow pad of odd harmonics only, mostly the fundamental and third, round with no buzz, on a wowing vinyl record with barely any reverb. Aftertouch blooms more odd harmonics in; hard notes start a little brighter; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 bloom, M4 age.")
         .wave (A, "Odd Bloom", 0.12f, 0.85f)
         .noise (NoiseType::Crackle, 0.08f, 0.0f, true)
         .lfoHz (0, LfoShape::sine(), 0.4f, LfoMode::Free).lfoRandom (0, true)
@@ -125,7 +125,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "hollow", "soft", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Settling Glint", "A warm, soft lo-fi pad that opens with a faint, glassy FM glint and settles into pure, clean sines on wowing vinyl with crackle, for hip-hop and R&B. Hard notes glint longer; aftertouch brings a little of the glint back; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 glint, M4 age.")
+    b.add ("Pad", "Settling Glint", "Each chord of this sine pad opens with a glassy glint of uneven FM, gone within a second and a half, leaving plain sines on vinyl. Hard notes glint longer; aftertouch brings a little of the glint back; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 glint, M4 age.")
         .wave (A, "Sine", 0.0f, 0.85f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1, 9, 69.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.0f)
@@ -148,7 +148,7 @@ void addHipHopRnB (Bank& b)
 
     // Held, the two semitones the envelope adds cancel the oscillators' own -2; let go, the
     // envelope falls away over the release and the chord sinks with it.
-    b.add ("Pad", "Turntable Sag", "A warm lo-fi pad that sags like a turntable slowing down when you let go: steady while held, each released chord drops two semitones, for hip-hop. A slow wow and a little crackle run underneath, with no reverb. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 sag speed, M4 tone.")
+    b.add ("Pad", "Turntable Sag", "A pad of a triangle over a sine one octave lower that sags like a slowing turntable when released, dropping two semitones as it fades. A slow wow and a little crackle run underneath, with no reverb. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 sag speed, M4 tone.")
         .wave (A, "Triangle", 0.0f, 0.65f).tune (A, 0, -2)
         .wave (B, "Sine", 0.0f, 0.45f).tune (B, -1, -2)
         .env (2, 0.0f, 0.0f, 1.0f, 1.4f)
@@ -169,7 +169,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "TONE").mod (M::Macro4, cut (0), oct (1.5f))
         .tags ({ "lo-fi", "hip-hop", "warm", "soft", "vintage", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Pure Fifths", "A clean, warm lo-fi pad of pure fifths: sines a fifth apart beating slowly with a faint octave, dry on wowing vinyl with crackle, for hip-hop and R&B. Hard notes bring the fifth forward; aftertouch brings the octave up; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 fifth, M4 age.")
+    b.add ("Pad", "Pure Fifths", "A pad of pure sine tones in open fifths, beating slowly, with a faint octave above, on vinyl with little reverb. Hard notes bring the fifth forward; aftertouch brings the octave up; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 fifth, M4 age.")
         .wave (A, "Sine", 0.0f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.4f).tune (B, 0, 7, 3.0f)
         .wave (C, "Sine", 0.0f, 0.15f).tune (C, 1)
@@ -189,7 +189,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "clean", "soft", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Rounded Vowel", "A soft, rounded lo-fi pad with a closed vowel that opens toward \"ah\" as you press down, over a sine an octave below, on crackling vinyl, for hip-hop. Hard notes start slightly more open; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 vowel, M4 age.")
+    b.add ("Pad", "Rounded Vowel", "A rounded pad: a closed, nasal vowel that opens toward \"ah\" as you press into the key, over a sine one octave down, on crackling vinyl. Hard notes start slightly more open; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 vowel, M4 age.")
         .wave (A, "Hum to Ah", 0.05f, 0.85f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .noise (NoiseType::Crackle, 0.08f, 0.0f, true)
@@ -209,7 +209,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "soft", "warm", "hollow", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Airy Octaves", "A warm, airy lo-fi pad of stacked sine octaves that slowly breathe brighter and darker, on wowing vinyl with a little crackle, for chill hip-hop and R&B. Hard notes and aftertouch bring the upper octaves forward; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 air, M4 age.")
+    b.add ("Pad", "Airy Octaves", "Stacked sine octaves that slowly breathe brighter and darker, a lo-fi pad on wowing vinyl with a little crackle and a small room. Hard notes and aftertouch bring the upper octaves forward; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 air, M4 age.")
         .wave (A, "Sine Octaves", 0.1f, 0.8f)
         .lfoHz (2, LfoShape::sine(), 0.07f, LfoMode::Free).mod (M::Lfo3, pos (A), 0.05f)
         .noise (NoiseType::Crackle, 0.08f, 0.0f, true)
@@ -228,7 +228,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "airy", "soft", "dreamy", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Soft Crest", "A warm, soft lo-fi pad that starts as a pure sine and grows gentle cnoidal crests as you hold, dry on wowing, crackling vinyl, for hip-hop and R&B. Hard notes start further along; aftertouch opens it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 crest, M4 age.")
+    b.add ("Pad", "Soft Crest", "A sine pad that grows a crest as you hold, its peaks sharpening into cnoidal waves over a few seconds, on crackling vinyl with scant reverb. Hard notes start further along; aftertouch opens it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 crest, M4 age.")
         .wave (A, "Cnoidal", 0.0f, 0.85f)
         .env (3, 3.0f, 0.0f, 1.0f, 1.0f).modUni (M::Env4, pos (A), 0.07f)
         .mod (M::Velocity, pos (A), 0.02f)
@@ -248,7 +248,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "warm", "evolving", "soft", "dry", "cnoidal", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Breathing Pad", "A warm, dry lo-fi pad that breathes, gentle FM swelling it from pure to softly bright, on wowing vinyl with crackle, for hip-hop and R&B. Hard notes breathe brighter; aftertouch holds it brighter; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 breath, M4 age.")
+    b.add ("Pad", "Breathing Pad", "A breathing FM pad: a sine modulated by another at the same pitch, brightening and settling every few seconds, on wowing vinyl with almost no reverb. Hard notes breathe brighter; aftertouch holds it brighter; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 breath, M4 age.")
         .wave (A, "Sine", 0.0f, 0.85f)
         .wave (B, "Sine", 0.0f, 0.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.04f)
@@ -272,7 +272,7 @@ void addHipHopRnB (Bank& b)
     // =========================================================================================
     // Drill: a gliding sub, dark chimes, a low choir, thin and breathy leads
     // =========================================================================================
-    b.add ("Bass", "Drill Glide Sub", "A distorted, gliding sub for drill and trap slides: every note glides into the next over a fifth of a second, legato or not, and holds as long as the key does. A knock at the front and a faint octave above make it read on small speakers. Hard notes are dirtier; the mod wheel opens it up. M1 drive, M2 octave, M3 tone, M4 short.")
+    b.add ("Bass", "Drill Glide Sub", "A distorted sine sub for slides: every note glides in over about 200 ms, legato or not, and sustains while held. A knock at the front and a faint octave above make it read on small speakers. Hard notes are dirtier; the mod wheel opens it up. M1 drive, M2 octave, M3 tone, M4 short.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .wave (B, "Triangle", 0.0f, 0.15f).tune (B, 1).phase (B, 0.0f, 0.0f)
         .env (1, 0.0005f, 0.03f, 0.0f, 0.03f).mod (M::Env2, pitch (A), st (12.0f)).mod (M::Env2, pitch (B), st (12.0f))
@@ -288,7 +288,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SHORT").mod (M::Macro4, envP (0, EnvP::Sustain), -0.5f)
         .tags ({ "hip-hop", "trap", "drill", "sub", "gritty", "deep", "dirty", "dry", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Bells", "Night Chime", "A dark, glassy FM chime for drill and dark trap melodies: a high sine struck with an uneven glint over a soft triangle, with a dim ping-pong echo. Hard notes glint harder; the mod wheel lengthens the echoes. M1 glint, M2 echo, M3 tone, M4 space.")
+    b.add ("Bells", "Night Chime", "A dark, glassy FM chime for drill melodies: a high sine struck with an uneven glint over a triangle an octave below, into a ping-pong echo. Hard notes glint harder; the mod wheel lengthens the echoes. M1 glint, M2 echo, M3 tone, M4 space.")
         .wave (A, "Sine", 0.0f, 0.8f).tune (A, 1)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 2, 9, 69.0f)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.0f)
@@ -306,7 +306,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "trap", "drill", "dark", "glassy", "eerie", "fm", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Vocal", "Shadow Choir", "A dark, deep, eerie low choir for drill and dark trap: ooh voices over ohh voices an octave beneath and a sine sub, swelling in over a second. Hard notes and aftertouch open it; the mod wheel adds a slow vibrato. M1 sub, M2 tone, M3 swell, M4 space.")
+    b.add ("Vocal", "Shadow Choir", "A dark, low choir for drill: sampled \"ooh\" voices, \"ohh\" voices an octave beneath them and a sine sub, swelling in over a second. Hard notes and aftertouch open it; the mod wheel adds a slow vibrato. M1 sub, M2 tone, M3 swell, M4 space.")
         .sample (A, "Choir Ooh", 0.7f)
         .sample (B, "Choir Ohh", 0.5f).tune (B, -1)
         .wave (C, "Sine", 0.0f, 0.25f).tune (C, -1)
@@ -322,7 +322,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "trap", "drill", "dark", "eerie", "deep", "sub", "sample", "velocity", "mod-wheel", "aftertouch", "wavetable" });
 
-    b.add ("Lead", "Eerie Glide", "A thin, eerie sine lead for drill and dark trap counter-melodies, sliding between overlapping notes, with a vibrato that creeps in on held notes and a dark echo. Hard notes and aftertouch bring the octave up; the mod wheel adds a faster vibrato. M1 octave, M2 vibrato, M3 echo, M4 space.")
+    b.add ("Lead", "Eerie Glide", "A sine lead with a faint triangle an octave up, sliding between overlapping notes as a vibrato creeps in, for drill counter-melodies. Hard notes and aftertouch bring the octave up; the mod wheel adds a faster vibrato. M1 octave, M2 vibrato, M3 echo, M4 space.")
         .wave (A, "Sine", 0.0f, 0.8f)
         .wave (B, "Triangle", 0.0f, 0.2f).tune (B, 1)
         .mono (0.15f)
@@ -341,7 +341,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "trap", "drill", "eerie", "smooth", "dark", "thin", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
-    b.add ("Lead", "Hollow Breath Lead", "A breathy, hollow lead for dark trap and drill melodies: a soft, rounded tone with a puff of air on each note and slow vibrato on held notes. Hard notes are breathier and brighter; aftertouch opens it; the mod wheel adds a faster vibrato. M1 breath, M2 tone, M3 vibrato, M4 space.")
+    b.add ("Lead", "Hollow Breath Lead", "A hollow, rounded lead with a puff of breath at the start of every note and vibrato as it holds, in a small room. Hard notes are breathier and brighter; aftertouch opens it; the mod wheel adds a faster vibrato. M1 breath, M2 tone, M3 vibrato, M4 space.")
         .wave (A, "Flute", 0.3f, 0.85f)
         .noise (NoiseType::Pink, 0.0f, 0.0f)
         .env (1, 0.01f, 0.15f, 0.08f, 0.2f).modUni (M::Env2, pid::NoiseLevel, 0.25f)
@@ -364,7 +364,7 @@ void addHipHopRnB (Bank& b)
     // =========================================================================================
     // Pluggnb: sweet bells, bouncy leads and plucks, glassy chords, a sparkling arp, a glowing pad
     // =========================================================================================
-    b.add ("Bells", "Sugar Bell", "A sweet, bright FM bell for pluggnb and R&B melodies: a sine with an octave shine over a soft triangle, in a wide chorus with a short echo. Hard notes shine brighter; the mod wheel adds a gentle vibrato. M1 shine, M2 body, M3 chorus, M4 space.")
+    b.add ("Bells", "Sugar Bell", "A sweet FM bell for pluggnb: a sine an octave up with a quick octave FM shine above a triangle, in a wide chorus and echo. Hard notes shine brighter; the mod wheel adds a gentle vibrato. M1 shine, M2 body, M3 chorus, M4 space.")
         .wave (A, "Sine", 0.0f, 0.75f).tune (A, 1)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 2)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.0f)
@@ -382,7 +382,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "pop", "r&b", "bright", "glassy", "wide", "fm", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Lead", "Plugg Pulse Lead", "A bright, bouncy pulse lead for plugg and pluggnb that flicks down an octave into every note and slides between overlapping notes, with chorus and echo. Hard notes flick for longer; aftertouch opens it; the mod wheel adds vibrato. M1 flick, M2 width, M3 tone, M4 echo.")
+    b.add ("Lead", "Plugg Pulse Lead", "A bright lead, a pulse an octave over a sine, that flicks down an octave into each note and slides between them, with chorus and echo. Hard notes flick for longer; aftertouch opens it; the mod wheel adds vibrato. M1 flick, M2 width, M3 tone, M4 echo.")
         .wave (A, "Pulse Width", 0.5f, 0.8f).tune (A, 1)
         .wave (B, "Sine", 0.0f, 0.55f)
         .env (1, 0.0005f, 0.035f, 0.0f, 0.03f).mod (M::Env2, pitch (A), st (12.0f)).mod (M::Env2, pitch (B), st (12.0f))
@@ -399,7 +399,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.25f)
         .tags ({ "hip-hop", "bright", "plucky", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
-    b.add ("Chords", "Glassy Haze Chords", "Soft, glassy, lush chords for pluggnb and R&B: a rounded tone with a gentle chime at the front of every chord, fading slowly in a wide, slow chorus. Hard notes chime brighter; aftertouch opens them; the mod wheel adds a soft tremolo. M1 chime, M2 tone, M3 chorus, M4 space.")
+    b.add ("Chords", "Glassy Haze Chords", "Glassy chords for pluggnb: a chime at the front of every chord over a sine layer an octave down, fading slowly in a wide chorus. Hard notes chime brighter; aftertouch opens them; the mod wheel adds a soft tremolo. M1 chime, M2 tone, M3 chorus, M4 space.")
         .wave (A, "Electric Piano", 0.2f, 0.8f)
         .env (1, 0.001f, 0.6f, 0.0f, 0.4f).mod (M::Env2, pos (A), 0.3f)
         .mod (M::Velocity, pos (A), 0.15f)
@@ -420,7 +420,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "pop", "r&b", "soft", "glassy", "lush", "dreamy", "wide", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Arp", "Sparkle Arp", "A bright, glassy, chorused arpeggio for pluggnb and dreamy trap: each held chord runs up two octaves in sixteenths as short glass pings with a soft body and an eighth-note echo. Hard notes ping brighter; aftertouch opens it; the mod wheel lengthens the notes. M1 length, M2 shine, M3 echo, M4 space.")
+    b.add ("Arp", "Sparkle Arp", "A glassy, chorused pluggnb arp: each held chord climbs two octaves of sixteenths as short glass pings over a triangle body, echoed in eighths. Hard notes ping brighter; aftertouch opens it; the mod wheel lengthens the notes. M1 length, M2 shine, M3 echo, M4 space.")
         .wave (A, "Glass", 0.2f, 0.9f)
         .wave (B, "Triangle", 0.0f, 0.45f)
         .filter (0, FT::LP12, 5000.0f, 0.05f, 0.0f, 0.4f)
@@ -436,7 +436,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "pop", "trap", "bright", "glassy", "dreamy", "plucky", "arp", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Chorus Glow Pad", "A warm, glowing, wide pad for pluggnb, trap and R&B: a slowly sweeping pulse wave softened by a low-pass and spread by a lush chorus, swelling in gently. Hard notes and aftertouch open it; the mod wheel speeds the sweep. M1 sweep, M2 tone, M3 chorus, M4 space.")
+    b.add ("Pad", "Chorus Glow Pad", "A pluggnb pad: one pulse wave with a slowly sweeping width, softened by a low-pass, chorused wide, over a sine an octave down. Hard notes and aftertouch open it; the mod wheel speeds the sweep. M1 sweep, M2 tone, M3 chorus, M4 space.")
         .wave (A, "Pulse Width", 0.3f, 0.7f)
         .lfoHz (0, LfoShape::sine(), 0.25f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.25f, M::Macro1)
         .mod (M::ModWheel, lfoRate (0), rateX2 * 1.5f)
@@ -456,7 +456,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "trap", "r&b", "warm", "lush", "wide", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pluck", "Bouncy Pluck", "A short, round, bouncy pluck for pluggnb: a triangle and a sine that flick down an octave into each note and die away quickly, chorused, with echo. Hard notes flick for longer; aftertouch opens it; the mod wheel lengthens the notes. M1 flick, M2 length, M3 tone, M4 echo.")
+    b.add ("Pluck", "Bouncy Pluck", "A short, round pluck for pluggnb: a triangle plus an octave-up sine, both flicking down an octave into each note, chorused. Hard notes flick for longer; aftertouch opens it; the mod wheel lengthens the notes. M1 flick, M2 length, M3 tone, M4 echo.")
         .wave (A, "Triangle", 0.0f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, 1)
         .env (1, 0.0005f, 0.05f, 0.0f, 0.04f).mod (M::Env2, pitch (A), st (12.0f)).mod (M::Env2, pitch (B), st (12.0f))
@@ -476,7 +476,7 @@ void addHipHopRnB (Bank& b)
     // Quick: pads and chords that speak the moment a key goes down and stop soon after it comes
     // up (attack under 10 ms, release about a third of a second), for playing in rhythm
     // =========================================================================================
-    b.add ("Pad", "Quick Wax Pad", "A warm, short lo-fi pad that speaks at once and stops soon after you let go, soft even harmonics on wowing vinyl with crackle, for hip-hop chords. Hard notes start warmer; aftertouch brings more harmonics in; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 warmth, M4 age.")
+    b.add ("Pad", "Quick Wax Pad", "A quick pad that speaks at once and stops soon after you let go: a sine with faint even harmonics above it, on wowing, crackling vinyl. Hard notes start warmer; aftertouch brings more harmonics in; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 warmth, M4 age.")
         .wave (A, "Even Bloom", 0.2f, 0.85f)
         .noise (NoiseType::Crackle, 0.07f, 0.0f, true)
         .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
@@ -495,7 +495,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "warm", "soft", "short", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Warm Saw Pad", "A warm, short lo-fi pad of two saws barely apart, low-passed to take away their buzz, stopping soon after you let go, on crackling vinyl, for hip-hop. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 tone, M4 age.")
+    b.add ("Pad", "Warm Saw Pad", "A warm pad of two saws barely apart under a low-pass that takes away their buzz, quick to speak and to stop, over vinyl crackle. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 tone, M4 age.")
         .wave (A, "Analog Saw", 0.0f, 0.75f).unison (A, 2, 0.06f, 0.7f, 0.6f)
         .noise (NoiseType::Crackle, 0.07f, 0.0f, true)
         .lfoHz (0, LfoShape::sine(), 0.45f, LfoMode::Free).lfoRandom (0, true)
@@ -514,7 +514,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "warm", "analog", "short", "dry", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Pad", "Tremolo Wax Pad", "A short, warm lo-fi tremolo pad pulsing in eighth notes on crackling vinyl, speaking at once and stopping soon after you let go, for hip-hop and R&B. Hard notes bring the octave up; aftertouch opens it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 pulse, M4 tone.")
+    b.add ("Pad", "Tremolo Wax Pad", "A tremolo pad pulsing in eighth notes, a triangle plus a sine at the octave above, starting instantly and gone soon after release, on vinyl. Hard notes bring the octave up; aftertouch opens it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 pulse, M4 tone.")
         .wave (A, "Triangle", 0.0f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, 1)
         .lfo (2, LfoShape::sine(), Eighth, LfoMode::Trigger)
@@ -536,7 +536,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "TONE").mod (M::Macro4, cut (0), oct (1.5f))
         .tags ({ "lo-fi", "hip-hop", "r&b", "rhythmic", "soft", "short", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Pulse Comp Chords", "Soft, warm, quick comping chords for lo-fi and R&B: a narrow pulse over a sine, with a round bwop as the filter opens and settles on every chord. A light chorus, a little crackle, a small room. Hard notes open it further; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 bwop, M2 tone, M3 chorus, M4 crackle.")
+    b.add ("Chords", "Pulse Comp Chords", "Comping chords with a round bwop: a narrow pulse above an octave-down sine, the low-pass filter opening and settling at the start of every chord. A light chorus, a little crackle, a small room. Hard notes open it further; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 bwop, M2 tone, M3 chorus, M4 crackle.")
         .wave (A, "Pulse Width", 0.55f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .filter (0, FT::LP12, 900.0f, 0.15f, 0.0f, 0.4f)
@@ -554,7 +554,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "soft", "short", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Glass Comp Chords", "Quick, soft, glassy comping chords for R&B, pop and pluggnb: a glassy tone over a sine an octave down, in a light chorus and a small room. Hard notes are brighter; aftertouch opens them; the mod wheel adds a soft tremolo. M1 shine, M2 tone, M3 chorus, M4 space.")
+    b.add ("Chords", "Glass Comp Chords", "Quick, glassy chords for comping: a glass tone with a sine an octave below, stopping soon after release, in a light chorus and small room. Hard notes are brighter; aftertouch opens them; the mod wheel adds a soft tremolo. M1 shine, M2 tone, M3 chorus, M4 space.")
         .wave (A, "Glass", 0.1f, 0.75f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .filter (0, FT::LP12, 4000.0f, 0.05f, 0.0f, 0.4f)
@@ -571,7 +571,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "pop", "r&b", "glassy", "short", "soft", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Round Comp Chords", "Round, warm, instant chords for lo-fi and R&B: a sine with a soft twelfth and fainter octave above, on a wowing record with a little crackle. Hard notes bring the twelfth up; aftertouch brings the octave up; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 twelfth, M4 age.")
+    b.add ("Chords", "Round Comp Chords", "Round, instant chords: a sine with a soft twelfth and a fainter second octave above, stopping when you let go, on a wowing, crackling record. Hard notes bring the twelfth up; aftertouch brings the octave up; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 twelfth, M4 age.")
         .wave (A, "Sine", 0.0f, 0.75f)
         .wave (B, "Sine", 0.0f, 0.25f).tune (B, 1, 7)
         .wave (C, "Sine", 0.0f, 0.12f).tune (C, 2)
@@ -591,7 +591,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "AGE").mod (M::Macro4, pid::EqHighGain, -0.3f)
         .tags ({ "lo-fi", "hip-hop", "r&b", "clean", "short", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Crest Comp Chords", "Warm, soft, quick chords for lo-fi and R&B comping, each starting with a gentle crest that relaxes toward a sine, with light chorus and a little crackle. Hard notes start sharper; aftertouch opens them; the mod wheel adds a slow vibrato. M1 crest, M2 tone, M3 chorus, M4 crackle.")
+    b.add ("Chords", "Crest Comp Chords", "Dark, quick comping chords: each chord opens on a gentle cnoidal crest that relaxes toward a sine within half a second, over a little crackle. Hard notes start sharper; aftertouch opens them; the mod wheel adds a slow vibrato. M1 crest, M2 tone, M3 chorus, M4 crackle.")
         .wave (A, "Cnoidal", 0.03f, 0.85f)
         .env (1, 0.0f, 0.5f, 0.0f, 0.3f).modUni (M::Env2, pos (A), 0.04f)
         .mod (M::Velocity, pos (A), 0.02f)
@@ -612,7 +612,7 @@ void addHipHopRnB (Bank& b)
     // More (2026-12-30, after the user asked for more hip-hop and R&B): R&B chords and voices,
     // rage, drill and dark trap, a bass, and effects for the turns of a beat
     // =========================================================================================
-    b.add ("Chords", "Scoop Chords", "Warm, smooth R&B chords that scoop up into pitch, sliding up a semitone at the start of every chord, lightly chorused, for neo-soul, lo-fi and slow jams. Hard notes are brighter; aftertouch opens them; the mod wheel adds a slow vibrato. M1 slide, M2 tone, M3 chorus, M4 crackle.")
+    b.add ("Chords", "Scoop Chords", "Chords that scoop up a semitone into pitch within a tenth of a second: a triangle with a little saw, over an octave-down sine, chorused. Hard notes are brighter; aftertouch opens them; the mod wheel adds a slow vibrato. M1 slide, M2 tone, M3 chorus, M4 crackle.")
         .wave (A, "Tri to Saw", 0.15f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .env (1, 0.0f, 0.09f, 0.0f, 0.05f)
@@ -634,7 +634,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
         .tags ({ "hip-hop", "warm", "smooth", "soft", "dry", "lo-fi", "r&b", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Wonky Chords", "Loose, warm, wonky chords for bouncy hip-hop and lo-fi: a soft FM tone and a triangle each drifting out of tune, so every chord leans and wobbles differently. Hard notes are brighter; aftertouch opens it; the mod wheel makes it wonkier. M1 wonk, M2 bounce, M3 tone, M4 crackle.")
+    b.add ("Chords", "Wonky Chords", "Loose, wonky chords: an FM tone and a triangle each drifting off pitch on its own, so every chord wobbles differently, with a filter bounce. Hard notes are brighter; aftertouch opens it; the mod wheel makes it wonkier. M1 wonk, M2 bounce, M3 tone, M4 crackle.")
         .wave (A, "FM 2-1", 0.1f, 0.65f)
         .wave (B, "Triangle", 0.0f, 0.45f)
         .lfoHz (0, LfoShape::sine(), 1.3f, LfoMode::Trigger).lfoRandom (0, true)
@@ -654,7 +654,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
         .tags ({ "hip-hop", "lo-fi", "warm", "detuned", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Pumping Chords", "Warm pumping chords that duck and swell back on every beat, locked to tempo as if sidechained: two softened saws over a sine, for house, R&B and hip-hop. Hard notes are brighter; aftertouch opens them; the mod wheel sweeps the filter open. M1 pump, M2 tone, M3 chorus, M4 space.")
+    b.add ("Chords", "Pumping Chords", "Pumping chords that duck and swell back on every quarter note as if sidechained: two saws under a low-pass, on a sine one octave lower. Hard notes are brighter; aftertouch opens them; the mod wheel sweeps the filter open. M1 pump, M2 tone, M3 chorus, M4 space.")
         .wave (A, "Dual Saw", 0.3f, 0.55f)
         .wave (B, "Sine", 0.0f, 0.35f).tune (B, -1)
         .filter (0, FT::LP24, 1200.0f, 0.1f, 0.0f, 0.4f)
@@ -672,7 +672,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "house", "r&b", "rhythmic", "warm", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Chords", "Smoky Chords", "Dark, smoky, warm chords for slow R&B and lo-fi: a softly clipped sine with a faint octave, tape-saturated, on a slowly wowing record with a little crackle. Hard notes push the saturation and open the tone; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 drive, M2 tone, M3 wow, M4 crackle.")
+    b.add ("Chords", "Smoky Chords", "Dark, tape-saturated chords: a softly clipped sine with a faint octave above, under a low-pass, wavering slowly in pitch, with some crackle. Hard notes push the saturation and open the tone; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 drive, M2 tone, M3 wow, M4 crackle.")
         .wave (A, "Clipped Sine", 0.3f, 0.75f)
         .wave (B, "Triangle", 0.0f, 0.12f).tune (B, 1)
         .filter (0, FT::LP12, 1500.0f, 0.1f, 0.0f, 0.4f)
@@ -692,7 +692,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
         .tags ({ "hip-hop", "lo-fi", "r&b", "dark", "warm", "vintage", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Vocal", "Backing Oohs", "Soft, airy backing oohs for R&B hooks: a doubled ooh choir spread wide and thinned below to sit behind a lead vocal, with a touch of breath. They speak quickly and let go gently. Hard notes are brighter; aftertouch brings the double forward; the mod wheel adds a gentle vibrato. M1 double, M2 breath, M3 tone, M4 space.")
+    b.add ("Vocal", "Backing Oohs", "Backing oohs: a sampled \"ooh\" choir doubled nine cents off and panned apart, thinned below, with a touch of breath and a light chorus. They speak quickly and let go gently. Hard notes are brighter; aftertouch brings the double forward; the mod wheel adds a gentle vibrato. M1 double, M2 breath, M3 tone, M4 space.")
         .sample (A, "Choir Ooh", 0.6f).pan (A, -0.3f)
         .sample (B, "Choir Ooh", 0.55f).tune (B, 0, 0, 9.0f).pan (B, 0.3f)
         .noise (NoiseType::Pink, 0.03f, 0.3f)
@@ -710,7 +710,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "r&b", "soft", "airy", "smooth", "wide", "sample", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Lead", "Rage Lead", "A bright, buzzing, aggressive supersaw lead for rage and trap beats: detuned saws with a smaller stack an octave up, a little grit, gliding briefly between held notes. Hard notes are brighter; aftertouch spreads the stack wider; the mod wheel adds a wide vibrato. M1 width, M2 grit, M3 tone, M4 echo.")
+    b.add ("Lead", "Rage Lead", "A bright, gritty lead: five wide, detuned saws and a smaller stack an octave up, easing back just after the attack. Hard notes are brighter; aftertouch spreads the stack wider; the mod wheel adds a wide vibrato. M1 width, M2 grit, M3 tone, M4 echo.")
         .wave (A, "Saw", 0.0f, 0.55f).unison (A, 5, 0.3f, 0.75f, 1.0f)
         .wave (B, "Saw", 0.0f, 0.25f).tune (B, 1).unison (B, 3, 0.2f, 0.7f, 1.0f)
         .filter (0, FT::LP24, 5000.0f, 0.1f, 0.0f, 0.3f)
@@ -729,7 +729,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "hip-hop", "trap", "bright", "aggressive", "detuned", "gritty", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch", "mono" });
 
-    b.add ("Chords", "Rage Chords", "Wide, bright supersaw chords for rage beats and hard trap: seven detuned saws over a square, with a short bite as the filter snaps shut after each chord. Hard notes bite harder; aftertouch spreads the stack; the mod wheel opens the filter. M1 bite, M2 width, M3 tone, M4 space.")
+    b.add ("Chords", "Rage Chords", "Wide, held chords: seven saws, detuned and spread, over a square an octave down, lightly clipped, with a bite as the filter snaps shut. Hard notes bite harder; aftertouch spreads the stack; the mod wheel opens the filter. M1 bite, M2 width, M3 tone, M4 space.")
         .wave (A, "Saw", 0.0f, 0.5f).unison (A, 7, 0.25f, 0.8f, 1.0f)
         .wave (B, "Square", 0.0f, 0.25f).tune (B, -1)
         .filter (0, FT::LP24, 2200.0f, 0.15f, 0.0f, 0.3f)
@@ -747,7 +747,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "trap", "bright", "wide", "detuned", "unison", "wavetable", "velocity", "mod-wheel", "aftertouch" });
 
-    b.add ("Vocal", "Choir Stab", "A dark, punchy, short choir stab for trap and drill: aah voices with ohh voices an octave beneath, cut off quickly and a little saturated, for hooks. Hard notes are brighter; the mod wheel lets each hit ring longer. M1 length, M2 low, M3 tone, M4 space.")
+    b.add ("Vocal", "Choir Stab", "A short, punchy choir stab: sampled \"aah\" voices with an octave-down layer of \"ohh\" voices, cut off quickly and tape-saturated. Hard notes are brighter; the mod wheel lets each hit ring longer. M1 length, M2 low, M3 tone, M4 space.")
         .sample (A, "Choir Aah", 0.8f)
         .sample (B, "Choir Ohh", 0.4f).tune (B, -1)
         .filter (0, FT::LP12, 3500.0f, 0.05f, 0.0f, 0.3f)
@@ -762,7 +762,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "trap", "drill", "dark", "short", "punchy", "percussive", "sample", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Midnight Pluck", "A dark, short pluck for drill and trap melodies: a triangle and narrow pulse a few cents apart, the filter snapping shut, with a dim dotted ping-pong echo. Hard notes are brighter; the mod wheel lets the notes ring longer. M1 snap, M2 echo, M3 tone, M4 length.")
+    b.add ("Pluck", "Midnight Pluck", "A dark drill pluck: a triangle and a narrow pulse a few cents apart, the filter snapping shut, into a dim dotted ping-pong echo. Hard notes are brighter; the mod wheel lets the notes ring longer. M1 snap, M2 echo, M3 tone, M4 length.")
         .wave (A, "Triangle", 0.0f, 0.7f)
         .wave (B, "Pulse Width", 0.3f, 0.3f).tune (B, 0, 0, 7.0f)
         .filter (0, FT::LP24, 700.0f, 0.15f, 0.0f, 0.5f)
@@ -778,7 +778,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "LENGTH").mod (M::Macro4, envP (0, EnvP::Decay), 0.2f)
         .tags ({ "hip-hop", "trap", "drill", "dark", "plucky", "short", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Haunted Bell", "A dark, eerie, out-of-tune bell for trap, drill and lo-fi beats: two detuned bell tones beating on a warped, drifting record, a little crushed. Hard notes are brighter; the mod wheel pulls the two further apart. M1 detune, M2 wow, M3 grit, M4 space.")
+    b.add ("Bells", "Haunted Bell", "An eerie, out-of-tune bell: two detuned bell tones a third of a semitone apart, beating on a warped, drifting record, lightly crushed, with crackle. Hard notes are brighter; the mod wheel pulls the two further apart. M1 detune, M2 wow, M3 grit, M4 space.")
         .wave (A, "Bell Tones", 0.4f, 0.65f)
         .wave (B, "Bell Tones", 0.4f, 0.45f).tune (B, 0, 0, -35.0f)
         .lfoHz (0, LfoShape::sine(), 0.5f, LfoMode::Free).lfoRandom (0, true)
@@ -796,7 +796,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "dark", "eerie", "metallic", "lo-fi", "trap", "drill", "detuned", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bass", "Rubber Bass", "A round, rubbery synth bass for R&B and funk: a soft tone between triangle and saw over a sine an octave down, popping open on every note and gliding between held notes. Hard notes are brighter; aftertouch opens it; the mod wheel makes the filter ring. M1 pop, M2 sub, M3 tone, M4 drive.")
+    b.add ("Bass", "Rubber Bass", "A rubbery bass of a triangle-saw blend over a sine an octave down, its ladder filter popping open on every note, with a slight glide. Hard notes are brighter; aftertouch opens it; the mod wheel makes the filter ring. M1 pop, M2 sub, M3 tone, M4 drive.")
         .wave (A, "Tri to Saw", 0.4f, 0.8f)
         .wave (B, "Sine", 0.0f, 0.7f).tune (B, -1)
         .filter (0, FT::LadderLP24, 320.0f, 0.3f, 0.0f, 0.3f)
@@ -813,7 +813,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.4f)
         .tags ({ "hip-hop", "r&b", "warm", "punchy", "analog", "dry", "wavetable", "velocity", "mod-wheel", "aftertouch", "glide", "mono" });
 
-    b.add ("FX", "Reversed Chord", "A warm chord swell that sounds reversed, rising from nothing and cutting off dead at the top, for the bar before a hip-hop or R&B drop. Hold the chord for about a second. Hard notes swell brighter; the mod wheel stretches the swell. M1 swell, M2 tone, M3 space, M4 crackle.")
+    b.add ("FX", "Reversed Chord", "A dark, reversed-sounding chord swell: a wavetable and a triangle an octave up rise from nothing over a second as the filter opens, then stop dead. Hold the chord for about a second. Hard notes swell brighter; the mod wheel stretches the swell. M1 swell, M2 tone, M3 space, M4 crackle.")
         .playedAsChord()
         .wave (A, "Even Bloom", 0.3f, 0.85f)
         .wave (B, "Triangle", 0.0f, 0.3f).tune (B, 1)
@@ -830,7 +830,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "CRACKLE").mod (M::Macro4, pid::NoiseLevel, 0.2f)
         .tags ({ "hip-hop", "experimental", "r&b", "warm", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Tape Stop Drop", "A warm chord tape stop that grinds to a halt, sinking two octaves and darkening as it dies, for the moment before a hip-hop beat drops back in. Hard notes start brighter; the mod wheel slows the stop. M1 stop, M2 tone, M3 space.")
+    b.add ("FX", "Tape Stop Drop", "A tape stop for chords: a triangle-to-saw wave and a sine grinding down, sinking two octaves as they darken and die. Hard notes start brighter; the mod wheel slows the stop. M1 stop, M2 tone, M3 space.")
         .playedAsChord()
         .wave (A, "Tri to Saw", 0.3f, 0.65f)
         .wave (B, "Sine", 0.0f, 0.35f).tune (B, -1)
@@ -847,7 +847,7 @@ void addHipHopRnB (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "experimental", "lo-fi", "warm", "dry", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("FX", "Siren Sweep", "A dark, eerie siren for drill intros and fills: a thin, hollow tone sweeping up a fifth and down again while the key is held. Hard notes are brighter; the mod wheel speeds the sweep up. M1 sweep, M2 speed, M3 tone, M4 space.")
+    b.add ("FX", "Siren Sweep", "A drill siren: a dark, hollow triangle-and-sine tone slowly sweeping up a fifth and back down about every three seconds, through a dotted-quarter ping-pong delay. Hard notes are brighter; the mod wheel speeds the sweep up. M1 sweep, M2 speed, M3 tone, M4 space.")
         .wave (A, "Triangle", 0.0f, 0.7f)
         .wave (B, "Sine", 0.0f, 0.2f).tune (B, 1)
         .lfoHz (0, LfoShape::triangle(), 0.35f, LfoMode::Trigger).lfoPhase (0, 0.75f)
@@ -863,7 +863,7 @@ void addHipHopRnB (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.3f)
         .tags ({ "hip-hop", "drill", "eerie", "dark", "hollow", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pad", "Silk Pad", "A smooth, warm, silky pad for alt R&B and neo-soul: a triangle and soft hollow saw gently chorused, slowly opening as the chord holds, on crackling vinyl. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 bloom, M4 tone.")
+    b.add ("Pad", "Silk Pad", "A smooth pad that speaks within a tenth of a second: a triangle and a hollow saw seven cents apart, chorused, slowly opening, over vinyl crackle. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 bloom, M4 tone.")
         .wave (A, "Triangle", 0.0f, 0.65f)
         .wave (B, "Hollow Saw", 0.0f, 0.25f).tune (B, 0, 0, 7.0f)
         .filter (0, FT::LP24, 1100.0f, 0.1f, 0.0f, 0.3f)

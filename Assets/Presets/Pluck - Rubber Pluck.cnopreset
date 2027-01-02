@@ -3,7 +3,7 @@
   "name": "Rubber Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A rubbery, bouncy FM pluck whose modulator depth and pitch drop together at the start, for playful riffs. Play hard for more twang; the mod wheel adds a bell overtone. M1 twang, M2 ratio, M3 decay, M4 echo.",
+  "notes": "An FM pluck with a rubbery bend: the depth of a modulator an octave up and the note's pitch drop together at the start. Play hard for more twang; the mod wheel adds a bell overtone. M1 twang, M2 ratio, M3 decay, M4 echo.",
   "pack": "Core II",
   "tags": [
     "plucky",
