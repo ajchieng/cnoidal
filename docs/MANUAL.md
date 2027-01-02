@@ -781,6 +781,7 @@ lists those sounds.
 | Blown Out | 25 | The harsh camp of phonk, Brazilian funk and rage: clipped, folded and rectified leads and subs, clanging metal tones, blown-out chords and drums, and a signal blast, an engine rev and a mute before the drop |
 | Knock & Shuffle | 25 | Knock basses, a gated sub, tuned toms, a granular shaker and a clap in a short room, quick pads, call leads, swung patterns and a rolling build, for amapiano, gqom, afro house and their neighbours |
 | Club Rap & Footwork | 25 | Kick-basses for one key, long booms, a squeak, layered claps, chopped rhythms, shouts, calls and a falling stab |
+| Rave Science | 25 | Diving and grinding leads, reeses and rolling basses, distorted kicks, risers and falls, gated patterns and two stabs for breakbeat, jungle, hard dance and psytrance |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

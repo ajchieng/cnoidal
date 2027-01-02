@@ -204,6 +204,17 @@ sample in sprayed grains, a clap in a short room with pre-delay, three pads that
 MPE lead whose slide morphs its filter, a square with triplet vibrato, three one-key patterns of
 rhythm, roots, octaves and fifths, soft FM chords auto-panned in eighths, and a rolling build.
 No name carries a genre word.
+25 more factory sounds, 535 in all, held to the solid, polished and novelty checks of
+`docs/presets-500-plan.md`. **Rave Science** has 5 leads, 5 basses, 4 drums, 4 effects, 3
+patterns, 2 chords and 2 pads for breakbeat hardcore, jungle and darkcore, happy hardcore, hard
+dance and psytrance, on parts of the engine the bank had barely used: PWM warp, Hyper, the Pitch
+effect, the Flanger, the Phaser, Stutter and drive in stages. A pulse-width stack that dives an
+octave into each note, a grinder whose pulse width and filter sweep on one macro, a reese through
+the Pitch effect's short grains, a sub that dives as it is let go, a rolling triplet bass, a hard
+kick's tail as a bass, kicks driven in stages on the Kick and Kick Punch samples, a riser, a
+buffer mash and a fall, patterns gated in a break, at 1/16 and at 1/32, a dark stab an octave
+down and a bright one an octave up. Every tonal sound has a body layer under it and a mono low
+end, and its length and space come in on M3 and M4.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

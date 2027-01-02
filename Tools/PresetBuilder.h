@@ -612,5 +612,6 @@ void addSlowedDown (Bank&);        // Tools/Bank/SlowedDown.cpp: sounds that dra
 void addBlownOut (Bank&);          // Tools/Bank/BlownOut.cpp: the harsh camp: clipped subs, metal tones, blown-out leads and drums
 void addKnockShuffle (Bank&);      // Tools/Bank/KnockShuffle.cpp: knocks, tuned toms, shakers and swung patterns (500-sound plan, pack 3)
 void addClubRap (Bank&);           // Tools/Bank/ClubRap.cpp: club rap and footwork: kick-basses, squeaks, chops, shouts
+void addRaveScience (Bank&);       // Tools/Bank/RaveScience.cpp: rave stabs, dives and hoovers, rolling and distorted basses, hard kicks, risers
 
 } // namespace cnoidal::bank
