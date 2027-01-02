@@ -3,7 +3,7 @@
   "name": "Square Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A hollow, buzzy square-wave boom over a sine that darkens as the tail rings out, for trap and drill. Hard notes open the filter; the mod wheel adds resonance. M1 cutoff, M2 tail, M3 resonance.",
+  "notes": "A hollow, buzzy square-wave boom over a sine, under a resonant low-pass that closes as the tail rings out. Hard notes open the filter; the mod wheel adds resonance. M1 cutoff, M2 tail, M3 resonance.",
   "pack": "Low End",
   "tags": [
     "hollow",

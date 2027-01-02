@@ -3,7 +3,7 @@
   "name": "Feedback Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A tearing, aggressive FM bass: each held note starts as a sine and tears toward a saw over a quarter of a second. Hard notes tear further; the mod wheel adds feedback. M1 feedback, M2 tear time, M3 darker.",
+  "notes": "A feedback FM bass: each held note starts as a sine and tears toward a saw over about a quarter of a second. Hard notes tear further; the mod wheel adds feedback. M1 feedback, M2 tear time, M3 darker.",
   "pack": "Low End",
   "tags": [
     "digital",

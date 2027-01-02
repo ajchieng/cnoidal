@@ -3,7 +3,7 @@
   "name": "Gated Strobe",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A rhythmic, gated trance pad: hold a chord and the step sequencer gates a pulse and saw pad in sixteenths, in a three-three-two pattern. The mod wheel softens the gate's edges; hard notes open the filter. M1 cutoff, M2 soften, M3 width, M4 echo.",
+  "notes": "Hold a chord: a pulse pad with a saw an octave up, gated by the step sequencer in sixteenths, a hard-edged three-three-two pattern with dotted-eighth echoes. The mod wheel softens the gate's edges; hard notes open the filter. M1 cutoff, M2 soften, M3 width, M4 echo.",
   "pack": "Euphoria & Neon",
   "tags": [
     "trance",

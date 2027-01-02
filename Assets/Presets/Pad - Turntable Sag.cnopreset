@@ -3,7 +3,7 @@
   "name": "Turntable Sag",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A warm lo-fi pad that sags like a turntable slowing down when you let go: steady while held, each released chord drops two semitones, for hip-hop. A slow wow and a little crackle run underneath, with no reverb. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 sag speed, M4 tone.",
+  "notes": "A pad of a triangle over a sine one octave lower that sags like a slowing turntable when released, dropping two semitones as it fades. A slow wow and a little crackle run underneath, with no reverb. Hard notes and aftertouch open it; the mod wheel adds a faster flutter. M1 crackle, M2 wow, M3 sag speed, M4 tone.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "lo-fi",

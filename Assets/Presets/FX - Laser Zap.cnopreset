@@ -3,7 +3,7 @@
   "name": "Laser Zap",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A quick, bright sci-fi laser zap for retro game sounds and electro fills. Higher keys fire shorter, brighter shots. M1 zap length, M2 echo.",
+  "notes": "A quick, bright laser zap: a sync sine diving in pitch and dying within a third of a second, ping-ponging in sixteenths. Higher keys fire shorter, brighter shots. M1 zap length, M2 echo.",
   "tags": [
     "electro",
     "chiptune",

@@ -3,7 +3,7 @@
   "name": "Pitch Pattern",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Hold one key and it plays a plucky eight-note riff by itself, the filter snapping on every step. M1 cutoff, M2 pluck depth, M3 echo.",
+  "notes": "Hold one key and it plays an eight-note riff by itself: one LFO steps the pitch, another plucks the filter on every sixteenth. M1 cutoff, M2 pluck depth, M3 echo.",
   "tags": [
     "techno",
     "electro",

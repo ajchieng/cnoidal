@@ -3,7 +3,7 @@
   "name": "Pulse Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A thin, retro pulse pluck whose narrow width wanders slowly by itself, so no two notes are quite alike, into a ping-pong echo, for synthwave riffs. Hard notes are brighter; the mod wheel makes the width wander faster. M1 width, M2 cutoff, M3 decay, M4 echo.",
+  "notes": "A thin pulse pluck whose narrow width wanders slowly by itself, so no two notes are quite alike, into an eighth-note ping-pong echo. Hard notes are brighter; the mod wheel makes the width wander faster. M1 width, M2 cutoff, M3 decay, M4 echo.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",

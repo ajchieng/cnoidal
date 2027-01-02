@@ -3,7 +3,7 @@
   "name": "Warm Analog",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, warm, slowly breathing analog pad, simple and round, for R&B, lo-fi and synthwave chords. M1 cutoff, M2 detune, M3 chorus, M4 space.",
+  "notes": "A warm analog pad: three saws and a rounder wave an octave down, filtered by a low-pass that opens as each chord starts, then slowly breathes. M1 cutoff, M2 detune, M3 chorus, M4 space.",
   "tags": [
     "synthwave",
     "r&b",

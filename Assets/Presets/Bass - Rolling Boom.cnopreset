@@ -3,7 +3,7 @@
   "name": "Rolling Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A deep, rolling sub boom played up and down the keys as a bass, folded until it buzzes, with a sine an octave up for small speakers. Hard notes boom louder; the mod wheel lengthens the tail. M1 boom, M2 octave, M3 drive.",
+  "notes": "The sampled sub boom, pitched to each note as a bass, folded by a sine shaper until it buzzes, plus a quiet octave-up sine. Hard notes boom louder; the mod wheel lengthens the tail. M1 boom, M2 octave, M3 drive.",
   "pack": "Low End",
   "tags": [
     "deep",

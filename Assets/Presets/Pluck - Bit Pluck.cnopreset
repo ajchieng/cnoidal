@@ -3,7 +3,7 @@
   "name": "Bit Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A crunchy, low-resolution 8-bit pluck that cleans up as it rings. M1 keeps it crushed, M2 echo.",
+  "notes": "A crunchy, low-resolution pluck that cleans up as it rings, into a sixteenth-note ping-pong echo. M1 keeps it crushed, M2 echo.",
   "tags": [
     "chiptune",
     "gritty",

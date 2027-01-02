@@ -3,7 +3,7 @@
   "name": "Sagging Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A warm, tape-like boom that lands in tune and then sags a little below the note as it rings, for lo-fi and hip-hop. Hard notes sag further; the mod wheel adds tape warmth. M1 sag time, M2 tail, M3 warmth.",
+  "notes": "A warm sine boom, heavily tape-saturated, that lands in tune and then sags a little below the note as it rings. Hard notes sag further; the mod wheel adds tape warmth. M1 sag time, M2 tail, M3 warmth.",
   "pack": "Low End",
   "tags": [
     "downtempo",

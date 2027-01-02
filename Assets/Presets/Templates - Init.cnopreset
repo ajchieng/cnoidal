@@ -3,7 +3,7 @@
   "name": "Init",
   "author": "Cnoidal",
   "category": "Templates",
-  "notes": "A plain sine wave with everything else switched off. The starting point for a new sound.",
+  "notes": "The blank starting template: a plain sine wave with everything else switched off, no filter, effects or modulation. The starting point for a new sound.",
   "params": {
     "master_volume": -0.1,
     "master_tune": 0.0,

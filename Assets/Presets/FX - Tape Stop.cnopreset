@@ -3,7 +3,7 @@
   "name": "Tape Stop",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A dark tape stop: the note slows to a halt in under a second, gently then all at once, darkening and saturating, for hip-hop and lo-fi transitions. Hard notes stop faster; the mod wheel makes the stop longer. M1 length, M2 drive, M3 tone.",
+  "notes": "A tape stop: a saw-and-square tone slows to a halt in under a second, gently and then all at once, darkening into tape saturation. Hard notes stop faster; the mod wheel makes the stop longer. M1 length, M2 drive, M3 tone.",
   "pack": "Cinema",
   "tags": [
     "lo-fi",

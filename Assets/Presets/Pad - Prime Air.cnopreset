@@ -3,7 +3,7 @@
   "name": "Prime Air",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "An airy, glassy ambient pad of prime-numbered and Fibonacci partials, slightly and pleasantly out of tune with each other, swelling in slowly. Press into the keys (aftertouch) to brighten it; the mod wheel adds a slow shimmer. M1 partials, M2 air, M3 space.",
+  "notes": "A pad of prime-numbered partials with Fibonacci ones an octave above, slightly out of tune with each other, swelling in over about a second. Press into the keys (aftertouch) to brighten it; the mod wheel adds a slow shimmer. M1 partials, M2 air, M3 space.",
   "pack": "Core II",
   "tags": [
     "airy",

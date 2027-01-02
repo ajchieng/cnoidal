@@ -3,7 +3,7 @@
   "name": "Zap Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A zappy electro bass with a quick laser chirp at the front of each note that settles into a plain tone over a sine. Hard notes zap longer; the mod wheel lengthens the zap too. M1 zap, M2 zap length, M3 drive.",
+  "notes": "A laser-zap bass: a quick downward chirp on every attack, then a steady tone with a sine under it. Hard notes zap longer; the mod wheel lengthens the zap too. M1 zap, M2 zap length, M3 drive.",
   "pack": "Low End",
   "tags": [
     "digital",

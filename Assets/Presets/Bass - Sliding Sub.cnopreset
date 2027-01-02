@@ -3,7 +3,7 @@
   "name": "Sliding Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A smooth, deep sub that slides between legato notes slowly enough to hear the bend, for R&B and drill. Hard notes have more triangle; the mod wheel adds a slow vibrato. M1 brightness, M2 vibrato speed, M3 shorter.",
+  "notes": "A smooth sine-and-triangle sub that slides between legato notes slowly enough to hear the bend. Hard notes have more triangle; the mod wheel adds a slow vibrato. M1 brightness, M2 vibrato speed, M3 shorter.",
   "pack": "Low End",
   "tags": [
     "sub",

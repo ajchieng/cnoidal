@@ -3,7 +3,7 @@
   "name": "Wide Pulse Mono",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A warm pulse bass whose width drifts slowly, mono and solid below, with a second pulse an octave up spread wide. Hard notes open the filter; the mod wheel speeds the drift. M1 width, M2 cutoff, M3 upper octave.",
+  "notes": "A pulse bass whose width drifts slowly, mono and solid below, with a second pulse an octave up spread wide in stereo. Hard notes open the filter; the mod wheel speeds the drift. M1 width, M2 cutoff, M3 upper octave.",
   "pack": "Low End",
   "tags": [
     "analog",

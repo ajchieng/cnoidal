@@ -3,7 +3,7 @@
   "name": "Collision Arp",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A glassy, evolving arpeggio of colliding waves: hold a chord and soliton collisions rise in eighths, the higher notes colliding harder. The mod wheel opens the filter. M1 collide, M2 cutoff, M3 echo, M4 space.",
+  "notes": "A wide arp of colliding soliton waves: hold a chord and they rise two octaves in eighths, higher notes colliding harder, into a long tail. The mod wheel opens the filter. M1 collide, M2 cutoff, M3 echo, M4 space.",
   "pack": "Core II",
   "tags": [
     "evolving",

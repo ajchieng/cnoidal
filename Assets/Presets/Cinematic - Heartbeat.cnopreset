@@ -3,7 +3,7 @@
   "name": "Heartbeat",
   "author": "Cnoidal",
   "category": "Cinematic",
-  "notes": "A slow, deep heartbeat pulse under tense scenes: a low, soft thump and a softer one after it, twice a bar in tempo while the key is held. Hard notes beat brighter; the mod wheel opens the filter. M1 weight, M2 pitch, M3 tone, M4 room.",
+  "notes": "A slow heartbeat pulse, twice a bar in tempo: a sine thump and a softer one just after it, doubled by a sub sine. Hard notes beat brighter; the mod wheel opens the filter. M1 weight, M2 pitch, M3 tone, M4 room.",
   "pack": "Cinema",
   "tags": [
     "cinematic",

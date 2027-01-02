@@ -3,7 +3,7 @@
   "name": "Clap",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A crisp, snappy electronic clap: three quick bursts and a tail, like several pairs of hands. The shape is LFO 1: redraw it to change the flam. M1 tail length, M2 tone, M3 room.",
+  "notes": "A clap made from band-passed white noise: three quick bursts and a tail, like several pairs of hands, in a small room. The shape is LFO 1: redraw it to change the flam. M1 tail length, M2 tone, M3 room.",
   "tags": [
     "house",
     "hip-hop",

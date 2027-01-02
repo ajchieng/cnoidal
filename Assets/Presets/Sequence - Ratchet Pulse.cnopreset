@@ -3,7 +3,7 @@
   "name": "Ratchet Pulse",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A punchy, resonant ratchet sequence: hold a chord and it plays in short eighths, every fourth breaking into a quick ratchet of four hits with the filter snapping open. Hard notes open it more; the mod wheel adds resonance. M1 cutoff, M2 snap, M3 echo, M4 space.",
+  "notes": "A resonant saw ratchet over a sub-octave square: a held chord plays staccato eighths, every fourth breaking into four quick hits as the filter snaps open. Hard notes open it more; the mod wheel adds resonance. M1 cutoff, M2 snap, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "electro",

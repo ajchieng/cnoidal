@@ -3,7 +3,7 @@
   "name": "Vowel Morph",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "A talking, voice-like tone that cycles through the vowels A-E-I-O-U every two bars. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.",
+  "notes": "A bright synthetic voice from a vowel wavetable, cycling through the vowels A-E-I-O-U every two bars, detuned in unison and chorused. The mod wheel steers the vowel. M1 vowel, M2 chorus, M3 space.",
   "tags": [
     "experimental",
     "evolving",

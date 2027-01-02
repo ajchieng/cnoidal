@@ -3,7 +3,7 @@
   "name": "Bending Light",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, evolving ambient pad: phase distortion slowly bends its round wave to bright and buzzy and back, with an octave above bending the other way. Hard notes bend it further; the mod wheel quickens the bending. M1 bend, M2 speed, M3 tone, M4 space.",
+  "notes": "A phase-distortion pad: its round wave slowly bends to buzzy and back over about ten seconds, while a copy an octave up bends the other way. Hard notes bend it further; the mod wheel quickens the bending. M1 bend, M2 speed, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

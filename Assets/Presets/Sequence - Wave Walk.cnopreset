@@ -3,7 +3,7 @@
   "name": "Wave Walk",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A bright, digital tone that walks through eight waveforms: play a note and it steps through them once, sliding between some, and settles on the last. M1 walk depth, M2 slide, M3 space.",
+  "notes": "A one-shot wavetable walk: play a note and a bright digital tone steps once through eight waveforms, sliding between some, then settles on the last. M1 walk depth, M2 slide, M3 space.",
   "tags": [
     "experimental",
     "evolving",

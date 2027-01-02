@@ -3,7 +3,7 @@
   "name": "Moving Peak",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A talking bass whose single resonant peak sweeps up through the harmonics on every note. Aftertouch moves the peak while held; hard notes start higher; the mod wheel lifts it. M1 peak, M2 peak envelope, M3 sub.",
+  "notes": "A talking bass: a single resonant peak, moved by an envelope, sweeps through the harmonics on every note. Aftertouch moves the peak while held; hard notes start higher; the mod wheel lifts it. M1 peak, M2 peak envelope, M3 sub.",
   "pack": "Low End",
   "tags": [
     "digital",

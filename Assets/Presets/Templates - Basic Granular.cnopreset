@@ -3,7 +3,7 @@
   "name": "Basic Granular",
   "author": "Cnoidal",
   "category": "Templates",
-  "notes": "A granular cloud made from a choir. M1 moves through the sample, M2 scatters the grains.",
+  "notes": "A granular starting template: a sampled choir singing \"aah\" broken into small overlapping grains, easing in over a quarter second, in a room. M1 moves through the sample, M2 scatters the grains.",
   "params": {
     "master_volume": 6.0,
     "master_tune": 0.0,

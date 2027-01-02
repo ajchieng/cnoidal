@@ -3,7 +3,7 @@
   "name": "Random Garden",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A glassy, generative pattern that picks pentatonic notes at random with rests between; hold one or two keys and let it play. M1 rests, M2 echo, M3 space.",
+  "notes": "A generative glass pattern: hold a note or two and it picks pentatonic notes at random, with rests, ringing into a long dotted echo and reverb. M1 rests, M2 echo, M3 space.",
   "tags": [
     "ambient",
     "experimental",

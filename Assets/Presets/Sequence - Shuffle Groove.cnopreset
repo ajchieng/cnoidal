@@ -3,7 +3,7 @@
   "name": "Shuffle Groove",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A soft, swung shaker groove: hold a key and bursts of noise play a swung sixteenth pattern, loud on the beat and soft between. Hard notes are brighter; the mod wheel swings it harder. M1 tone, M2 swing, M3 length, M4 room.",
+  "notes": "A dry, swung shaker groove: while a key is held, band-passed white noise bursts play sixteenths, loud on the beat and soft between. Hard notes are brighter; the mod wheel swings it harder. M1 tone, M2 swing, M3 length, M4 room.",
   "pack": "Drums & Lab",
   "tags": [
     "rhythmic",

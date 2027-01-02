@@ -3,7 +3,7 @@
   "name": "Music Box",
   "author": "Cnoidal",
   "category": "Keys",
-  "notes": "A small, sweet wind-up music box with a gentle echo, nostalgic for intros and lullaby melodies. M1 echo, M2 space.",
+  "notes": "A sampled wind-up music box, each plucked tone fading away within a few seconds, with light eighth-note ping-pong echoes. M1 echo, M2 space.",
   "tags": [
     "lo-fi",
     "soft",

@@ -3,7 +3,7 @@
   "name": "Jangle Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A bright, jangling, vintage pluck of two slightly detuned tones plucked near their end, with a quieter copy an octave up, for pop riffs. Hard notes pluck nearer the end for more jangle; the mod wheel plucks further in, rounder and darker. M1 pluck point, M2 jangle, M3 length, M4 room.",
+  "notes": "A jangling pluck: two slightly detuned tones plucked near their end, so the harmonics at the pluck point drop out, with a quieter octave above. Hard notes pluck nearer the end for more jangle; the mod wheel plucks further in, rounder and darker. M1 pluck point, M2 jangle, M3 length, M4 room.",
   "pack": "Struck & Bells",
   "tags": [
     "pop",

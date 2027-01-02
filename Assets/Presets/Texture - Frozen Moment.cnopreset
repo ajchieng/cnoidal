@@ -3,7 +3,7 @@
   "name": "Frozen Moment",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "One moment of a struck note frozen and smeared into a soft, still pad. M1 moves the moment, M2 grain size, M3 scatter, M4 space.",
+  "notes": "One moment of a sampled struck note frozen in long grains and smeared into a still, dark pad, creeping slowly along the sample. M1 moves the moment, M2 grain size, M3 scatter, M4 space.",
   "tags": [
     "ambient",
     "evolving",

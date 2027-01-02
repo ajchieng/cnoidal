@@ -3,7 +3,7 @@
   "name": "Crest Runner",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A warm, ever-changing cnoidal arp: hold a chord and it runs up and back down two octaves in sixteenths, each note a sharper or softer crest, so the run never quite repeats. Hard notes are brighter; the mod wheel sharpens the crests. Aftertouch brightens held notes. M1 crests, M2 tone, M3 echo, M4 space.",
+  "notes": "A dark cnoidal-wave arp running up and down two octaves of a held chord in sixteenths, its crests sharper or softer in a cycle of five. Hard notes are brighter; the mod wheel sharpens the crests. Aftertouch brightens held notes. M1 crests, M2 tone, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "rhythmic",

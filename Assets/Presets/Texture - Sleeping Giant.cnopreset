@@ -3,7 +3,7 @@
   "name": "Sleeping Giant",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A dark, wide, slow breathing texture of something huge asleep, with a faint hum at the note slowly opening and closing, for film score and eerie intros. Hard notes breathe louder; the mod wheel opens the hum. M1 hum, M2 breath, M3 tone, M4 space.",
+  "notes": "A slow breathing texture: a low-passed breath sample over a faint hum on the note, opening to \"ah\" and closing every five seconds. Hard notes breathe louder; the mod wheel opens the hum. M1 hum, M2 breath, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

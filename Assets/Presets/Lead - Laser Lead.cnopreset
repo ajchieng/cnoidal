@@ -3,7 +3,7 @@
   "name": "Laser Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A bright laser lead that falls into each note from two octaves up, too fast to follow, so every note starts with a zap, for synthwave and electro. Hard notes zap from higher; the mod wheel slows the fall. M1 zap, M2 cutoff, M3 octave, M4 echo.",
+  "notes": "A square-and-saw lead that falls into every note from two octaves up, so fast that each one starts with a zap. Hard notes zap from higher; the mod wheel slows the fall. M1 zap, M2 cutoff, M3 octave, M4 echo.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",
