@@ -2087,6 +2087,92 @@ void presetReplaceNeedsAgreement()
     rig.proc.presets.rescan();
 }
 
+// The browser's SHOW FILE and DELETE act on the list's entry for the sound playing. That entry was
+// looked up by name and category: an imported "Twin", a sound from ASK called "Twin", or the sound
+// of a user preset whose file had gone, each found the user's own Twin, and a confirmed DELETE
+// went to that file. The entry now follows where the sound came from.
+void presetIdentityByOrigin()
+{
+    Rig rig;
+    const juce::File user = Library::presetDir().getChildFile ("User");
+    const juce::File twin = user.getChildFile ("Twin" + PresetManager::fileExtension());
+    const auto entryFile = [&rig]
+    {
+        const int i = rig.proc.currentPresetIndex();
+        const auto& all = rig.proc.presets.presets();
+        return juce::isPositiveAndBelow (i, all.size()) && ! all.getReference (i).factory ? all.getReference (i).file : juce::File();
+    };
+    rig.proc.setPatchInfo ("one", "");
+    expect (rig.proc.saveUserPreset ("Twin", "User", "one").isEmpty() && entryFile() == twin, "(the user's own User / Twin, saved: its entry is that file)");
+
+    // a file of the same name and category from elsewhere, by someone else
+    const juce::File elsewhere = Library::presetDir().getParentDirectory().getChildFile ("Elsewhere");
+    elsewhere.createDirectory();
+    juce::var theirs = rig.proc.stateToVar (false);
+    theirs.getDynamicObject()->setProperty ("author", "two");
+    const juce::File external = elsewhere.getChildFile ("User").getChildFile ("Twin" + PresetManager::fileExtension());
+    external.getParentDirectory().createDirectory();
+    external.replaceWithText (juce::JSON::toString (theirs, true));
+    expect (rig.proc.loadPresetFile (external).isEmpty() && rig.proc.patch().author == "two" && rig.proc.currentPatchName() == "Twin",
+            "(the other Twin, from elsewhere, plays)");
+    expect (rig.proc.currentPresetIndex() < 0 && entryFile() == juce::File(),
+            "an imported namesake of a user preset is no entry of the list: SHOW FILE and DELETE have nothing to act on (index "
+                + juce::String (rig.proc.currentPresetIndex()) + ", " + entryFile().getFullPathName() + ")");
+    {
+        juce::MemoryBlock state;
+        rig.proc.getStateInformation (state);
+        Rig reopened;
+        reopened.proc.setStateInformation (state.getData(), (int) state.getSize());
+        expect (reopened.proc.currentPresetIndex() < 0, "and not once the project is opened again either");
+    }
+    expect (rig.proc.undo() && entryFile() == twin, "undo back to the user's own Twin finds its file again");
+    expect (rig.proc.redo() && rig.proc.currentPresetIndex() < 0, "and redo goes back to the import, which is no entry");
+
+    // a sound from ASK with the same name and category
+    rig.proc.loadSound (theirs, "Ask: twin");
+    expect (rig.proc.currentPresetIndex() < 0, "a sound from ASK named like a user preset is no entry of the list");
+
+    // A/B: each side keeps where it came from
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Twin", "User", true));
+    expect (entryFile() == twin, "(the user's Twin loaded from the list)");
+    rig.proc.switchCompare();
+    rig.proc.loadPresetFile (external);
+    expect (rig.proc.currentPresetIndex() < 0, "(B: the import)");
+    rig.proc.switchCompare();
+    expect (entryFile() == twin, "switching back to A finds the user's file again");
+
+    // a user preset with the name and category of a factory sound: each is its own entry, also
+    // after the list is read again
+    const int factoryAt = rig.proc.presets.indexOf ("Acid Arp", {});
+    const juce::String factoryCategory = rig.proc.presets.presets()[factoryAt].category;
+    rig.proc.loadPreset (factoryAt);
+    expect (rig.proc.saveUserPreset ("Acid Arp", factoryCategory, "me").isEmpty(), "(a user preset called Acid Arp, in the factory sound's category)");
+    const juce::File copy = Library::presetDir().getChildFile (factoryCategory).getChildFile ("Acid Arp" + PresetManager::fileExtension());
+    rig.proc.presets.rescan();
+    expect (entryFile() == copy, "the copy saved is its own file");
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", factoryCategory, false));
+    rig.proc.presets.rescan();
+    const int nowAt = rig.proc.currentPresetIndex();
+    expect (juce::isPositiveAndBelow (nowAt, rig.proc.presets.presets().size()) && rig.proc.presets.presets()[nowAt].factory,
+            "the factory sound of the same name is the factory entry, after the list is read again");
+
+    // a user preset whose file has gone: no entry, not the preset now listed in its place
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Twin", "User", true));
+    expect (entryFile() == twin, "(the user's Twin again)");
+    const juce::File loose = Library::presetDir().getChildFile ("Twin" + PresetManager::fileExtension());
+    twin.moveFileTo (loose);                                          // (the Finder: moved up out of User)
+    rig.proc.presets.rescan();
+    const int stillAt = rig.proc.presets.indexOf ("Twin", "User", true);
+    expect (stillAt >= 0 && rig.proc.presets.presets()[stillAt].file == loose && rig.proc.currentPresetIndex() < 0 && entryFile() == juce::File(),
+            "a user preset whose file has gone is no entry, though another file is now listed as User / Twin");
+
+    loose.deleteFile();
+    copy.getParentDirectory().deleteRecursively();
+    user.deleteRecursively();
+    elsewhere.deleteRecursively();
+    rig.proc.presets.rescan();
+}
+
 // Names and categories that would lead out of the preset folder, hide the file or are refused by
 // Windows: the preset is saved inside the preset folder all the same, or refused.
 void presetNamesStayInside()
@@ -4611,6 +4697,7 @@ const Case cases[] = {
     { "full-disk",             fullDisk,               nullptr },
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
     { "preset-replace-agreed", presetReplaceNeedsAgreement, nullptr },
+    { "preset-identity",       presetIdentityByOrigin, nullptr },
     { "damaged-settings",      damagedSettingsKept,    nullptr },
     { "clicks-while-idle",     clicksWhileIdle,        nullptr },
     { "values-stay-put",       valuesStayPut,          nullptr },

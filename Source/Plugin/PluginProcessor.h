@@ -344,7 +344,7 @@ public:
     juce::var stateToVar (bool forSession) const;
     // naming: the name, category and kind a preset is loaded as, put in place before the host is
     // told (it read the name inside the file otherwise, where the file had been renamed)
-    struct Naming { juce::String name, category; bool keepCategory = false, user = false; };
+    struct Naming { juce::String name, category; bool keepCategory = false; PresetOrigin origin; };
     // Which tuning a sound loaded as a preset plays in: its own (twelve equal steps if it has none),
     // its own unless the player keeps theirs (keepsTuning), or the one already set.
     enum class TuningOnLoad { sound, unlessKept, current };
@@ -391,7 +391,7 @@ private:
     mutable juce::CriticalSection stateLock;        // held for the whole of any change to the patch, and to read it whole
     mutable juce::CriticalSection patchLock;        // held briefly, to read or swap the members below
     Patch current;
-    bool userPreset = false;                        // the patch came from the user's folder, not from the factory bank
+    PresetOrigin origin;                            // where the patch came from: the factory bank, the user's folder (which file), elsewhere
     std::shared_ptr<const cno::Resources> currentResources;
     juce::String missing[cno::kNumOscs];
     std::atomic<bool> modified { false };

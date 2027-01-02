@@ -8,6 +8,7 @@
 #pragma once
 
 #include "Patch.h"
+#include "PresetManager.h"
 
 #include <deque>
 #include <functional>
@@ -29,7 +30,8 @@ struct KeptSound
 {
     Patch patch;
     std::vector<float> values;                 // every parameter, real values
-    bool user = false, modified = false;       // from the user's folder; changed since it was loaded or saved
+    PresetOrigin origin;                       // where it came from (the user's folder, the factory, elsewhere)
+    bool modified = false;                     // changed since it was loaded or saved
 };
 
 struct Edit
@@ -43,7 +45,7 @@ struct Edit
     bool sticky = false;                       // joins the last edit of the same key however old it is, until a click or an undo:
                                                // a MIDI controller's moves, typing in Author and Notes
     Patch patchBefore, patchAfter;
-    bool userBefore = false, userAfter = false;
+    PresetOrigin originBefore, originAfter;
     bool modifiedBefore = false, modifiedAfter = false;
     juce::uint32 time = 0;
 

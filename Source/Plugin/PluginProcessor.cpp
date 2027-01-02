@@ -1213,7 +1213,8 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
         session->setProperty ("modified", modified.load());
         {
             const juce::ScopedLock sl (patchLock);
-            session->setProperty ("userPreset", userPreset);
+            session->setProperty ("userPreset", origin.isUser());
+            session->setProperty ("origin", origin.text());         // (older versions read userPreset, and pass this by)
         }
         session->setProperty ("uiScale", (double) uiScale.load());
         session->setProperty ("uiTab", uiTab.load());
@@ -1227,7 +1228,8 @@ juce::var CnoidalProcessor::stateToVar (bool forSession) const
             auto* compare = new juce::DynamicObject();
             compare->setProperty ("playing", compareName (compareAt.load()));
             compare->setProperty ("other", otherSound->patch.toVar (otherSound->values.data()));
-            compare->setProperty ("otherUser", otherSound->user);
+            compare->setProperty ("otherUser", otherSound->origin.isUser());
+            compare->setProperty ("otherOrigin", otherSound->origin.text());
             compare->setProperty ("otherModified", otherSound->modified);
             session->setProperty ("compare", juce::var (compare));
         }
@@ -1305,14 +1307,17 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
     }
     forgetControllerValues();
 
-    bool wasModified = false, fromUserFolder = false;
+    bool wasModified = false;
+    PresetOrigin from;                                  // (a session says where its sound came from; a preset, its naming)
     if (! isPreset)
     {
         const juce::var session = data["session"];
         if (session.isObject())
         {
             wasModified = (bool) session.getProperty ("modified", false);
-            fromUserFolder = (bool) session.getProperty ("userPreset", false);
+            from = PresetOrigin::fromText (session.getProperty ("origin", {}).toString(),
+                                           PresetOrigin::from ((bool) session.getProperty ("userPreset", false) ? PresetOrigin::Kind::user
+                                                                                                                  : PresetOrigin::Kind::factory));
             uiScale.store ((float) numberFrom (session.getProperty ("uiScale", 1.0), 1.0, 0.5, 3.0));
             uiTab.store (intFrom (session.getProperty ("uiTab", 0), 0, 0, kNumPages - 1));
             uiOpenOsc.store (intFrom (session.getProperty ("uiOpenOsc", -1), -1, -1, cno::kNumOscs - 1));
@@ -1339,7 +1344,9 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
                 if (! data.hasProperty ("tuning") && ! compare["other"].hasProperty ("tuning"))
                     kept->patch.tuning = SoundTuning::fromVar (session["tuning"]);
                 pruneUserTables (kept->patch);
-                kept->user = (bool) compare.getProperty ("otherUser", false);
+                kept->origin = PresetOrigin::fromText (compare.getProperty ("otherOrigin", {}).toString(),
+                                                       PresetOrigin::from ((bool) compare.getProperty ("otherUser", false) ? PresetOrigin::Kind::user
+                                                                                                                             : PresetOrigin::Kind::factory));
                 kept->modified = (bool) compare.getProperty ("otherModified", false);
                 setOtherSound (std::move (kept));
                 compareAt.store (compare.getProperty ("playing", "A").toString() == "B" ? 1 : 0);
@@ -1350,7 +1357,7 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
 
     {
         const juce::ScopedLock sl (patchLock);
-        userPreset = naming != nullptr ? naming->user : fromUserFolder;
+        origin = naming != nullptr ? naming->origin : from;
     }
     modified.store (wasModified);
     loading.store (false);
@@ -1558,8 +1565,10 @@ juce::String CnoidalProcessor::loadNotice() const
 // ---------------------------------------------------------------------------------------------
 int CnoidalProcessor::currentPresetIndex() const
 {
+    // By where the sound came from, not by its name alone: a sound imported from elsewhere, or
+    // made by ASK, is no entry of the list even where the user has a preset of that name.
     const juce::ScopedLock sl (patchLock);
-    return presets.indexOf (current.name, current.category, userPreset);
+    return presets.indexOfOrigin (current.name, current.category, origin);
 }
 
 juce::String CnoidalProcessor::loadPreset (int index)
@@ -1678,7 +1687,8 @@ juce::String CnoidalProcessor::loadPresetFrom (const PresetInfo& info, const juc
     const juce::ScopedLock state (stateLock);
     const EditScope scope (*this, "Load", "load", true);
     // the name and category shown in the browser win over whatever the file says inside
-    const Naming naming { info.name, info.category, false, ! info.factory };
+    const Naming naming { info.name, info.category, false,
+                          info.factory ? PresetOrigin::from (PresetOrigin::Kind::factory) : PresetOrigin::userFile (info.file) };
     error = applyState (data, true, &naming, TuningOnLoad::unlessKept);
     if (error.isEmpty())
         failedStep = -1;                                        // a preset loaded: the arrows go on from it
@@ -1726,7 +1736,7 @@ void CnoidalProcessor::beginEdit (const juce::String& name, const juce::String& 
     {
         const juce::ScopedLock sl (patchLock);
         pendingEdit.patchBefore = current;
-        pendingEdit.userBefore = userPreset;
+        pendingEdit.originBefore = origin;
     }
     pendingEdit.modifiedBefore = modified.load();
     editActive.store (true);
@@ -1749,12 +1759,12 @@ void CnoidalProcessor::endEdit()
     {
         const juce::ScopedLock sl (patchLock);
         e.patchAfter = current;
-        e.userAfter = userPreset;
+        e.originAfter = origin;
     }
     e.modifiedAfter = modified.load();
 
     const bool patchMoved = ! e.patchBefore.sameAs (e.patchAfter);
-    if (! patchMoved && e.params.empty() && e.userBefore == e.userAfter && ! e.compare)
+    if (! patchMoved && e.params.empty() && e.originBefore == e.originAfter && ! e.compare)
         return;                                         // nothing happened (the action failed, or changed nothing)
 
     e.hasPatch = e.isLoad || patchMoved;
@@ -1981,7 +1991,7 @@ void CnoidalProcessor::restore (const Edit& e, bool back)
                 for (int o = 0; o < cno::kNumOscs; ++o) missing[o] = problems[o];
             }
             if (e.isLoad)
-                userPreset = back ? e.userBefore : e.userAfter;
+                origin = back ? e.originBefore : e.originAfter;
         }
         sendPatchToEngine();
     }
@@ -2233,7 +2243,7 @@ juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const j
             current.name = cleanName;
             current.category = finalCategory;
             current.author = cleanAuthor;
-            userPreset = true;
+            origin = PresetOrigin::userFile (saved);
         }
         modified.store (false);
         {
@@ -2271,7 +2281,7 @@ juce::String CnoidalProcessor::loadPresetFile (const juce::File& file)
     const bool inFolder = file.isAChildOf (folder);
     const Naming naming { file.getFileNameWithoutExtension(),
                           file.getParentDirectory() == folder ? juce::String ("User") : file.getParentDirectory().getFileName(),
-                          ! inFolder, inFolder };
+                          ! inFolder, inFolder ? PresetOrigin::userFile (file) : PresetOrigin::from (PresetOrigin::Kind::elsewhere) };
     return applyState (parsed, true, &naming, TuningOnLoad::unlessKept);
 }
 
@@ -2287,7 +2297,7 @@ std::shared_ptr<const KeptSound> CnoidalProcessor::keepCurrent() const
     {
         const juce::ScopedLock sl (patchLock);
         kept->patch = current;
-        kept->user = userPreset;
+        kept->origin = origin;
     }
     kept->modified = modified.load();
     return kept;
@@ -2335,7 +2345,7 @@ bool CnoidalProcessor::switchCompare()
     applySound (there->patch, there->values.data(), {}, true, nullptr);
     {
         const juce::ScopedLock sl (patchLock);
-        userPreset = there->user;
+        origin = there->origin;
     }
     modified.store (there->modified);
     setOtherSound (here);
@@ -2373,7 +2383,7 @@ void CnoidalProcessor::copyToOtherSide()
     e.modifiedBefore = e.modifiedAfter = modified.load();
     {
         const juce::ScopedLock sl (patchLock);
-        e.userBefore = e.userAfter = userPreset;
+        e.originBefore = e.originAfter = origin;
     }
     setOtherSound (e.otherAfter);
     addEdit (std::move (e));
@@ -2823,7 +2833,7 @@ juce::String CnoidalProcessor::loadSound (const juce::var& data, const juce::Str
     {
         {
             const juce::ScopedLock sl (patchLock);
-            userPreset = false;
+            origin = PresetOrigin::from (PresetOrigin::Kind::elsewhere);      // (in no list, whatever its name)
         }
         modified.store (true);                          // it exists nowhere but here until it is saved
     }

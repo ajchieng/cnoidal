@@ -289,6 +289,32 @@ int PresetManager::indexOf (const juce::String& name, const juce::String& catego
     return other;
 }
 
+int PresetManager::indexOfOrigin (const juce::String& name, const juce::String& category, const PresetOrigin& origin) const
+{
+    if (origin.kind == PresetOrigin::Kind::elsewhere)
+        return -1;
+    scanOnce();
+    const bool user = origin.isUser();
+    if (user && origin.file != juce::File())
+    {
+        // that very file (spelled as the list spells it: see normalForm)
+        const juce::String wanted = normalForm (origin.file.getFullPathName());
+        for (int i = 0; i < list.size(); ++i)
+            if (const auto& p = list.getReference (i); ! p.factory && (p.file == origin.file || normalForm (p.file.getFullPathName()) == wanted))
+                return i;
+        return -1;
+    }
+    const juce::String wantedName = normalForm (name), wantedCategory = normalForm (category);
+    for (int i = 0; i < list.size(); ++i)
+    {
+        const auto& p = list.getReference (i);
+        if (p.factory != user && (p.name == name || p.name == wantedName)
+             && (category.isEmpty() || p.category.equalsIgnoreCase (category) || p.category.equalsIgnoreCase (wantedCategory)))
+            return i;
+    }
+    return -1;
+}
+
 juce::var PresetManager::load (const PresetInfo& info, juce::String& error) const
 {
     juce::String text;
