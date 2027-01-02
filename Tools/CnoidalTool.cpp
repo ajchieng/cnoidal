@@ -360,25 +360,13 @@ using assist::Level, assist::measure, assist::Audition, assist::audition, assist
 using assist::kTargetLoudness, assist::kTargetPeak, assist::slowStart, assist::hear;
 
 // ---------------------------------------------------------------------------------------------
-std::vector<assist::CatalogEntry> factoryCatalog (CnoidalProcessor& proc);      // (further down)
-
 // Prepared replies for the ASK page: what a model might send for "warm pad that opens slowly" and
 // then "brighter". They follow the reply format and the factory bank's rules, so nothing is sent
-// back for repair, whichever warm pad the request begins as.
+// back for repair.
 namespace prepared
 {
-    // The factory sound a new request begins as: the one whose description shares the most words
-    // with it. Worked out here rather than written down, since a new sound in the bank can change it.
-    juce::String startFor (CnoidalProcessor& proc, const juce::String& request = "warm pad that opens slowly")
-    {
-        static std::map<juce::String, juce::String> known;
-        if (const auto it = known.find (request); it != known.end())
-            return it->second;
-        assist::ScriptedClient nobody;
-        const assist::SoundDesigner designer (nobody, factoryCatalog (proc), {});
-        const auto best = designer.candidates (request);
-        return known[request] = best.empty() ? juce::String() : best.front()->name;
-    }
+    const char* const startName = "Seventies Pad";
+    const char* const start = "{\"start\": \"Seventies Pad\"}";
 
     const char* const pad =
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
@@ -515,7 +503,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
         // an answer that leaves the reverb ringing past its own aim, twice: kept, with the miss listed
         const juce::String shorter = "{\"aim\": {\"attack_ms\": 400, \"held_db\": 0, \"tail_s\": 0.3, \"bright\": \"as it is\"}, "
                                      "\"plan\": \"Shorten the amp envelope's release so the note stops soon after the key.\", \"set\": {\"env1_release\": 0.1}}";
-        replies->replies = { prepared::pad, shorter, shorter };
+        replies->replies = { prepared::start, prepared::pad, shorter, shorter };
         session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
         waitUntilIdle (session);
         session.ask ("much shorter release", assist::Session::Mode::changeSound, soundIn (host.proc));
@@ -524,7 +512,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
     }
     else if (scene == "reply" || scene == "working")
     {
-        replies->replies = { prepared::pad, prepared::brighter, prepared::longerTail };
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter, prepared::longerTail };
         session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
         waitUntilIdle (session);
         session.ask ("brighter", assist::Session::Mode::changeSound, soundIn (host.proc));
@@ -540,7 +528,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
     else if (scene == "more")
     {
         // a new sound just made, with 3 MORE under it
-        replies->replies = { prepared::pad };
+        replies->replies = { prepared::start, prepared::pad };
         session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
         waitUntilIdle (session);
         pin (State::ready);
@@ -548,7 +536,7 @@ void prepareAskScene (Host& host, const juce::String& scene)
     else if (scene == "held")
     {
         // a reply that arrives after another preset was chosen: held, with LOAD IT and KEEP MINE
-        replies->replies = { prepared::pad, prepared::brighter };
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter };
         session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, soundIn (host.proc));
         waitUntilIdle (session);
         replies->delayMs = 400;
@@ -7345,7 +7333,7 @@ int interfaceChecks (const juce::StringArray& args)
 
         auto script = std::make_unique<assist::ScriptedClient>();
         auto* replies = script.get();
-        replies->replies = { prepared::pad, prepared::brighter };
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter };
         proc.assistSession().useForTests (std::move (script), standInModel (juce::File (rootPath).getChildFile ("Model Stand-In")));
         proc.loadPreset (proc.presets.indexOf ("Init", {}));
         host.run (4);
@@ -7450,12 +7438,12 @@ int interfaceChecks (const juce::StringArray& args)
 
         // ---- a new sound
         const assist::Sound before = sound();
-        const juce::String startName = prepared::startFor (proc);
+        const juce::String startName = prepared::startName;
         expect (mode->getSelected() == 0 && buttonSaying (stage, "SEND") != nullptr && ! buttonSaying (stage, "SEND")->isEnabled(), "the page starts on NEW, with nothing to send yet");
         replies->delayMs = 400;                         // (time to see the starting sound in the synth while the changes are "written")
         expect (ask (*box, "warm pad that opens slowly"), "a description can be typed into the box");
         expect (waitFor ([&] { return proc.currentPatchName() == startName && (bool) shows ("busy"); }),
-                "the best match for its words (" + startName + ") goes into the synth at once, while the changes are still being written" + state());
+                "the model's pick (" + startName + ") goes into the synth as soon as it is chosen, while the changes are still being written" + state());
         expect (waitFor ([&] { return proc.currentPatchName() == "Slow Harbour" && ! (bool) shows ("busy"); }), "Return sends it, and the sound that comes back is loaded into the synth" + state());
         replies->delayMs = 0;
         settle (120);
@@ -7469,7 +7457,7 @@ int interfaceChecks (const juce::StringArray& args)
         auto* firstMore = dynamic_cast<juce::Button*> (withId (stage, "askMore1"));
         expect (more.size() == assist::SoundDesigner::kCandidates - 1 && ! more.contains (startName) && firstMore != nullptr && firstMore->isShowing()
                     && firstMore->getButtonText() == more[0],
-                "under the reply, 3 MORE offers the next matches for its words (" + more.joinIntoString (", ") + ")");
+                "under the reply, 3 MORE offers the best matches for its words besides the model's pick (" + more.joinIntoString (", ") + ")");
 
         // ---- undo and redo
         auto* pageUndo = buttonSaying (stage, "UNDO");
@@ -7497,7 +7485,7 @@ int interfaceChecks (const juce::StringArray& args)
         expect (waitFor ([&] { return near (proc.value (cutoff2), 3200.0f, 1.0f) && ! (bool) shows ("busy"); }), "a second request changes the sound that is loaded" + state());
         settle (120);
         expect (near (proc.value (reverbMix), 0.12f, 1.0e-3f), "starting from it as it is now: what was moved by hand in between is kept");
-        expect (replies->seen.size() == 2 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
+        expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
                     && replies->seen.back().messages.back().text.contains ("\"reverb_mix\": 0.12"),
                 "and the model was shown that sound, and told what was asked for before");
         expect (proc.undoName() == "Ask: brighter", "it is a step of its own");
@@ -7833,7 +7821,7 @@ struct ProgressDots
         {
             end();
             stage = newStage;
-            std::cout << (stage == "write" ? "Writing the sound " : "Repairing ") << std::flush;
+            std::cout << (stage == "start" ? "Choosing a starting point " : (stage == "write" ? "Writing the sound " : "Repairing ")) << std::flush;
         }
         for (; shown + 60 <= text.length(); shown += 60)
             std::cout << "." << std::flush;
@@ -9502,25 +9490,46 @@ int assistCheck (const juce::StringArray& args)
             }
         }
 
-        // ---- a new sound begins as the best match for its words: no call to the model for it
+        // ---- a new sound: the model picks where it begins, out of the shortlist; 3 MORE are the best
+        // word matches besides its pick
         {
             assist::ScriptedClient words;
-            const juce::String kept = "{\"plan\": \"Kept as it is.\", \"name\": \"Soft Test\", \"category\": \"Pad\", \"notes\": \"A soft test pad.\", \"set\": {\"env1_attack\": 0.3}}";
-            words.replies = { kept, kept, kept };
-            assist::SoundDesigner byWords (words, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
-            const auto best = byWords.candidates ("a soft pad");
-            const assist::Turn soft = byWords.ask ("a soft pad");
-            juce::StringArray bestNames;
-            for (const auto* e : best) bestNames.add (e->name);
-            expect (soft.ok && ! best.empty() && soft.startedFrom == best.front()->name && soft.candidates == bestNames && soft.calls == soft.repairs + 1,
-                    "a new sound begins as the best match for its words (" + soft.startedFrom + "), with its other candidates listed, and the model "
-                        "is asked only to write it (" + juce::String (soft.calls) + " calls, " + juce::String (soft.repairs) + " repairs)");
-            bool factoryListed = false;
-            for (const auto& q : words.seen)
-                for (const auto& m : q.messages) factoryListed = factoryListed || m.text.contains ("FACTORY SOUNDS");
-            expect (! words.seen.empty() && words.seen[0].messages.back().text.contains ("\"" + soft.startedFrom + "\", whose description shares the most words")
-                        && ! factoryListed,
-                    "the model is told where the sound begins and why, and is never shown a list of factory sounds to choose from");
+            assist::SoundDesigner byModel (words, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+            const auto offered = byModel.shortlist ("a soft pad");
+            const auto best = byModel.candidates ("a soft pad");
+            if ((int) best.size() == assist::SoundDesigner::kCandidates)
+            {
+                const juce::String pick = best[2]->name;            // the model's pick: not the best word match
+                const juce::String kept = "{\"plan\": \"Kept as it is.\", \"name\": \"Soft Test\", \"category\": \"Pad\", \"notes\": \"A soft test pad.\", \"set\": {\"env1_attack\": 0.3}}";
+                words.replies = { "{\"start\": \"" + pick + "\"}", kept, kept, kept };
+                juce::String toldStart;
+                juce::StringArray toldCandidates;
+                const assist::Turn soft = byModel.ask ("a soft pad", {}, [&] (const assist::Sound&, const juce::String& name, const juce::StringArray& names)
+                {
+                    toldStart = name;
+                    toldCandidates = names;
+                });
+                const juce::StringArray meant { pick, best[0]->name, best[1]->name, best[3]->name };
+                expect (soft.ok && soft.startedFrom == pick && soft.candidates == meant && soft.calls == soft.repairs + 2,
+                        "a new sound begins as the model's pick (" + soft.startedFrom + "), and its candidates are that and the best word matches besides it ("
+                            + soft.candidates.joinIntoString (", ") + "; " + juce::String (soft.calls) + " calls, " + juce::String (soft.repairs) + " repairs)");
+                expect (toldStart == pick && toldCandidates == meant, "the pick is told as soon as it is made, with the candidates");
+                bool allListed = ! words.seen.empty();
+                juce::StringArray offeredNames;
+                for (const auto* e : offered)
+                {
+                    allListed = allListed && words.seen[0].messages.back().text.contains (e->name + " (" + e->category + "): ");
+                    offeredNames.add (e->name);
+                }
+                expect (allListed && words.seen[0].grammar == assist::choiceGrammar (offeredNames),
+                        "the request for a starting point lists the " + juce::String ((int) offered.size()) + " sounds on the shortlist, and its grammar allows those");
+                expect (words.seen.size() >= 2 && words.seen[1].messages.back().text.contains ("You chose the factory sound \"" + pick + "\" as the starting point"),
+                        "and the model is reminded that it chose where the sound begins");
+            }
+            else
+            {
+                expect (false, "a soft pad has " + juce::String ((int) best.size()) + " candidates, not " + juce::String (assist::SoundDesigner::kCandidates));
+            }
         }
 
         // the synonym table built in: every line read, and every word on a right side the bank's own
@@ -10329,7 +10338,7 @@ int assistCheck (const juce::StringArray& args)
         assist::Session session (host.proc.presets);
         auto script = std::make_unique<assist::ScriptedClient>();
         auto* replies = script.get();
-        replies->replies = { prepared::pad, prepared::brighter, prepared::longerTail };
+        replies->replies = { prepared::start, prepared::pad, prepared::brighter, prepared::longerTail };
         session.useForTests (std::move (script), standInModel (folder));
 
         std::optional<assist::Sound> got;
@@ -10343,7 +10352,7 @@ int assistCheck (const juce::StringArray& args)
         };
 
         const assist::Sound init = catalog.front().sound;
-        const juce::String startName = prepared::startFor (host.proc);
+        const juce::String startName = prepared::startName;
         replies->delayMs = 300;                         // (the starting sound is handed over while the changes are "written")
         expect (session.ask ("warm pad that opens slowly", assist::Session::Mode::newSound, init), "a session takes a request");
         expect (! session.ask ("and another", assist::Session::Mode::newSound, init), "and only one at a time");
@@ -10381,7 +10390,7 @@ int assistCheck (const juce::StringArray& args)
         {
             // a change to that very sound
             expect (session.ask ("brighter", assist::Session::Mode::changeSound, *got) && waitUntilIdle (session) && steps.size() == 2, "a follow-up is a second step");
-            expect (replies->seen.size() == 2 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
+            expect (replies->seen.size() == 3 && replies->seen.back().messages.back().text.contains ("- warm pad that opens slowly")
                         && replies->seen.back().messages.back().text.contains ("\"brighter\""),
                     "and the model is told what was asked for before");
 
@@ -10503,7 +10512,7 @@ int assistCheck (const juce::StringArray& args)
                     }, test::timeLimit (20000.0));
                 };
                 {
-                    replies->replies = { prepared::pad };
+                    replies->replies = { prepared::start, prepared::pad };
                     replies->seen.clear();
                     replies->delayMs = 300;
                     const int stepsBefore = steps.size();
@@ -10517,7 +10526,7 @@ int assistCheck (const juce::StringArray& args)
                     session.keepMine();
                 }
                 {
-                    replies->replies = { prepared::pad };
+                    replies->replies = { prepared::start, prepared::pad };
                     replies->seen.clear();
                     replies->delayMs = 800;
                     session.ask ("warm pad, called off", Mode::newSound, *got);
@@ -10685,7 +10694,7 @@ int assistCheck (const juce::StringArray& args)
             assist::hear (player, sound);
             fullMs = juce::Time::getMillisecondCounterHiRes() - start;
         }
-        replies->replies = { endless, endless, endless };
+        replies->replies = { prepared::start, endless, endless, endless };
         session.ask ("a pad that never ends", assist::Session::Mode::newSound, catalog.front().sound);
         expect (until ([] (const auto& v) { return v.stage == "listen"; }) , "(the request reaches the listening)");
         juce::Thread::sleep (30);
@@ -10717,15 +10726,15 @@ int assistCheck (const juce::StringArray& args)
             loaded.add (sound.patch.name + (sameStep ? " (same step)" : ""));
         };
         const juce::String request = "warm pad that opens slowly";
-        const juce::String best = prepared::startFor (host.proc);
+        const juce::String best = prepared::startName;      // the model's pick
 
-        replies->replies = { prepared::pad };
+        replies->replies = { prepared::start, prepared::pad };
         session.ask (request, assist::Session::Mode::newSound, catalog.front().sound);
         expect (waitUntilIdle (session), "(a new sound)");
         auto view = session.view();
         expect ((int) view.candidates.size() == assist::SoundDesigner::kCandidates && view.candidates[0].name == best && view.candidateChosen == best
                     && view.candidateRequest == request && view.candidates[0].made && ! view.candidates[1].made,
-                "a new sound keeps its candidates: the best match, which it began as and which is made, and the next three");
+                "a new sound keeps its candidates: the model's pick, which it began as and which is made, and the best three word matches besides it");
 
         if ((int) view.candidates.size() == assist::SoundDesigner::kCandidates)
         {
@@ -10810,7 +10819,7 @@ int assistCheck (const juce::StringArray& args)
         const juce::File folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
                                       .getChildFile ("cnoidal-assist-stranger-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)));
         std::mutex scriptLock;
-        std::vector<juce::String> script { prepared::pad };
+        std::vector<juce::String> script { prepared::start, prepared::pad };
         size_t next = 0;
         test::FakeServer stranger ([&] (const test::FakeServer::Request& r, test::FakeServer::Conn& c)
         {
@@ -14725,7 +14734,7 @@ namespace bench
         {
             const juce::File scratch = juce::File::createTempFile ("ask-bench");
             assist::ScriptedClient replies;
-            replies.replies = { prepared::pad };
+            replies.replies = { prepared::start, prepared::pad };
             assist::SoundDesigner designer (replies, factoryCatalog (host.proc), [&host] (assist::Sound& s) { return hear (host, s); });
             Runner runner (designer, host, bank, scratch);
             Line line;
@@ -14736,12 +14745,12 @@ namespace bench
             const juce::var r = runner.run (line, 7, true, nullptr);
             expect ((bool) r["ok"], "a prepared round trip fails: " + r["error"].toString());
             expect ((int) r["rank"] >= 1 && (int) r["rank"] <= (int) bank.sounds.size(), "a prepared round trip has no rank");
-            expect (r["startedFrom"].toString() == prepared::startFor (host.proc) && r.hasProperty ("startRank"), "a prepared round trip does not say where it started");
-            expect (r["candidates"].toString().startsWith (prepared::startFor (host.proc) + "|") && r.hasProperty ("bestCandidateRank")
+            expect (r["startedFrom"].toString() == prepared::startName && r.hasProperty ("startRank"), "a prepared round trip does not say where it started");
+            expect (r["candidates"].toString().startsWith (juce::String (prepared::startName) + "|") && r.hasProperty ("bestCandidateRank")
                         && (int) r["bestCandidateRank"] <= (int) r["startRank"],
                     "a prepared round trip does not list its candidates, or the nearest of them");
             expect (scratch.getChildFile ("sounds").getChildFile ("rt-001-s7.wav").existsAsFile(), "a prepared round trip writes no sound to listen to");
-            expect (replies.seen.size() == 1, "a prepared round trip asked the model " + juce::String ((int) replies.seen.size()) + " times, not once");
+            expect (replies.seen.size() == 2, "a prepared round trip asked the model " + juce::String ((int) replies.seen.size()) + " times, not twice");
             for (const auto& q : replies.seen)
                 expect (q.seed == 7, "a request went to the model without the bench's seed");
 
@@ -14750,7 +14759,7 @@ namespace bench
             ho.number = 1;
             ho.request = "warm pad that opens slowly";
             ho.expect = "attack>250 opens";
-            replies.replies.insert (replies.replies.end(), { prepared::pad });
+            replies.replies.insert (replies.replies.end(), { prepared::start, prepared::pad });
             const juce::var h = runner.run (ho, 7, false, nullptr);
             expect ((bool) h["ok"] && (int) h["expectations"] == 2, "a prepared held-out request is not scored on its expectations");
 

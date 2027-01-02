@@ -419,7 +419,7 @@ juce::String SoundDesigner::warmUpText() const
 }
 
 // =============================================================================================
-Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
+Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, const Started& startedWith)
 {
     Turn turn;
     turn.request = request;
@@ -443,21 +443,65 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
     Sound working;
     Heard heardNow = lastHeard;
     const bool fresh = ! current.has_value();
-    bool chosenStart = false;                   // the musician chose the starting point, not the words
+    bool chosenStart = false;                   // the musician chose the starting point, not the model
 
     if (fresh)
     {
-        // ---- which factory sound to begin from: the best word match, or the musician's choice --
-        for (const auto* entry : candidates (request))
-            turn.candidates.add (entry->name);
+        // ---- which factory sound to begin from: the musician's choice, or the model's -----------
         const CatalogEntry* entry = startName.isNotEmpty() ? find (startName) : nullptr;
         chosenStart = entry != nullptr;
-        if (entry == nullptr && turn.candidates.size() > 0) entry = find (turn.candidates[0]);
+        const auto options = shortlist (request);
+        if (entry == nullptr)
+        {
+            juce::StringArray names;
+            juce::String listed;
+            for (const auto* option : options)
+            {
+                names.add (option->name);
+                listed << "  " << option->name << " (" << option->category << "): " << option->notes << "\n";
+            }
+            if (names.isEmpty())
+                return done (false, "There are no factory sounds to start from.");
+
+            ModelRequest q;
+            q.messages.push_back ({ "system", system });
+            q.messages.push_back ({ "user", "A musician asks for a new sound: \"" + request + "\"\n\n"
+                                            "FACTORY SOUNDS that could be a starting point, as name (category): description\n" + listed + "\n"
+                                            "Which of these factory sounds is the best starting point? Pick one that is already close in character, "
+                                            "so that few settings need to change. Pick \"Init\" (a single plain oscillator, no filter, no "
+                                            "effects) only if nothing is close.\n"
+                                            "Reply as {\"start\": \"<name>\"}." });
+            q.grammar = choiceGrammar (names);
+            q.maxTokens = 60;
+            q.temperature = 0.2;
+            q.seed = seed;
+            q.timeLimitMs = timeLeft();
+            if (q.timeLimitMs <= 0)
+                return done (false, tooLong);
+
+            if (progress) progress ("start", {});
+            const ModelReply reply = model.complete (q, [&progress] (const juce::String& text) { if (progress) progress ("start", text); });
+            count (turn, reply);
+            if (! reply.ok)
+            {
+                turn.cancelled = reply.cancelled;
+                return done (false, reply.timedOut && timeLeft() <= 0 ? tooLong : reply.error);
+            }
+            entry = find (parseChoice (reply.text));
+        }
         if (entry == nullptr) entry = find ("Init");
         if (entry == nullptr)
             return done (false, "There are no factory sounds to start from.");
         turn.startedFrom = entry->name;
+
+        // 3 MORE: the best word matches besides the one begun from
+        turn.candidates.add (entry->name);
+        for (const auto* option : options)
+            if (turn.candidates.size() < kCandidates && option->name != entry->name)
+                turn.candidates.add (option->name);
+
         working = asStart (*entry);
+        if (startedWith && ! chosenStart) startedWith (working, entry->name, turn.candidates);
         heardNow = listen ? listen (working) : Heard();
         if (heardNow.stopped)
         {
@@ -489,8 +533,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
         else if (fresh)
         {
             ask << "A musician asks for a new sound: \"" << request << "\"\n"
-                << "The starting point is the factory sound \"" << turn.startedFrom << "\", "
-                << (chosenStart ? "which the musician chose" : "whose description shares the most words with the request") << ". Decide what the "
+                << (chosenStart ? "The starting point is the factory sound \"" + turn.startedFrom + "\", which the musician chose. "
+                                : "You chose the factory sound \"" + turn.startedFrom + "\" as the starting point because it is close. ")
+                << "Decide what the "
                    "sound they asked for should measure as (the aim). Then make every quality the request names unmistakable in the "
                    "result, changing the settings that produce it by as much as that takes, and leave alone the parts of the starting "
                    "sound that the request says nothing about. A starting sound that already is what they asked for needs very little. "

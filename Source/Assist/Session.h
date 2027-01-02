@@ -31,7 +31,7 @@ class Session final : private juce::Thread, private juce::AsyncUpdater
 public:
     enum class Mode
     {
-        newSound,           // begins as the factory sound that best matches the request's words
+        newSound,           // the model picks a factory sound to begin from
         changeSound         // the request changes the sound that is in the synth
     };
 
@@ -69,13 +69,13 @@ public:
         juce::String heldName;          // was being made, and the player has yet to say which of the two stays
 
         bool busy = false;              // a request is waiting or being worked on
-        juce::String stage;             // "prepare", "wait", "reference", "wake", "listen", "write" or "repair"
+        juce::String stage;             // "prepare", "wait", "reference", "wake", "listen", "start", "write" or "repair"
         double busySince = 0.0;         // juce::Time::getMillisecondCounterHiRes() when the request was taken
         juce::String playing;           // the starting sound of the new sound under way, in the synth while its changes are written
 
-        // The factory sounds the last new sound could begin as, best match first: the one it began
-        // as (chosen) and the others, which tryCandidate() makes it from instead. Empty once the
-        // player has asked for something else.
+        // The factory sounds the last new sound could begin as: the model's pick, then the best
+        // word matches besides it. tryCandidate() makes it from another of them instead. Empty
+        // until the model has picked, and once the player has asked for something else.
         std::vector<Candidate> candidates;
         juce::String candidateRequest;  // the request they are for
         juce::String candidateChosen;   // the one the sound in the synth began as, or is being made from
@@ -124,10 +124,10 @@ public:
     View view() const;
 
     // Called on the message thread with each sound to load. `stepName` names the step for undo.
-    // A new sound's starting sound comes first, as soon as the request is taken (before the model
-    // is even waited for), so that it can be played while the changes are written; the finished
-    // sound then comes with `sameStep` true, to replace it within the same undo step (one undo
-    // goes back to the sound from before).
+    // A new sound's starting sound comes first, as soon as the model has picked it (one the player
+    // chose from 3 MORE: at once, before the model is even waited for), so that it can be played
+    // while the changes are written; the finished sound then comes with `sameStep` true, to
+    // replace it within the same undo step (one undo goes back to the sound from before).
     std::function<void (const Sound& sound, const juce::String& stepName, bool sameStep)> onSound;
 
     // Called on the message thread: a number that is different whenever the sound in the synth
@@ -148,7 +148,7 @@ private:
         Kind kind = Kind::none;
         juce::String request;
         Mode mode = Mode::newSound;
-        juce::String startName;             // a new sound: the candidate the player chose to begin from (empty: the best match)
+        juce::String startName;             // a new sound: the candidate the player chose to begin from (empty: the model picks)
         Sound sound;
         juce::StringArray earlier;
         juce::Array<PresetInfo> factory;
