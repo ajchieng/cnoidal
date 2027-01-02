@@ -755,6 +755,7 @@ CLOSE or Esc closes the browser. The arrows on either side of the name step thro
 without opening the browser.
 
 **The factory sounds.** 552 sounds in 15 packs. Every sound outside Core also carries tags: its
+**The factory sounds.** 535 sounds in 14 packs. Every sound outside Core also carries tags: its
 genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
 the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
 lists those sounds.
@@ -776,6 +777,7 @@ lists those sounds.
 | Drums & Lab | 16 | One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns |
 | Weight | 22 | Slide, ringing, split and kick-bass subs, round R&B basses, FM knocks, a sub boom and half-time bass patterns |
 | Soft Focus | 20 | FM and warm poly chords, pure dry pads and lusher pads, soft bells, soft leads and two vowel pads on the voices |
+| Slowed Down | 25 | Pads, chords, voices and basses that drag, slur and smear: copies pitched down under them, tape that slows, spectral blur, a slow rotary, grains frozen or run backwards |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

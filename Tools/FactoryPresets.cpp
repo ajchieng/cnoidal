@@ -221,6 +221,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addDrumsLab (all);
     bank::addWeight (all);
     bank::addSoftFocus (all);
+    bank::addSlowedDown (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
