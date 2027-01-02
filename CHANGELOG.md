@@ -269,6 +269,17 @@ exception, and gains the octave band its notes promise. Measured, not yet listen
 - Frozen Moment: M1 POSITION slid the grains into the faded end of the sample, 33 dB down at
   full. It now moves them a fifth as far and raises their level as it goes: 5.4 dB down at full.
 
+25 new factory sounds, 535 in all, in a new pack, **Slowed Down**: the first pack of
+`docs/presets-500-plan.md`, for chopped and screwed, cloud rap, vaporwave, witch house, slowed +
+reverb edits, lo-fi house and bedroom pop. Where the bank's lo-fi sounds wear a sound out, these
+drag, slur and smear it, with parts of the engine no shipped sound used: the Pitch effect (a copy
+an octave down under a pad and a bass, a twelfth under a bell, a fifth over a pad, a loop that
+steps down or climbs), the Tape effect's wow, the Spectral effect's blur, tilt and gliding shift,
+the Rotary, the Grains, Stutter, Vowel and Shifter effects, and granular scan run slow, frozen or
+backwards. 5 pads, 3 chords, 3 leads, 3 basses, 3 voices, 3 textures, 2 sequences, 2 effects and
+a bell, each held to the plan's solid, polish and novelty checks: quick to speak and to stop, a
+body layer under every sound, M3 to lengthen and M4 to open the room.
+
 For whoever writes presets: the checks that come before the 500 new sounds of
 `docs/presets-500-plan.md`. They hold only sounds made after the plan. The 510 shipped sounds,
 listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, never changed.
@@ -295,7 +306,8 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
 - A new sample, **Tape Loop** (Pads, on C3; 56 samples in all), the first of the plan's new
   material: a held note on just under two seconds of worn tape. It wows and flutters by about
   12 cents, saturates, loses its top to the head and sits on hiss 24 dB down, and once a loop the
-  splice dips the level and ticks. It loops with no seam. No sound uses it yet.
+  splice dips the level and ticks. It loops with no seam. Slowed Down's Rewound Pad and Wobbling
+  Steps play it.
 - `material` holds every factory sample made after the plan 4 dB apart from every other sample,
   by the bands `similar` hears sounds by. The samples from before it are listed in
   `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).
