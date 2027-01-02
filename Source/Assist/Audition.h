@@ -86,6 +86,15 @@ float loudness (const std::vector<float>& l, const std::vector<float>& r);
 constexpr float kTargetLoudness = -17.0f;
 constexpr float kTargetPeak = -3.0f;
 
+// A sound that hear() set as loud as master_volume goes and that still had this much room (dB)
+// below both targets is too quiet to stand beside the others.
+constexpr float kTooQuietDb = 4.0f;
+
+// For a sound that hear() has set: what is wrong when it is too quiet (kTooQuietDb), in words
+// for the model, or nothing. The listening of round 2 found a rimshot ASK had made "way too
+// soft": a 50 ms tick through a narrow band-pass, under the others with master_volume at its top.
+juce::String tooQuiet (const Heard& heard, const Sound& sound);
+
 // How loud a sound is when it is played the way its category usually is.
 struct Audition { float peak = 0.0f, rms = 0.0f, loud = 0.0f; double load = 0.0; bool finite = true; };
 

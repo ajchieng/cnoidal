@@ -372,13 +372,13 @@ namespace prepared
         "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
         "\"notes\": \"A warm pad that opens over two seconds. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
-        "\"set\": {\"env1_attack\": 2.0, \"env1_release\": 2.2, \"flt2_on\": true, \"flt2_cutoff\": 1600.0, \"reverb_decay\": 4.5, \"reverb_mix\": 0.3, \"oscB_level\": 0.55, \"env2_attack\": 2.5}, "
+        "\"set\": {\"env1_attack\": 2.0, \"env1_release\": 2.2, \"flt2_on\": true, \"flt2_type\": \"LP 12\", \"flt2_cutoff\": 1600.0, \"reverb_decay\": 4.5, \"reverb_mix\": 0.3, \"oscB_level\": 0.55, \"env2_attack\": 2.5}, "
         "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.35}]}";
     const char* const brighter =
         "{\"plan\": \"Raised the filter and the wave position for more top end, and let the envelope open it further.\", "
         "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
         "\"notes\": \"A warm pad that opens over two seconds, now with more air. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
-        "\"set\": {\"flt2_on\": true, \"flt2_cutoff\": 3200.0, \"oscA_pos\": 0.72, \"eq_on\": true, \"eq_high_gain\": 3.0}, "
+        "\"set\": {\"flt2_on\": true, \"flt2_type\": \"LP 12\", \"flt2_cutoff\": 3200.0, \"oscA_pos\": 0.72, \"eq_on\": true, \"eq_high_gain\": 3.0}, "
         "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.5}]}";
     const char* const longerTail =
         "{\"plan\": \"Lengthened the release and the hall.\", \"name\": \"Slow Harbour\", \"category\": \"Pad\", "
@@ -1818,7 +1818,14 @@ juce::String fingerprintDifference (const juce::var& then, const Fingerprint& no
     return differs.joinIntoString ("; ");
 }
 
-void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held = 0.0);
+void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held = 0.0, bool glides = false);
+
+// Whether a sound slides from note to note (a mono voice with a glide time), so that its demo
+// plays notes that overlap: played apart, as the demo plays other sounds, they never slide.
+bool demoGlides (const assist::Sound& sound)
+{
+    return sound.values[cno::pid::VoiceMode] > 0.5f && sound.values[cno::pid::GlideTime] > 0.02f;
+}
 
 // ---------------------------------------------------------------------------------------------
 // fx-audition <folder>: each effect that came with the rack, on a pad, a pluck, a bass and a drum
@@ -7723,7 +7730,9 @@ int shortlistFor (const juce::StringArray& args)
 
 // A few seconds of the sound now loaded, played the way its category usually is, for listening to.
 // `held` (seconds, from slowStart) plays one long note or chord instead, for a sound that needs it.
-void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held)
+// `glides` (demoGlides) plays a run whose notes overlap, up and back down, so that the slides are
+// heard: the listening of round 2 could not judge "more glide" on notes played apart.
+void playDemo (Host& host, const juce::String& category, std::vector<float>& l, std::vector<float>& r, double held, bool glides)
 {
     const bool low = category == "Bass" || category == "Drums";
     const bool mono = low || category == "Lead" || category == "FX" || category == "Cinematic";
@@ -7741,7 +7750,21 @@ void playDemo (Host& host, const juce::String& category, std::vector<float>& l, 
 
     host.proc.reset();
     host.run (8);
-    if (held > 0.0)
+    if (glides && held <= 0.0)
+    {
+        const double step = sustained ? 1.2 : 0.45;
+        int sounding = -1;
+        for (int n : { 0, 7, 12, 3, 0 })
+        {
+            host.noteOn (root + n, 0.8f);               // before the last one is let go: legato, so it slides
+            if (sounding >= 0) host.noteOff (root + sounding);
+            sounding = n;
+            host.run (blocks (step), &l, &r);
+        }
+        host.run (blocks (step), &l, &r);               // the last note held twice as long
+        host.noteOff (root + sounding);
+    }
+    else if (held > 0.0)
     {
         if (mono) play ({ 0 }, held, 0.0);
         else      play ({ 0, 7, 12, 16 }, held, 0.0);
@@ -7799,7 +7822,7 @@ struct Studio
         audio = folder.getChildFile (stem + ".wav");
         if (host.proc.applyState (sound.toVar(), true).isEmpty())
         {
-            playDemo (host, sound.patch.category, l, r, slowStart (sound));
+            playDemo (host, sound.patch.category, l, r, slowStart (sound), demoGlides (sound));
             writeWav (audio, l, r);
         }
         return preset;
@@ -9915,6 +9938,67 @@ int assistCheck (const juce::StringArray& args)
                 expect (wobble.ok && wobble.calls == 2 && wobble.repairs == 1 && wobbler.sound().patch.matrix.count == 1
                             && wobbler.sound().values[cno::filterParam (0, cno::FltP::On)] > 0.5f,
                         "a route the reply itself wrote into a filter that is off is sent back, so that the filter can be switched on");
+            }
+
+            // a sound too quiet to reach the bank's level, even with master_volume at its top, is sent
+            // back (a rimshot made as a faint tick); none of the factory sounds is
+            {
+                assist::ScriptedClient faintly;
+                assist::SoundDesigner faint (faintly, catalog, [&host] (assist::Sound& s) { return hear (host, s); });
+                faint.startFrom (init->sound);
+                faintly.replies = { "{\"plan\": \"Almost nothing.\", \"set\": {\"amp_level\": 0.1}}",
+                                    "{\"plan\": \"Level back up.\", \"set\": {\"amp_level\": 0.8}}" };
+                const assist::Turn quiet = faint.ask ("much quieter");
+                const juce::String sentBack = quiet.repaired.joinIntoString ("; ");
+                expect (quiet.ok && quiet.calls == 2 && quiet.repairs == 1 && sentBack.contains ("dB quieter than the other sounds")
+                            && quiet.problems.isEmpty() && faint.sound().values[cno::pid::AmpLevel] > 0.5f,
+                        "a sound too quiet to be levelled up to the others is sent back, and the repair kept (" + sentBack + ")");
+
+                // the rimshot of listening round 2 as ASK made it: the Rim sample and white noise through a
+                // band-pass at 3000 Hz, resonance 0.5, cut off after 50 ms ("way too soft")
+                {
+                    assist::Sound rim = init->sound;
+                    rim.patch.category = "Drums";
+                    rim.values[cno::oscParam (0, cno::OscP::On)] = 0.0f;
+                    rim.values[cno::oscParam (1, cno::OscP::On)] = 1.0f;
+                    rim.values[cno::oscParam (1, cno::OscP::Type)] = (float) cno::OscType::Sample;
+                    rim.values[cno::oscParam (1, cno::OscP::Level)] = 0.8f;
+                    rim.values[cno::oscParam (1, cno::OscP::SmpLoop)] = 0.0f;
+                    rim.patch.osc[1].sample = "factory:Rim";
+                    rim.values[cno::pid::NoiseOn] = 1.0f;
+                    rim.values[cno::pid::NoiseLevel] = 0.4f;
+                    rim.values[cno::filterParam (0, cno::FltP::On)] = 1.0f;
+                    rim.values[cno::filterParam (0, cno::FltP::Type)] = (float) cno::FilterType::BP24;
+                    rim.values[cno::filterParam (0, cno::FltP::Cutoff)] = 3000.0f;
+                    rim.values[cno::filterParam (0, cno::FltP::Res)] = 0.5f;
+                    rim.values[cno::envParam (0, cno::EnvP::Decay)] = 0.05f;
+                    rim.values[cno::envParam (0, cno::EnvP::Sustain)] = 0.0f;
+                    rim.values[cno::envParam (0, cno::EnvP::Release)] = 0.01f;
+                    const assist::Heard heardRim = hear (host, rim);
+                    expect (heardRim.played && ! heardRim.silent && assist::tooQuiet (heardRim, rim).isNotEmpty(),
+                            "the faint rimshot of listening round 2 is too quiet (" + juce::String (heardRim.loudDb, 1) + " dB, peaks "
+                                + juce::String (heardRim.peakDb, 1) + " dB, master " + juce::String (rim.values[cno::pid::MasterVolume], 1) + " dB)");
+                }
+
+                // the factory sounds the bank itself levels nearest the top (a reverse snare, a whoosh): none is
+                // too quiet, so a change to one of them is not sent back for a level it came with
+                const float top = cno::paramInfo (cno::pid::MasterVolume).max;
+                juce::StringArray flagged, nearTop;
+                for (const auto& entry : catalog)
+                {
+                    if (entry.sound.values[cno::pid::MasterVolume] < top - 1.0f) continue;
+                    assist::Sound loudest = entry.sound;
+                    const assist::Heard h = hear (host, loudest);
+                    const juce::String figures = entry.name + " " + juce::String (h.loudDb, 1) + " dB, peaks " + juce::String (h.peakDb, 1) + " dB, master "
+                                               + juce::String (loudest.values[cno::pid::MasterVolume], 1);
+                    nearTop.add (figures);
+                    if (assist::tooQuiet (h, loudest).isNotEmpty()) flagged.add (figures);
+                }
+                expect (! nearTop.isEmpty() && flagged.isEmpty(), "no factory sound levelled within 1 dB of the top is too quiet ("
+                            + (flagged.isEmpty() ? nearTop.joinIntoString ("; ") : "too quiet: " + flagged.joinIntoString ("; ")) + ")");
+                assist::Sound plain = init->sound;
+                const assist::Heard heardPlain = hear (host, plain);
+                expect (plain.values[cno::pid::MasterVolume] < top && assist::tooQuiet (heardPlain, plain).isEmpty(), "nor is Init");
             }
 
             // names, through a whole request: a word no name may use is sent back once and the new
@@ -12795,7 +12879,7 @@ namespace bench
                 std::vector<float> l, rr;
                 if (host.proc.applyState (sound.toVar(), true).isEmpty())
                 {
-                    playDemo (host, sound.patch.category, l, rr, slowStart (sound));
+                    playDemo (host, sound.patch.category, l, rr, slowStart (sound), demoGlides (sound));
                     writeWav (folder.getChildFile ("sounds").getChildFile (stem + ".wav"), l, rr);
                     put (r, "audio", stem + ".wav");
                 }
@@ -15186,6 +15270,32 @@ int toolChecks (const juce::StringArray& args)
     expect (prePlanCountProblem (kPrePlanSounds).isEmpty() && prePlanCountProblem (kPrePlanSounds + 1).contains ("made since")
                 && prePlanCountProblem (kPrePlanSounds - 1).contains ("dropped or renamed"),
             "a list of " + juce::String (kPrePlanSounds) + " sounds from before the plan is as it should be; one more or one fewer is a problem");
+
+    // ---- a sound that glides is heard sliding in its demo: 30 to 90 ms after the second note
+    //      starts, a mono sine with a 0.2 s glide is between the two notes, and with none it is on
+    //      the second (C4 to G4: 262 and 392 Hz)
+    {
+        const auto pitchAfterSecondNote = [] (float glide)
+        {
+            Host host;
+            if (! host.load (juce::String ("Init"))) return 0.0;
+            host.setParam (cno::pid::VoiceMode, 1.0f);
+            host.setParam (cno::pid::GlideTime, glide);
+            host.setParam (cno::pid::GlideLegato, 1.0f);
+            std::vector<float> l, r;
+            playDemo (host, "Lead", l, r, 0.0, true);
+            const int from = (int) (0.48 * kRate), to = (int) (0.54 * kRate);
+            if ((int) l.size() <= to) return 0.0;
+            int crossings = 0;
+            for (int i = from + 1; i < to; ++i)
+                crossings += (l[(size_t) i - 1] < 0.0f) != (l[(size_t) i] < 0.0f) ? 1 : 0;
+            return crossings / (2.0 * (to - from) / kRate);
+        };
+        const double sliding = pitchAfterSecondNote (0.2f), jumping = pitchAfterSecondNote (0.0f);
+        expect (sliding > 262.0 * 1.04 && sliding < 392.0 / 1.04 && std::abs (jumping / 392.0 - 1.0) < 0.03,
+                "a gliding sound's demo plays its notes overlapping, so the slide is heard (" + juce::String (sliding, 0) + " Hz sliding, "
+                    + juce::String (jumping, 0) + " Hz with no glide)");
+    }
 
     std::cout << checks << " checks, " << problems << " problem(s)" << std::endl;
     return problems == 0 ? 0 : 1;

@@ -936,7 +936,8 @@ A name you give yourself in the request ("call it Midnight Piano") is kept as yo
 factory sample counts as a piano (Felt Piano does not sound like one), so
 ask for a piano and you get a struck, piano-like sound with a name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
-once"). Anything that is still wrong after that is listed in the conversation under "Still
+once"), and so does one too quiet to be levelled up to the factory sounds even at full volume
+(a rimshot that is only a faint tick, say). Anything that is still wrong after that is listed in the conversation under "Still
 wrong". A sound that is still silent after that, or cannot be played at all, is not loaded:
 the conversation says so and the synth stays as it was.
 
