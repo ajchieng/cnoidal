@@ -783,6 +783,7 @@ lists those sounds.
 | Club Rap & Footwork | 25 | Kick-basses for one key, long booms, a squeak, layered claps, chopped rhythms, shouts, calls and a falling stab |
 | Rave Science | 25 | Diving and grinding leads, reeses and rolling basses, distorted kicks, risers and falls, gated patterns and two stabs for breakbeat, jungle, hard dance and psytrance |
 | Grime & Garage | 25 | Pitch-drop square and sine basses, talking and gargling basses, glassy plucks, square leads, a vocal-chop lead, 2-step drums, stab chords, vocal chops, pads and gated chords |
+| Concrete & Steel | 25 | Industrial and cold sounds: rolling and gated basses, metal drums with weight under them, noise and machinery beds, cold leads, dark pads, metal loops, a surge and a slam |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

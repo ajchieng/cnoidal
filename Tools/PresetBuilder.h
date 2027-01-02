@@ -614,5 +614,6 @@ void addKnockShuffle (Bank&);      // Tools/Bank/KnockShuffle.cpp: knocks, tuned
 void addClubRap (Bank&);           // Tools/Bank/ClubRap.cpp: club rap and footwork: kick-basses, squeaks, chops, shouts
 void addRaveScience (Bank&);       // Tools/Bank/RaveScience.cpp: rave stabs, dives and hoovers, rolling and distorted basses, hard kicks, risers
 void addGrimeGarage (Bank&);       // Tools/Bank/GrimeGarage.cpp: grime and UK garage: pitch-drop squares, talking basses, stabs, 2-step gates
+void addConcreteSteel (Bank&);     // Tools/Bank/ConcreteSteel.cpp: industrial basses, metal drums, noise beds, cold leads
 
 } // namespace cnoidal::bank

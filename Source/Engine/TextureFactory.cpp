@@ -1413,6 +1413,156 @@ Stereo rubberSqueak()
             ch[(size_t) i] = (float) top[c].lp (lowCut[c].hp ((double) ch[(size_t) i] + hiss));
         }
     fadeOut (s, (int) (0.01 * kRate));
+// The hum of the mains, four seconds made to loop: a transformer's drone at the line frequency
+// and twice it, and over it the rectifier's buzz, a comb of harmonics whose level and brightness
+// rise and fall as the load changes. The line wanders a few cents, and now and then an arc
+// crackles. It sits on G1 (49 Hz), the key nearest 50 Hz mains, so the keyboard plays it in tune.
+// As in tapeLoop, every movement turns a whole number of times in the loop and the filters run
+// round it twice, so the end meets the start with no seam.
+Stereo mainsHum()
+{
+    // 196 cycles of G1 in 192,000 frames, a multiple of 32 (SampleData::create): exactly 49 Hz,
+    // 0.02 cents over G1
+    constexpr int cycles = 196;
+    const double g1 = 440.0 * std::exp2 ((31 - 69) / 12.0);
+    const int n = 32 * (int) std::lround (cycles * kRate / g1 / 32.0);
+    const double loopSeconds = n / kRate;
+    const auto turn = [loopSeconds] (int perLoop, double t, double phase)
+    {
+        return std::sin (2.0 * kPi * ((double) perLoop * t / loopSeconds + phase));
+    };
+
+    // pitch: the line's slow wander (one and three turns a loop); hum level: a breath of the
+    // load; buzz: level (two and five turns) and brightness (one turn), as the load comes and goes
+    Rng rng (707);
+    struct Wobble { int perLoop; double depth, phase; };
+    std::vector<Wobble> pitch, humLevel, buzzLevel, bright;
+    for (const auto& [perLoop, cents] : { std::pair { 1, 3.0 }, { 3, 1.2 } })
+        pitch.push_back ({ perLoop, cents, (double) rng.uni() });
+    humLevel.push_back ({ 1, 0.5, (double) rng.uni() });
+    for (const auto& [perLoop, db] : { std::pair { 2, 3.0 }, { 5, 1.2 } })
+        buzzLevel.push_back ({ perLoop, db, (double) rng.uni() });
+    bright.push_back ({ 1, 0.6, (double) rng.uni() });
+    const auto sum = [&turn] (const std::vector<Wobble>& w, double t)
+    {
+        double v = 0.0;
+        for (const auto& x : w) v += x.depth * turn (x.perLoop, t, x.phase);
+        return v;
+    };
+
+    std::vector<double> phase ((size_t) n);
+    {
+        double acc = 0.0;
+        for (int i = 0; i < n; ++i) { phase[(size_t) i] = acc; acc += std::exp2 (sum (pitch, i / kRate) / 1200.0); }
+        for (auto& p : phase) p *= 2.0 * kPi * cycles / acc;
+    }
+
+    // the drone: the line frequency and its first harmonics, twice the line strongest after the
+    // root (a transformer's core hums at twice the line); the same in both ears
+    const double f0 = cycles / loopSeconds;
+    static constexpr double kHum[] = { 1.0, 0.85, 0.42, 0.3, 0.16, 0.1 };
+    constexpr int humCount = (int) (sizeof (kHum) / sizeof (kHum[0]));
+
+    // the buzz: harmonics 2 up to about 9 kHz, the even ones (the rectifier's two pulses a cycle)
+    // above the odd, cut below 250 Hz, each at a phase of its own and, above 500 Hz, a little
+    // different in each ear
+    const int buzzTop = (int) (9000.0 / f0);
+    std::vector<double> cosL ((size_t) buzzTop + 1), sinL ((size_t) buzzTop + 1), cosR ((size_t) buzzTop + 1), sinR ((size_t) buzzTop + 1);
+    for (int k = 2; k <= buzzTop; ++k)
+    {
+        const double theta = 2.0 * kPi * rng.uni();
+        const double apart = k * f0 > 500.0 ? 0.7 * rng.bi() : 0.0;
+        cosL[(size_t) k] = std::cos (theta);         sinL[(size_t) k] = std::sin (theta);
+        cosR[(size_t) k] = std::cos (theta + apart); sinR[(size_t) k] = std::sin (theta + apart);
+    }
+    std::vector<double> amp ((size_t) buzzTop + 1);
+    std::vector<double> hum ((size_t) n), buzz[2] = { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) };
+    constexpr int kBlock = 32;
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = i / kRate;
+        if (i % kBlock == 0)
+        {
+            const double corner = 1700.0 * std::exp2 (sum (bright, t));
+            const double g = std::pow (10.0, sum (buzzLevel, t) / 20.0);
+            for (int k = 2; k <= buzzTop; ++k)
+            {
+                const double f = k * f0, low = (f / 250.0) * (f / 250.0);
+                amp[(size_t) k] = g * ((k & 1) ? 0.5 : 1.0) * low / (1.0 + low) * std::exp (-f / corner) / std::sqrt ((double) k);
+            }
+        }
+        // sin (k x) and cos (k x) for every k by the Chebyshev recurrence
+        const double x = phase[(size_t) i], c2 = 2.0 * std::cos (x);
+        double sBefore = 0.0, sNow = std::sin (x), cBefore = 1.0, cNow = std::cos (x);
+        double h = 0.0, bl = 0.0, br = 0.0;
+        for (int k = 1; k <= std::max (humCount, buzzTop); ++k)
+        {
+            if (k <= humCount) h += kHum[k - 1] * sNow;
+            if (k >= 2 && k <= buzzTop)
+            {
+                const double a = amp[(size_t) k];
+                bl += a * (sNow * cosL[(size_t) k] + cNow * sinL[(size_t) k]);
+                br += a * (sNow * cosR[(size_t) k] + cNow * sinR[(size_t) k]);
+            }
+            const double sNext = c2 * sNow - sBefore, cNext = c2 * cNow - cBefore;
+            sBefore = sNow; sNow = sNext;
+            cBefore = cNow; cNow = cNext;
+        }
+        hum[(size_t) i] = h * std::pow (10.0, sum (humLevel, t) / 20.0);
+        buzz[0][(size_t) i] = bl;
+        buzz[1][(size_t) i] = br;
+    }
+
+    // the buzz sits 8 dB under the drone, on average
+    double humRms = 0.0, buzzRms = 0.0;
+    for (int i = 0; i < n; ++i)
+    {
+        humRms += hum[(size_t) i] * hum[(size_t) i];
+        buzzRms += 0.5 * (buzz[0][(size_t) i] * buzz[0][(size_t) i] + buzz[1][(size_t) i] * buzz[1][(size_t) i]);
+    }
+    const double buzzGain = std::sqrt (humRms / std::max (buzzRms, 1.0e-30)) * std::pow (10.0, -8.0 / 20.0);
+
+    // through a tired speaker: a soft curve, a low cut at 30 Hz and the top rolled off at 8 kHz,
+    // run twice round the loop so the filters' state meets itself
+    double peak = 1.0e-9;
+    for (int i = 0; i < n; ++i)
+        for (int c = 0; c < 2; ++c) peak = std::max (peak, std::abs (hum[(size_t) i] + buzzGain * buzz[c][(size_t) i]));
+    constexpr double kDrive = 1.6;
+    Svf lowCut[2], top[2];
+    for (int c = 0; c < 2; ++c) { lowCut[c].set (30.0, kButterworth); top[c].set (8000.0, kButterworth); }
+    Stereo s (n);
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < n; ++i)
+            for (int c = 0; c < 2; ++c)
+            {
+                const double v = std::tanh (kDrive * (hum[(size_t) i] + buzzGain * buzz[c][(size_t) i]) / peak) / std::tanh (kDrive);
+                const double out = top[c].lp (lowCut[c].hp (v));
+                if (pass == 1) (c == 0 ? s.l : s.r)[(size_t) i] = (float) out;
+            }
+
+    // now and then an arc: six crackles of a few milliseconds, between 1.5 and 7 kHz, at about a
+    // fifth of the hum's peak, each leaning to one side; none near the loop's ends
+    Svf crackLow, crackHigh;
+    crackLow.set (1500.0, kButterworth);
+    crackHigh.set (7000.0, kButterworth);
+    std::vector<double> crack ((size_t) (0.006 * kRate));
+    for (int c = 0; c < 6; ++c)
+    {
+        const int at = (int) ((0.05 + 0.88 * rng.uni()) * n);
+        const double lean = 0.5 + 0.4 * rng.bi(), size = 0.12 + 0.1 * rng.uni();
+        double crackPeak = 1.0e-9;
+        for (size_t i = 0; i < crack.size(); ++i)
+        {
+            crack[i] = std::exp (-((double) i / kRate) / (0.0006 + 0.0012 * (c % 3) / 2.0)) * crackHigh.lp (crackLow.hp (rng.bi()));
+            crackPeak = std::max (crackPeak, std::abs (crack[i]));
+        }
+        for (size_t i = 0; i < crack.size() && at + (int) i < n; ++i)
+        {
+            const double v = size * crack[i] / crackPeak;
+            s.l[(size_t) at + i] += (float) (v * std::sqrt (1.0 - lean));
+            s.r[(size_t) at + i] += (float) (v * std::sqrt (lean));
+        }
+    }
     return s;
 }
 
@@ -1482,6 +1632,7 @@ const Def kDefs[] = {
     // made for the 500-sound plan; new ones go on the end, so no sample moves in the list
     { { "Tape Loop",      "Pads",        48.0f, true }, tapeLoop,      false },
     { { "Rubber Squeak",  "Drums",       76.0f, false }, rubberSqueak, true },
+    { { "Mains Hum",      "Atmospheres", 31.0f, true }, mainsHum,      false },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));
