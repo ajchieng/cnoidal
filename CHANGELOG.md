@@ -325,6 +325,17 @@ speeds up, a whoosh cut off by the Stutter, an auto-panning pad, a dark pad with
 behind it, and soft comping chords with an echo on the swung eighth. Every sound has a body layer
 under its character and stops within its category's limit; the basses keep a mono sub and no
 reverb. The sub that dips under aftertouch is an MPE sound, so the bank keeps 5 % of its sounds MPE.
+25 more factory sounds, 535 in all, in a new pack held to the solid, polished and novelty
+checks of `docs/presets-500-plan.md`. **Drone & Ornament** plays the synth roles of desi hip-hop
+and Bollywood, Arabic pop and mahraganat, rai electro, Turkish arabesk, Persian pop and
+Ethio-groove, each named for what it does: 7 leads that bend, scoop into a note, shake under
+aftertouch, pinch through a formant or wail with a fast vibrato; 4 drones that hold full and
+stop within 2.5 s of the key; 4 plucks, among them one that rings tuned resonances; 3 pads; 2
+basses; 2 pulses of one held note in 7/8 and 9/8 from S1; and a low and a high drum stroke on the
+Tom Low and Rim samples. The mod wheel lowers the quarter-tone sounds 50 cents, and six sounds
+carry a tuning, Rast on C (E and B a quarter-tone flat). A new wavetable, **Jawari Buzz**
+(113 in all), the buzz of a wide bridge: a full root under a band of upper partials that blooms
+across the table.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
