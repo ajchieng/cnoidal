@@ -699,7 +699,7 @@ ASK offers three more starting points beside the one the model picks.
 - ASK's sound search: besides your words, ASK finds factory sounds by how they sound. Every
   factory sound was heard ahead of time by LAION-CLAP (laion/clap-htsat-unfused, Apache 2.0),
   and the result, with a small adapter trained on the bank's own names, notes and tags, is built
-  in (`Assets/Assist/clap-bank.bin`, 3.6 MB). At a request, CLAP's text half runs on a second
+  in (`Assets/Assist/clap-bank.bin`, 4.0 MB). At a request, CLAP's text half runs on a second
   llama-server that START starts beside the model when `clap-htsat-unfused-text-f16.gguf` is
   there; the nearest sounds are blended with the word matches (words decide the type when the
   request names one; reciprocal rank fusion inside it), for the 30 the model chooses from and

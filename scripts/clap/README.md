@@ -5,7 +5,7 @@ ASK finds factory sounds by words and, where the sound search is installed, by h
 
 | what | where | when to rebuild |
 |---|---|---|
-| The sound map: CLAP's text head, an adapter trained on the bank's own names, notes and tags, and every factory sound as CLAP's audio half heard it | `Assets/Assist/clap-bank.bin` (3.6 MB, built into the plug-in) | whenever factory sounds or their notes change; a sound changed since is searched by words alone |
+| The sound map: CLAP's text head, an adapter trained on the bank's own names, notes and tags, and every factory sound as CLAP's audio half heard it | `Assets/Assist/clap-bank.bin` (4.0 MB, built into the plug-in) | whenever factory sounds or their notes change; a sound changed since is searched by words alone |
 | CLAP's text half as a GGUF file, run by a second llama-server | `clap-htsat-unfused-text-f16.gguf` (250 MB) beside the chat model, in `~/Library/Application Support/Cnoidal/Models/` | only for another checkpoint or llama.cpp version |
 
 The checkpoint is [laion/clap-htsat-unfused](https://huggingface.co/laion/clap-htsat-unfused)
