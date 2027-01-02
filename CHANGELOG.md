@@ -155,6 +155,20 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
+25 more factory sounds, 535 in all, held to `docs/presets-500-plan.md`'s solid, polished and
+novelty checks. **Concrete & Steel** is the hard, cold and metallic end: industrial and its
+rhythmic, hard-techno, noise, cold and dark offshoots, post-punk and minimal synth, and the rap
+that borrows from them. Four basses (a saw that rolls in sixteenths with an accent every fourth
+step, a distorted sub whose dark reverb is cut the moment the note ends, a pulse with a deep
+chorus above 200 Hz, a ring-modulated grinder), five drums with weight under the metal (an anvil
+ringing through the Resonator, a girder into a low Comb -, a kick feeding a driven reverb rumble,
+a granular pile of falling metal, a piston's hiss falling through a Notch), four beds (a noise
+wall through Rectify and Multiband, a factory of shifted metal over the mains, a cooling tower's
+beating sines, a wire's feedback squeal), four cold leads (chorused pulse, a square through
+Ladder HP24, a flanged saw, a lead shifted 13 Hz), three dark pads, three loops of metal and toms
+that play rhythm and octaves but no tune, an electrical surge and a bunker door. The Shifter and
+the Resonator appear in the bank for the first time.
+
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,
@@ -296,6 +310,10 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
   material: a held note on just under two seconds of worn tape. It wows and flutters by about
   12 cents, saturates, loses its top to the head and sits on hiss 24 dB down, and once a loop the
   splice dips the level and ticks. It loops with no seam. No sound uses it yet.
+- A new sample, **Mains Hum** (Atmospheres, on G1; 57 samples in all), made for Concrete & Steel:
+  four seconds of a transformer's hum at 49 Hz and twice it, under a rectifier's buzz whose level
+  and brightness come and go with the load. The line wanders a few cents and an arc crackles now
+  and then. It loops with no seam, and Factory Floor and Power Surge play it.
 - `material` holds every factory sample made after the plan 4 dB apart from every other sample,
   by the bands `similar` hears sounds by. The samples from before it are listed in
   `Tests/reference/pre-plan-material.txt` and only reported (test `material-apart`).

@@ -3,7 +3,8 @@
 Written 2026-12-31 for decision 5 of `docs/presets-500-plan.md`, which the owner approved. Each
 table and sample is built just before the pack that first needs it.
 
-**Built so far:** Tape Loop (2027-01-01, for pack 1). The check is `CnoidalTool material`
+**Built so far:** Tape Loop (2027-01-01, for pack 1); Mains Hum (2027-01-02, for pack 7: 192,000
+frames, 196 cycles of 49 Hz, on G1, the key nearest 50 Hz mains). The check is `CnoidalTool material`
 (test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
 keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
 frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
@@ -45,7 +46,7 @@ table (Rubber, pack 4) brings their half of the check.
 | Sample | What it is | For |
 |---|---|---|
 | Spring Tank | A spring reverb's boing and drip, from a dispersive all-pass chain struck by a click | 8 Spring Chord, Spring Crash, Spring Bass; 17 Spring Coil |
-| Mains Hum | 50 Hz hum and its harmonics with slow drift, buzz and a little crackle (loops; the key sets the base) | 20 Mains Hum; 7 |
+| Mains Hum (built) | 50 Hz hum and its harmonics with slow drift, buzz and a little crackle (loops; the key sets the base). As built: G1 (49 Hz, the key nearest 50 Hz), 4.0 s, a transformer's drone at the line and twice it, a rectifier's buzz 8 dB down whose level and brightness move with the load, the line wandering about 3 cents, six crackles a loop | 20 Mains Hum; 7 Factory Floor, Power Surge |
 | Bird Chirps | Several FM chirp calls with random contours, one-shot set, cut for grains | 20 Songbird, Dawn Chorus |
 | Frog and Insect | A croak (pulsed formant) and a stridulating click train | 20 Creatures |
 | Rubber Squeak | A squeak made by a stick-slip model (bowed friction at a slow pressure sweep) | 4; 14; 19 Latex Snap |

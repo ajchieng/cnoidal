@@ -340,7 +340,7 @@ the editor closes.
 | ROOT | The key at which the sample plays at its original pitch |
 | BLEND, WIDTH | As for wavetables, when UNISON is above 1 |
 
-There are 56 samples built in. To use your own, choose **Load sample** from the list or drop
+There are 57 samples built in. To use your own, choose **Load sample** from the list or drop
 an audio file onto the oscillator's picture. WAV, AIFF, FLAC and Ogg Vorbis files are accepted,
 and on a Mac also CAF, AAC (`.m4a`) and MP3. Only the first 90 seconds of a longer file are
 used. ROOT is set from the file's own root-note information if it has any, or from a note name
@@ -754,7 +754,7 @@ and whose tags say techno. Clicking a preset loads it at once so you can play it
 CLOSE or Esc closes the browser. The arrows on either side of the name step through all presets
 without opening the browser.
 
-**The factory sounds.** 510 sounds in 13 packs. Every sound outside Core also carries tags: its
+**The factory sounds.** 535 sounds in 14 packs. Every sound outside Core also carries tags: its
 genres, its character, how it answers your playing (velocity, mod-wheel, aftertouch, mpe) and
 the part of the engine it shows off. The search reads them, so typing "hip-hop" or "aftertouch"
 lists those sounds.
@@ -774,6 +774,7 @@ lists those sounds.
 | Hip-Hop & R&B | 43 | Pure, nearly dry pads with vinyl wear, drill and pluggnb sounds, comping chords, effects for the turns of a beat |
 | Leads & Expressive | 27 | Gliding, talking and pure leads, most played with aftertouch or MPE |
 | Drums & Lab | 16 | One drum per sound (kicks, snares, rims, toms, a hat, a clap, a snap, a cowbell) and three patterns |
+| Concrete & Steel | 25 | Industrial and cold sounds: rolling and gated basses, metal drums with weight under them, noise and machinery beds, cold leads, dark pads, metal loops, a surge and a slam |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 
