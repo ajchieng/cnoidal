@@ -303,6 +303,21 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
   one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
   `docs/design-preset-tuning.md` and `docs/design-new-material.md`.
 
+A new pack, **Gloss Pop** (25 sounds, pack 19 of the plan; 535 sounds in all): the bright, maximal
+sheen of hyperpop and bubblegum bass, glitchcore's stutters and the pitched-up voices of nightcore
+and anime pop, with weight under the shine. Every sound has a body layer under what sparkles and a
+soft top that keeps 3–8 kHz from fizzing. Five drums (Latex Snap, Bubble Pop, Tuned Clap, Metal
+Splash, Rubber Thud), five plucks, five leads (among them Glitch Lead, whose notes each draw their
+own chance of stuttering), three basses, two chords (Glossy Chords through the Multiband effect,
+Sheen Chords with the Shifter), two voices and three effects.
+
+- A new wavetable, **Gloss Saw** (Analog, 48 frames; 113 tables in all): a saw whose top is
+  softened and lifted in octave-wide bands, bright without fizz, with its root and octave whole.
+  Gloss Pop's leads and chords use it; Mirrorball will too.
+- `material` now measures tables as well: every table made after the plan keeps 4 dB from every
+  other table, heard as its frames' harmonics at C3 in the bands `similar` uses. The 112 tables
+  from before it are listed in `Tests/reference/pre-plan-material.txt`.
+
 The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
 thirteen new ones.
 

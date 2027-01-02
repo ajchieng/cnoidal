@@ -1251,6 +1251,23 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ===================== made after the 500-sound plan (docs/design-new-material.md) ==========
+    { "Gloss Saw", "Analog", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // a saw with a glossy top, bright without fizz: the top softened (a gentle slope from the
+        // 12th harmonic, opening to the 24th along the table) and lifted in alternating bands an
+        // octave wide, peaked on the root's octaves (the 4th, 8th, 16th ... harmonics) and dipped
+        // between them, the peaks moving a tenth of an octave up along the table. The root and its
+        // octave are left whole, for body.
+        const double hc = 12.0 * std::pow (2.0, t), depth = 0.8 + 0.15 * t, shift = 0.1 * t;
+        addSaw (sp, 1.0);
+        sp.shape ([hc, depth, shift] (int h)
+        {
+            const double soft = 1.0 / std::sqrt (1.0 + (h / hc) * (h / hc));
+            return h < 3 ? soft : soft * (1.0 + depth * std::cos (kTwoPi * (std::log2 ((double) h) - shift)));
+        });
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

@@ -1,6 +1,7 @@
-# The factory samples that predate docs/presets-500-plan.md, one "sample/<name>" a line. `CnoidalTool
-# material` holds every other factory sample to the plan's distinctness rule (docs/design-new-material.md):
-# it keeps 4 dB from every other sample. A sample renamed later is renamed here by hand, or the test fails.
+# The factory samples and wavetables that predate docs/presets-500-plan.md, one "sample/<name>" or
+# "table/<name>" a line. `CnoidalTool material` holds every other factory sample and table to the plan's
+# distinctness rule (docs/design-new-material.md): a sample keeps 4 dB from every other sample, a table
+# from every other table. One renamed later is renamed here by hand, or the test fails.
 sample/Analog Strings
 sample/Warm Pad
 sample/Glass Pad
@@ -56,3 +57,115 @@ sample/Tom High
 sample/Rim
 sample/Shaker
 sample/Cowbell
+table/Basic Shapes
+table/Sine
+table/Triangle
+table/Saw
+table/Square
+table/Pulse Width
+table/Saw Build
+table/Square Build
+table/Tri to Saw
+table/Sine Octaves
+table/Dual Saw
+table/Analog Saw
+table/Analog Square
+table/Resonant Saw
+table/Resonant Square
+table/Acid
+table/Band Sweep
+table/High Pass Sweep
+table/Sync Saw
+table/Sync Square
+table/Sync Sine
+table/Octave Saw
+table/Power Stack
+table/Rectifier
+table/Triangle Sync
+table/FM 1-1
+table/FM 2-1
+table/FM 3-1
+table/FM 7-1
+table/FM Octave
+table/FM Feedback
+table/Phase Distortion
+table/Wavefolder
+table/Triangle Fold
+table/Overtones
+table/Bit Crush
+table/Sample Hold
+table/Odd Even
+table/Harmonic Comb
+table/Ring Metal
+table/Fractal
+table/Impulse
+table/Gauss Pulse
+table/Digital Chaos
+table/FM 3-2
+table/FM 7-2
+table/FM Cascade
+table/Reso Window
+table/Data Steps
+table/Saw Fold
+table/Chirp
+table/Bitwise
+table/Clipped Sine
+table/Spectral Tilt
+table/Harmonic Sweep
+table/Dual Formant
+table/Comb Sweep
+table/Phaser Sweep
+table/Vocoder Bands
+table/Shimmer
+table/Noise Wave
+table/Prime Partials
+table/Fibonacci
+table/Odd Bloom
+table/Even Bloom
+table/Partial Scatter
+table/Metal Cluster
+table/Vowels
+table/Choir
+table/Talk Box
+table/Formant Sweep
+table/Glottal
+table/Vowel Shift
+table/Overtone Singer
+table/Hum to Ah
+table/Organ
+table/Electric Piano
+table/Strings
+table/Brass
+table/Flute
+table/Reed
+table/Pluck Decay
+table/Glass
+table/Bell Tones
+table/Clavinet
+table/Harpsichord
+table/Clarinet
+table/Double Reed
+table/Muted Horn
+table/Cello
+table/Mallet Decay
+table/Tine Decay
+table/Steel Pan
+table/Pipe Organ
+table/Sub Bass
+table/Hollow Saw
+table/Neuro
+table/Growl
+table/Wobble
+table/Tube Bass
+table/Donk
+table/Talking Bass
+table/Cnoidal
+table/Cnoidal Pair
+table/Cnoidal Lean
+table/Soliton Collision
+table/Soliton Train
+table/Cnoidal Fold
+table/Chip Pulse
+table/Chip Triangle
+table/Chip Saw
+table/Chip Wave
