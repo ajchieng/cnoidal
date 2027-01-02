@@ -635,9 +635,10 @@ void Engine::noteOn (int ch, int note, float velocity, bool fromArp) noexcept
 
     if (mode != VoiceMode::Poly)
     {
-        // most recent key wins
+        // most recent key wins (under MPE a key is its pitch on its channel: the same pitch held
+        // on two channels is two keys, as in Poly)
         for (int i = 0; i < monoCount; ++i)
-            if (monoStack[i].note == note)
+            if (monoStack[i].note == note && (! ctx.mpe || monoStack[i].channel == ch))
             {
                 for (int j = i; j < monoCount - 1; ++j) monoStack[j] = monoStack[j + 1];
                 --monoCount;
@@ -714,16 +715,19 @@ void Engine::noteOff (int ch, int note, bool pedalHolds) noexcept
 
     if (mode != VoiceMode::Poly)
     {
+        const bool mpe = ctx.mpe;
         for (int i = 0; i < monoCount; ++i)
-            if (monoStack[i].note == note)
+            if (monoStack[i].note == note && (! mpe || monoStack[i].channel == (ch & 15)))
             {
                 for (int j = i; j < monoCount - 1; ++j) monoStack[j] = monoStack[j + 1];
                 --monoCount;
                 break;
             }
 
+        // (under MPE, the voice is let go only by the key that is sounding it: the same pitch let
+        // go on another channel stopped the note the other hand still held)
         Voice* v = currentMonoVoice();
-        if (v == nullptr || v->note() != note || v->isReleased())
+        if (v == nullptr || v->note() != note || (mpe && (v->channel() & 15) != (ch & 15)) || v->isReleased())
             return;
 
         // Fall back to the key still held. Mono restarts the envelopes for it, as for every note it
@@ -768,13 +772,13 @@ void Engine::keyDown (int ch, int note, float velocity) noexcept
     velocity = clamp (velocity, 0.0f, 1.0f);
     keyVelocity[ch & 15][clampi (note, 0, 127)] = velocity;
     keyOrder[ch & 15][clampi (note, 0, 127)] = ++keyCounter;
-    if (arpOn) arp.keyDown (note, velocity, ch);
+    if (arpOn) arp.keyDown (note, velocity, ch, ctx.mpe);
     else       noteOn (ch, note, velocity);
 }
 
 void Engine::keyUp (int ch, int note) noexcept
 {
-    if (arpOn) arp.keyUp (note);
+    if (arpOn) arp.keyUp (note, ch, ctx.mpe);
     else       noteOff (ch, note);
 }
 
@@ -922,8 +926,8 @@ void Engine::renderVoices (int chunk, int blockPos, const Event* events, int num
     if (arpStarts)
     {
         // every key down first, then the pedal's let go: a key let go with none down would start a new phrase
-        for (int i = 0; i < numHanded; ++i) arp.keyDown (handed[i].note, handed[i].velocity, handed[i].channel);
-        for (int i = 0; i < numHanded; ++i) if (! handed[i].down) arp.keyUp (handed[i].note);
+        for (int i = 0; i < numHanded; ++i) arp.keyDown (handed[i].note, handed[i].velocity, handed[i].channel, ctx.mpe);
+        for (int i = 0; i < numHanded; ++i) if (! handed[i].down) arp.keyUp (handed[i].note, handed[i].channel, ctx.mpe);
     }
 
     int done = 0;

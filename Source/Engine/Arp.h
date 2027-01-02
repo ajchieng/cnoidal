@@ -42,13 +42,15 @@ public:
         numActive = 0;
     }
 
-    void keyDown (int note, float velocity, int channel) noexcept
+    // `byChannel` (MPE): the same pitch on two channels is two keys, each let go on its own. (One
+    // entry per pitch let go of both when either was, and the other hand's note stopped.)
+    void keyDown (int note, float velocity, int channel, bool byChannel = false) noexcept
     {
         if (set.hold && numDown() == 0)
             numKeys = 0;                                   // a new phrase replaces the latched one
 
         for (int i = 0; i < numKeys; ++i)
-            if (keys[i].note == note) { keys[i].velocity = velocity; keys[i].down = true; return; }
+            if (keys[i].note == note && (! byChannel || keys[i].channel == channel)) { keys[i].velocity = velocity; keys[i].down = true; return; }
 
         if (numKeys >= kMaxKeys)
             return;
@@ -70,10 +72,10 @@ public:
         }
     }
 
-    void keyUp (int note) noexcept
+    void keyUp (int note, int channel = 0, bool byChannel = false) noexcept
     {
         for (int i = 0; i < numKeys; ++i)
-            if (keys[i].note == note)
+            if (keys[i].note == note && (! byChannel || keys[i].channel == channel))
             {
                 if (set.hold) keys[i].down = false;
                 else removeKey (i);
