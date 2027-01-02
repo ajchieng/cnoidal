@@ -1251,6 +1251,42 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ====================== made for the 500-sound plan (docs/design-new-material.md) ======================
+    // New tables go on the end, so no table moves in the list.
+    { "Periodic Noise", "Digital", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // One cycle of seeded noise, played over and over: a buzz with the grain of noise in it, as
+        // a sound chip's short noise loop makes it. The noise is low-passed, its corner rising from
+        // the 5th harmonic to the 300th along the table, and it grows from under the root to well
+        // over it, so the frames run from a pitched buzz to a hiss. The root and its octave stay
+        // under every frame (the hiss end keeps them about 10 dB under the noise), so a sound built
+        // on any frame still has a note and a body. The noise is the same in every frame, only
+        // filtered and louder, so a sweep along the table never cancels itself.
+        static const auto noise = []
+        {
+            std::vector<double> v (2 * (size_t) (H + 1), 0.0);          // magnitudes, then phases
+            Rng rng (0x9E71C0u);
+            for (int h = 1; h <= H; ++h)
+            {
+                // a complex Gaussian's magnitude (Rayleigh): what one cycle of white noise holds
+                const double u = std::max (1.0e-9, (double) rng.uni());
+                v[(size_t) h] = std::sqrt (-2.0 * std::log (u));
+                v[(size_t) (H + 1 + h)] = rng.uni() * kTwoPi;
+            }
+            return v;
+        }();
+        const double corner = 5.0 * std::pow (60.0, t);
+        const double share = 0.4 + 2.8 * t * t;
+        const double scale = share / std::sqrt (1.2 * corner);        // the noise's power, whatever its width
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.5);
+        for (int h = 2; h <= H; ++h)
+        {
+            const double x = h / corner;
+            sp.polar (h, scale * noise[(size_t) h] / std::sqrt (1.0 + x * x * x * x), noise[(size_t) (H + 1 + h)]);
+        }
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

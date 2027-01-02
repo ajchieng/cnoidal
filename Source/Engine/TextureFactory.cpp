@@ -1339,6 +1339,125 @@ Stereo tapeLoop()
     return s;
 }
 
+// A telephone line's worth of machine talk, one event after another, four and a half seconds in
+// all: a dial tone, a run of key tones, the answer tone with its phase flipped halfway, a modem's
+// handshake (a fast two-tone warble, a low bong, the line probe's buzz of tones 150 Hz apart, four
+// rising chirps) and then the hiss of data. Everything passes through the line's band (300 Hz to
+// 3.4 kHz), each tone drifts a few cents, and a faint hiss sits on the line throughout, so no event
+// is a bare, frozen wave. Mono, as a line is. Played by position, each event is a one-shot of its
+// own: made for the Microsound pack's data sounds (docs/design-new-material.md).
+Stereo modem()
+{
+    const int n = (int) (kRate * 4.6);
+    std::vector<double> line ((size_t) n, 0.0);
+    Rng rng (0x40DE3u);
+    const auto at = [] (double seconds) { return (int) (seconds * kRate); };
+
+    // a sine from `start` for `length` seconds with 4 ms edges, drifting `driftCents` at 0.7 Hz
+    const auto tone = [&] (double start, double length, double hz, double amp, double driftCents = 3.0, double flipAt = -1.0)
+    {
+        double ph = (double) rng.uni() * kTwoPi;
+        const double driftPhase = (double) rng.uni() * kTwoPi;
+        const int a = at (start), m = at (length), edge = at (0.004);
+        for (int i = 0; i < m && a + i < n; ++i)
+        {
+            const double t = i / kRate;
+            const double g = std::min ({ 1.0, (double) i / edge, (double) (m - i) / edge });
+            const double flip = (flipAt >= 0.0 && t >= flipAt) ? -1.0 : 1.0;
+            line[(size_t) (a + i)] += amp * g * flip * std::sin (ph);
+            ph += kTwoPi * hz * std::exp2 (driftCents / 1200.0 * std::sin (kTwoPi * 0.7 * t + driftPhase)) / kRate;
+        }
+    };
+
+    // the dial tone, then seven key tones (a low and a high tone of the keypad's grid together)
+    tone (0.0, 0.45, 350.0, 0.5);
+    tone (0.0, 0.45, 440.0, 0.5);
+    static const double low[4] = { 697.0, 770.0, 852.0, 941.0 }, high[3] = { 1209.0, 1336.0, 1477.0 };
+    for (int k = 0; k < 7; ++k)
+    {
+        const double start = 0.52 + k * 0.085;
+        tone (start, 0.06, low[rng.nextU32() % 4], 0.45, 1.5);
+        tone (start, 0.06, high[rng.nextU32() % 3], 0.4, 1.5);
+    }
+
+    // the answer tone, its phase turned over halfway
+    tone (1.16, 0.6, 2100.0, 0.35, 2.0, 0.3);
+
+    // the handshake: a two-tone warble switching at 300 baud, phase unbroken
+    {
+        double ph = 0.0;
+        const int a = at (1.82), m = at (0.3), baud = at (1.0 / 300.0), edge = at (0.004);
+        double hz = 1180.0;
+        for (int i = 0; i < m; ++i)
+        {
+            if (i % baud == 0) hz = (rng.uni() < 0.5f) ? 980.0 : 1180.0;
+            const double g = std::min ({ 1.0, (double) i / edge, (double) (m - i) / edge });
+            line[(size_t) (a + i)] += 0.45 * g * std::sin (ph);
+            ph += kTwoPi * hz / kRate;
+        }
+    }
+    // a low bong that falls a little as it dies
+    {
+        double p1 = 0.0, p2 = 0.0;
+        const int a = at (2.14), m = at (0.24);
+        for (int i = 0; i < m; ++i)
+        {
+            const double t = i / kRate, e = std::exp (-t / 0.07) * std::min (1.0, i / (0.002 * kRate));
+            line[(size_t) (a + i)] += 0.6 * e * (std::sin (p1) + 0.6 * std::sin (p2));
+            p1 += kTwoPi * 440.0 * (1.0 - 0.03 * t / 0.24) / kRate;
+            p2 += kTwoPi * 660.0 * (1.0 - 0.03 * t / 0.24) / kRate;
+        }
+    }
+    // the line probe: every multiple of 150 Hz from 300 Hz to 3.75 kHz at once, a buzz on 150 Hz
+    for (int k = 2; k <= 25; ++k)
+        tone (2.42, 0.36, 150.0 * k, 0.11, 1.0);
+    // four chirps rising from 400 Hz to 2.8 kHz, a tenth of a second each
+    for (int c = 0; c < 4; ++c)
+    {
+        double ph = 0.0;
+        const int a = at (2.84 + c * 0.11), m = at (0.095), edge = at (0.003);
+        for (int i = 0; i < m; ++i)
+        {
+            const double x = (double) i / m;
+            const double g = std::min ({ 1.0, (double) i / edge, (double) (m - i) / edge });
+            line[(size_t) (a + i)] += 0.45 * g * std::sin (ph);
+            ph += kTwoPi * 400.0 * std::pow (7.0, x) / kRate;
+        }
+    }
+    // then data: noise scrambled into the band, its level fluttering on every symbol (2400 a second)
+    // and its colour slowly moving from dark to bright and back
+    {
+        const int a = at (3.34), m = n - a;
+        Svf bandLow, bandHigh;
+        double level = 1.0;
+        const int symbol = at (1.0 / 2400.0);
+        for (int i = 0; i < m; ++i)
+        {
+            const double t = i / kRate;
+            if (i % symbol == 0) level = 0.75 + 0.5 * rng.uni();
+            bandLow.set (900.0 + 700.0 * std::sin (kPi * t / 1.26), 0.7);
+            bandHigh.set (2600.0, 0.6);
+            const double x = rng.bi();
+            const double v = 0.8 * bandLow.bp (x) + 0.5 * bandHigh.bp (x);
+            const double g = std::min ({ 1.0, t / 0.01, (m - i) / (0.3 * kRate) });
+            line[(size_t) (a + i)] += 0.9 * level * g * v;
+        }
+    }
+
+    // the line: a faint hiss throughout, then its band, 300 Hz to 3.4 kHz, two poles each side
+    Svf hp1, hp2, lp1, lp2;
+    hp1.set (300.0, kButterworth); hp2.set (300.0, kButterworth);
+    lp1.set (3400.0, kButterworth); lp2.set (3400.0, kButterworth);
+    Stereo s (n);
+    for (int i = 0; i < n; ++i)
+    {
+        const double v = lp2.lp (lp1.lp (hp2.hp (hp1.hp (line[(size_t) i] + 0.006 * rng.bi()))));
+        s.l[(size_t) i] = s.r[(size_t) i] = (float) v;
+    }
+    fadeOut (s, at (0.05));
+    return s;
+}
+
 struct Def
 {
     FactorySampleInfo info;
@@ -1404,6 +1523,7 @@ const Def kDefs[] = {
     { { "Cowbell",        "Drums",       60.0f, false }, cowbell,      true },
     // made for the 500-sound plan; new ones go on the end, so no sample moves in the list
     { { "Tape Loop",      "Pads",        48.0f, true }, tapeLoop,      false },
+    { { "Modem",          "Machines",    60.0f, false }, modem,        true },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));
