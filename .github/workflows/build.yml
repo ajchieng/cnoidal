@@ -117,6 +117,15 @@ jobs:
         # A tar file keeps the executable bits that the artifact's zip would lose.
         run: tar -C build/Cnoidal_artefacts/Release --exclude '*.a' -czf Cnoidal-macOS.tar.gz AU VST3 CLAP Standalone
 
+      - name: Check the packed bundles' signatures
+        # What is uploaded, unpacked again: every bundle passes codesign --verify --strict, both
+        # architectures (only the VST3 did before the audit of 2 January 2027)
+        run: |
+          . build/cnoidal-identity.sh
+          mkdir unpacked && tar -C unpacked -xzf Cnoidal-macOS.tar.gz
+          bash Tests/signature-test.sh "$RUNNER_TEMP/signatures" "unpacked/AU/$CNOIDAL_PRODUCT_NAME.component" \
+            "unpacked/VST3/$CNOIDAL_PRODUCT_NAME.vst3" "unpacked/CLAP/$CNOIDAL_PRODUCT_NAME.clap" "unpacked/Standalone/$CNOIDAL_PRODUCT_NAME.app"
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Cnoidal-macOS

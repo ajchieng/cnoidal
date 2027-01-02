@@ -236,6 +236,19 @@ else()
     set_tests_properties(manual-page PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP")
 endif()
 
+# macOS: every bundle the build made passes `codesign --verify --strict`, as built and as a copy out
+# of a tar file (Tests/signature-test.sh). Only the VST3 used to (audit of 2 January 2027, 13).
+if(APPLE)
+    set(CNOIDAL_SIGNED_BUNDLES "")
+    foreach(format_target Cnoidal_AU Cnoidal_VST3 Cnoidal_CLAP Cnoidal_Standalone)
+        if(TARGET ${format_target})
+            list(APPEND CNOIDAL_SIGNED_BUNDLES "$<TARGET_BUNDLE_DIR:${format_target}>")
+        endif()
+    endforeach()
+    add_test(NAME bundle-signatures COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/signature-test.sh" "${CMAKE_BINARY_DIR}/test-signatures"
+                                            ${CNOIDAL_SIGNED_BUNDLES})
+endif()
+
 # The uninstaller, on a folder that stands in for / (nothing real is touched).
 if(APPLE)
     add_test(NAME uninstaller COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/uninstall-test.sh" "${CMAKE_SOURCE_DIR}/scripts/uninstall-macos.sh"
