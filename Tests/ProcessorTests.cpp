@@ -1632,6 +1632,71 @@ void controllerHoldLetsGo()
     ControllerMap::shared().forget (id);
 }
 
+// A learned controller's value waits for the message thread to pass it on. Automation that comes
+// meanwhile is newer: the engine played it, but the value waiting was still taken as the sound's,
+// saved with the project and then passed on at the next tick, over the automation (and so heard
+// again in the next block). A move of the controller after the automation is newer still, and wins.
+void controllerOvertakenByAutomation()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 22;
+    const auto& info = cno::paramInfo (id);
+    const juce::String key (info.id);
+    juce::MidiBuffer midi;
+    rig.proc.learnController (id);
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 64), 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();                                    // (its gesture comes to rest)
+
+    const float heard = info.toValue (20.0f / 127.0f), automated = rig.proc.param (id).convertFrom0to1 (0.8f);
+    const auto engine = [&] { return rig.proc.engine().params().v[id]; };
+    const auto saved = [&] { return (float) (double) rig.proc.stateToVar (true)["params"].getProperty (juce::Identifier (key), 0.0); };
+    const auto near = [] (float a, float b) { return std::abs (a - b) <= std::max (1.0f, std::abs (b) * 1.0e-3f); };
+
+    for (const bool blockBetween : { true, false })
+    {
+        const juce::String when = blockBetween ? " (a block played between)" : " (no block between: a host saving at once)";
+        rig.proc.param (id).setValueNotifyingHost (0.1f);             // (somewhere else first)
+        rig.block (midi);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 20), 0);
+        rig.block (midi);                                             // the controller: heard, not passed on yet
+        expect (near (engine(), heard), "(the controller is heard at once: " + juce::String (engine()) + " Hz)");
+
+        rig.proc.param (id).setValueNotifyingHost (0.8f);             // automation, newer
+        if (blockBetween)
+        {
+            rig.block (midi);
+            expect (near (engine(), automated), "the engine plays the automation that came after the controller" + when);
+        }
+        expect (near (saved(), automated), "a state saved now holds the automation, not the older controller value" + when
+                                               + " (" + juce::String (saved()) + " Hz)");
+        rig.proc.serviceControllers();
+        rig.block (midi);
+        expect (near (rig.proc.value (id), automated) && near (engine(), automated),
+                "the next tick does not put the older controller value over the automation, and the next block plays the automation" + when
+                    + " (parameter " + juce::String (rig.proc.value (id)) + " Hz, engine " + juce::String (engine()) + " Hz)");
+
+        // a later move of the controller is newer than the automation: it wins everywhere
+        const float later = info.toValue (100.0f / 127.0f);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 100), 0);
+        rig.block (midi);
+        const float savedLater = saved();
+        rig.proc.serviceControllers();
+        rig.block (midi);
+        expect (near (savedLater, later) && near (rig.proc.value (id), later) && near (engine(), later),
+                "a controller moved after the automation wins, in a saved state, at the tick and in the engine" + when
+                    + " (saved " + juce::String (savedLater) + ", parameter " + juce::String (rig.proc.value (id)) + ", engine " + juce::String (engine()) + ")");
+        juce::Thread::sleep (450);
+        rig.proc.serviceControllers();
+    }
+    ControllerMap::shared().forget (id);
+}
+
 // A block of no samples (a host's flush) that carries a note-off: the note stops.
 void emptyBlockMidi()
 {
@@ -4726,6 +4791,7 @@ const Case cases[] = {
     { "controllers-and-automation", controllersAndAutomation, nullptr },
     { "copy-to-other-side-told", copyToOtherSideTellsHost, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
+    { "controller-overtaken",  controllerOvertakenByAutomation, nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },

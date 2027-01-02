@@ -465,7 +465,17 @@ private:
         std::atomic<bool> writing { false };
         std::atomic<juce::uint32> writes { 0 };
         std::atomic<float> wrote { 0.0f };
+        // The parameter's own value when the controller last moved, and `writes` then (set by the
+        // audio thread before `posted` goes up); and the `posted` that a newer write of the
+        // parameter overtook (automation, a restored value, the panel), once the audio thread saw
+        // it. See overtaken.
+        std::atomic<float> found { 0.0f };
+        std::atomic<juce::uint32> foundWrites { 0 }, superseded { 0 };
     };
+    // A controller value not passed on yet (`posted` is `seq`), overtaken by a newer write of the
+    // parameter itself: the parameter's own value then stands in the engine, in a saved state and
+    // at the next tick. A later move of the controller is newer again, and wins. Any thread.
+    bool overtaken (int id, juce::uint32 seq) const noexcept;
     std::unique_ptr<ControllerValue[]> controllerValues;       // one per parameter
     std::atomic<bool> controllersDirty { false };
     std::atomic<int> learnTarget { -1 }, heardController { -1 };

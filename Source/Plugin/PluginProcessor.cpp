@@ -479,7 +479,7 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     {
         const int id = heldIds[k];
         const auto at = (size_t) id;
-        const auto& c = controllerValues[at];
+        auto& c = controllerValues[at];
         bool moved = false;
         if (const float now = raw[at]->load (std::memory_order_acquire); ! juce::exactlyEqual (now, heldRaw[at]))
         {
@@ -497,6 +497,9 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             {
                 moved = true;                               // automation, a restored state, the panel
                 target.v[id] = now;
+                // ... and newer than the controller's value waiting to be passed on, which the
+                // message thread and a saved state then leave out (they used to put it back)
+                c.superseded.store (c.posted.load (std::memory_order_acquire), std::memory_order_release);
             }
         }
         if (moved || c.taken.load (std::memory_order_acquire) == c.posted.load (std::memory_order_relaxed))
@@ -2066,6 +2069,8 @@ bool CnoidalProcessor::controllerMoved (int controller, float value01, cno::Para
     auto& c = controllerValues[at];
     heldWrites[at] = c.writes.load (std::memory_order_acquire);  // (counted before the parameter is read: see processBlock)
     heldRaw[at] = raw[at]->load (std::memory_order_acquire);     // the parameter as the controller found it
+    c.foundWrites.store (heldWrites[at], std::memory_order_relaxed);     // (for the other threads: see overtaken)
+    c.found.store (heldRaw[at], std::memory_order_relaxed);
     target.v[id] = real;                                 // heard at once ...
     heldValue[at] = real;
     if (! isHeld[at])
@@ -2119,6 +2124,11 @@ void CnoidalProcessor::serviceControllers()
             const juce::uint32 seq = c.posted.load (std::memory_order_acquire);
             if (seq == c.taken.load (std::memory_order_relaxed))
                 continue;
+            if (overtaken (id, seq))
+            {
+                c.taken.store (seq, std::memory_order_release);      // newer than it is there already: left as it is
+                continue;
+            }
 
             auto& prm = param (id);
             const float norm = prm.convertTo0to1 (cno::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed)));
@@ -2203,9 +2213,26 @@ void CnoidalProcessor::closeControllerGestures (bool all)
 float CnoidalProcessor::valueForState (int id) const noexcept
 {
     const auto& c = controllerValues[(size_t) id];
-    if (c.posted.load (std::memory_order_acquire) != c.taken.load (std::memory_order_relaxed))
+    if (const juce::uint32 seq = c.posted.load (std::memory_order_acquire); seq != c.taken.load (std::memory_order_relaxed) && ! overtaken (id, seq))
         return cno::paramInfo (id).toValue (c.norm.load (std::memory_order_relaxed));
     return value (id);
+}
+
+bool CnoidalProcessor::overtaken (int id, juce::uint32 seq) const noexcept
+{
+    const auto& c = controllerValues[(size_t) id];
+    if (c.superseded.load (std::memory_order_acquire) == seq)
+        return true;                                        // the audio thread saw the newer write
+    // Not seen there yet (no block has run since: a save, or the tick, straight after automation).
+    // The parameter moved from where the controller found it, and not by the message thread's own
+    // passing on of an earlier value (the same test as processBlock's).
+    if (c.writing.load (std::memory_order_acquire))
+        return false;
+    const juce::uint32 writes = c.writes.load (std::memory_order_acquire);
+    const float now = raw[(size_t) id]->load (std::memory_order_acquire);
+    if (juce::exactlyEqual (now, c.found.load (std::memory_order_relaxed)))
+        return false;
+    return ! (writes != c.foundWrites.load (std::memory_order_relaxed) && juce::exactlyEqual (now, c.wrote.load (std::memory_order_relaxed)));
 }
 
 juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author,
