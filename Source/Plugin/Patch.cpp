@@ -277,6 +277,12 @@ SoundTuning SoundTuning::fromVar (const juce::var& t)
 
 juce::String SoundTuning::problem() const
 {
+    cno::Tuning made;
+    return toEngine (made);
+}
+
+juce::String SoundTuning::toEngine (cno::Tuning& out) const
+{
     cno::Scale scale;
     cno::KeyMap map = cno::KeyMap::standard();
     std::string error;
@@ -289,6 +295,7 @@ juce::String SoundTuning::problem() const
     cno::Tuning made;
     if (! cno::makeTuning (scale, map, made, error))
         return juce::String::fromUTF8 (error.c_str());
+    out = made;
     return {};
 }
 

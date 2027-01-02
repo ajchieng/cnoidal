@@ -38,6 +38,10 @@ struct SoundTuning
     // scale cannot serve), or empty.
     juce::String problem() const;
 
+    // The tuning as the engine plays it, in `out`; why it could not be made (as problem() says),
+    // or empty. `out` is left as it was when it could not.
+    juce::String toEngine (cno::Tuning& out) const;
+
     // As a file holds it ({ "scale", "scaleName", "map", "mapName" }): texts over kMaxTextBytes are
     // left out, and a name is at most kMaxNameLength letters. Anything else reads as the usual tuning.
     static SoundTuning fromVar (const juce::var& data);

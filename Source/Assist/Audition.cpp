@@ -47,6 +47,13 @@ bool EnginePlayer::load (const Sound& sound)
     engine->setFxRack (patch.fxRack);
     engine->setResources (std::move (resources));
     engine->collectGarbage();
+
+    // A sound's own tuning, as the plug-in puts a preset's in place; one that cannot be made plays
+    // as usual, as there
+    cno::Tuning tuning;
+    patch.tuning.toEngine (tuning);
+    engine->setTuning (tuning);
+
     values = sound.values;
     return true;
 }
