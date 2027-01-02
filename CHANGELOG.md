@@ -787,8 +787,8 @@ first run was listened to).
 ASK finds a starting sound from the words a musician uses, not only the bank's own words
 (`docs/ask-plan.md`, "Search: synonyms and embeddings", Part 1).
 
-- A table of synonyms (`Assets/Assist/synonyms.txt`, 229 lines) maps what people type to the
-  words the factory sounds are described and tagged with: "rage" to trap and supersaw, "uk drill"
+- A table of synonyms (`Assets/Assist/synonyms.txt`, 230 lines) maps what people type to the
+  words the factory sounds are described and tagged with: "rage" to trap and detuned, "uk drill"
   to drill, slide and glide, "2am" to night, "talkbox" to voice and formant, "sub" and "808" to
   the Bass category. When ASK lists the 30 sounds the model may start from, a word reached
   through the table counts half as much as the word typed, once for each word or phrase asked,

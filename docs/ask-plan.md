@@ -598,8 +598,26 @@ was tuned on it.
 On 2 January 2027 the repaired first sentences dropped 49 of the words on its right side from
 the bank's vocabulary: mood and genre words such as dusty, retro, soul and moody. 18 of them were
 then in no sound at all. They came out of the table, and three lines were left with nothing and
-went too ("bounce", "festival, big room", "dustier"). The table now has 226 lines covering 518
-things people type. The figures below were measured before that.
+went too ("bounce", "festival, big room", "dustier").
+
+Later that day the repair met the 20 new packs, whose sentences were written before it, and the
+lines that had lost a word were pointed at what the bank now says for the same thing. 54 of the
+77 changed; the three lines came back. Each was given one of these, and a word only when it
+still means what its line means:
+- a dropped word that is back in the bank: bed, bouncy, breathy, chop, cold, crisp, heavy, hook,
+  huge, intro, night, sparkle, transition, uk and water in at least 3 sounds' first sentences,
+  and disco and garage as tags too. Dusty, laser, distant and rave are back in only 3 each, so
+  each line that has them also has a word with more uses.
+- the word the repaired sentences use for the sounds the old word reached: worn for dusty,
+  breath for breathy, detuned and wide for supersaw, tremolo and chorused for the neo-soul
+  sounds, riser for build, eerie for thriller and tension.
+- a tag no line used: afro for Afrobeats; latin, which the packs added, for dancehall and
+  reggaeton, now a line of their own; disco for the 70s.
+
+The other 23 lines already had words that carry their meaning, such as synthwave for retro
+and dark for moody, and were left as they are. Space was not put back: the rest of most notes
+names M4 space, so it would reach several hundred sounds. The table now has 230 lines covering
+523 things people type. The figures below were measured before all of this.
 
 **The code:**
 - `Source/Assist/Synonyms.*` reads the table and finds what a request reaches through it.
