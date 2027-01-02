@@ -512,7 +512,8 @@ private:
     bool echoingKeys = false;                       // (message thread) the display is being told; not a note to play
     void showPlayedKeys();                          // message thread: notes the host played, onto the keyboard
 
-    static constexpr int kMaxEvents = 4096;
+    static constexpr int kMaxEvents = 4096;                 // the list's length: a full one is played and started again (processBlock)
+    static constexpr int kMaxOptionalEvents = kMaxEvents - 512;     // events that stop no note, in one block: a flood past this is cut off
     std::vector<cno::Event> events;
     std::vector<float> scratch;
     int scratchSize = 0;

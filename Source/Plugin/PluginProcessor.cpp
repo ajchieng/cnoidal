@@ -520,15 +520,101 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
     const bool mpe = target.v[cno::pid::MpeOn] > 0.5f;
 
+    // ---- transport ----
+    cno::Transport transport;
+    if (auto* head = getPlayHead())
+    {
+        if (const auto position = head->getPosition())
+        {
+            // (a host has been known to hand over numbers that are not numbers; they are not used)
+            if (const auto bpm = position->getBpm(); bpm.hasValue() && std::isfinite (*bpm) && *bpm > 1.0)
+            {
+                lastBpm = *bpm;
+                hostTempoSeen = true;
+            }
+            if (const auto ppq = position->getPpqPosition(); ppq.hasValue() && std::isfinite (*ppq))
+            {
+                transport.ppq = *ppq;
+                transport.playing = position->getIsPlaying();
+            }
+        }
+    }
+    // A host that has given a tempo keeps its last one; with none (the standalone app) the
+    // tempo is the one set in the window.
+    transport.bpm = hostTempoSeen ? lastBpm : (double) ownTempo.load (std::memory_order_relaxed);
+    transportRunning.store (transport.playing, std::memory_order_relaxed);
+
+    // ---- audio ----
+    // Stereo renders straight into the host's buffer. Mono (or no output at all) renders into
+    // our own buffers a piece at a time and is folded down. Rendered up to a sample at a time, as
+    // the events allow (see push): `pos` is how far it has got, `ev` the first event not played.
+    const bool direct = numChannels >= 2;
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
+    int pos = 0, ev = 0, numEvents = 0;
+
+    const auto renderTo = [&] (int end)
+    {
+        while (pos < end)
+        {
+            const int len = direct ? end - pos : juce::jmin (end - pos, scratchSize);
+            if (len <= 0)
+                break;                                            // not prepared
+
+            int evEnd = ev;
+            while (evEnd < numEvents && events[(size_t) evEnd].offset < pos + len)
+                events[(size_t) evEnd++].offset -= pos;
+
+            float* l = direct ? buffer.getWritePointer (0) + pos : scratch.data();
+            float* r = direct ? buffer.getWritePointer (1) + pos : scratch.data() + scratchSize;
+            synth->process (l, r, len, events.data() + ev, evEnd - ev, transport);
+
+            if (! direct && numChannels == 1)
+            {
+                float* out = buffer.getWritePointer (0) + pos;
+                for (int i = 0; i < len; ++i) out[i] = 0.5f * (l[i] + r[i]);
+            }
+
+            if (transport.playing)
+                transport.ppq += (double) len * transport.bpm / (60.0 * sr);
+            pos += len;
+            ev = evEnd;
+        }
+    };
+    // What is left of the list (events at the place rendered to, or all of them in a block of no
+    // samples), played in a block of no samples, and the list empty again.
+    const auto playRest = [&]
+    {
+        if (ev < numEvents)
+        {
+            for (int i = ev; i < numEvents; ++i)
+                events[(size_t) i].offset = 0;
+            synth->process (scratch.data(), scratch.data() + scratchSize, 0, events.data() + ev, numEvents - ev, transport);
+        }
+        numEvents = ev = 0;
+    };
+
     // ---- MIDI ----
-    int numEvents = 0;
+    // The list holds kMaxEvents. When it is full, the sound is played up to where the next event
+    // falls, with what the list holds, and the list starts again: no event that stops a note is
+    // lost however many come in one block. (They were dropped past 4096: a note-off after 4096
+    // others in one block never came, and its note played on for good.) A flood of anything else
+    // (controller data, notes) is cut off at kMaxOptionalEvents a block, as before, so that the
+    // work a block takes stays within bounds. No allocation, lock or wait: the list is the one
+    // made with the processor.
+    int optional = 0;
     auto push = [&] (int offset, cno::Event::Type type, int channel, int number, float v, bool essential)
     {
-        // when a flood of controller data fills the list, there is still room to stop notes
-        if (numEvents >= (essential ? kMaxEvents : kMaxEvents - 512))
+        if (! essential && optional >= kMaxOptionalEvents)
             return;
+        const int at = juce::jlimit (pos, juce::jmax (pos, n - 1), offset);     // (in order, and never before what has been played)
+        if (numEvents >= kMaxEvents)
+        {
+            renderTo (at);
+            playRest();
+        }
+        optional += essential ? 0 : 1;
         auto& e = events[(size_t) numEvents++];
-        e.offset = juce::jlimit (0, juce::jmax (0, n - 1), offset);
+        e.offset = at;
         e.type = type;
         e.channel = (uint8_t) juce::jlimit (0, 15, channel);
         e.number = (uint8_t) juce::jlimit (0, 127, number);
@@ -590,65 +676,9 @@ void CnoidalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
     midi.clear();
 
-    // ---- transport ----
-    cno::Transport transport;
-    if (auto* head = getPlayHead())
-    {
-        if (const auto position = head->getPosition())
-        {
-            // (a host has been known to hand over numbers that are not numbers; they are not used)
-            if (const auto bpm = position->getBpm(); bpm.hasValue() && std::isfinite (*bpm) && *bpm > 1.0)
-            {
-                lastBpm = *bpm;
-                hostTempoSeen = true;
-            }
-            if (const auto ppq = position->getPpqPosition(); ppq.hasValue() && std::isfinite (*ppq))
-            {
-                transport.ppq = *ppq;
-                transport.playing = position->getIsPlaying();
-            }
-        }
-    }
-    // A host that has given a tempo keeps its last one; with none (the standalone app) the
-    // tempo is the one set in the window.
-    transport.bpm = hostTempoSeen ? lastBpm : (double) ownTempo.load (std::memory_order_relaxed);
-    transportRunning.store (transport.playing, std::memory_order_relaxed);
-
-    // ---- audio ----
-    // Stereo renders straight into the host's buffer. Mono (or no output at all) renders into
-    // our own buffers a piece at a time and is folded down.
-    const bool direct = numChannels >= 2;
-    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
-    int pos = 0, ev = 0;
-
-    while (pos < n)
-    {
-        const int len = direct ? n - pos : juce::jmin (n - pos, scratchSize);
-        if (len <= 0)
-            break;                                                // not prepared
-
-        int evEnd = ev;
-        while (evEnd < numEvents && events[(size_t) evEnd].offset < pos + len)
-            events[(size_t) evEnd++].offset -= pos;
-
-        float* l = direct ? buffer.getWritePointer (0) + pos : scratch.data();
-        float* r = direct ? buffer.getWritePointer (1) + pos : scratch.data() + scratchSize;
-        synth->process (l, r, len, events.data() + ev, evEnd - ev, transport);
-
-        if (! direct && numChannels == 1)
-        {
-            float* out = buffer.getWritePointer (0) + pos;
-            for (int i = 0; i < len; ++i) out[i] = 0.5f * (l[i] + r[i]);
-        }
-
-        if (transport.playing)
-            transport.ppq += (double) len * transport.bpm / (60.0 * sr);
-        pos += len;
-        ev = evEnd;
-    }
-
-    if (n == 0 && numEvents > 0)                                  // a block of no samples can still carry a note-off
-        synth->process (scratch.data(), scratch.data() + scratchSize, 0, events.data(), numEvents, transport);
+    // ---- the rest of the block ----
+    renderTo (n);
+    playRest();                                                   // (a block of no samples can still carry a note-off)
 
     if (pos < n)
         buffer.clear (pos, n - pos);
@@ -673,10 +703,17 @@ void CnoidalProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, j
     // not moved), so what they do while it is bypassed is passed on to it, and nothing else: a
     // pedal let go here would sustain every note after the bypass, and a bend let go bend them.
     int numEvents = 0;
+    cno::Transport still;
+    still.bpm = hostTempoSeen ? lastBpm : (double) ownTempo.load (std::memory_order_relaxed);
     for (const auto meta : midi)
     {
-        if (meta.numBytes > 3 || numEvents >= kMaxEvents)
+        if (meta.numBytes > 3)
             continue;
+        if (numEvents >= kMaxEvents)                             // (full: what it holds goes now, so that a pedal let go is never lost)
+        {
+            synth->process (scratch.data(), scratch.data() + scratchSize, 0, events.data(), numEvents, still);
+            numEvents = 0;
+        }
         const auto msg = meta.getMessage();
         const bool wheel = msg.isController() && msg.getControllerNumber() == 1 && ControllerMap::shared().paramFor (1) < 0;   // (not one learned for a parameter)
         // ("reset all controllers", 121, puts those three back to rest: the other way a pedal is let go)
@@ -705,11 +742,7 @@ void CnoidalProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, j
     // before it either (the engine does not run in between, so its echoes would wait there).
     synth->requestReset();
     if (numEvents > 0)
-    {
-        cno::Transport still;
-        still.bpm = hostTempoSeen ? lastBpm : (double) ownTempo.load (std::memory_order_relaxed);
         synth->process (scratch.data(), scratch.data() + scratchSize, 0, events.data(), numEvents, still);
-    }
     cpuLoad.store (0.0f, std::memory_order_relaxed);
 }
 

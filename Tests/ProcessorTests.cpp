@@ -1926,6 +1926,119 @@ void emptyBlockMidi()
     expect (playing > 1.0e-3f && after < 1.0e-4f, "a note-off in a block of no samples stops the note (level " + juce::String (after) + " two seconds later)");
 }
 
+// More events in one block than the processor's list holds (4096). It kept 512 places for events
+// that stop notes and then dropped everything: a note-off after 4096 others never came, and its
+// note played on for good. A full list is now played up to where the next event falls and started
+// again, so nothing that stops a note is lost: a note-off, the pedal let go, All Notes Off, an
+// on-screen key let go, in a block of samples or of none. What else floods in is still cut off at
+// a limit, and a note played after the flood still plays.
+void eventFlood()
+{
+    const auto stopped = [] (Rig& rig)
+    {
+        rig.run (400);                                                  // four seconds and more: any release has ended
+        return rig.proc.engine().display().activeVoices.load() == 0 && rig.run (2) < 1.0e-4f;
+    };
+    for (const int count : { 4095, 4096, 10000 })
+    {
+        const juce::String before = juce::String (count) + " note-offs for another key ";
+        const auto flood = [count] (juce::MidiBuffer& midi, int at)
+        {
+            for (int j = 0; j < count; ++j)
+                midi.addEvent (juce::MidiMessage::noteOff (1, 61), at);
+        };
+
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            rig.block (midi);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 1);
+            rig.block (midi);
+            expect (stopped (rig), before + "and then the note's own: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+            rig.block (midi);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 1);
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 2);
+            rig.block (midi);
+            expect (stopped (rig), before + "and the note's own with the pedal down, then the pedal let go: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            rig.block (midi);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::allNotesOff (1), 3);
+            rig.block (midi);
+            expect (stopped (rig), before + "and then All Notes Off: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            rig.block (midi);
+            juce::AudioBuffer<float> nothing (2, 0);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+            rig.proc.processBlock (nothing, midi);
+            midi.clear();
+            expect (stopped (rig), before + "and the note's own, in a block of no samples: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            rig.proc.keyboardState.noteOn (CnoidalProcessor::kClickChannel, 60, 0.9f);
+            rig.block (midi);
+            rig.proc.keyboardState.noteOff (CnoidalProcessor::kClickChannel, 60, 0.0f);
+            flood (midi, 0);
+            rig.block (midi);
+            expect (stopped (rig), before + "from the host, with a key of the on-screen keyboard let go: its note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.9f), 5);
+            const float peak = juce::jmax (rig.block (midi), rig.run (4));
+            expect (peak > 1.0e-3f, before + "and then a note: the note plays (level " + juce::String (peak) + ")");
+        }
+    }
+
+    // bypassed: the pedal let go after a flood of bends still reaches the engine, so the notes
+    // after the bypass are not held by a pedal nobody is pressing
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+        rig.block (midi);
+        for (int j = 0; j < 5000; ++j)
+            midi.addEvent (juce::MidiMessage::pitchWheel (1, 8192), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 1);
+        rig.proc.processBlockBypassed (rig.buffer, midi);
+        midi.clear();
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+        rig.block (midi);
+        midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        rig.block (midi);
+        expect (stopped (rig), "bypassed, the pedal let go after 5000 bends is heard: a note after the bypass stops when its key is let go");
+    }
+}
+
 // The on-screen keyboard: its notes are played, the host's notes are shown on it and not played a
 // second time, and the audio thread never waits for it.
 void onScreenKeyboard()
@@ -5005,6 +5118,7 @@ const Case cases[] = {
     { "ask-waits-for-held-control", askWaitsForHeldControl, nullptr },
     { "ask-cancel-before-start", askCancelBeforeStart, nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
+    { "event-flood",           eventFlood,             nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
     { "destroyed-during-long-call", destroyedDuringLongCall, nullptr },
