@@ -36,6 +36,7 @@
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
  #include <fcntl.h>
  #include <signal.h>
+ #include <sys/file.h>
  #include <sys/resource.h>
  #include <spawn.h>
  #include <sys/stat.h>
@@ -3465,6 +3466,66 @@ void settingsFromTwoPrograms()
     map.forget (theirs);
 }
 
+// A setting is written only holding the lock beside the settings file. A lock that could not be
+// opened, or that another program held past the wait, was written through anyway (over that
+// program's change), and the wait for it had no end. Now: not written, within a bounded time, and
+// the other settings in the file stay as they were.
+void settingsLockHonoured()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    const juce::File f = settings::file();
+    const juce::File lockFile = f.getSiblingFile ("Settings.lock");
+    const juce::String before = f.existsAsFile() ? f.loadFileAsString() : juce::String();
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText ("{\"author\": \"Before\", \"nightChart\": true, \"windowScale\": 1.3}");
+    const auto authorOnDisk = [&f] { return juce::JSON::parse (f.loadFileAsString())["author"].toString(); };
+    const auto othersKept = [&f] { const auto v = juce::JSON::parse (f.loadFileAsString()); return (bool) v["nightChart"] && std::abs ((double) v["windowScale"] - 1.3) < 1.0e-9; };
+    const auto holdLock = [&lockFile]
+    {
+        const int fd = ::open (lockFile.getFullPathName().toRawUTF8(), O_RDWR | O_CREAT, 0600);
+        return fd >= 0 && ::flock (fd, LOCK_EX) == 0 ? fd : -1;
+    };
+
+    // another program holds the lock throughout: nothing is written, and the wait ends
+    {
+        const int other = holdLock();
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        settings::setAuthor ("During");
+        const double waited = juce::Time::getMillisecondCounterHiRes() - start;
+        expect (other >= 0 && authorOnDisk() == "Before" && othersKept() && waited < test::timeLimit (5000.0 + 4000.0),
+                "with another program holding the settings lock, a setting is not written over its change, and the wait ends ("
+                    + juce::String (waited / 1000.0, 1) + " s, author \"" + authorOnDisk() + "\")");
+        if (other >= 0) ::close (other);
+    }
+
+    // ... and lets it go a moment later: the setting is written then
+    {
+        const int other = holdLock();
+        std::thread letGo ([other] { juce::Thread::sleep (300); if (other >= 0) ::close (other); });
+        settings::setAuthor ("After");
+        letGo.join();
+        expect (authorOnDisk() == "After" && othersKept(), "with the lock let go a moment later, the setting is written, and the other settings stay");
+    }
+
+    // a lock that cannot be opened at all: nothing is written
+    {
+        lockFile.deleteFile();
+        const juce::File nowhere = f.getSiblingFile ("no such folder").getChildFile ("Settings.lock");
+        expect (juce::File::createSymbolicLink (lockFile, nowhere.getFullPathName(), true), "(the settings lock is a link to nowhere)");
+        settings::setAuthor ("Unlocked");
+        const bool mapWritten = settings::updateControllers ([] (std::map<int, juce::String>& m) { m[20] = "macro1"; });
+        expect (authorOnDisk() == "After" && ! mapWritten && othersKept() && settings::controllers().count (20) == 0,
+                "a settings lock that cannot be opened: nothing is written (author \"" + authorOnDisk() + "\")");
+        lockFile.deleteFile();
+        settings::setAuthor ("Again");
+        expect (authorOnDisk() == "Again", "and once it can be, settings are written again");
+    }
+
+    lockFile.deleteFile();
+    if (before.isNotEmpty()) f.replaceWithText (before); else f.deleteFile();
+   #endif
+}
+
 // Samples come from the user's samples folder and nowhere else: a file imported from elsewhere is
 // copied there and named by where it is in it, and a sound naming any other place finds nothing.
 void samplePaths()
@@ -5138,6 +5199,7 @@ const Case cases[] = {
     { "newer-parts-elsewhere", newerPartsElsewhereKept, nullptr },
     { "tuning-in-newer-project", tuningKeptInNewerProject, nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
+    { "settings-lock",         settingsLockHonoured,   nullptr },
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
     { "special-files",         specialFiles,           nullptr },

@@ -9,6 +9,7 @@
 #include "CnoidalAssets.h"
 
 #if JUCE_MAC || JUCE_LINUX
+ #include <cerrno>
  #include <fcntl.h>
  #include <sys/file.h>
  #include <unistd.h>
@@ -28,7 +29,13 @@ namespace
     // Several programs can use the file at once (hosts, the standalone application). A change
     // reads it, changes it and writes it holding a lock on a file beside it (on Windows, a lock
     // known to the system by name), so no other program's change can fall between the reading and
-    // the writing and be lost.
+    // the writing and be lost. The lock is waited for kLockWaitMs at most (another program holds
+    // it for a few milliseconds; a wait without end held whatever thread was saving a setting,
+    // the message thread among them), and without it nothing is written: held says whether it
+    // came. (A lock that could not be opened, or did not come in time, used to be written through
+    // anyway, over the change another program was making.)
+    constexpr int kLockWaitMs = 5000;
+
     struct OtherPrograms
     {
         OtherPrograms()
@@ -36,11 +43,29 @@ namespace
            #if JUCE_MAC || JUCE_LINUX
             const juce::File f = file().getSiblingFile ("Settings.lock");
             if (f.getParentDirectory().createDirectory().wasOk())
-                handle = ::open (f.getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+            {
+                const char* path = f.getFullPathName().toRawUTF8();
+                handle = ::open (path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+                if (handle < 0)
+                    handle = ::open (path, O_RDONLY | O_CLOEXEC);        // (one there that may not be written to can still be locked)
+            }
             if (handle >= 0)
-                ::flock (handle, LOCK_EX);
+            {
+                const juce::uint32 start = juce::Time::getMillisecondCounter();
+                for (;;)
+                {
+                    if (::flock (handle, LOCK_EX | LOCK_NB) == 0)
+                    {
+                        held = true;
+                        break;
+                    }
+                    if ((errno != EWOULDBLOCK && errno != EINTR) || juce::Time::getMillisecondCounter() - start >= (juce::uint32) kLockWaitMs)
+                        break;
+                    juce::Thread::sleep (2);
+                }
+            }
            #else
-            held = named.enter (5000);
+            held = named.enter (kLockWaitMs);
            #endif
         }
         ~OtherPrograms()
@@ -53,11 +78,11 @@ namespace
                 named.exit();
            #endif
         }
+        bool held = false;
        #if JUCE_MAC || JUCE_LINUX
         int handle = -1;
        #else
         juce::InterProcessLock named { "Cnoidal Settings " + juce::String::toHexString (file().getFullPathName().hashCode64()) };
-        bool held = false;
        #endif
     };
 
@@ -100,6 +125,8 @@ namespace
     {
         const juce::ScopedLock sl (lock());
         const OtherPrograms others;
+        if (! others.held)
+            return;                                         // (not written: see OtherPrograms)
         juce::var all = readToChange();
         if (all.getProperty (key, {}) == value)
             return;
@@ -206,6 +233,8 @@ bool updateControllers (const std::function<void (std::map<int, juce::String>&)>
 {
     const juce::ScopedLock sl (lock());
     const OtherPrograms others;
+    if (! others.held)
+        return false;                                       // (the change is kept in this program's copy: see ControllerMap)
     juce::var all = readToChange();
     auto map = controllersIn (all);
     const auto before = map;
