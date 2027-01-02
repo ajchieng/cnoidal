@@ -3,7 +3,7 @@
   "name": "Tin Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A thin, tinny, metallic FM pluck: a sine modulated at an uneven ratio, so the strike clangs and quickly settles into a plain tone. Hard notes clang longer; the mod wheel shifts the ratio. M1 clang, M2 ratio, M3 length, M4 room.",
+  "notes": "A tinny, metallic FM pluck: a sine modulated at an uneven ratio, so the strike clangs and quickly settles into a plain tone. Hard notes clang longer; the mod wheel shifts the ratio. M1 clang, M2 ratio, M3 length, M4 room.",
   "pack": "Struck & Bells",
   "tags": [
     "metallic",

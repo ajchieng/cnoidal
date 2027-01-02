@@ -3,7 +3,7 @@
   "name": "Square Squelch",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A squelchy square bass whose built-in resonance sweeps down through each note, with no filter. Hard notes sweep from higher; the mod wheel holds it open. M1 sweep, M2 decay, M3 drive, M4 sub.",
+  "notes": "A squelchy square bass: an envelope scans a resonant square wave, so its built-in resonance sweeps from high to low on every note, with no filter. Hard notes sweep from higher; the mod wheel holds it open. M1 sweep, M2 decay, M3 drive, M4 sub.",
   "pack": "Low End",
   "tags": [
     "analog",

@@ -3,7 +3,7 @@
   "name": "Whistler",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A breathy, airy whistle that always glides between notes, for lonesome melodies. M1 adds breath, M2 adds space.",
+  "notes": "A breathy whistle lead that always glides: a sine pitched an octave above the key, with pink noise, through a band-pass. M1 adds breath, M2 adds space.",
   "tags": [
     "downtempo",
     "airy",

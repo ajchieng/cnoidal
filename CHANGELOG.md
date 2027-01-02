@@ -210,9 +210,11 @@ unless it is marked. The audition page plays the four as chords, and holds one n
 chord, for the mod wheel sweep of every other effect and cinematic sound. Measured, not yet
 listened to.
 
-- Every sound's notes now begin with what it is, in the words a musician would ask for it in:
-  its character and the music it suits. Every sound but the five templates is tagged, Core
-  included, and the bank checks that each engine and expression tag is true of its sound. Six
+- Every sound's notes now begin with what it is and what sets it apart from the rest of its
+  category: its source, what it does, and at most two character words, each checked against a
+  measurement of the sound. Genres are left mostly to the tags. Every sound but the five
+  templates is tagged, Core included, and the bank checks that each engine and expression tag is
+  true of its sound. Six
   tags join the list: the genres `r&b`, `trap` and `drill`, `dry` (little or no reverb or delay),
   `glide` (a glide of 60 ms or more) and `mono`. The browser's search and ASK go by these words.
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)

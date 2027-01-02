@@ -3,7 +3,7 @@
   "name": "Clock Tick",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A small, dry clock tick on every beat while the key is held, following the tempo, for tense film scenes, countdowns and intros. Hard notes tick louder and brighter; the mod wheel adds a faint metallic ring. M1 ring, M2 pitch, M3 tone, M4 room.",
+  "notes": "A clock ticking on every beat while the key is held, following the tempo: a short sine tick two octaves up with a flick of noise. Hard notes tick louder and brighter; the mod wheel adds a faint metallic ring. M1 ring, M2 pitch, M3 tone, M4 room.",
   "pack": "Cinema",
   "tags": [
     "rhythmic",

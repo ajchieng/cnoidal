@@ -3,7 +3,7 @@
   "name": "Quantize Walk",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A glitchy, stair-stepped digital sequence: hold a note and the wave turns from smooth to stepped and back on every sixteenth. Hard notes are brighter. M1 step depth, M2 cutoff, M3 drive.",
+  "notes": "A stair-stepped digital sequence: hold a note and a triangle turns smooth or coarse every sixteenth, in a cycle of eight, over a sub-octave sine. Hard notes are brighter. M1 step depth, M2 cutoff, M3 drive.",
   "pack": "Core II",
   "tags": [
     "digital",

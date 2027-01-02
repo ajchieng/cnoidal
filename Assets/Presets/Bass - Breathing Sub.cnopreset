@@ -3,7 +3,7 @@
   "name": "Breathing Sub",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A deep sub whose upper octaves breathe in and out slowly, so a held note moves while the floor stays still. Hard notes start with more octaves; the mod wheel speeds the breath. M1 octaves, M2 breath speed, M3 drive.",
+  "notes": "A sine sub whose upper octaves breathe in and out about once every four seconds, moving over a floor that stays still. Hard notes start with more octaves; the mod wheel speeds the breath. M1 octaves, M2 breath speed, M3 drive.",
   "pack": "Low End",
   "tags": [
     "sub",

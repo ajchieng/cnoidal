@@ -3,7 +3,7 @@
   "name": "Index Growl",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A live FM growl bass for dubstep: the modulation depth wobbles in eighths over a clean sine floor. Hard notes and the mod wheel deepen the modulation; aftertouch drives it. M1 index, M2 wobble, M3 ratio, M4 drive.",
+  "notes": "A growling FM bass: a sine modulated by another at the same pitch, whose depth wobbles in eighths over a clean sine floor. Hard notes and the mod wheel deepen the modulation; aftertouch drives it. M1 index, M2 wobble, M3 ratio, M4 drive.",
   "pack": "Club & Heavy",
   "tags": [
     "dubstep",

@@ -3,7 +3,7 @@
   "name": "Low Walker",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A deep, round walking bass arp: hold a chord and its notes walk up and back down an octave below in short eighths, a little darker on each step. Hard notes are brighter; the mod wheel adds drive. M1 tone, M2 length, M3 drive, M4 room.",
+  "notes": "A walking bass arp of triangle and sine sub: held notes move up and down an octave below in dry eighths, the filter darker each step. Hard notes are brighter; the mod wheel adds drive. M1 tone, M2 length, M3 drive, M4 room.",
   "pack": "Motion & Arps",
   "tags": [
     "deep",

@@ -3,7 +3,7 @@
   "name": "Climbing Light",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A bright, sparkling FM chime arp: hold a chord and small chimes climb three octaves in sixteenths and start again from the bottom, each echo thrown to the other side. Hard notes ring brighter; the mod wheel lengthens the echoes. M1 shine, M2 length, M3 echo, M4 space.",
+  "notes": "A bright FM chime arp: small chimes climb a held chord three octaves in sixteenths, restarting at the bottom, each echo thrown to the other side. Hard notes ring brighter; the mod wheel lengthens the echoes. M1 shine, M2 length, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "bright",

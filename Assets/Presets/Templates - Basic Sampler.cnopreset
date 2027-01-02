@@ -3,7 +3,7 @@
   "name": "Basic Sampler",
   "author": "Cnoidal",
   "category": "Templates",
-  "notes": "One sample with nothing added. Pick another from the menu above the display.",
+  "notes": "A sampler starting template: one sample played as it is, with no filter, effect or modulation; the default sample fades as a key is held. Pick another from the menu above the display.",
   "params": {
     "master_volume": 2.8,
     "master_tune": 0.0,

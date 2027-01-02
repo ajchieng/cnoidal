@@ -3,7 +3,7 @@
   "name": "Cluster Chime",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "Bright, metallic wind-chime clusters that shimmer on every strike, a metal wavetable amplitude-modulated by a high partner, for ambient, film and sparkly intros. Play hard for more shimmer. M1 metal, M2 ratio, M3 decay, M4 space.",
+  "notes": "Metallic wind-chime clusters: a clustered metal wavetable amplitude-modulated by a sine two octaves and a fifth above, so every strike has a bright shimmer. Play hard for more shimmer. M1 metal, M2 ratio, M3 decay, M4 space.",
   "pack": "Core II",
   "tags": [
     "metallic",

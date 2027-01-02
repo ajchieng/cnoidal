@@ -3,7 +3,7 @@
   "name": "Clang Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A metallic, clanging FM bass: a clang at the front of every note that falls into a plain tone. Hard notes clang more; aftertouch brings the clang back while held; the mod wheel keeps some of it. M1 clang, M2 clang length, M3 drive.",
+  "notes": "A metallic 7:1 FM bass that strikes with a clang, then dies back to a plain tone. Hard notes clang more; aftertouch brings the clang back while held; the mod wheel keeps some of it. M1 clang, M2 clang length, M3 drive.",
   "pack": "Low End",
   "tags": [
     "metallic",

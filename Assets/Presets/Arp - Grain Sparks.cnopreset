@@ -3,7 +3,7 @@
   "name": "Grain Sparks",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A sparkling, fizzy granular arpeggio: hold a chord and the notes fall through three octaves in eighths, each throwing off a scatter of shimmering grains into the echo. Hard notes throw more grains; the mod wheel scatters them wider. M1 sparks, M2 length, M3 echo, M4 space.",
+  "notes": "A bright granular arp: hold down a chord and its eighths fall through three octaves, throwing off grains of a shimmering sample into the echo. Hard notes throw more grains; the mod wheel scatters them wider. M1 sparks, M2 length, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "glassy",

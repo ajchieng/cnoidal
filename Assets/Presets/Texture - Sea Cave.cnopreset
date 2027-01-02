@@ -3,7 +3,7 @@
   "name": "Sea Cave",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "An organic, evolving ocean texture: surf ringing in a comb filter tuned to the held note so the waves sing faintly in tune, for ambient and film score. Hard notes ring the cave more; the mod wheel and aftertouch make it ring longer. M1 ring, M2 sea, M3 tone, M4 space.",
+  "notes": "An ocean texture in a cave: a sea sample ringing in a comb filter set to the held key, so the surf faintly sings that note. Hard notes ring the cave more; the mod wheel and aftertouch make it ring longer. M1 ring, M2 sea, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

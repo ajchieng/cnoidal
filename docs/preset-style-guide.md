@@ -27,7 +27,8 @@ that can be checked are checked: `CnoidalTool presets` refuses to write a bank t
   refuses a name that uses one; notes may use them where they promise no instrument.
 - **Notes.** What the sound is and how to play it, in a sentence or two, then what each macro
   does: "Hollow pulse bass that growls when played hard. M1 opens the filter, M2 adds drive."
-  Every macro that has a route is named in the notes as M1 to M8.
+  Every macro that has a route is named in the notes as M1 to M8. The first sentence has rules
+  of its own, in the next section.
 - **Macros.** Each one changes the sound itself: a filter, a wave position, a detune, an envelope.
   At most one macro may do nothing but turn an effect's mix up.
 - **Tags.** At least two, from `docs/preset-tags.md`. A tag about expression or the engine
@@ -47,6 +48,86 @@ that can be checked are checked: `CnoidalTool presets` refuses to write a bank t
   chord says so in its notes and is marked `.playedAsChord()`, so it is levelled on a chord, not
   one note; the bank refuses one whose notes speak of a chord unless it is marked.
 
+## The first sentence of the notes
+
+The first sentence is read three ways:
+- by ASK's word search, which picks the factory sound a new sound begins from, and counts every
+  word of a request found in the notes;
+- by the model, which reads the starting sound's notes beside its settings;
+- by a musician browsing the bank.
+
+So it says what the sound is and what sets it apart from the other sounds of its category, in
+plain words, and every word of it is true of the sound.
+
+The 510 shipped sounds were rewritten to these rules on 2 January 2027. Two days before, every
+first sentence had been rewritten the way a musician asks for a sound. That version piled on the
+same mood words and uses: "warm" was in 88 first sentences, a use in 295. It also lost how many
+sounds make their sound, so the sounds of a category read more alike.
+
+- **Shape.** Up to two character words, the kind of sound, what makes it itself, and at most one
+  short use: "A dark FM pluck with a rounded attack and a triangle an octave up, lightly
+  chorused, for R&B chords and lines."
+- **The kind of sound, always:** pad, bass, sub, lead, pluck, chords, stab, arpeggio, sequence,
+  bells, choir, drone, texture, riser, hit and so on, matching the category.
+- **What makes it itself, always.**
+  - Its source: saw, square, sine, triangle, pulse, FM, noise, granular, an octave or fifth
+    layer, or a sine sub. A sample is named by what it is: a sampled choir singing "ooh", a
+    sampled tape loop. A wavetable is named by how it sounds, not by its factory name.
+  - What it does: swells in over about two seconds, the filter opens as it is held, wobbles in
+    eighths, glides, rings long, breaks into grains.
+  - Above all, what sets it apart from its nearest sounds in the category (`similar`, `survey`).
+- **Character words: at most two, each true**, and at most one vague word (warm, soft, lush,
+  airy, dreamy, huge, big, epic, moody, cinematic, retro, vintage, smooth, mellow, rich, fat,
+  thick, heavy, ...).
+  - Never three adjectives before the noun.
+  - "Soft" only as "soft attack", or where softness is the difference.
+  - The table below says what each measurable word needs.
+- **A use, rarely.**
+  - At most one "for ..." naming at most two uses, and only when the use sets the sound apart
+    from its nearest sounds (a drill slide among plain subs).
+  - Genres belong in the tags, which the search reads too. Fewer than one sentence in three in a
+    category has a use, and none repeats a use its name already gives.
+- **Playing instructions stay** ("Hold a chord: ..."). The sentence does not repeat what the rest
+  of the notes says about macros, the mod wheel or velocity.
+- **A category's sentences read apart.** At most about one in five of them opens with the same
+  word, and no phrase is reused from sound to sound.
+- **Form.** One sentence of 10 to 26 words, ending in a full stop, with no ". " inside it (the
+  first one ends the sentence). Plain ASCII, in sentence case.
+- **Nothing invented, no instrument promised.**
+  - No effect, layer, motion or interval the settings do not show: "an octave up" only when an
+    oscillator is set an octave up.
+  - The name rules above hold for notes too. No instrument unless the sound plays its sample,
+    and no kick or snare outside Drums. Never 808, a brand, a model, an artist or a song.
+
+What the measurable words need, against `CnoidalTool survey`. Survey plays one C3 for about two
+seconds and lets go. A rank is the sound's place among the rest of its category in the same
+survey, from 0 (lowest) to 100.
+
+| Word | Needs |
+| --- | --- |
+| bright | centre over about 2000 Hz, or rank 70 or more (and not under 600 Hz) |
+| dark | centre under about 500 Hz for pads, keys, leads, plucks and bells, or rank 30 or less |
+| soft attack, swells, fades in | speaks in 150 ms or more (a slow swell: 500 ms or more) |
+| punchy, snappy, percussive | speaks in 15 ms or less, and falls 6 dB or more while held or has a short tail |
+| pluck, decays, short | held level 15 dB or more below its start when the key is let go |
+| tight, stops dead | a tail of 0.5 s or less |
+| sustained, held, drone | held level within 6 dB of its start |
+| long tail, rings long | a tail of 3 s or more |
+| opens, brightens as held | end brightness over 1.3 times the start, or a filter or position route |
+| closes, darkens as held | end brightness under 0.7 times the start, or such a route |
+| noisy, breathy, hissy | clear 0.6 or less, or a noise layer |
+| clean, pure | clear 0.9 or more, and no drive above 0.3 |
+| gritty, dirty, distorted, crunchy | drive 0.3 or more, a bitcrush, downsample, fold or tape saturation |
+| wide | unison with width, chorus, ping-pong delay or a stereo widener |
+| dry | reverb and delay off, or mixed at 0.1 or less |
+| deep | centre rank 30 or less, or a sub |
+| warm | centre rank 50 or less, and nothing bright claimed |
+| glides, slides | a glide of 0.06 s or more |
+| detuned, beating | unison detune, or oscillators a few cents apart |
+
+The bank does not check these rules when it is written. Read a new sound's first sentence
+against its survey line and its settings before it goes in.
+
 ## A pack, from brief to bank
 
 One pack of about 50 sounds at a time, one session each.
@@ -57,7 +138,8 @@ One pack of about 50 sounds at a time, one session each.
 2. **Write** the sounds in `Tools/Bank/<Pack>.cpp`, as a function that starts with
    `b.pack ("<Pack>")`. Declare it in `Tools/PresetBuilder.h` and call it at the end of
    `buildFactoryPresets()` in `Tools/FactoryPresets.cpp`. CMake picks up every file in
-   `Tools/Bank` by itself (configure again after adding one).
+   `Tools/Bank` by itself (configure again after adding one). Each sound's first sentence keeps
+   the rules in "The first sentence of the notes".
 3. **Generate:** `CnoidalTool presets Assets/Presets --pack "<Pack>"` levels the pack's sounds,
    keeps every other sound's level, and writes the review files and `Assets/Bank/factory.cnobank`.
    The rules, the levelling and the names all have to pass. Build again afterwards: the tool

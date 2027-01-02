@@ -3,7 +3,7 @@
   "name": "Gallop Bass",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A galloping, driving bass sequence: hold a note for a short hit, a rest and two quick hits over and over, the filter snapping open on each first hit. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 resonance, M3 drive.",
+  "notes": "A galloping square-and-saw bass over a sine: hold a note for a hit, a rest and two quick hits, the filter popping open on the first. Hard notes open it more; the mod wheel adds drive. M1 cutoff, M2 resonance, M3 drive.",
   "pack": "Low End",
   "tags": [
     "rhythmic",

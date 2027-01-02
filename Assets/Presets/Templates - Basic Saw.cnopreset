@@ -3,7 +3,7 @@
   "name": "Basic Saw",
   "author": "Cnoidal",
   "category": "Templates",
-  "notes": "One saw wave through the low-pass filter. M1 opens the filter.",
+  "notes": "A starting template of one saw wave through a low-pass filter set at 400 Hz, full level while held and stopping at once on release. M1 opens the filter.",
   "params": {
     "master_volume": -1.2,
     "master_tune": 0.0,

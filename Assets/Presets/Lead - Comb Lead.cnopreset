@@ -3,7 +3,7 @@
   "name": "Comb Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A bright, metallic, flanged lead of saws through a comb filter tuned an octave above each note, for synthwave hooks and sci-fi lines. MPE: sliding up a key retunes its comb and pressing makes it ring. On an ordinary keyboard the mod wheel retunes it and aftertouch rings. M1 tune, M2 ring, M3 tone, M4 echo.",
+  "notes": "A metallic, flanged lead: two detuned saws through a resonant comb filter tuned an octave above each note. MPE: sliding up a key retunes its comb and pressing makes it ring. On an ordinary keyboard the mod wheel retunes it and aftertouch rings. M1 tune, M2 ring, M3 tone, M4 echo.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",

@@ -3,7 +3,7 @@
   "name": "Scrubbed Pad",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A warm granular pad scrubbed like tape: hold a chord and its play position jumps to eight different moments every bar, back and forth under the chord. Hard notes are brighter; the mod wheel blurs the jumps. M1 grain, M2 blur, M3 tone, M4 space.",
+  "notes": "A granular pad scrubbed like tape: as you hold a chord, its grains of a sampled pad jump to eight moments every bar, back and forth. Hard notes are brighter; the mod wheel blurs the jumps. M1 grain, M2 blur, M3 tone, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "evolving",

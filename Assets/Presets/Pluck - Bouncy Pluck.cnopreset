@@ -3,7 +3,7 @@
   "name": "Bouncy Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A short, round, bouncy pluck for pluggnb: a triangle and a sine that flick down an octave into each note and die away quickly, chorused, with echo. Hard notes flick for longer; aftertouch opens it; the mod wheel lengthens the notes. M1 flick, M2 length, M3 tone, M4 echo.",
+  "notes": "A short, round pluck for pluggnb: a triangle plus an octave-up sine, both flicking down an octave into each note, chorused. Hard notes flick for longer; aftertouch opens it; the mod wheel lengthens the notes. M1 flick, M2 length, M3 tone, M4 echo.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "hip-hop",

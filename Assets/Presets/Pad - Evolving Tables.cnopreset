@@ -3,7 +3,7 @@
   "name": "Evolving Tables",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "An evolving pad of two wavetables drifting at different speeds, so it never quite repeats. The mod wheel pushes the scan. M1 scan, M2 dark, M3 echo, M4 space.",
+  "notes": "Two wavetables, one an octave down, drifting through their harmonics at different speeds, fourteen and twenty-five seconds a cycle, so the pad never quite repeats. The mod wheel pushes the scan. M1 scan, M2 dark, M3 echo, M4 space.",
   "tags": [
     "ambient",
     "experimental",

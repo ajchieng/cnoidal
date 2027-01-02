@@ -3,7 +3,7 @@
   "name": "Wave Stepper",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A glitchy, digital tone that jumps to a different waveform on every sixteenth while you hold a note. M1 depth, M2 glide between steps, M3 echo.",
+  "notes": "A glitchy digital tone that never settles: hold a note and it jumps to a new waveform every sixteenth, over a steady sine an octave down. M1 depth, M2 glide between steps, M3 echo.",
   "tags": [
     "experimental",
     "bright",

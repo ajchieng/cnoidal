@@ -3,7 +3,7 @@
   "name": "Chord Colours",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "Play chords one after another and each takes a new colour: the step sequencer gives it the next wavetable and the next brightness. M1 colour depth, M2 brightness depth, M3 space.",
+  "notes": "Play chords one after another and each chord takes a new colour: the step sequencer gives this detuned pad the next vowel wavetable and brightness. M1 colour depth, M2 brightness depth, M3 space.",
   "tags": [
     "experimental",
     "downtempo",

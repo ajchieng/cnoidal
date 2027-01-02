@@ -3,7 +3,7 @@
   "name": "Comb Pluck",
   "author": "Cnoidal",
   "category": "Pluck",
-  "notes": "A woody, organic pluck from a burst of noise ringing in a tuned comb filter, the way physical models pluck. M1 damps it, M2 colours the burst, M3 room.",
+  "notes": "A physical-model pluck: a burst of noise ringing in a tuned comb filter with every harmonic, bright at first and darkening as it dies. M1 damps it, M2 colours the burst, M3 room.",
   "tags": [
     "experimental",
     "plucky",

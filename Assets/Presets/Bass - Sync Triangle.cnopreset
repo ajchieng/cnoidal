@@ -3,7 +3,7 @@
   "name": "Sync Triangle",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A soft, smooth synced-triangle bass for melodic lines, with a gentle sync sweep at the start of each note and a slide between legato notes. Hard notes sweep further; the mod wheel adds vibrato. M1 sync, M2 sweep length, M3 brightness.",
+  "notes": "A synced-triangle bass for melodic lines, rounder than a synced saw: a gentle sync sweep opens each note, and legato notes slide. Hard notes sweep further; the mod wheel adds vibrato. M1 sync, M2 sweep length, M3 brightness.",
   "pack": "Low End",
   "tags": [
     "smooth",
