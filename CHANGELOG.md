@@ -336,6 +336,18 @@ Tom Low and Rim samples. The mod wheel lowers the quarter-tone sounds 50 cents, 
 carry a tuning, Rast on C (E and B a quarter-tone flat). A new wavetable, **Jawari Buzz**
 (113 in all), the buzz of a wide bridge: a full root under a band of upper partials that blooms
 across the table.
+25 more factory sounds, 535 in all, held to the solid, polished and novelty checks of
+`docs/presets-500-plan.md`. **Between the Keys** plays between the twelve notes: one key sounds a
+pure chord (a 4:5:6:7 harmonic seventh, 4:5:6 major, 10:12:15 minor, an 11:9 neutral third, a
+3:2 dyad), its undertones or a septimal drone, tuned in cents so nothing beats; a pad drifts up
+a comma and back over thirty seconds; two sines beat across the stereo field at a rate set by
+the mod wheel; noise sounds a pure chord through a comb and the Resonator; bells and chimes are
+built from high harmonics and scattered partials; leads are harmonised in pure fifths and
+fourths or leap through their own harmonics; an arp climbs the harmonic series and another
+steps the Spectral shift through pure intervals. Five carry their own tuning: Bohlen-Pierce, 19
+equal steps, seven equal steps and the overtone scale on the white keys, and a five-step scale
+from septimal ratios on C, D, E, G and A. Each is tagged `microtonal` where it plays off the
+twelve steps.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

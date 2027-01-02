@@ -623,5 +623,6 @@ void addConsoleEra (Bank&);        // Tools/Bank/ConsoleEra.cpp: game-console an
 void addMirrorball (Bank&);        // Tools/Bank/Mirrorball.cpp: disco, Italo, boogie, filter-house and city-pop basses, loops, chords, leads and pads
 void addLatinPulse (Bank&);        // Tools/Bank/LatinPulse.cpp: reggaeton, dembow, dancehall and cumbia roles: riddim and kick-bass, squeaks, tremolo, 3+3+2
 void addDroneOrnament (Bank&);     // Tools/Bank/DroneOrnament.cpp: drones, ornamented leads, quarter-tone and odd-meter sounds (plan pack 15)
+void addBetweenKeys (Bank&);       // Tools/Bank/BetweenKeys.cpp: just intonation, the harmonic series and tunings between the keys
 
 } // namespace cnoidal::bank
