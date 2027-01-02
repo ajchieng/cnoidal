@@ -3,7 +3,7 @@
   "name": "FM Bell",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A clear, bright digital FM bell that clangs when struck and rings pure, for pop and R&B melodies. Play harder for more clang. M1 clang, M2 chorus, M3 space.",
+  "notes": "A digital FM bell: a sine struck by an inharmonic sine partner, clanging at first, then ringing pure as that fades, lightly chorused. Play harder for more clang. M1 clang, M2 chorus, M3 space.",
   "tags": [
     "pop",
     "r&b",

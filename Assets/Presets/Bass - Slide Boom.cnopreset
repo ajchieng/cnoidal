@@ -3,7 +3,7 @@
   "name": "Slide Boom",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A driven, buzzing boom for trap slides: every note glides from the last, legato or not, with tube drive that cuts through. Hard notes are dirtier; the mod wheel opens the low-pass. M1 drive, M2 tone, M3 tail.",
+  "notes": "A buzzing, tube-driven sine boom that glides from note to note over about a tenth of a second, even when notes do not overlap. Hard notes are dirtier; the mod wheel opens the low-pass. M1 drive, M2 tone, M3 tail.",
   "pack": "Low End",
   "tags": [
     "hip-hop",

@@ -46,7 +46,7 @@ void addDrumsLab (Bank& b)
     // =========================================================================================
     // Drums: four hits from soft to hard on the audition page
     // =========================================================================================
-    b.add ("Drums", "Tuned Sub Kick", "A deep, punchy tuned sub kick: a kick click over a long sine sub that follows the key, with a pitch drop, for trap and drill bass lines. Hard hits punch harder; the mod wheel lengthens the tail. M1 tail, M2 click, M3 drive, M4 punch.")
+    b.add ("Drums", "Tuned Sub Kick", "The click of a sampled kick over a long sine sub, an octave below the key and dropping in pitch, to play bass lines on. Hard hits punch harder; the mod wheel lengthens the tail. M1 tail, M2 click, M3 drive, M4 punch.")
         .sample (A, "Kick", 0.6f).fixedPitch (A)
         .wave (B, "Sine", 0.0f, 0.9f).tune (B, -1).phase (B, 0.0f, 0.0f)
         .env (1, 0.0f, 0.05f, 0.0f, 0.05f).mod (M::Env2, pitch (B), st (12.0f))
@@ -61,7 +61,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "PUNCH").mod (M::Macro4, envP (1, EnvP::Decay), 0.2f)
         .tags ({ "hip-hop", "trap", "drill", "deep", "punchy", "sub", "dry", "sample", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Hard Kick", "A hard, punchy, aggressive kick clipped short and loud, its click sharpened again after the clipping, for drill, hard trap and aggressive hip-hop. Every key plays the same drum. Hard hits are driven harder. M1 drive, M2 length, M3 tone, M4 room.")
+    b.add ("Drums", "Hard Kick", "A sampled kick clipped hard, short and loud, its click sharpened again by a transient shaper after the clipping, for drill and hard trap. Every key plays the same drum. Hard hits are driven harder. M1 drive, M2 length, M3 tone, M4 room.")
         .sample (A, "Kick", 1.0f).fixedPitch (A)
         .env (0, 0.0005f, 0.4f, 0.0f, 0.1f)
         .mono (0.0f, false).velocity (0.6f)
@@ -76,7 +76,7 @@ void addDrumsLab (Bank& b)
         .reverb (0.0f, 0.8f, 0.3f)
         .tags ({ "punchy", "aggressive", "hip-hop", "trap", "drill", "short", "dry", "sample", "velocity", "mono" });
 
-    b.add ("Drums", "Dusty Kick", "A dusty, warm kick muffled and crunched by a low sample rate and tape, as if lifted from an old record, for boom bap and lo-fi hip-hop. Every key plays the same drum. Hard hits are louder and brighter. M1 dust, M2 tone, M3 length, M4 room.")
+    b.add ("Drums", "Dusty Kick", "A sampled kick, muffled and crunched at a reduced sample rate as if lifted from an old record, for boom bap. Every key plays the same drum. Hard hits are louder and brighter. M1 dust, M2 tone, M3 length, M4 room.")
         .sample (A, "Kick", 1.0f).fixedPitch (A)
         .filter (0, FT::LP12, 2500.0f, 0.1f)
         .mod (M::Velocity, cut (0), oct (0.8f))
@@ -90,7 +90,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "lo-fi", "hip-hop", "vintage", "warm", "dry", "sample", "velocity", "mono" });
 
-    b.add ("Drums", "Rim Click", "A dry, tight, clean rim shot sample, a little thinned at the bottom, for crisp hip-hop, R&B and drill rim patterns. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.")
+    b.add ("Drums", "Rim Click", "A dry, tight sampled rim shot, thinned a little at the bottom by a high-pass, with no room on it. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.")
         .sample (A, "Rim", 1.0f).fixedPitch (A)
         .filter (0, FT::HP12, 300.0f, 0.05f)
         .filter (1, FT::LP12, 6000.0f, 0.05f)
@@ -104,7 +104,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "drill", "r&b", "percussive", "short", "clean", "dry", "sample", "velocity", "mono" });
 
-    b.add ("Drums", "Rim Room", "A rim shot in a small, bright room, a little lower and longer, for the sparse rim patterns of drill and dark trap. Every key plays the same drum. Hard hits are brighter; the mod wheel makes the room bigger. M1 tone, M2 room, M3 length, M4 pitch.")
+    b.add ("Drums", "Rim Room", "A rim shot, sampled and tuned down two semitones, rung longer and set in a room, for the sparse rim patterns of drill. Every key plays the same drum. Hard hits are brighter; the mod wheel makes the room bigger. M1 tone, M2 room, M3 length, M4 pitch.")
         .sample (A, "Rim", 1.0f).fixedPitch (A).tune (A, 0, -2)
         .filter (0, FT::LP12, 5000.0f, 0.05f)
         .mod (M::Velocity, cut (0), oct (1.0f))
@@ -118,7 +118,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "PITCH").mod (M::Macro4, pitch (A), st (5.0f))
         .tags ({ "percussive", "hip-hop", "trap", "drill", "sample", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Tuned Cowbell", "A dark, metallic tuned cowbell that follows the key you play, with a short echo, to carry a melody in dark trap and phonk. Hard hits are brighter; the mod wheel lets it ring longer. M1 tone, M2 length, M3 echo, M4 room.")
+    b.add ("Drums", "Tuned Cowbell", "A metallic sampled cowbell hit that plays the note you press, darkened and given a dotted-eighth ping-pong echo, to carry melodies in dark trap and phonk. Hard hits are brighter; the mod wheel lets it ring longer. M1 tone, M2 length, M3 echo, M4 room.")
         .sample (A, "Cowbell", 1.0f)
         .filter (0, FT::LP12, 2500.0f, 0.1f, 0.0f, 0.5f)
         .mod (M::Velocity, cut (0), oct (1.0f))
@@ -132,7 +132,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "hip-hop", "trap", "metallic", "dark", "percussive", "sample", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Snap", "A short, bright snap: the sampled clap cut very short and thinned so it lands like a finger snap, for R&B, pop and trap. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.")
+    b.add ("Drums", "Snap", "A bright snap: the sampled clap cut very short, thinned and soft-clipped, so it lands like a click of the fingers. Every key plays the same drum. Hard hits are brighter. M1 tone, M2 length, M3 body, M4 room.")
         .sample (A, "Clap", 1.0f).fixedPitch (A).tune (A, 0, 3)
         .filter (0, FT::HP12, 600.0f, 0.1f)
         .filter (1, FT::LP12, 7000.0f, 0.05f).gain (1, 9.0f)
@@ -147,7 +147,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "percussive", "short", "bright", "hip-hop", "trap", "r&b", "sample", "velocity", "mono" });
 
-    b.add ("Drums", "Lo-Fi Snare", "A dusty, crunchy snare crushed by a low sample rate, muffled and saturated, for boom bap and lo-fi hip-hop beats. Every key plays the same drum. Hard hits are brighter. M1 crunch, M2 tone, M3 length, M4 room.")
+    b.add ("Drums", "Lo-Fi Snare", "A sampled snare crushed to a lower sample rate, saturated, its top rolled off, for boom bap beats. Every key plays the same drum. Hard hits are brighter. M1 crunch, M2 tone, M3 length, M4 room.")
         .sample (A, "Snare", 1.0f).fixedPitch (A)
         .filter (0, FT::LP12, 3500.0f, 0.1f)
         .mod (M::Velocity, cut (0), oct (0.8f))
@@ -161,7 +161,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "lo-fi", "hip-hop", "vintage", "gritty", "sample", "velocity", "mono" });
 
-    b.add ("Drums", "Reverse Snare", "A reverse snare: the sampled snare played backwards into a room, swelling up and stopping dead on the beat, a lead-in for drops and transitions. Every key plays the same drum. Hard hits are louder and brighter; the mod wheel adds more room. M1 tone, M2 room, M3 length, M4 pitch.")
+    b.add ("Drums", "Reverse Snare", "A reverse snare: the sampled snare played backwards into a room, so it swells up and stops dead on the beat, a lead-in to a drop. Every key plays the same drum. Hard hits are louder and brighter; the mod wheel adds more room. M1 tone, M2 room, M3 length, M4 pitch.")
         .sample (A, "Snare", 1.0f, 0.55f).fixedPitch (A).o (A, OscP::SmpReverse, 1.0f)
         .filter (0, FT::LP12, 6000.0f, 0.05f)
         .mod (M::Velocity, cut (0), oct (0.8f))
@@ -175,7 +175,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "PITCH").mod (M::Macro4, pitch (A), st (5.0f))
         .tags ({ "hip-hop", "experimental", "sample", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Deep Tom", "A deep, boomy low tom that follows the key you play, with a short room, so a run of notes makes a fill, for hip-hop and trap. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.")
+    b.add ("Drums", "Deep Tom", "A low sampled tom with more boom, pitched by the key so a run of notes makes a fill, with a little room around it. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.")
         .sample (A, "Tom Low", 1.0f)
         .env (1, 0.0f, 0.12f, 0.0f, 0.1f).mod (M::Env2, pitch (A), st (2.0f))
         .filter (0, FT::LP12, 4000.0f, 0.05f, 0.0f, 0.5f)
@@ -190,7 +190,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "trap", "deep", "percussive", "sample", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Bright Tom", "A tight, bright sampled high tom that follows the key you play, for quick fills, tom runs and syncopated percussion in hip-hop and pop beats. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.")
+    b.add ("Drums", "Bright Tom", "A high sampled tom that follows the key you play, tight, with a slight drop in pitch, for quick fills and tom runs. Hard hits are brighter; the mod wheel lengthens them. M1 tone, M2 length, M3 drop, M4 room.")
         .sample (A, "Tom High", 1.0f)
         .env (1, 0.0f, 0.08f, 0.0f, 0.08f).mod (M::Env2, pitch (A), st (3.0f))
         .filter (0, FT::HP12, 120.0f, 0.05f)
@@ -206,7 +206,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "bright", "percussive", "short", "sample", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Dusty Hat", "A dusty, muffled open hat tuned down and crunched by a low sample rate, half open: the hat of a boom bap kit, for lo-fi hip-hop. A new hit chokes the last. Every key plays the same drum. Hard hits are brighter; the mod wheel lets it ring longer. M1 dust, M2 tone, M3 length, M4 room.")
+    b.add ("Drums", "Dusty Hat", "A sampled open hat tuned down four semitones, muffled by a low-pass, crunched by a low sample rate, cut off half open: a boom bap hat. A new hit chokes the last. Every key plays the same drum. Hard hits are brighter; the mod wheel lets it ring longer. M1 dust, M2 tone, M3 length, M4 room.")
         .sample (A, "Open Hat", 1.0f).fixedPitch (A).tune (A, 0, -4)
         .filter (0, FT::HP12, 350.0f, 0.05f)
         .filter (1, FT::LP12, 4500.0f, 0.1f).gain (1, 3.0f)
@@ -222,7 +222,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "lo-fi", "hip-hop", "vintage", "gritty", "dry", "sample", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Drums", "Wide Clap", "A wide clap spread by a short chorus and room, for the backbeat in hip-hop, R&B, trap and house. Every key plays the same drum. Hard hits are brighter; the mod wheel makes the room bigger. M1 width, M2 room, M3 tone, M4 length.")
+    b.add ("Drums", "Wide Clap", "A sampled clap spread wide by a chorus and a room, for the backbeat. Every key plays the same drum. Hard hits are brighter; the mod wheel makes the room bigger. M1 width, M2 room, M3 tone, M4 length.")
         .sample (A, "Clap", 1.0f).fixedPitch (A)
         .filter (0, FT::LP12, 8000.0f, 0.05f).gain (0, 4.0f)
         .mod (M::Velocity, cut (0), oct (1.0f))
@@ -239,7 +239,7 @@ void addDrumsLab (Bank& b)
     // =========================================================================================
     // Sequence: hold a key, the step sequencer plays a drum pattern
     // =========================================================================================
-    b.add ("Sequence", "Hat Roll", "Crisp trap hi-hats with rolls: hold a key and they tick in accented sixteenths and roll into quick thirty-second bursts at the end of each half bar. Hard notes are brighter; the mod wheel darkens the hats. M1 tone, M2 length, M3 metal, M4 room.")
+    b.add ("Sequence", "Hat Roll", "Crisp trap hats of high-passed noise: hold a key and they tick in accented sixteenths, rolling into thirty-second bursts at the end of each half bar. Hard notes are brighter; the mod wheel darkens the hats. M1 tone, M2 length, M3 metal, M4 room.")
         .off (A)
         .noise (NoiseType::White, 1.0f, 0.0f)
         .filter (0, FT::HP12, 5000.0f, 0.15f)
@@ -259,7 +259,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.25f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "hip-hop", "trap", "rhythmic", "percussive", "bright", "short", "dry", "sequencer", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Sequence", "Rim Pattern", "A syncopated drill rim pattern: hold a key and a short, woody rim click plays the kind of figure drill drums lean on across the bar. The key sets its pitch. Hard notes are brighter; the mod wheel adds a room. M1 tone, M2 length, M3 echo, M4 room.")
+    b.add ("Sequence", "Rim Pattern", "A syncopated drill rim pattern from one held key: a woody click of band-passed triangle and noise plays a figure across the bar, soft-clipped and dry. The key sets its pitch. Hard notes are brighter; the mod wheel adds a room. M1 tone, M2 length, M3 echo, M4 room.")
         .wave (A, "Triangle", 0.0f, 1.0f).tune (A, 1).phase (A, 0.0f, 0.0f)
         .noise (NoiseType::White, 0.3f, 0.0f)
         .filter (0, FT::BP12, 1200.0f, 0.4f, 0.0f, 0.5f).gain (0, 12.0f)
@@ -278,7 +278,7 @@ void addDrumsLab (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbSize, 0.3f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "hip-hop", "drill", "percussive", "rhythmic", "short", "dry", "sequencer", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Sequence", "Shuffle Groove", "A soft, swung shaker groove: hold a key and bursts of noise play a swung sixteenth pattern, loud on the beat and soft between. Hard notes are brighter; the mod wheel swings it harder. M1 tone, M2 swing, M3 length, M4 room.")
+    b.add ("Sequence", "Shuffle Groove", "A dry, swung shaker groove: while a key is held, band-passed white noise bursts play sixteenths, loud on the beat and soft between. Hard notes are brighter; the mod wheel swings it harder. M1 tone, M2 swing, M3 length, M4 room.")
         .off (A)
         .noise (NoiseType::White, 1.0f, 0.0f)
         .filter (0, FT::BP12, 5500.0f, 0.3f)

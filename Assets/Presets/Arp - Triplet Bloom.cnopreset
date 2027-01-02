@@ -3,7 +3,7 @@
   "name": "Triplet Bloom",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A soft, dreamy, swelling arp: hold a chord and notes that bloom in rather than strike rise and fall over two octaves in eighth triplets while the filter slowly breathes. Hard notes are brighter; the mod wheel opens the filter. Aftertouch thickens the chorus. M1 tone, M2 swell, M3 echo, M4 space.",
+  "notes": "A detuned arp over a sub-octave sine: held notes ease in, rising and falling two octaves in eighth triplets, the filter breathing over four bars. Hard notes are brighter; the mod wheel opens the filter. Aftertouch thickens the chorus. M1 tone, M2 swell, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "dreamy",

@@ -3,7 +3,7 @@
   "name": "Overtone Whistle",
   "author": "Cnoidal",
   "category": "Vocal",
-  "notes": "An eerie, evolving overtone voice that whistles its own harmonics, its formant slowly picking out one after another over a plain sine, for ambient and film score. MPE: sliding up the key moves to higher overtones and pressing brightens it. On an ordinary keyboard the mod wheel moves the overtones and aftertouch brightens it. Hard notes are brighter. M1 drift, M2 body, M3 tone, M4 space.",
+  "notes": "A held voice that whistles its own overtones, its formant slowly wandering across the harmonics over a plain sine. MPE: sliding up the key moves to higher overtones and pressing brightens it. On an ordinary keyboard the mod wheel moves the overtones and aftertouch brightens it. Hard notes are brighter. M1 drift, M2 body, M3 tone, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

@@ -3,7 +3,7 @@
   "name": "Pulsing Haze",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A soft, warm, wide pad that pulses gently in dotted eighths against the beat, its filter slowly opening as the chord is held, for ambient and downtempo. Hard notes are brighter; the mod wheel opens the filter. Aftertouch spreads the voices wider. M1 pulse, M2 tone, M3 width, M4 space.",
+  "notes": "A dark, wide pad that pulses gently in dotted eighths against the beat, over an octave-down sine, its filter slowly opening as you hold. Hard notes are brighter; the mod wheel opens the filter. Aftertouch spreads the voices wider. M1 pulse, M2 tone, M3 width, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "soft",

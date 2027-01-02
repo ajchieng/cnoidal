@@ -3,7 +3,7 @@
   "name": "Step Filter",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A stepped, rhythmic filter pattern that jumps through eight steps every half bar over a held chord. Redraw LFO 1 to change the pattern. M1 depth, M2 resonance, M3 echo, M4 space.",
+  "notes": "A stepped filter pattern: with a chord held down, a detuned unison pad's resonant filter jumps through eight steps every half bar. Redraw LFO 1 to change the pattern. M1 depth, M2 resonance, M3 echo, M4 space.",
   "tags": [
     "techno",
     "trance",

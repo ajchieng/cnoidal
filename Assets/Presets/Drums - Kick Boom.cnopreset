@@ -3,7 +3,7 @@
   "name": "Kick Boom",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "A long, deep, round sub kick that booms under trap, drill and hip-hop beats. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.",
+  "notes": "A long, round sub kick: a soft-clipped sine that drops in pitch as it hits and booms for most of a second. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.",
   "tags": [
     "hip-hop",
     "trap",

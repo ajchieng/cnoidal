@@ -3,7 +3,7 @@
   "name": "Sample Hold Filter",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A bubbling, random resonant filter that lands on a new pitch every sixteenth over a held chord, like early computer music. M1 depth, M2 resonance, M3 echo, M4 space.",
+  "notes": "A bright, bubbling random-filter pattern over a held chord: a unison pad's resonant filter lands on a new pitch every sixteenth, as in early computer music. M1 depth, M2 resonance, M3 echo, M4 space.",
   "tags": [
     "experimental",
     "electro",

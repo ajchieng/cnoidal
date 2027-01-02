@@ -3,7 +3,7 @@
   "name": "Boom Bass",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A deep, booming sub bass with a punchy pitch drop at the front, for trap and hip-hop low end. M1 sets how long it rings, M2 adds distortion.",
+  "notes": "A plain sine sub boom with a pitch drop at the front, lightly soft-clipped, ringing down over a second or two. M1 sets how long it rings, M2 adds distortion.",
   "tags": [
     "hip-hop",
     "trap",

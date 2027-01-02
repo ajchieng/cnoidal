@@ -3,7 +3,7 @@
   "name": "Loose Pulse",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A soft, ever-changing pulse: hold a chord and it plays in sixteenths, each hit only by chance, so the rhythm shifts every bar while the main beats stay put. Hard notes are brighter; the mod wheel thickens the tone. M1 tone, M2 length, M3 echo, M4 space.",
+  "notes": "A pulse-wave chord pattern: hold the chord and its sixteenths fire by chance, some nearly always, some rarely, so bars change but the main beats stay. Hard notes are brighter; the mod wheel thickens the tone. M1 tone, M2 length, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "rhythmic",

@@ -3,7 +3,7 @@
   "name": "Humming Lead",
   "author": "Cnoidal",
   "category": "Lead",
-  "notes": "A soft, vocal humming lead that opens from a closed hum toward an \"ah\" as you slide, with a gentle vibrato arriving late, for neo-soul and R&B lines. MPE: sliding up a key opens the hum; pressing brightens it. On an ordinary keyboard the mod wheel opens the hum and aftertouch brightens it. Hard notes are brighter. M1 open, M2 tone, M3 vibrato, M4 space.",
+  "notes": "A closed-mouth humming wavetable lead that can open toward an \"ah\", with a gentle vibrato arriving late on held notes. MPE: sliding up a key opens the hum; pressing brightens it. On an ordinary keyboard the mod wheel opens the hum and aftertouch brightens it. Hard notes are brighter. M1 open, M2 tone, M3 vibrato, M4 space.",
   "pack": "Leads & Expressive",
   "tags": [
     "r&b",

@@ -3,7 +3,7 @@
   "name": "Cnoidal Tide",
   "author": "Cnoidal",
   "category": "Pad",
-  "notes": "A lush, wide, evolving wavetable pad: two cnoidal waves in side-by-side filters, low-pass on the left and band-pass on the right, for ambient and slow chords. A slow tide moves both tables from smooth to crested; the mod wheel speeds it up. M1 tide depth, M2 crest, M3 band, M4 space.",
+  "notes": "A wide wavetable pad of two rounded, swell-shaped cnoidal waves split between side-by-side filters, a low-pass on the left and a band-pass on the right. A slow tide moves both tables from smooth to crested; the mod wheel speeds it up. M1 tide depth, M2 crest, M3 band, M4 space.",
   "pack": "Core II",
   "tags": [
     "evolving",

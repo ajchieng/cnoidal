@@ -3,7 +3,7 @@
   "name": "Whisper Run",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A breathy, airy whisper arp, more air than tone: hold a chord and the notes run in random order in sixteenth triplets through a narrow band that follows the key. Hard notes open the band; the mod wheel brings out the tone under the breath. M1 band, M2 breath, M3 echo, M4 space.",
+  "notes": "A breathy whisper arp of pink noise and saw: held notes run at random in sixteenth triplets through a narrow, key-following band. Hard notes open the band; the mod wheel brings out the tone under the breath. M1 band, M2 breath, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "airy",

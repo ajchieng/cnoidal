@@ -3,7 +3,7 @@
   "name": "Rubber Steps",
   "author": "Cnoidal",
   "category": "Arp",
-  "notes": "A bouncy, hollow house arp: hold a chord and a round tone skips up two octaves in sixteenths, every third note jumping an octave higher. Hard notes are brighter; the mod wheel adds the upper harmonics. Aftertouch opens the tone on held notes. M1 tone, M2 length, M3 echo, M4 space.",
+  "notes": "A hollow, rubbery arp: hold a chord and it bounces upward in sixteenths across two octaves, every third note skipping an octave higher. Hard notes are brighter; the mod wheel adds the upper harmonics. Aftertouch opens the tone on held notes. M1 tone, M2 length, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "house",

@@ -496,11 +496,13 @@ unless it is marked. The audition page plays the four as chords, and holds one n
 chord, for the mod wheel sweep of every other effect and cinematic sound. Measured, not yet
 listened to.
 
-- Every sound's notes now begin with what it is, in the words a musician would ask for it in:
-  its character and the music it suits. Every sound but the five templates is tagged, Core
-  included, and the bank checks that each engine and expression tag is true of its sound. Six
-  tags join the list: the genres `r&b`, `trap` and `drill`, `dry` (little or no reverb or delay),
-  `glide` (a glide of 60 ms or more) and `mono`. The browser's search and ASK go by these words.
+- Every sound's notes now begin with what it is and what sets it apart from the rest of its
+  category: its source, what it does, and at most two character words, each checked against a
+  measurement of the sound. Genres are left mostly to the tags. Every sound but the five
+  templates is tagged, Core included, and the bank checks that each engine and expression tag is
+  true of its sound. Six tags join the list: the genres `r&b`, `trap` and `drill`, `dry` (little
+  or no reverb or delay), `glide` (a glide of 60 ms or more) and `mono`. The browser's search and
+  ASK go by these words.
 - Every new sound is tagged and answers velocity (effects, textures and cinematic sounds aside)
   and the mod wheel where it belongs. 151 sounds answer aftertouch, where one did before, and 26
   are made for MPE, where none were.
@@ -792,8 +794,8 @@ first run was listened to).
 ASK finds a starting sound from the words a musician uses, not only the bank's own words
 (`docs/ask-plan.md`, "Search: synonyms and embeddings", Part 1).
 
-- A table of synonyms (`Assets/Assist/synonyms.txt`, 229 lines) maps what people type to the
-  words the factory sounds are described and tagged with: "rage" to trap and supersaw, "uk drill"
+- A table of synonyms (`Assets/Assist/synonyms.txt`, 230 lines) maps what people type to the
+  words the factory sounds are described and tagged with: "rage" to trap and detuned, "uk drill"
   to drill, slide and glide, "2am" to night, "talkbox" to voice and formant, "sub" and "808" to
   the Bass category. When ASK lists the 30 sounds the model may start from, a word reached
   through the table counts half as much as the word typed, once for each word or phrase asked,

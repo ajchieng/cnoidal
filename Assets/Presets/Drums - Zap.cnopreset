@@ -3,7 +3,7 @@
   "name": "Zap",
   "author": "Cnoidal",
   "category": "Drums",
-  "notes": "An electronic zap tom that dives through four octaves, for retro electro and disco fills. M1 dive time, M2 decay, M3 fold.",
+  "notes": "An electronic tom that dives through four octaves: a sine swept down in pitch and gone in under a quarter of a second. M1 dive time, M2 decay, M3 fold.",
   "tags": [
     "electro",
     "punchy",

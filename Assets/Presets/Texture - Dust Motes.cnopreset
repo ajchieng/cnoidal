@@ -3,7 +3,7 @@
   "name": "Dust Motes",
   "author": "Cnoidal",
   "category": "Texture",
-  "notes": "A sparse, airy, glassy texture of tiny scattered grains and faint crackle drifting high and wide over a barely-there tone, echoing softly, for ambient and lo-fi intros. Hard notes stir more motes; the mod wheel lets them drift an octave lower. M1 motes, M2 crackle, M3 hum, M4 space.",
+  "notes": "A sparse texture of tiny glass grains, scattered and drifting over a barely-there sine, both an octave up, with faint crackle and a dotted-quarter ping-pong delay. Hard notes stir more motes; the mod wheel lets them drift an octave lower. M1 motes, M2 crackle, M3 hum, M4 space.",
   "pack": "Ambient",
   "tags": [
     "ambient",

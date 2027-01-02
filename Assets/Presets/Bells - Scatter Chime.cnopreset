@@ -3,7 +3,7 @@
   "name": "Scatter Chime",
   "author": "Cnoidal",
   "category": "Bells",
-  "notes": "A bright, glassy chime whose partials are scattered at random, a new sparse spectrum for every note gliding toward the next, for experimental and ambient textures. Hard notes ring brighter; the mod wheel moves it to another set of partials. M1 scatter, M2 partials, M3 tone, M4 space.",
+  "notes": "A bright chime of randomly scattered partials: each note strikes a new sparse spectrum that glides toward the next as it rings, no two alike. Hard notes ring brighter; the mod wheel moves it to another set of partials. M1 scatter, M2 partials, M3 tone, M4 space.",
   "pack": "Struck & Bells",
   "tags": [
     "experimental",

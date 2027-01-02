@@ -3,7 +3,7 @@
   "name": "Drifting Poly",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Warm, vintage polysynth chords, each voice drifting a little out of tune, a square and saw under a low-pass that opens on every chord, for synthwave and lo-fi. The mod wheel makes the drift faster; hard notes open the filter. M1 drift, M2 cutoff, M3 length, M4 chorus.",
+  "notes": "Old-polysynth chords, each voice drifting a little out of tune: a square and a saw under a low-pass that opens on every chord. The mod wheel makes the drift faster; hard notes open the filter. M1 drift, M2 cutoff, M3 length, M4 chorus.",
   "pack": "Euphoria & Neon",
   "tags": [
     "synthwave",

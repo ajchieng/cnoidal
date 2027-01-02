@@ -3,7 +3,7 @@
   "name": "Bell Pattern",
   "author": "Cnoidal",
   "category": "Sequence",
-  "notes": "A glassy, rhythmic FM bell pattern: hold a chord and soft strikes play in sixteenths, with accents in a cycle of eight and octave lifts in a cycle of ten that drift apart. Hard notes strike brighter; the mod wheel adds more clang. M1 shine, M2 tone, M3 echo, M4 space.",
+  "notes": "Hold a chord: FM bell strikes in sixteenths, accents cycling every eight steps while octave lifts cycle every ten, drifting apart, lightly tape-saturated. Hard notes strike brighter; the mod wheel adds more clang. M1 shine, M2 tone, M3 echo, M4 space.",
   "pack": "Motion & Arps",
   "tags": [
     "glassy",

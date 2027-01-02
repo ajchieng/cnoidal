@@ -3,7 +3,7 @@
   "name": "Pulse Comp Chords",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Soft, warm, quick comping chords for lo-fi and R&B: a narrow pulse over a sine, with a round bwop as the filter opens and settles on every chord. A light chorus, a little crackle, a small room. Hard notes open it further; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 bwop, M2 tone, M3 chorus, M4 crackle.",
+  "notes": "Comping chords with a round bwop: a narrow pulse above an octave-down sine, the low-pass filter opening and settling at the start of every chord. A light chorus, a little crackle, a small room. Hard notes open it further; aftertouch opens it while held; the mod wheel adds a slow vibrato. M1 bwop, M2 tone, M3 chorus, M4 crackle.",
   "pack": "Hip-Hop & R&B",
   "tags": [
     "lo-fi",

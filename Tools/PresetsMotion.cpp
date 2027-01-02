@@ -15,7 +15,7 @@ void addMotionSounds (Bank& b)
     // =========================================================================================
     // Arp - hold a chord
     // =========================================================================================
-    b.add ("Arp", "Arp Classic", "A bright, classic trance arpeggio: hold a chord and a plucky saw runs up two octaves in sixteenths. M1 cutoff, M2 decay, M3 echo, M4 space.")
+    b.add ("Arp", "Arp Classic", "A bright trance arpeggio: a plucky, slightly detuned saw running straight up two octaves in sixteenths from any held chord. M1 cutoff, M2 decay, M3 echo, M4 space.")
         .wave (A, "Basic Shapes", 0.5f)
         .wave (B, "Basic Shapes", 0.75f, 0.5f).tune (B, 0, 0, 7.0f)
         .filter (0, FT::LP24, 500.0f, 0.25f, 0.1f, 0.4f)
@@ -29,7 +29,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "trance", "synthwave", "bright", "plucky", "rhythmic", "wavetable", "arp" });
 
-    b.add ("Arp", "Octave Runner", "A bouncy square-wave bass arp jumping over three octaves; hold one note or a fifth. M1 cutoff, M2 resonance, M3 drive.")
+    b.add ("Arp", "Octave Runner", "A square-wave bass arp over a sine sub: a sixteenth-note run bouncing up three octaves through a driven ladder filter; hold one note or a fifth. M1 cutoff, M2 resonance, M3 drive.")
         .wave (A, "Analog Square", 0.7f)
         .sub (SubShape::Sine, -1, 0.5f)
         .filter (0, FT::LadderLP24, 300.0f, 0.4f, 0.3f, 0.3f)
@@ -42,7 +42,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "synthwave", "electro", "punchy", "analog", "rhythmic", "wavetable", "arp" });
 
-    b.add ("Arp", "Bubble Random", "Bubbly, playful FM blips that pop out of a held chord in random order, scattered left and right. M1 blip, M2 edge, M3 echo, M4 space.")
+    b.add ("Arp", "Bubble Random", "Bubbling FM blips, each with a quick pitch bend, popping randomly out of a held chord across three octaves, scattered left and right. M1 blip, M2 edge, M3 echo, M4 space.")
         .wave (A, "Sine", 0.0f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 1)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.05f)
@@ -58,7 +58,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "electro", "wide", "digital", "rhythmic", "wavetable", "fm", "arp" });
 
-    b.add ("Arp", "Pulse Rain", "Short, bright pulses falling like rain: hold a chord and they drop three octaves into a long ping-pong echo. M1 pulse width, M2 length, M3 echo, M4 space.")
+    b.add ("Arp", "Pulse Rain", "Short pulses of two pulse waves an octave apart, their width shifting, rain down three octaves in sixteenths while a chord is held, into ping-pong echoes. M1 pulse width, M2 length, M3 echo, M4 space.")
         .wave (A, "Pulse Width", 0.5f)
         .wave (B, "Pulse Width", 0.2f, 0.5f).tune (B, 1)
         .lfo (0, LfoShape::triangle(), Bars2, LfoMode::Free).mod (M::Lfo1, pos (A), 0.3f)
@@ -72,7 +72,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "synthwave", "ambient", "bright", "wide", "plucky", "wavetable", "arp" });
 
-    b.add ("Arp", "Glass Steps", "A glassy, twinkling bell arpeggio: hold a chord and the notes walk up and back down in eighths with a long echo. M1 glass, M2 echo, M3 space.")
+    b.add ("Arp", "Glass Steps", "Play a chord and glass bells step up and down two octaves in eighths, a glass tone with a sampled glass hit, into a long echo. M1 glass, M2 echo, M3 space.")
         .wave (A, "Glass", 0.5f)
         .sample (B, "Glass Hit", 0.5f)
         .env (0, 0.001f, 0.8f, 0.0f, 0.8f)
@@ -83,7 +83,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "pop", "bright", "glassy", "long", "wavetable", "sample", "arp" });
 
-    b.add ("Arp", "Acid Arp", "A squelchy, swung acid arpeggio: hold a few notes and they repeat in the order you played them. M1 squelch, M2 decay, M3 drive, M4 echo.")
+    b.add ("Arp", "Acid Arp", "A squelchy, gritty acid arpeggio: hold a few notes and they repeat as played in swung sixteenths through a tube-driven wavetable. M1 squelch, M2 decay, M3 drive, M4 echo.")
         .wave (A, "Acid", 0.2f).phase (A, 0.0f, 0.0f)
         .env (1, 0.001f, 0.14f, 0.0f, 0.1f).mod (M::Env2, pos (A), 0.6f)
         .mod (M::Velocity, pos (A), 0.15f)
@@ -98,7 +98,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.3f)
         .tags ({ "techno", "electro", "bright", "gritty", "rhythmic", "velocity", "wavetable", "arp", "mono" });
 
-    b.add ("Arp", "Dream Sequence", "A soft, dreamy arpeggio for lo-fi and R&B: hold a chord and round, warm notes rise and fall in triplets over a pad. M1 pad, M2 echo, M3 space.")
+    b.add ("Arp", "Dream Sequence", "A warm, chorused arp that rises and falls through a held chord in eighth triplets, each note layered with a sampled pad, trailing a long echo. M1 pad, M2 echo, M3 space.")
         .wave (A, "Electric Piano", 0.2f)
         .wave (B, "Sine", 0.0f, 0.4f).tune (B, 1)
         .sample (C, "Warm Pad", 0.35f)
@@ -110,7 +110,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "lo-fi", "downtempo", "r&b", "warm", "soft", "dreamy", "wavetable", "sample", "arp" });
 
-    b.add ("Arp", "Chord Pulse", "A pulsing chord arp that stabs the whole held chord in eighths, for driving house and synthwave. M1 cutoff, M2 length, M3 echo, M4 space.")
+    b.add ("Arp", "Chord Pulse", "A pulsing chord arp: the whole held chord stabs in short eighths, a wide, detuned unison stack doubled an octave down, the filter snapping shut. M1 cutoff, M2 length, M3 echo, M4 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.22f)
         .wave (B, "Basic Shapes", 0.75f, 0.5f).tune (B, -1)
         .filter (0, FT::LP24, 400.0f, 0.2f, 0.2f, 0.3f)
@@ -124,7 +124,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "house", "synthwave", "punchy", "rhythmic", "short", "wavetable", "arp", "unison" });
 
-    b.add ("Arp", "Dotted Motion", "A soft, syncopated arpeggio in dotted sixteenths that shifts against the beat while you hold a chord. M1 edge, M2 echo, M3 space.")
+    b.add ("Arp", "Dotted Motion", "A syncopated arp in dotted sixteenths: while you hold a chord, an FM tone over a sub-octave layer climbs against the beat into ping-pong echoes. M1 edge, M2 echo, M3 space.")
         .wave (A, "FM 2-1", 0.15f, 1.0f)
         .wave (B, "Basic Shapes", 0.25f, 0.65f).tune (B, -1)
         .env (1, 0.001f, 0.2f, 0.0f, 0.2f).mod (M::Env2, pos (A), 0.3f)
@@ -141,7 +141,7 @@ void addMotionSounds (Bank& b)
     // =========================================================================================
     {
         static const float steps[8] = { 1.0f, 0.3f, 0.6f, 0.15f, 0.8f, 0.4f, 0.55f, 0.1f };
-        b.add ("Sequence", "Step Filter", "A stepped, rhythmic filter pattern that jumps through eight steps every half bar over a held chord. Redraw LFO 1 to change the pattern. M1 depth, M2 resonance, M3 echo, M4 space.")
+        b.add ("Sequence", "Step Filter", "A stepped filter pattern: with a chord held down, a detuned unison pad's resonant filter jumps through eight steps every half bar. Redraw LFO 1 to change the pattern. M1 depth, M2 resonance, M3 echo, M4 space.")
             .wave (A, "Basic Shapes", 0.5f).unison (A, 5, 0.25f)
             .wave (B, "Basic Shapes", 0.75f, 0.5f).tune (B, -1)
             .filter (0, FT::LP24, 250.0f, 0.35f, 0.2f, 0.2f)
@@ -158,7 +158,7 @@ void addMotionSounds (Bank& b)
 
     {
         static const float gate[16] = { 1, 0, 1, 1,  0, 1, 1, 0,  1, 0, 1, 0,  1, 1, 0, 1 };
-        b.add ("Sequence", "Trance Gate", "The classic trance gate: a sixteen-step chop that turns a held pad into a driving rhythm. Redraw LFO 1 for your own rhythm. M1 cutoff, M2 softer edges, M3 echo, M4 space.")
+        b.add ("Sequence", "Trance Gate", "A trance gate on a wide unison pad: a sixteen-step chop that repeats the same pattern every bar while you hold a chord. Redraw LFO 1 for your own rhythm. M1 cutoff, M2 softer edges, M3 echo, M4 space.")
             .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.3f, 0.75f, 1.0f)
             .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, 1).unison (B, 3, 0.28f)
             .filter (0, FT::LP12, 2200.0f, 0.1f, 0.0f, 0.3f)
@@ -176,7 +176,7 @@ void addMotionSounds (Bank& b)
 
     {
         static const float frames[8] = { 0.0f, 0.45f, 0.2f, 0.8f, 0.35f, 1.0f, 0.6f, 0.15f };
-        b.add ("Sequence", "Wave Stepper", "A glitchy, digital tone that jumps to a different waveform on every sixteenth while you hold a note. M1 depth, M2 glide between steps, M3 echo.")
+        b.add ("Sequence", "Wave Stepper", "A glitchy digital tone that never settles: hold a note and it jumps to a new waveform every sixteenth, over a steady sine an octave down. M1 depth, M2 glide between steps, M3 echo.")
             .wave (A, "Digital Chaos", 0.0f).unison (A, 2, 0.1f)
             .wave (B, "Sine", 0.0f, 0.5f).tune (B, -1)
             .lfo (0, LfoShape::steps (8, frames), Half, LfoMode::Free).lfoSmooth (0, 0.05f)
@@ -192,7 +192,7 @@ void addMotionSounds (Bank& b)
 
     {
         static const float notes[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 7.0f / 12.0f, 0.0f, 10.0f / 12.0f, 1.0f };
-        b.add ("Sequence", "Pitch Pattern", "Hold one key and it plays a plucky eight-note riff by itself, the filter snapping on every step. M1 cutoff, M2 pluck depth, M3 echo.")
+        b.add ("Sequence", "Pitch Pattern", "Hold one key and it plays an eight-note riff by itself: one LFO steps the pitch, another plucks the filter on every sixteenth. M1 cutoff, M2 pluck depth, M3 echo.")
             .wave (A, "Basic Shapes", 0.5f)
             .wave (B, "Basic Shapes", 0.75f, 0.5f)
             .lfo (0, LfoShape::steps (8, notes), Half, LfoMode::Trigger)
@@ -213,7 +213,7 @@ void addMotionSounds (Bank& b)
         pump.add (0.0f, 0.0f, -0.45f);
         pump.add (0.7f, 1.0f);
         pump.add (1.0f, 1.0f);
-        b.add ("Sequence", "Sidechain Pump", "A pumping pad for house and EDM chords: hold a chord and it ducks on every beat as if a kick were pushing it down. M1 pump depth, M2 cutoff, M3 space.")
+        b.add ("Sequence", "Sidechain Pump", "A wide, pumping unison pad and sine sub: any held chord ducks on every beat as if sidechained, then rises back. M1 pump depth, M2 cutoff, M3 space.")
             .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.3f, 0.75f, 1.0f)
             .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, 1).unison (B, 3, 0.26f)
             .sub (SubShape::Sine, -1, 0.5f)
@@ -229,7 +229,7 @@ void addMotionSounds (Bank& b)
         .tags ({ "house", "trance", "warm", "wide", "rhythmic", "wavetable", "unison" });
     }
 
-    b.add ("Sequence", "Poly Motion", "A restless, shifting pad: three LFOs of different lengths move the filter, the wavetable and the panning against each other while you hold a chord. M1 filter depth, M2 resonance, M3 echo, M4 space.")
+    b.add ("Sequence", "Poly Motion", "Hold a chord and three LFOs of different lengths move this pad's filter, wavetable and panning against each other, over two comb wavetables an octave apart. M1 filter depth, M2 resonance, M3 echo, M4 space.")
         .wave (A, "Harmonic Comb", 0.2f).unison (A, 3, 0.15f)
         .wave (B, "Comb Sweep", 0.3f, 0.6f).tune (B, -1)
         .filter (0, FT::LP24, 400.0f, 0.25f, 0.1f, 0.2f)
@@ -246,7 +246,7 @@ void addMotionSounds (Bank& b)
 
     {
         static const float walk[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 3.0f / 12.0f, 0.0f, 10.0f / 12.0f };
-        b.add ("Sequence", "Robot Walk", "A stepping, robotic bass riff with a filter pluck on every sixteenth from one held low key. M1 cutoff, M2 resonance, M3 drive.")
+        b.add ("Sequence", "Robot Walk", "A stepping bass riff from one held low key: a tube-driven square and saw, plucked by the ladder filter each sixteenth, dry and gritty. M1 cutoff, M2 resonance, M3 drive.")
             .wave (A, "Analog Square", 0.6f)
             .wave (B, "Analog Saw", 0.8f, 0.6f).tune (B, 0, 0, 7.0f)
             .lfo (0, LfoShape::steps (8, walk), Half, LfoMode::Trigger)
@@ -263,7 +263,7 @@ void addMotionSounds (Bank& b)
     }
 
     // ---- the step sequencers, S1 and S2 ----
-    b.add ("Sequence", "Broken Gate", "A choppy, glitchy gated pad: hold a chord and it stutters in sixteenths, some steps firing only now and then, so the rhythm keeps changing. M1 smooths the gate, M2 cutoff, M3 echo, M4 space.")
+    b.add ("Sequence", "Broken Gate", "A stuttering gated pad: held chords chop in sixteenths, some steps firing only now and then, so the rhythm keeps changing. M1 smooths the gate, M2 cutoff, M3 echo, M4 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.3f, 0.75f, 1.0f)
         .wave (B, "Basic Shapes", 0.5f, 0.6f).tune (B, 1).unison (B, 3, 0.28f)
         .filter (0, FT::LP12, 2400.0f, 0.1f, 0.0f, 0.3f)
@@ -281,7 +281,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "electro", "evolving", "glitchy", "rhythmic", "wavetable", "sequencer", "unison" });
 
-    b.add ("Sequence", "Slide Line", "A rubbery, sliding acid bass line from one held low key: sixteen filter steps with swing and accents. M1 cutoff, M2 resonance, M3 slide, M4 drive.")
+    b.add ("Sequence", "Slide Line", "A dark acid bass line from one held low note: saw over square sub, a resonant filter sliding between sixteen swung steps, accents on the beats. M1 cutoff, M2 resonance, M3 slide, M4 drive.")
         .wave (A, "Analog Saw", 0.3f).phase (A, 0.0f, 0.0f)
         .sub (SubShape::Square, -1, 0.35f)
         .filter (0, FT::LadderLP24, 260.0f, 0.55f, 0.25f, 0.3f)
@@ -299,7 +299,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "DRIVE").mod (M::Macro4, pid::DistDrive, 0.5f)
         .tags ({ "techno", "electro", "dark", "analog", "rhythmic", "wavetable", "sequencer", "mono" });
 
-    b.add ("Sequence", "Chord Colours", "Play chords one after another and each takes a new colour: the step sequencer gives it the next wavetable and the next brightness. M1 colour depth, M2 brightness depth, M3 space.")
+    b.add ("Sequence", "Chord Colours", "Play chords one after another and each chord takes a new colour: the step sequencer gives this detuned pad the next vowel wavetable and brightness. M1 colour depth, M2 brightness depth, M3 space.")
         .wave (A, "Vowels", 0.5f).unison (A, 3, 0.15f)
         .wave (B, "Basic Shapes", 0.6f, 0.45f).tune (B, -1)
         .filter (0, FT::LP24, 1800.0f, 0.15f, 0.0f, 0.3f)
@@ -314,7 +314,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "downtempo", "evolving", "soft", "wavetable", "sequencer", "unison" });
 
-    b.add ("Sequence", "Random Garden", "A glassy, generative pattern that picks pentatonic notes at random with rests between; hold one or two keys and let it play. M1 rests, M2 echo, M3 space.")
+    b.add ("Sequence", "Random Garden", "A generative glass pattern: hold a note or two and it picks pentatonic notes at random, with rests, ringing into a long dotted echo and reverb. M1 rests, M2 echo, M3 space.")
         .wave (A, "Glass", 0.4f)
         .sample (B, "Glass Hit", 0.4f)
         .seq (0, { 0.0f, 2.0f / 12.0f, 4.0f / 12.0f, 7.0f / 12.0f, 9.0f / 12.0f, 1.0f, -3.0f / 12.0f, -5.0f / 12.0f }, Eighth, SeqMode::Trigger)
@@ -331,7 +331,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "ambient", "experimental", "evolving", "glassy", "wavetable", "sample", "sequencer" });
 
-    b.add ("Sequence", "Ping Pong Pluck", "A soft, swung pluck pattern whose filter ping-pongs in sixteenths over a held chord, for a bouncy, laid-back groove. M1 cutoff, M2 swing, M3 echo, M4 space.")
+    b.add ("Sequence", "Ping Pong Pluck", "A dark, swung pluck pattern: the filter plucks a held chord in sixteenths, its steps ping-ponging up and down, with a square layered an octave up. M1 cutoff, M2 swing, M3 echo, M4 space.")
         .wave (A, "Basic Shapes", 0.75f)
         .wave (B, "Analog Square", 0.4f, 0.5f).tune (B, 1)
         .filter (0, FT::LP24, 600.0f, 0.3f, 0.1f, 0.4f)
@@ -346,7 +346,7 @@ void addMotionSounds (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.4f)
         .tags ({ "house", "lo-fi", "plucky", "soft", "rhythmic", "wavetable", "sequencer" });
 
-    b.add ("Sequence", "Wave Walk", "A bright, digital tone that walks through eight waveforms: play a note and it steps through them once, sliding between some, and settles on the last. M1 walk depth, M2 slide, M3 space.")
+    b.add ("Sequence", "Wave Walk", "A one-shot wavetable walk: play a note and a bright digital tone steps once through eight waveforms, sliding between some, then settles on the last. M1 walk depth, M2 slide, M3 space.")
         .wave (A, "Digital Chaos", 0.5f).unison (A, 3, 0.12f)
         .wave (B, "Sine", 0.0f, 0.5f).tune (B, -1)
         .seq (0, { -1, -0.6f, -0.1f, -0.4f, 0.3f, 0.0f, 0.7f, 1.0f }, Eighth, SeqMode::OneShot)
@@ -360,7 +360,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "experimental", "evolving", "digital", "glitchy", "wavetable", "sequencer", "unison" });
 
-    b.add ("Sequence", "Sample Hold Filter", "A bubbling, random resonant filter that lands on a new pitch every sixteenth over a held chord, like early computer music. M1 depth, M2 resonance, M3 echo, M4 space.")
+    b.add ("Sequence", "Sample Hold Filter", "A bright, bubbling random-filter pattern over a held chord: a unison pad's resonant filter lands on a new pitch every sixteenth, as in early computer music. M1 depth, M2 resonance, M3 echo, M4 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 3, 0.2f)
         .filter (0, FT::LP24, 400.0f, 0.6f, 0.1f)
         .lfo (0, LfoShape::triangle(), Sixteenth, LfoMode::Free).lfoRandom (0, false)
@@ -376,7 +376,7 @@ void addMotionSounds (Bank& b)
     // =========================================================================================
     // FX
     // =========================================================================================
-    b.add ("FX", "Riser", "A build-up riser for the bar before the drop: hold a key and over four seconds the pitch climbs two octaves, the filter opens and a tremolo speeds up. M1 longer, M2 noise, M3 space.")
+    b.add ("FX", "Riser", "A four-second riser: hold a key and a wide seven-voice stack climbs two octaves in pitch above white noise, the filter opening, a tremolo quickening. M1 longer, M2 noise, M3 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.4f, 0.8f, 1.0f)
         .noise (NoiseType::White, 0.5f, 0.2f)
         .filter (0, FT::LP24, 300.0f, 0.3f, 0.1f)
@@ -392,7 +392,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "trance", "cinematic", "bright", "long", "wavetable", "unison", "mono" });
 
-    b.add ("FX", "Downlifter", "A falling downlifter for the end of a section: hit a key and a bright burst drops two octaves and closes down over four seconds. M1 longer, M2 noise, M3 space.")
+    b.add ("FX", "Downlifter", "A downlifter: hit a key and a bright burst of detuned unison and white noise falls two octaves, closing down over four seconds. M1 longer, M2 noise, M3 space.")
         .wave (A, "Basic Shapes", 0.5f).unison (A, 7, 0.4f, 0.8f, 1.0f)
         .noise (NoiseType::White, 0.6f, 0.3f)
         .filter (0, FT::LP24, 150.0f, 0.3f)
@@ -406,7 +406,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "trance", "electro", "bright", "long", "wavetable", "unison", "mono" });
 
-    b.add ("FX", "Impact", "A huge cinematic hit: a deep boom, a burst of noise and metal and a very long reverb tail. M1 boom, M2 metal, M3 tail.")
+    b.add ("FX", "Impact", "A hit: a tube-driven sine boom two octaves down, falling in pitch, under a burst of noise and metal, then a very long reverb tail. M1 boom, M2 metal, M3 tail.")
         .wave (A, "Sine").tune (A, -2).phase (A, 0.0f, 0.0f)
         .wave (B, "Ring Metal", 0.6f, 0.0f).tune (B, -1)
         .noise (NoiseType::White, 0.0f, -0.3f)
@@ -420,7 +420,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "TAIL").mod (M::Macro3, pid::ReverbDecay, 0.2f)
         .tags ({ "cinematic", "metallic", "deep", "percussive", "long", "wavetable", "mono" });
 
-    b.add ("FX", "Laser Zap", "A quick, bright sci-fi laser zap for retro game sounds and electro fills. Higher keys fire shorter, brighter shots. M1 zap length, M2 echo.")
+    b.add ("FX", "Laser Zap", "A quick, bright laser zap: a sync sine diving in pitch and dying within a third of a second, ping-ponging in sixteenths. Higher keys fire shorter, brighter shots. M1 zap length, M2 echo.")
         .wave (A, "Sync Sine", 0.3f, 1.0f).phase (A, 0.0f, 0.0f)
         .env (1, 0.0005f, 0.18f, 0.0f, 0.15f).envShape (1, 0.0f, -0.5f, -0.45f)
         .mod (M::Env2, pitch (A), st (40.0f)).mod (M::Env2, pos (A), 0.4f)
@@ -431,7 +431,7 @@ void addMotionSounds (Bank& b)
         .macro (1, "ECHO").mod (M::Macro2, pid::DelayFb, 0.3f)
         .tags ({ "electro", "chiptune", "bright", "digital", "short", "wavetable", "mono" });
 
-    b.add ("FX", "Alarm", "A two-tone alarm siren that wails as long as you hold the key, for build-ups and hype moments. M1 speed, M2 wider interval, M3 distortion.")
+    b.add ("FX", "Alarm", "A hard-clipped, two-tone alarm siren that steps between its two pitches about twice a second and keeps going until you let go. M1 speed, M2 wider interval, M3 distortion.")
         .wave (A, "Basic Shapes", 0.75f)
         .wave (B, "Basic Shapes", 0.5f, 0.5f)
         .lfoHz (0, LfoShape::square(), 2.2f, LfoMode::Trigger).lfoSmooth (0, 0.04f)
@@ -446,7 +446,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "DISTORT").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "electro", "bright", "rhythmic", "wavetable", "mono" });
 
-    b.add ("FX", "Noise Sweep", "A filtered white-noise sweep that rises and falls over two bars for builds and transitions; the mod wheel pushes it higher. M1 resonance, M2 phaser, M3 space.")
+    b.add ("FX", "Noise Sweep", "A white-noise sweep: a resonant band-pass climbing and falling back over two bars, over and over while held; the mod wheel pushes it higher. M1 resonance, M2 phaser, M3 space.")
         .off (A)
         .noise (NoiseType::White, 0.8f, 0.0f)
         .filter (0, FT::BP24, 300.0f, 0.55f)
@@ -459,7 +459,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "trance", "electro", "wide", "airy", "noisy", "mod-wheel" });
 
-    b.add ("FX", "Data Stream", "Fast, random computer blips chattering over two octaves, like a machine thinking out loud. M1 speed, M2 focus, M3 crush.")
+    b.add ("FX", "Data Stream", "Bright computer blips: a band-passed wave leaping at random within two octaves, fourteen new pitches a second, echoed in sixteenths. M1 speed, M2 focus, M3 crush.")
         .wave (A, "Basic Shapes", 0.75f).phase (A, 0.0f, 0.0f).tune (A, 1)
         .lfoHz (0, LfoShape::triangle(), 14.0f, LfoMode::Trigger).lfoRandom (0, false)
         .modUni (M::Lfo1, pitch (A), st (24.0f))
@@ -472,7 +472,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "CRUSH").mod (M::Macro3, pid::DistMix, 0.8f)
         .tags ({ "experimental", "bright", "digital", "glitchy", "wavetable", "mono" });
 
-    b.add ("FX", "Sub Drop", "A deep sine sub drop that dives into the low end, for the bar before the drop and trap transitions. M1 longer, M2 distortion.")
+    b.add ("FX", "Sub Drop", "A deep sub drop: a soft-clipped sine that dives into the sub range and fades out as it falls. M1 longer, M2 distortion.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f).tune (A, -1)
         .env (1, 0.001f, 2.2f, 0.0f, 0.5f).envShape (1, 0.0f, -0.25f, -0.45f).mod (M::Env2, pitch (A), st (30.0f))
         .env (0, 0.001f, 2.6f, 0.0f, 0.5f).envShape (0, 0.0f, 0.2f, -0.45f)
@@ -482,7 +482,7 @@ void addMotionSounds (Bank& b)
         .macro (1, "DISTORT").mod (M::Macro2, pid::DistDrive, 0.5f)
         .tags ({ "hip-hop", "trap", "deep", "sub", "dry", "wavetable", "mono" });
 
-    b.add ("FX", "Radio Static", "Crackling radio static and drifting interference between stations, for lo-fi intros and transitions. M1 tuning, M2 dropouts, M3 crush.")
+    b.add ("FX", "Radio Static", "Radio static between stations: crackle and a noise wave through a band-pass drifting at random, cut by stepped dropouts, about nine a second. M1 tuning, M2 dropouts, M3 crush.")
         .off (A)
         .wave (B, "Noise Wave", 0.3f, 0.4f).fixedPitch (B).tune (B, 1)
         .noise (NoiseType::Crackle, 0.8f, 0.2f)
@@ -496,7 +496,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "CRUSH").mod (M::Macro3, pid::DistMix, 0.8f)
         .tags ({ "lo-fi", "experimental", "vintage", "noisy", "glitchy", "dry", "wavetable" });
 
-    b.add ("FX", "UFO", "A hovering sci-fi saucer: a ring-modulated tone whose wobble speeds up and slows down, eerie and metallic. M1 wobble speed, M2 phaser, M3 echo.")
+    b.add ("FX", "UFO", "A hovering saucer: a metallic tone, a sine ring-modulated by another a fifth up, its pitch wobble speeding and slowing every five seconds, with glide. M1 wobble speed, M2 phaser, M3 echo.")
         .wave (A, "Sine", 0.0f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 0, 7)
         .xmod (A, XmodMode::RM, XmodSrc::OscB, 0.8f)
@@ -513,7 +513,7 @@ void addMotionSounds (Bank& b)
     // =========================================================================================
     // Drums - tuned for the keys around C1
     // =========================================================================================
-    b.add ("Drums", "Kick Boom", "A long, deep, round sub kick that booms under trap, drill and hip-hop beats. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.")
+    b.add ("Drums", "Kick Boom", "A long, round sub kick: a soft-clipped sine that drops in pitch as it hits and booms for most of a second. It sounds an octave below the key you play, so it can be tuned to the song. M1 decay, M2 click, M3 drive.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f).tune (A, -1)
         .env (1, 0.0f, 0.09f, 0.0f, 0.05f).envShape (1, 0.0f, -0.5f, -0.45f).mod (M::Env2, pitch (A), st (30.0f))
         .env (0, 0.0005f, 0.9f, 0.0f, 0.3f).envShape (0, 0.0f, -0.25f, -0.45f)
@@ -524,7 +524,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "hip-hop", "trap", "drill", "deep", "percussive", "sub", "long", "dry", "wavetable", "mono" });
 
-    b.add ("Drums", "Kick Punch", "A short, hard, punchy kick with a click on the front, for house, techno and pop. M1 decay, M2 click, M3 drive.")
+    b.add ("Drums", "Kick Punch", "A short, hard kick with a click on the front: a tube-driven tone that dives in pitch, compressed, for house and techno. M1 decay, M2 click, M3 drive.")
         .wave (A, "Basic Shapes", 0.1f).phase (A, 0.0f, 0.0f).tune (A, -1, 7)
         .noise (NoiseType::White, 0.0f, 0.3f)
         .env (1, 0.0f, 0.045f, 0.0f, 0.04f).envShape (1, 0.0f, -0.55f, -0.45f).mod (M::Env2, pitch (A), st (40.0f))
@@ -537,7 +537,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.4f)
         .tags ({ "techno", "house", "punchy", "percussive", "short", "dry", "wavetable", "mono" });
 
-    b.add ("Drums", "Snare Tight", "A dry, tight, cracking snare: a short tuned body under a burst of noise. M1 snares, M2 body, M3 decay, M4 room.")
+    b.add ("Drums", "Snare Tight", "A cracking synth snare: a short tuned body that dips in pitch beneath a white-noise burst, soft-clipped. M1 snares, M2 body, M3 decay, M4 room.")
         .wave (A, "Basic Shapes", 0.25f, 0.0f).phase (A, 0.0f, 0.0f).tune (A, 1, 7)
         .noise (NoiseType::White, 0.75f, -0.25f)
         .env (1, 0.0f, 0.05f, 0.0f, 0.05f).mod (M::Env2, pitch (A), st (10.0f))
@@ -558,7 +558,7 @@ void addMotionSounds (Bank& b)
         clap.add (0.045f, 1.0f, -0.6f);  clap.add (0.090f, 0.05f);
         clap.add (0.090f, 1.0f, -0.6f);  clap.add (0.140f, 0.10f);
         clap.add (0.140f, 1.0f, -0.55f); clap.add (1.000f, 0.0f);
-        b.add ("Drums", "Clap", "A crisp, snappy electronic clap: three quick bursts and a tail, like several pairs of hands. The shape is LFO 1: redraw it to change the flam. M1 tail length, M2 tone, M3 room.")
+        b.add ("Drums", "Clap", "A clap made from band-passed white noise: three quick bursts and a tail, like several pairs of hands, in a small room. The shape is LFO 1: redraw it to change the flam. M1 tail length, M2 tone, M3 room.")
             .off (A)
             .noise (NoiseType::White, 0.85f, 0.15f)
             .filter (0, FT::BP12, 1300.0f, 0.35f).filter (1, FT::HP12, 500.0f, 0.1f).gain (1, 9.0f)
@@ -573,7 +573,7 @@ void addMotionSounds (Bank& b)
         .tags ({ "house", "hip-hop", "punchy", "noisy", "percussive", "short", "mono" });
     }
 
-    b.add ("Drums", "Hat Closed", "A tight, crisp, metallic closed hi-hat for trap rolls and house grooves. Its pitch is fixed, so every key plays the same hat. M1 decay, M2 tone, M3 metal.")
+    b.add ("Drums", "Hat Closed", "A tight, metallic closed hi-hat: two ring-metal tones and white noise above 5.5 kHz, gone in about a twentieth of a second. Its pitch is fixed, so every key plays the same hat. M1 decay, M2 tone, M3 metal.")
         .wave (A, "Ring Metal", 0.85f, 0.6f).fixedPitch (A).tune (A, 3, 3)
         .wave (B, "Ring Metal", 0.6f, 0.5f).fixedPitch (B).tune (B, 3, -2, 40.0f)
         .noise (NoiseType::White, 0.7f, 0.6f)
@@ -585,7 +585,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "METAL").mod (M::Macro3, level (A), 0.3f).mod (M::Macro3, level (B), 0.3f)
         .tags ({ "house", "hip-hop", "trap", "bright", "metallic", "percussive", "short", "dry", "wavetable", "mono" });
 
-    b.add ("Drums", "Hat Open", "A bright, sizzling open hi-hat that rings until you let go of the key, for house offbeats and trap. M1 decay, M2 tone, M3 metal.")
+    b.add ("Drums", "Hat Open", "An open hi-hat that sizzles for about half a second, or until you let go of the key, its metal and noise high-passed. M1 decay, M2 tone, M3 metal.")
         .wave (A, "Ring Metal", 0.85f, 0.6f).fixedPitch (A).tune (A, 3, 3)
         .wave (B, "Ring Metal", 0.6f, 0.5f).fixedPitch (B).tune (B, 3, -2, 40.0f)
         .noise (NoiseType::White, 0.7f, 0.6f)
@@ -597,7 +597,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "METAL").mod (M::Macro3, level (A), 0.3f).mod (M::Macro3, level (B), 0.3f)
         .tags ({ "house", "hip-hop", "trap", "bright", "metallic", "percussive", "dry", "wavetable", "mono" });
 
-    b.add ("Drums", "Tom", "A round, tuned electronic tom for fills; play different keys for a whole set. M1 decay, M2 pitch drop, M3 room.")
+    b.add ("Drums", "Tom", "A tuned synth tom with a pitch drop and a touch of tube drive: play different notes for a whole set. M1 decay, M2 pitch drop, M3 room.")
         .wave (A, "Basic Shapes", 0.12f, 1.0f).phase (A, 0.0f, 0.0f).tune (A, 1)
         .noise (NoiseType::White, 0.0f, -0.2f)
         .env (1, 0.0f, 0.12f, 0.0f, 0.1f).envShape (1, 0.0f, -0.4f, -0.45f).mod (M::Env2, pitch (A), st (12.0f))
@@ -610,7 +610,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "electro", "punchy", "percussive", "short", "wavetable" });
 
-    b.add ("Drums", "Wood Block", "A short, hollow, dry knock for percussion loops, ticks and off-beat accents. M1 decay, M2 pitch, M3 room.")
+    b.add ("Drums", "Wood Block", "A short, hollow knock: a simple wave through a resonant band-pass, gone in under a tenth of a second, with a pitch blip at the front. M1 decay, M2 pitch, M3 room.")
         .wave (A, "Basic Shapes", 0.2f, 1.0f).phase (A, 0.0f, 0.0f).tune (A, 3)
         .env (1, 0.0f, 0.01f, 0.0f, 0.01f).mod (M::Env2, pitch (A), st (6.0f))
         .filter (0, FT::BP12, 1400.0f, 0.4f, 0.0f, 0.5f)
@@ -622,7 +622,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "hollow", "percussive", "short", "wavetable" });
 
-    b.add ("Drums", "Cowbell", "A clanky, bright drum-machine cowbell made from two detuned squares, for trap, electro and Miami bass. M1 decay, M2 tone, M3 drive.")
+    b.add ("Drums", "Cowbell", "A bright cowbell hit: two detuned squares about a fifth apart through a band-pass, lightly soft-clipped, as on old drum machines. M1 decay, M2 tone, M3 drive.")
         .wave (A, "Basic Shapes", 0.75f).phase (A, 0.0f, 0.0f).tune (A, 3, 0, 55.0f)
         .wave (B, "Basic Shapes", 0.75f, 0.8f).phase (B, 0.0f, 0.0f).tune (B, 3, 7, 35.0f)
         .filter (0, FT::BP12, 2640.0f, 0.3f, 0.2f)
@@ -634,7 +634,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "hip-hop", "electro", "trap", "metallic", "percussive", "short", "dry", "wavetable" });
 
-    b.add ("Drums", "Zap", "An electronic zap tom that dives through four octaves, for retro electro and disco fills. M1 dive time, M2 decay, M3 fold.")
+    b.add ("Drums", "Zap", "An electronic tom that dives through four octaves: a sine swept down in pitch and gone in under a quarter of a second. M1 dive time, M2 decay, M3 fold.")
         .wave (A, "Sine", 0.0f, 1.0f).phase (A, 0.0f, 0.0f).tune (A, 1)
         .env (1, 0.0f, 0.1f, 0.0f, 0.1f).envShape (1, 0.0f, -0.6f, -0.45f).mod (M::Env2, pitch (A), st (44.0f))
         .env (0, 0.0003f, 0.22f, 0.0f, 0.1f)
@@ -645,7 +645,7 @@ void addMotionSounds (Bank& b)
         .macro (2, "FOLD").mod (M::Macro3, pid::DistMix, 0.8f)
         .tags ({ "electro", "punchy", "percussive", "dry", "wavetable", "mono" });
 
-    b.add ("Drums", "Crash", "A washy electronic crash cymbal of noise and ringing metal, for transitions and big downbeats. M1 decay, M2 tone, M3 room.")
+    b.add ("Drums", "Crash", "A washy crash cymbal of white noise and two ringing metal tones, high-passed, that rings on for a couple of seconds. M1 decay, M2 tone, M3 room.")
         .wave (A, "Ring Metal", 0.9f, 0.6f).fixedPitch (A).tune (A, 3, 1)
         .wave (B, "Ring Metal", 0.7f, 0.5f).fixedPitch (B).tune (B, 2, 8, 27.0f)
         .noise (NoiseType::White, 0.85f, 0.5f)

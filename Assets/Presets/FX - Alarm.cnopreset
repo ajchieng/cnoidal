@@ -3,7 +3,7 @@
   "name": "Alarm",
   "author": "Cnoidal",
   "category": "FX",
-  "notes": "A two-tone alarm siren that wails as long as you hold the key, for build-ups and hype moments. M1 speed, M2 wider interval, M3 distortion.",
+  "notes": "A hard-clipped, two-tone alarm siren that steps between its two pitches about twice a second and keeps going until you let go. M1 speed, M2 wider interval, M3 distortion.",
   "tags": [
     "electro",
     "bright",

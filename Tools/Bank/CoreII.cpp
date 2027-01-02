@@ -59,7 +59,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Bass
     // =========================================================================================
-    b.add ("Bass", "Cnoidal Sub", "A round, deep sub that grows the sharp crests of a cnoidal wave the harder you play. The mod wheel and M1 push it toward a train of crests, M2 adds drive, M3 shortens the note.")
+    b.add ("Bass", "Cnoidal Sub", "A sustained sub that grows the sharp crests of a cnoidal wave the harder you play, otherwise round, with light tube drive. The mod wheel and M1 push it toward a train of crests, M2 adds drive, M3 shortens the note.")
         .wave (A, "Cnoidal", 0.08f).phase (A, 0.0f, 0.0f)
         .mod (M::Velocity, pos (A), 0.35f)
         .mod (M::ModWheel, pos (A), 0.4f)
@@ -72,7 +72,7 @@ void addCoreII (Bank& b)
         .macro (2, "SHORT").mod (M::Macro3, envP (0, EnvP::Sustain), -0.8f)
         .tags ({ "sub", "deep", "dry", "hip-hop", "cnoidal", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Bass", "Soliton Bass", "A squelchy, dirty, sliding bass from a train of solitons through a resonant ladder filter that sweeps down through each note, legato notes sliding into each other. Play hard for a wider sweep; the mod wheel adds resonance. M1 cutoff, M2 resonance, M3 sweep length, M4 the train's spacing.")
+    b.add ("Bass", "Soliton Bass", "A squelchy, sliding bass from a train of soliton pulses through a resonant 12 dB ladder filter that sweeps down as the train tightens. Play hard for a wider sweep; the mod wheel adds resonance. M1 cutoff, M2 resonance, M3 sweep length, M4 the train's spacing.")
         .wave (A, "Soliton Train", 0.15f, 1.0f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.5f).phase (B, 0.0f, 0.0f)                        // a clean fundamental under the train
         .filter (0, FT::LadderLP12, 260.0f, 0.62f, 0.25f, 0.35f).gain (0, 4.0f)
@@ -88,7 +88,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACING").mod (M::Macro4, pos (A), 0.4f)
         .tags ({ "electro", "dirty", "dry", "techno", "cnoidal", "wavetable", "velocity", "mod-wheel", "glide", "mono" });
 
-    b.add ("Bass", "Rectified Growl", "A talking, growling dubstep bass over a clean sub: a morphing filter wobbles in eighths and a rectifier adds octave fuzz. Aftertouch and the mod wheel make it talk more. M1 growl, M2 fuzz, M3 wobble rate.")
+    b.add ("Bass", "Rectified Growl", "A bright, talking growl bass on a steady sine sub: a morphing filter wobbles in eighths and a rectifier adds octave fuzz. Aftertouch and the mod wheel make it talk more. M1 growl, M2 fuzz, M3 wobble rate.")
         .wave (A, "Talking Bass", 0.2f).unison (A, 2, 0.1f, 0.7f, 0.4f)
         .sub (SubShape::Sine, 0, 0.7f, true)
         .filter (0, FT::Morph24, 900.0f, 0.35f, 0.3f).morph (0, 0.2f)
@@ -106,7 +106,7 @@ void addCoreII (Bank& b)
         .macro (2, "RATE").mod (M::Macro3, lfoRate (0), rateX2)
         .tags ({ "dubstep", "aggressive", "gritty", "dry", "wavetable", "unison", "aftertouch", "mod-wheel", "velocity", "mono" });
 
-    b.add ("Bass", "Tube Thump", "A warm, round, thumping bass for deep house and garage, with a soft knock at the front and a peak filter for body. Play hard for more knock; the mod wheel opens it. M1 knock length, M2 body, M3 warmth.")
+    b.add ("Bass", "Tube Thump", "A warm house bass whose wave bends flatter on every attack, giving a rounded knock, with a peak filter adding body and a triangle beneath. Play hard for more knock; the mod wheel opens it. M1 knock length, M2 body, M3 warmth.")
         .wave (A, "Tube Bass", 0.3f).phase (A, 0.0f, 0.0f)
         .warp (A, WarpMode::BendMinus, 0.0f)
         .env (1, 0.001f, 0.18f, 0.0f, 0.1f).mod (M::Env2, warpOf (A), 0.5f)
@@ -123,7 +123,7 @@ void addCoreII (Bank& b)
         .macro (2, "WARMTH").mod (M::Macro3, pid::DistDrive, 0.5f).mod (M::Macro3, cut (0), -oct (1.0f))
         .tags ({ "house", "warm", "deep", "punchy", "dry", "warp", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Bass", "Pulse Pusher", "A punchy, nasal techno bass from a lopsided square wave: every note starts nasal and settles hollow. Play hard for more bend; the mod wheel opens the filter. M1 lopsided, M2 cutoff, M3 decay.")
+    b.add ("Bass", "Pulse Pusher", "A techno bass from a square wave bent lopsided by an envelope, so every note starts nasal and settles hollow. Play hard for more bend; the mod wheel opens the filter. M1 lopsided, M2 cutoff, M3 decay.")
         .wave (A, "Square").phase (A, 0.0f, 0.0f)
         .warp (A, WarpMode::Asym, 0.2f)
         .env (1, 0.001f, 0.25f, 0.0f, 0.15f).mod (M::Env2, warpOf (A), 0.5f)
@@ -139,7 +139,7 @@ void addCoreII (Bank& b)
         .macro (2, "DECAY").mod (M::Macro3, envP (0, EnvP::Decay), 0.2f)
         .tags ({ "techno", "electro", "punchy", "hollow", "dry", "warp", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Bass", "Mirror Reese", "A dark, beating drum and bass reese of two mirrored saws folded by a sine shaper. The stereo is in the upper saw, so the low end stays mono. The mod wheel speeds up the beating. M1 mirror, M2 fold, M3 cutoff.")
+    b.add ("Bass", "Mirror Reese", "A drum and bass reese: two mirrored saws an octave apart, the upper one a detuned stack, beating slowly and lightly sine-folded. The stereo is in the upper saw, so the low end stays mono. The mod wheel speeds up the beating. M1 mirror, M2 fold, M3 cutoff.")
         .wave (A, "Dual Saw", 0.4f).phase (A, 0.0f, 0.0f).warp (A, WarpMode::Mirror, 0.3f)
         .wave (B, "Dual Saw", 0.4f, 0.6f).tune (B, 1, 0, 9.0f).unison (B, 3, 0.25f, 0.7f, 0.6f).warp (B, WarpMode::Mirror, 0.3f)
         .sub (SubShape::Sine, 0, 0.6f, true)
@@ -158,7 +158,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Lead
     // =========================================================================================
-    b.add ("Lead", "8-Bit Hero", "A bright, retro chiptune pulse lead: the mod wheel narrows the pulse, a quick vibrato fades in on held notes, and hard notes blip an octave up. M1 width, M2 crunch, M3 echo.")
+    b.add ("Lead", "8-Bit Hero", "A bright, downsampled chiptune lead: the mod wheel narrows its pulse, vibrato fades in on held notes, and hard notes blip an octave up. M1 width, M2 crunch, M3 echo.")
         .wave (A, "Chip Pulse").phase (A, 0.0f, 0.0f)
         .mod (M::ModWheel, pos (A), 1.0f)
         .env (1, 0.0f, 0.06f, 0.0f, 0.05f).modUni (M::Env2, pitch (A), st (12.0f), M::Velocity)
@@ -172,7 +172,7 @@ void addCoreII (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.35f)
         .tags ({ "chiptune", "bright", "digital", "wavetable", "velocity", "mod-wheel", "mono" });
 
-    b.add ("Lead", "Pressure Lead", "A warm MPE saw lead: each finger bends its own pitch, sliding up the key opens the filter, and pressing harder bends the wave and adds vibrato. On an ordinary keyboard, aftertouch presses and the mod wheel opens it. M1 bend, M2 drive, M3 echo.")
+    b.add ("Lead", "Pressure Lead", "A warm MPE saw lead over an octave-lower square: each finger bends its own pitch, sliding opens the filter, pressing bends the wave and adds vibrato. On an ordinary keyboard, aftertouch presses and the mod wheel opens it. M1 bend, M2 drive, M3 echo.")
         .wave (A, "Saw").unison (A, 3, 0.12f, 0.6f, 0.5f)
         .warp (A, WarpMode::BendPlus, 0.1f)
         .wave (B, "Analog Square", 0.4f, 0.45f).tune (B, -1)
@@ -192,7 +192,7 @@ void addCoreII (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.35f)
         .tags ({ "warm", "mpe", "aftertouch", "mod-wheel", "velocity", "warp", "unison", "wavetable" });
 
-    b.add ("Lead", "Woody Lead", "A woody, hollow, breathy lead with a natural warmth, for film score themes and gentle, earthy melodies. Aftertouch and the mod wheel both add vibrato; play hard for a brighter, buzzier tone. M1 buzz, M2 breath, M3 room.")
+    b.add ("Lead", "Woody Lead", "A woody, hollow lead: two wavetables four cents apart and some pink-noise breath, with a brief glide. Aftertouch and the mod wheel both add vibrato; play hard for a brighter, buzzier tone. M1 buzz, M2 breath, M3 room.")
         .wave (A, "Clarinet", 0.3f).phase (A, 0.0f, 0.0f)
         .wave (B, "Double Reed", 0.3f, 0.4f).tune (B, 0, 0, 4.0f)
         .noise (NoiseType::Pink, 0.08f, 0.3f)
@@ -209,7 +209,7 @@ void addCoreII (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.35f)
         .tags ({ "organic", "warm", "hollow", "cinematic", "wavetable", "aftertouch", "mod-wheel", "velocity", "glide", "mono" });
 
-    b.add ("Lead", "Soliton Lead", "A bright, singing lead from a leaning cnoidal wave, softly synced, for melodies and hooks that cut through a mix. The mod wheel sweeps the sync up for a vocal edge, bending the pitch moves it too, and hard notes start brighter. M1 sync, M2 lean, M3 the octave below, M4 echo.")
+    b.add ("Lead", "Soliton Lead", "A bright, singing lead: a leaning cnoidal wave with sharp crests, softly synced and detuned, over a quieter one an octave below, gliding between notes. The mod wheel sweeps the sync up for a vocal edge, bending the pitch moves it too, and hard notes start brighter. M1 sync, M2 lean, M3 the octave below, M4 echo.")
         .wave (A, "Cnoidal Lean", 0.5f).unison (A, 2, 0.1f, 0.7f, 0.5f)
         .warp (A, WarpMode::SyncSmooth, 0.1f)
         .wave (B, "Cnoidal", 0.3f, 0.35f).tune (B, -1)
@@ -226,7 +226,7 @@ void addCoreII (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.35f)
         .tags ({ "bright", "cnoidal", "warp", "unison", "wavetable", "mod-wheel", "velocity", "glide", "mono" });
 
-    b.add ("Lead", "Overtone Lead", "An airy, droning throat-singing lead: a voice with one high overtone that the mod wheel steers up the harmonic series, for ambient and film score. Slow glide between notes; hard notes sound more nasal. M1 overtone, M2 nasal, M3 space.")
+    b.add ("Lead", "Overtone Lead", "A throat-singing wavetable lead: a droning voice with one high overtone that the mod wheel steers up the harmonic series. Slow glide between notes; hard notes sound more nasal. M1 overtone, M2 nasal, M3 space.")
         .wave (A, "Overtone Singer", 0.2f).phase (A, 0.0f, 0.3f)
         .wave (B, "Glottal", 0.3f, 0.3f)
         .mod (M::ModWheel, pos (A), 0.7f)
@@ -241,7 +241,7 @@ void addCoreII (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbDecay, 0.15f)
         .tags ({ "airy", "organic", "ambient", "cinematic", "wavetable", "mod-wheel", "velocity", "glide", "mono" });
 
-    b.add ("Lead", "Lone Lament", "A dark, mournful solo lead for film score, low and slow, with a little breath: the mod wheel adds an edge, aftertouch deepens vibrato, soft notes start slower. M1 edge, M2 vibrato speed, M3 hall.")
+    b.add ("Lead", "Lone Lament", "A mournful solo wavetable lead with a wisp of breath noise: soft notes start slower, the mod wheel adds an edge and aftertouch deepens the vibrato. M1 edge, M2 vibrato speed, M3 hall.")
         .wave (A, "Cello", 0.2f).phase (A, 0.0f, 1.0f)
         .mod (M::ModWheel, pos (A), 0.7f)
         .noise (NoiseType::Pink, 0.04f, 0.2f)
@@ -260,7 +260,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Pad
     // =========================================================================================
-    b.add ("Pad", "Cnoidal Tide", "A lush, wide, evolving wavetable pad: two cnoidal waves in side-by-side filters, low-pass on the left and band-pass on the right, for ambient and slow chords. A slow tide moves both tables from smooth to crested; the mod wheel speeds it up. M1 tide depth, M2 crest, M3 band, M4 space.")
+    b.add ("Pad", "Cnoidal Tide", "A wide wavetable pad of two rounded, swell-shaped cnoidal waves split between side-by-side filters, a low-pass on the left and a band-pass on the right. A slow tide moves both tables from smooth to crested; the mod wheel speeds it up. M1 tide depth, M2 crest, M3 band, M4 space.")
         .wave (A, "Cnoidal", 0.2f).unison (A, 3, 0.15f, 0.7f, 0.8f)
         .wave (B, "Cnoidal Pair", 0.3f, 0.7f).tune (B, 0, 0, 7.0f).unison (B, 2, 0.15f).toFilter2 (B)
         .parallel()
@@ -278,7 +278,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "evolving", "lush", "wide", "ambient", "cnoidal", "parallel-filter", "unison", "wavetable", "mod-wheel", "velocity" });
 
-    b.add ("Pad", "Prime Air", "An airy, glassy ambient pad of prime-numbered and Fibonacci partials, slightly and pleasantly out of tune with each other, swelling in slowly. Press into the keys (aftertouch) to brighten it; the mod wheel adds a slow shimmer. M1 partials, M2 air, M3 space.")
+    b.add ("Pad", "Prime Air", "A pad of prime-numbered partials with Fibonacci ones an octave above, slightly out of tune with each other, swelling in over about a second. Press into the keys (aftertouch) to brighten it; the mod wheel adds a slow shimmer. M1 partials, M2 air, M3 space.")
         .wave (A, "Prime Partials", 0.2f).unison (A, 3, 0.12f, 0.7f, 0.9f)
         .wave (B, "Fibonacci", 0.3f, 0.6f).tune (B, 1)
         .noise (NoiseType::Pink, 0.0f, 0.4f)
@@ -297,7 +297,7 @@ void addCoreII (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbDecay, 0.15f)
         .tags ({ "airy", "glassy", "ambient", "unison", "wavetable", "aftertouch", "mod-wheel", "velocity" });
 
-    b.add ("Pad", "Bloom Pad", "A warm, lush, evolving stereo pad: odd harmonics bloom on the left and even ones on the right through two blended filters, for wide R&B and ambient chords. The mod wheel morphs the first filter from low-pass toward band-pass. M1 bloom, M2 cutoff, M3 drift speed, M4 space.")
+    b.add ("Pad", "Bloom Pad", "A stereo pad that brightens as it is held, odd harmonics blooming on the left and even ones on the right, through two blended filters. The mod wheel morphs the first filter from low-pass toward band-pass. M1 bloom, M2 cutoff, M3 drift speed, M4 space.")
         .wave (A, "Odd Bloom", 0.2f).pan (A, -0.4f).unison (A, 2, 0.12f)
         .wave (B, "Even Bloom", 0.2f, 0.7f).pan (B, 0.4f).unison (B, 2, 0.12f)
         .set (pid::FilterRouting, 0.5f)
@@ -315,7 +315,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "r&b", "warm", "evolving", "lush", "wide", "unison", "wavetable", "mod-wheel", "velocity" });
 
-    b.add ("Pad", "Phaser Dawn", "A lush, bright, slow-swelling pad of detuned saws through a phaser whose notches drift slowly like a morning haze, for synthwave and eighties chords. The mod wheel deepens the notches; hard notes are brighter. M1 notches, M2 drift speed, M3 warmth, M4 space.")
+    b.add ("Pad", "Phaser Dawn", "Detuned saws over a saw an octave down, through the phaser filter whose notches drift slowly: a bright pad that takes about a second to arrive. The mod wheel deepens the notches; hard notes are brighter. M1 notches, M2 drift speed, M3 warmth, M4 space.")
         .wave (A, "Dual Saw", 0.6f).unison (A, 4, 0.2f, 0.7f, 0.9f)
         .wave (B, "Analog Saw", 0.5f, 0.5f).tune (B, -1)
         .filter (0, FT::Phaser, 900.0f, 0.5f, 0.0f, 0.2f)
@@ -331,7 +331,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "lush", "warm", "analog", "synthwave", "bright", "detuned", "unison", "wavetable", "mod-wheel", "velocity" });
 
-    b.add ("Pad", "Breathing Glass", "A soft, glassy MPE pad for ambient chords: each note swells with your own pressure and brightens as you slide upward, so a chord breathes finger by finger. On an ordinary keyboard, aftertouch swells it and the mod wheel brightens it. M1 glass, M2 shimmer, M3 space.")
+    b.add ("Pad", "Breathing Glass", "An MPE pad of sampled glass plus a glass wavetable an octave up: each finger's pressure swells its note, and sliding up the key brightens it. On an ordinary keyboard, aftertouch swells it and the mod wheel brightens it. M1 glass, M2 shimmer, M3 space.")
         .sample (A, "Glass Pad", 0.8f)
         .wave (B, "Glass", 0.3f, 0.4f).tune (B, 1)
         .set (pid::MpeOn, 1.0f)
@@ -350,7 +350,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Keys
     // =========================================================================================
-    b.add ("Chords", "Chapel Air", "Soft, hollow, reverent chords in a long hall, warm and gospel-tinged, with a little breath at the start when you play hard. Aftertouch opens the filter; the mod wheel adds a layer an octave up. M1 octave layer, M2 nasal layer, M3 hall.")
+    b.add ("Chords", "Chapel Air", "Hollow chords held steady in a four-second hall, with a little breath at the start when you play hard. Aftertouch opens the filter; the mod wheel adds a layer an octave up. M1 octave layer, M2 nasal layer, M3 hall.")
         .wave (A, "Pipe Organ", 0.2f).phase (A, 0.0f, 1.0f)
         .wave (B, "Pipe Organ", 0.7f, 0.0f).tune (B, 1)
         .wave (C, "Reed", 0.3f, 0.0f)
@@ -370,7 +370,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Pluck
     // =========================================================================================
-    b.add ("Pluck", "Pixel Pluck", "A bright, short, retro chiptune pluck that steps down from a 4-bit wave as it decays, over a soft triangle; hard notes add more of the triangle's bite. The mod wheel adds vibrato. M1 bits, M2 decay, M3 echo.")
+    b.add ("Pluck", "Pixel Pluck", "A bright, dry chiptune pluck that steps down from a 4-bit wave as it decays, over an octave-down chip triangle that bites on hard notes. The mod wheel adds vibrato. M1 bits, M2 decay, M3 echo.")
         .wave (A, "Chip Wave").phase (A, 0.0f, 0.0f)
         .wave (B, "Chip Triangle", 0.0f, 0.5f).tune (B, -1).phase (B, 0.0f, 0.0f)
         .env (1, 0.001f, 0.3f, 0.0f, 0.2f).mod (M::Env2, pos (A), 0.8f)
@@ -383,7 +383,7 @@ void addCoreII (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.35f)
         .tags ({ "chiptune", "plucky", "digital", "bright", "short", "dry", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Hollow Pluck", "A bright, hollow pluck: noise struck into a negative comb filter, ringing with odd harmonics only, like a plucked tube. Play hard for a brighter strike. M1 damping, M2 pick, M3 room.")
+    b.add ("Pluck", "Hollow Pluck", "A hollow, quick-dying pluck: noise struck into a negative comb filter, so only odd harmonics sound, like a plucked tube. Play hard for a brighter strike. M1 damping, M2 pick, M3 room.")
         .off (A)
         .noise (NoiseType::White, 0.0f, -0.2f, false, 0.0f)
         .env (1, 0.0f, 0.012f, 0.0f, 0.012f).envShape (1, 0.0f, 0.0f, 0.0f).modUni (M::Env2, pid::NoiseLevel, 1.0f)
@@ -398,7 +398,7 @@ void addCoreII (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.4f)
         .tags ({ "hollow", "plucky", "organic", "bright", "short", "velocity" });
 
-    b.add ("Pluck", "Rubber Pluck", "A rubbery, bouncy FM pluck whose modulator depth and pitch drop together at the start, for playful riffs. Play hard for more twang; the mod wheel adds a bell overtone. M1 twang, M2 ratio, M3 decay, M4 echo.")
+    b.add ("Pluck", "Rubber Pluck", "An FM pluck with a rubbery bend: the depth of a modulator an octave up and the note's pitch drop together at the start. Play hard for more twang; the mod wheel adds a bell overtone. M1 twang, M2 ratio, M3 decay, M4 echo.")
         .wave (A, "Sine").phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.0f).phase (B, 0.0f, 0.0f).tune (B, 1)
         .xmod (A, XmodMode::FM, XmodSrc::OscB, 0.05f)
@@ -414,7 +414,7 @@ void addCoreII (Bank& b)
         .macro (3, "ECHO").mod (M::Macro4, pid::DelayMix, 0.35f)
         .tags ({ "plucky", "bright", "fm", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Pluck", "Barking Bend", "A warm, mellow struck synth pluck that bends and barks when you dig in and rings on as the note holds, for neo-soul, R&B and lo-fi. The mod wheel adds a stereo tremolo. M1 bark, M2 ring, M3 chorus, M4 room.")
+    b.add ("Pluck", "Barking Bend", "A struck wavetable pluck that bends and barks when you dig in, then rings on over a quiet sine, darkening while the key is held. The mod wheel adds a stereo tremolo. M1 bark, M2 ring, M3 chorus, M4 room.")
         .wave (A, "Tine Decay").phase (A, 0.0f, 0.0f)
         .warp (A, WarpMode::BendBoth, 0.0f)
         .mod (M::Velocity, warpOf (A), 0.4f)
@@ -433,7 +433,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Bells
     // =========================================================================================
-    b.add ("Bells", "Tropic Ping", "A short, metallic, slightly sour struck tone whose partials ring under the stick, for tropical pop, dancehall and bouncy hip-hop melodies. Play hard for a harder stick; the mod wheel adds a roll. M1 ring, M2 stick, M3 room.")
+    b.add ("Bells", "Tropic Ping", "A short, metallic struck tone with slightly sour partials that ring under the stick, for tropical pop and dancehall. Play hard for a harder stick; the mod wheel adds a roll. M1 ring, M2 stick, M3 room.")
         .wave (A, "Steel Pan", 0.2f).phase (A, 0.0f, 0.0f)
         .env (1, 0.001f, 0.15f, 0.0f, 0.1f).mod (M::Env2, pos (A), 0.4f)
         .mod (M::Velocity, pos (A), 0.3f)
@@ -445,7 +445,7 @@ void addCoreII (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "metallic", "bright", "organic", "percussive", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Bells", "Wood Bars", "A short, warm sampled marimba over a mallet tone, woody when soft and brighter when hit hard, for trap and hip-hop melodies, afrobeats and pop. M1 resonators, M2 strike, M3 room.")
+    b.add ("Bells", "Wood Bars", "A short sampled marimba: quiet notes sound woody, and hard ones ring brighter as a second struck tone joins in. M1 resonators, M2 strike, M3 room.")
         .sample (A, "Marimba", 0.7f)
         .wave (B, "Mallet Decay", 0.2f, 0.0f)
         .mod (M::Velocity, level (B), 0.5f)
@@ -457,7 +457,7 @@ void addCoreII (Bank& b)
         .macro (2, "ROOM").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbSize, 0.3f)
         .tags ({ "organic", "warm", "percussive", "hip-hop", "trap", "short", "sample", "wavetable", "velocity" });
 
-    b.add ("Bells", "Cluster Chime", "Bright, metallic wind-chime clusters that shimmer on every strike, a metal wavetable amplitude-modulated by a high partner, for ambient, film and sparkly intros. Play hard for more shimmer. M1 metal, M2 ratio, M3 decay, M4 space.")
+    b.add ("Bells", "Cluster Chime", "Metallic wind-chime clusters: a clustered metal wavetable amplitude-modulated by a sine two octaves and a fifth above, so every strike has a bright shimmer. Play hard for more shimmer. M1 metal, M2 ratio, M3 decay, M4 space.")
         .wave (A, "Metal Cluster", 0.3f).phase (A, 0.0f, 1.0f)
         .wave (B, "Sine", 0.0f, 0.0f).tune (B, 2, 7)
         .xmod (A, XmodMode::AM, XmodSrc::OscB, 0.3f)
@@ -473,7 +473,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Strings
     // =========================================================================================
-    b.add ("Pad", "Silk Drift", "A slow, dark, lush pad of a sampled analog ensemble and drifting pulse waves, thinned by a high-pass, that fades in and lingers, for ambient beds. The mod wheel brings up the pulses; hard notes are brighter. M1 brightness, M2 drift speed, M3 thin, M4 hall.")
+    b.add ("Pad", "Silk Drift", "A pad of a sampled analog string machine and three pulse waves whose widths keep drifting, thinned by a steep high-pass, fading in slowly. The mod wheel brings up the pulses; hard notes are brighter. M1 brightness, M2 drift speed, M3 thin, M4 hall.")
         .sample (A, "Analog Strings", 0.7f)
         .wave (B, "Square", 0.0f, 0.35f).warp (B, WarpMode::Pwm, 0.3f).unison (B, 3, 0.2f, 0.7f, 0.9f)
         .lfoHz (0, LfoShape::triangle(), 0.3f, LfoMode::Free).mod (M::Lfo1, warpOf (B), 0.25f)
@@ -492,7 +492,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Arp
     // =========================================================================================
-    b.add ("Arp", "Fall and Rise", "Thin, buzzing, plucky pulses that fall two octaves and climb back up in sixteenths (Down / Up) while you hold a chord, each plucked by the filter. Play hard for brighter notes. M1 cutoff, M2 length, M3 echo, M4 space.")
+    b.add ("Arp", "Fall and Rise", "Buzzing pulses over a sine an octave below fall two octaves then climb back in sixteenths whenever you hold a chord, each plucked by the filter. Play hard for brighter notes. M1 cutoff, M2 length, M3 echo, M4 space.")
         .wave (A, "Gauss Pulse", 0.3f).phase (A, 0.0f, 0.0f)
         .wave (B, "Sine", 0.0f, 0.3f).tune (B, -1)
         .arp (ArpMode::DownUp, Sixteenth, 0.5f, 2)
@@ -507,7 +507,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "plucky", "bright", "thin", "rhythmic", "arp", "wavetable", "velocity" });
 
-    b.add ("Arp", "Cartridge Run", "A bright, buzzy 8-bit chiptune arp: hold a chord and a saw races up and down three octaves in thirty-seconds, the way old game music faked chords. Play hard for a brighter wave. M1 duty, M2 gate, M3 echo.")
+    b.add ("Arp", "Cartridge Run", "A bright 8-bit arp: a held chord becomes a bitcrushed saw racing up and down three octaves in thirty-seconds, the way old game music faked chords. Play hard for a brighter wave. M1 duty, M2 gate, M3 echo.")
         .wave (A, "Chip Saw").phase (A, 0.0f, 0.0f)
         .arp (ArpMode::UpDown, ThirtySecond, 0.6f, 3)
         .mod (M::Velocity, pos (A), 0.5f)
@@ -519,7 +519,7 @@ void addCoreII (Bank& b)
         .macro (2, "ECHO").mod (M::Macro3, pid::DelayMix, 0.35f)
         .tags ({ "chiptune", "digital", "bright", "rhythmic", "arp", "wavetable", "velocity" });
 
-    b.add ("Arp", "Collision Arp", "A glassy, evolving arpeggio of colliding waves: hold a chord and soliton collisions rise in eighths, the higher notes colliding harder. The mod wheel opens the filter. M1 collide, M2 cutoff, M3 echo, M4 space.")
+    b.add ("Arp", "Collision Arp", "A wide arp of colliding soliton waves: hold a chord and they rise two octaves in eighths, higher notes colliding harder, into a long tail. The mod wheel opens the filter. M1 collide, M2 cutoff, M3 echo, M4 space.")
         .wave (A, "Soliton Collision", 0.2f).unison (A, 2, 0.1f)
         .mod (M::KeyTrack, pos (A), 0.4f)
         .arp (ArpMode::Up, Eighth, 0.6f, 2)
@@ -538,7 +538,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Sequence
     // =========================================================================================
-    b.add ("Sequence", "Choir Gate", "A rhythmic, chopped choir: hold a chord and a choir singing \"eh\" is gated into a syncopated sixteenth pattern, with a vowel layer opening on the accents. Hard notes bring the vowel layer up. M1 softer gate, M2 vowel, M3 echo, M4 space.")
+    b.add ("Sequence", "Choir Gate", "A bright, gated sampled choir: hold a chord and its sung \"eh\" is chopped into a syncopated sixteenth pattern, a vowel layer opening on the accents. Hard notes bring the vowel layer up. M1 softer gate, M2 vowel, M3 echo, M4 space.")
         .sample (A, "Choir Ehh", 0.8f)
         .wave (B, "Vowel Shift", 0.3f, 0.4f).unison (B, 2, 0.12f)
         .seq (0, { 1, -1, 1, 1,  -1, 1, -1, 1,  1, -1, 1, -1,  1, 1, -1, 1 }, Sixteenth).seqSlidesAll (0)
@@ -555,7 +555,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "rhythmic", "trance", "bright", "sequencer", "sample", "wavetable", "unison", "velocity" });
 
-    b.add ("Sequence", "Quantize Walk", "A glitchy, stair-stepped digital sequence: hold a note and the wave turns from smooth to stepped and back on every sixteenth. Hard notes are brighter. M1 step depth, M2 cutoff, M3 drive.")
+    b.add ("Sequence", "Quantize Walk", "A stair-stepped digital sequence: hold a note and a triangle turns smooth or coarse every sixteenth, in a cycle of eight, over a sub-octave sine. Hard notes are brighter. M1 step depth, M2 cutoff, M3 drive.")
         .wave (A, "Triangle").warp (A, WarpMode::Quantize, 0.45f)
         .wave (B, "Sine", 0.0f, 0.5f).tune (B, -1)
         .seq (0, { -1, 0.6f, -0.4f, 1, -0.8f, 0.2f, 0.8f, -0.2f }, Sixteenth, SeqMode::Trigger)
@@ -570,7 +570,7 @@ void addCoreII (Bank& b)
         .macro (2, "DRIVE").mod (M::Macro3, pid::DistDrive, 0.5f)
         .tags ({ "digital", "glitchy", "rhythmic", "experimental", "sequencer", "warp", "wavetable", "velocity" });
 
-    b.add ("Sequence", "Euclid Bass", "A dark, shifting techno bass sequence: hold one low key and five hits spread over eight sixteenths while the filter rides a cycle of seven, so the line keeps moving against itself. Hard notes open it. M1 cutoff, M2 resonance, M3 softer hits, M4 drive.")
+    b.add ("Sequence", "Euclid Bass", "A dark square bass doubled by a sine: hold one low key for five hits over eight sixteenths as the filter rides a cycle of seven. Hard notes open it. M1 cutoff, M2 resonance, M3 softer hits, M4 drive.")
         .wave (A, "Analog Square", 0.5f).phase (A, 0.0f, 0.0f)
         .sub (SubShape::Sine, 0, 0.5f)
         .filter (0, FT::LadderLP24, 300.0f, 0.5f, 0.3f, 0.3f)
@@ -591,7 +591,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Texture
     // =========================================================================================
-    b.add ("Texture", "Cricket Field", "An airy summer-night texture of crickets and insects in drifting granular clouds over a soft wind, never quite repeating, for ambient beds, intros and interludes. The mod wheel thickens the insects. M1 density, M2 wind, M3 space.")
+    b.add ("Texture", "Cricket Field", "A summer-night texture: sampled insects in drifting granular clouds over a quiet wind sample, never quite repeating. The mod wheel thickens the insects. M1 density, M2 wind, M3 space.")
         .grain (A, "Night Insects", 0.3f, 0.12f, 20.0f, 0.9f).cloud (A, 0.5f, 0.05f, 0.2f, 1.0f)
         .sample (B, "Wind", 0.3f)
         .lfoHz (0, LfoShape::sine(), 0.1f, LfoMode::Free).mod (M::Lfo1, pos (A), 0.2f)
@@ -603,7 +603,7 @@ void addCoreII (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbDecay, 0.15f)
         .tags ({ "ambient", "organic", "airy", "evolving", "granular", "sample", "mod-wheel" });
 
-    b.add ("Texture", "Hearth", "A warm, organic texture of a fire crackling in a room while gusts of wind pass outside, for cosy lo-fi beats, intros and ambient beds. Low keys make a big fire, high keys a small one. M1 flames, M2 wind, M3 warmth.")
+    b.add ("Texture", "Hearth", "A fireside texture: sampled flames crackling close by in a small room while gusts of wind pass outside. Low keys make a big fire, high keys a small one. M1 flames, M2 wind, M3 warmth.")
         .sample (A, "Fire", 0.8f)
         .sample (B, "Wind Gusts", 0.4f)
         .filter (0, FT::LP12, 6000.0f, 0.1f)
@@ -617,7 +617,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // FX
     // =========================================================================================
-    b.add ("FX", "Underwater", "A bubbly underwater rise: hold a key and bubbles climb in pitch through a rising band-pass, as if surfacing over three seconds, for transitions and intros. The mod wheel shakes the filter. M1 faster rise, M2 bubbles, M3 depth.")
+    b.add ("FX", "Underwater", "An underwater rise: hold a key and sampled bubbles and their grains climb in pitch, a band-pass rising with them, surfacing over three seconds. The mod wheel shakes the filter. M1 faster rise, M2 bubbles, M3 depth.")
         .sample (A, "Bubbles", 0.8f)
         .grain (B, "Bubbles", 0.4f, 0.05f, 30.0f, 0.5f).cloud (B, 0.6f, 0.3f, 0.0f, 1.0f)
         .env (1, 3.0f, 0.1f, 1.0f, 1.0f).mod (M::Env2, pitch (A), st (12.0f)).mod (M::Env2, pitch (B), st (12.0f))
@@ -631,7 +631,7 @@ void addCoreII (Bank& b)
         .macro (2, "DEPTH").mod (M::Macro3, cut (0), -oct (2.0f))
         .tags ({ "experimental", "organic", "ambient", "sample", "granular", "mod-wheel" });
 
-    b.add ("FX", "Glitch Burst", "A bright, glitchy digital burst: hold a key and bitwise, stepped waves flip and scramble on a random thirty-second step over digital noise, now and then caught repeating a sixteenth, for glitch beats and transitions. M1 scramble rate, M2 flip, M3 crush, M4 stutter.")
+    b.add ("FX", "Glitch Burst", "Hold a key for a glitch burst: bitwise and stepped waves flipped and scrambled at random every thirty-second over digital noise, downsampled and stuttering. M1 scramble rate, M2 flip, M3 crush, M4 stutter.")
         .wave (A, "Bitwise").warp (A, WarpMode::Flip, 0.3f)
         .wave (B, "Data Steps", 0.5f, 0.5f).tune (B, 1)
         .noise (NoiseType::Digital, 0.15f)
@@ -650,7 +650,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Drums - every key plays the same drum
     // =========================================================================================
-    b.add ("Drums", "Crack Snare", "A tight, bright, punchy snare: a cracking hit and a rounder one together with a clap and bright noise on top, for trap, pop and house backbeats. Hard hits get more noise. Every key plays the same drum. M1 snares, M2 clap, M3 decay, M4 room.")
+    b.add ("Drums", "Crack Snare", "A tight snare: two sampled snares struck together, a cracking hit and a rounder one, with a burst of bright noise on top. Hard hits get more noise. Every key plays the same drum. M1 snares, M2 clap, M3 decay, M4 room.")
         .sample (A, "Snare Crack", 1.0f).fixedPitch (A)
         .sample (B, "Snare", 0.7f).fixedPitch (B)
         .sample (C, "Clap", 0.0f).fixedPitch (C)
@@ -665,7 +665,7 @@ void addCoreII (Bank& b)
         .macro (3, "ROOM").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbSize, 0.3f)
         .tags ({ "punchy", "bright", "percussive", "hip-hop", "trap", "sample", "velocity", "mono" });
 
-    b.add ("Drums", "Shaker Hat", "A bright hi-hat with a shaker in it: soft hits are a closed tick, hard ones open up, for house, pop and hip-hop grooves. A new hit chokes the last. Every key plays the same drum. M1 open, M2 shaker, M3 tone.")
+    b.add ("Drums", "Shaker Hat", "A bright sampled closed hat with a shaker layered in: quiet hits are a closed tick, and hard ones open up into an open hat. A new hit chokes the last. Every key plays the same drum. M1 open, M2 shaker, M3 tone.")
         .sample (A, "Closed Hat", 1.0f).fixedPitch (A)
         .sample (B, "Shaker", 0.4f).fixedPitch (B)
         .sample (C, "Open Hat", 0.0f).fixedPitch (C)
@@ -681,7 +681,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Vocal
     // =========================================================================================
-    b.add ("Vocal", "Hum Open", "A soft, airy choir humming with closed lips, for R&B and ambient beds; the mod wheel opens their mouths to \"ah\" and hard notes start more open. M1 open, M2 choir, M3 space.")
+    b.add ("Vocal", "Hum Open", "A choir humming with closed lips, a hum wavetable over a sampled \"ohh\" choir; the mod wheel opens their mouths to \"ah\". M1 open, M2 choir, M3 space.")
         .wave (A, "Hum to Ah").unison (A, 3, 0.12f, 0.7f, 0.8f)
         .sample (B, "Choir Ohh", 0.5f)
         .mod (M::ModWheel, pos (A), 0.8f)
@@ -695,7 +695,7 @@ void addCoreII (Bank& b)
         .macro (2, "SPACE").mod (M::Macro3, pid::ReverbMix, 0.35f).mod (M::Macro3, pid::ReverbDecay, 0.15f)
         .tags ({ "r&b", "airy", "soft", "unison", "wavetable", "sample", "mod-wheel", "velocity" });
 
-    b.add ("Vocal", "Breath Choir", "An airy, dreamy, breathy choir singing \"ee\" with whispers around it, slowly swelling and opening on each note, for ambient and R&B intros; aftertouch adds breath. The mod wheel brightens it. M1 breath, M2 whisper, M3 brightness, M4 space.")
+    b.add ("Vocal", "Breath Choir", "A sampled \"ee\" choir with whispers around it, each note swelling in over about a second as the envelope opens its filter; aftertouch adds breath. The mod wheel brightens it. M1 breath, M2 whisper, M3 brightness, M4 space.")
         .sample (A, "Choir Eeh", 0.8f)
         .sample (B, "Breath", 0.0f)
         .sample (C, "Whisper", 0.25f)
@@ -715,7 +715,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Chords
     // =========================================================================================
-    b.add ("Chords", "Deep Stab", "A short, dark chord stab that vanishes into a long, filtered echo, for dub techno, deep house and moody minimal grooves. Play hard to open the filter; the mod wheel opens the echo's tone. M1 cutoff, M2 echo feedback, M3 length.")
+    b.add ("Chords", "Deep Stab", "A dub techno chord stab: a saw pair and a square cut short by a closing filter, vanishing into a long, filtered dotted-quarter echo. Play hard to open the filter; the mod wheel opens the echo's tone. M1 cutoff, M2 echo feedback, M3 length.")
         .wave (A, "Analog Saw", 0.5f).unison (A, 2, 0.12f, 0.7f, 0.7f)
         .wave (B, "Analog Square", 0.5f, 0.5f).tune (B, 0, 0, 6.0f)
         .filter (0, FT::LP24, 600.0f, 0.3f, 0.1f, 0.3f)
@@ -730,7 +730,7 @@ void addCoreII (Bank& b)
         .macro (2, "LENGTH").mod (M::Macro3, envP (0, EnvP::Decay), 0.25f)
         .tags ({ "techno", "dark", "short", "house", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Neon Chords", "Warm, lush eighties chords from two PWM pulse waves sweeping slowly against each other in a wide chorus, for synthwave, retro pop and R&B. Hard notes open the filter; the mod wheel speeds the sweep. M1 width, M2 cutoff, M3 chorus depth, M4 space.")
+    b.add ("Chords", "Neon Chords", "Bright chords from two PWM pulse waves, their widths sweeping slowly against each other, through a wide chorus. Hard notes open the filter; the mod wheel speeds the sweep. M1 width, M2 cutoff, M3 chorus depth, M4 space.")
         .wave (A, "Square").warp (A, WarpMode::Pwm, 0.3f).unison (A, 2, 0.1f)
         .wave (B, "Square", 0.0f, 0.6f).warp (B, WarpMode::Pwm, 0.5f).tune (B, 0, 0, -7.0f)
         .lfoHz (0, LfoShape::triangle(), 0.4f, LfoMode::Free).mod (M::Lfo1, warpOf (A), 0.25f)
@@ -747,7 +747,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "synthwave", "pop", "r&b", "warm", "analog", "wide", "lush", "warp", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Supersaw Stab", "A bright, wide supersaw chord stab of seven detuned saws, punchy at the front and wide behind, for trance, EDM drops and big pop hooks. Hard notes open it; the mod wheel adds the octave above. M1 detune, M2 cutoff, M3 length, M4 space.")
+    b.add ("Chords", "Supersaw Stab", "A bright trance chord stab: seven detuned saws, punchy at the front, falling away into a dotted-eighth echo. Hard notes open it; the mod wheel adds the octave above. M1 detune, M2 cutoff, M3 length, M4 space.")
         .wave (A, "Saw").unison (A, 7, 0.3f, 0.75f, 1.0f)
         .wave (B, "Saw", 0.0f, 0.0f).tune (B, 1).unison (B, 3, 0.25f)
         .mod (M::ModWheel, level (B), 0.5f)
@@ -762,7 +762,7 @@ void addCoreII (Bank& b)
         .macro (3, "SPACE").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "trance", "pop", "bright", "wide", "punchy", "detuned", "unison", "wavetable", "velocity", "mod-wheel" });
 
-    b.add ("Chords", "Sync Swell", "Bright eighties synth chords: octave-stacked saws with a synced bite on every note and a filter that swells open behind it, for synthwave and retro pop. Aftertouch swells it further; the mod wheel adds vibrato; hard notes bite more. M1 bite, M2 slower attack, M3 detune, M4 hall.")
+    b.add ("Chords", "Sync Swell", "Bright eighties synth chords: octave-stacked saws over another layer an octave down, with a synced bite on every note and a filter swelling open behind. Aftertouch swells it further; the mod wheel adds vibrato; hard notes bite more. M1 bite, M2 slower attack, M3 detune, M4 hall.")
         .wave (A, "Octave Saw", 0.4f).unison (A, 4, 0.18f, 0.7f, 0.8f)
         .warp (A, WarpMode::Sync, 0.0f)
         .env (1, 0.001f, 0.25f, 0.0f, 0.2f).mod (M::Env2, warpOf (A), 0.35f)
@@ -783,7 +783,7 @@ void addCoreII (Bank& b)
     // =========================================================================================
     // Cinematic - play around C3
     // =========================================================================================
-    b.add ("Cinematic", "Braam Wall", "A huge, dark trailer braam and low choir swelling together over an impact at the start, the filter slowly opening, for film score and epic intros. Play around C3. M1 slower swell, M2 choir, M3 impact, M4 hall.")
+    b.add ("Cinematic", "Braam Wall", "A sampled braam and a bass choir swelling together over an impact at the start, tape-driven, the filter opening slowly while the note is held. Play around C3. M1 slower swell, M2 choir, M3 impact, M4 hall.")
         .sample (A, "Braam", 0.8f).tune (A, -1)
         .sample (B, "Bass Choir", 0.4f).tune (B, -1)
         .sample (C, "Impact", 0.5f).fixedPitch (C)
@@ -798,7 +798,7 @@ void addCoreII (Bank& b)
         .macro (3, "HALL").mod (M::Macro4, pid::ReverbMix, 0.35f).mod (M::Macro4, pid::ReverbDecay, 0.15f)
         .tags ({ "cinematic", "dark", "aggressive", "long", "sample" });
 
-    b.add ("Cinematic", "Dread Bed", "A dark, eerie tension bed: a dark loop with granular metal scraping through it and a reverse swell rising into each note, for horror and thriller cues. M1 scrape, M2 swell, M3 darkness, M4 hall.")
+    b.add ("Cinematic", "Dread Bed", "A granular tension bed: a sampled loop with scraping metal drifting through it in grains, fading in over a second and a half. M1 scrape, M2 swell, M3 darkness, M4 hall.")
         .sample (A, "Tension Bed", 1.0f)
         .grain (B, "Metal Scrape", 0.3f, 0.2f, 12.0f, 0.4f).cloud (B, 0.5f, 0.1f, 0.1f, 1.0f)
         .sample (C, "Reverse Swell", 0.0f)

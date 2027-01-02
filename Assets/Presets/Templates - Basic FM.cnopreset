@@ -3,7 +3,7 @@
   "name": "Basic FM",
   "author": "Cnoidal",
   "category": "Templates",
-  "notes": "Two sine waves: oscillator B bends the phase of oscillator A. M1 sets how much, M2 retunes the modulator.",
+  "notes": "An FM starting template of two sine waves: oscillator B bends the phase of oscillator A, brightest as each note starts and settling as it holds. M1 sets how much, M2 retunes the modulator.",
   "params": {
     "master_volume": 0.1,
     "master_tune": 0.0,

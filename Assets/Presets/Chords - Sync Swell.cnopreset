@@ -3,7 +3,7 @@
   "name": "Sync Swell",
   "author": "Cnoidal",
   "category": "Chords",
-  "notes": "Bright eighties synth chords: octave-stacked saws with a synced bite on every note and a filter that swells open behind it, for synthwave and retro pop. Aftertouch swells it further; the mod wheel adds vibrato; hard notes bite more. M1 bite, M2 slower attack, M3 detune, M4 hall.",
+  "notes": "Bright eighties synth chords: octave-stacked saws over another layer an octave down, with a synced bite on every note and a filter swelling open behind. Aftertouch swells it further; the mod wheel adds vibrato; hard notes bite more. M1 bite, M2 slower attack, M3 detune, M4 hall.",
   "pack": "Core II",
   "tags": [
     "bright",

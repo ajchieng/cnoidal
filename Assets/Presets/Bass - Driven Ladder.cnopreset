@@ -3,7 +3,7 @@
   "name": "Driven Ladder",
   "author": "Cnoidal",
   "category": "Bass",
-  "notes": "A thick, driven analog bass: a saw and square pushed hard into a 24 dB ladder filter that rounds and thickens it. Hard notes open the filter; aftertouch and the mod wheel push the drive. M1 cutoff, M2 filter drive, M3 resonance.",
+  "notes": "A driven analog bass: a saw and a square pushed into a 24 dB ladder filter whose own drive rounds and thickens them. Hard notes open the filter; aftertouch and the mod wheel push the drive. M1 cutoff, M2 filter drive, M3 resonance.",
   "pack": "Low End",
   "tags": [
     "analog",
