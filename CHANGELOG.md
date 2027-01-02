@@ -812,6 +812,19 @@ ASK finds a starting sound from the words a musician uses, not only the bank's o
 - Checked by `assist-check` (the table reads with nothing left unread, and a made-up bank for
   each rule above) and by `ask-bench check` (the retrieval figures on a made-up bank).
 
+ASK catches two more changes that cannot be heard (found by ear in round 2, part B: "more reverb"
+on a music box had no reverb at all).
+
+- A change that moves the settings of a module it leaves switched off (raising reverb_mix and
+  reverb_decay on a reverb that stays off, or a cutoff on a filter that is off) is sent back to
+  the model, which switches the module on or leaves its settings alone. In earlier bench runs
+  this would have sent back 10 of 303 changes, every one of them a reverb or delay left off.
+- A note that has died away under the key, such as a pluck, a bell or a music box, has no tail
+  after the key to measure, so ASK's own listen let a longer or shorter tail on one through
+  unchecked. How long it rings from the strike is now compared instead, and a change too small
+  to hear is sent back, as it already was for held notes.
+- Checked by `assist-check`. Not yet run with the model or listened to.
+
 A fourth page, ASK: type what you want to hear and a language model running on this computer
 writes the sound into the synth, so it can be played at once; follow-ups such as "brighter"
 change the sound that is loaded. Nothing is sent anywhere.

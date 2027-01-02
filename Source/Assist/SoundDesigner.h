@@ -41,6 +41,7 @@ struct Heard
     float loudDb = -100.0f, peakDb = -100.0f;      // after its level was set
     double speakMs = 0.0;           // time until a held note reaches half its loudest level
     double tailSeconds = 0.0;       // how long it rings after the key is let go
+    double ringSeconds = 0.0;       // how long it rings from the strike, tail and all (Measured::ring)
     int root = 60;                  // the key that was played for the figures below
     double heldSeconds = 1.0;       // how long it was held
     double heldDb = 0.0;            // its level as the key is let go, against its loudest: 0 holds, -30 has died away

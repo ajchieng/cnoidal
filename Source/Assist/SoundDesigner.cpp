@@ -99,17 +99,34 @@ std::vector<Miss> aimMisses (const Aim& aim, const Heard& before, const Heard& a
         const double b = before.tailSeconds;
         const bool compares = before.played && ! before.silent && b > 0.05 && b < 14.9 && m < 14.9 && before.heldDb > -20.0 && after.heldDb > -20.0;
         const double dry = juce::jmax (a, 0.3);
-        const double wanted = compares ? dry / b : 1.0, got = compares ? m / b : 1.0;
-        const juce::String change = "(" + secs (m) + ", was " + secs (b) + ", aim " + secs (a) + ")";
+        // Asked for: by half as much again, or to two thirds; where there was no tail after the key
+        // at all, a tail of a second or more (an aim of half a second there may only be loose).
+        const bool longer = b > 0.05 ? dry / b >= 1.5 && dry - b > 0.3 : dry >= 1.0;
+        const bool shorter = b > 0.05 && dry / b <= 1.0 / 1.5 && b - dry > 0.3;
+
+        // A note that has died away under the key both times has little or no tail after the key
+        // to compare ("more reverb" on a music box that left the reverb switched off measured 0 s
+        // after the key both times, and was let through): how long it rings from the strike is
+        // compared instead, and the change the aim asks of the tail is asked of that.
+        const bool fromStrike = ! compares && before.played && ! before.silent && before.heldDb <= -20.0 && after.heldDb <= -20.0
+                                && before.ringSeconds > 0.05 && m < 14.9;
+        const double from = fromStrike ? before.ringSeconds : b;
+        const double wanted = compares ? dry / b : (fromStrike ? (from + dry - b) / from : 1.0);
+        const double got = compares ? m / b : (fromStrike ? after.ringSeconds / from : 1.0);
+        const juce::String change = fromStrike ? "(it dies away under the key, and rings " + secs (after.ringSeconds) + " from the strike, was " + secs (from) + ")"
+                                               : "(" + secs (m) + ", was " + secs (b) + ", aim " + secs (a) + ")";
+        const juce::String why = fromStrike ? " A note that dies away under the key rings on through what comes after it: the reverb, the delay and env1_decay." : juce::String();
 
         if (m > 2.5 * a && m - a > 0.4)
             misses.push_back ({ "rings longer after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
         else if (a > 2.5 * m && a - m > 0.4 && m < 14.9 && after.heldDb > -20.0)
             misses.push_back ({ "stops sooner after the key than aimed for (" + secs (m) + ", aim " + secs (a) + ")", figures });
-        else if (wanted >= 1.5 && dry - b > 0.3 && got < std::sqrt (wanted))
-            misses.push_back ({ "rings on only a little longer than before " + change, figures + " A longer tail has to be heard at once: at least double what makes it." });
-        else if (wanted <= 1.0 / 1.5 && b - dry > 0.3 && got > std::sqrt (wanted))
-            misses.push_back ({ "rings on only a little less than before " + change, figures + " A shorter tail has to be heard at once: at least halve what makes it, or switch it off." });
+        else if ((compares || fromStrike) && longer && got < std::sqrt (wanted))
+            misses.push_back ({ "rings on only a little longer than before " + change,
+                                figures + why + " A longer tail has to be heard at once: at least double what makes it, and switch on what is off." });
+        else if ((compares || fromStrike) && shorter && got > std::sqrt (wanted))
+            misses.push_back ({ "rings on only a little less than before " + change,
+                                figures + why + " A shorter tail has to be heard at once: at least halve what makes it, or switch it off." });
     }
 
     // ---- how bright it is -----------------------------------------------------------------------
@@ -727,6 +744,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         // (with what the musician typed, now and earlier about this sound: a name they chose is theirs)
         rulesBroken.addArray (nameProblems (working.patch, working.values, fresh ? nullptr : &began.patch, fresh ? nullptr : &began.values,
                                             requests.joinIntoString ("\n") + "\n" + request));
+        // (a change is asked for to be heard; a new sound may leave a module's settings where its start had them)
+        if (! fresh)
+            rulesBroken.addArray (unheardChanges (began.patch, began.values, working.patch, working.values));
         std::vector<Miss> misses;
         if (listen)
         {

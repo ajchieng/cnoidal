@@ -290,6 +290,16 @@ Measured measureNote (Player& player, const juce::String& c, int noteOption)
             break;
     }
 
+    // how long it rings from the strike: the key's time and the tail, or, for a note that has died
+    // away under the key, until its last 10 ms within 60 dB of the loudest
+    double ring = hold + tail;
+    if (tail <= 0.0)
+    {
+        ring = 0.0;
+        for (size_t end = held; end >= frame; end -= hop)
+            if (rmsOf (end - frame, end) > 0.001 * loudest) { ring = (double) end / kRate; break; }
+    }
+
     // balance and offset over the held part
     double sl = 0.0, sr2 = 0.0, mean = 0.0;
     for (size_t k = 0; k < held; ++k) { sl += (double) l[k] * l[k]; sr2 += (double) r[k] * r[k]; mean += 0.5 * (l[k] + r[k]); }
@@ -388,7 +398,7 @@ Measured measureNote (Player& player, const juce::String& c, int noteOption)
     m.finite = measure (l, r).finite;                   // the held note and all of its tail
     m.root = root; m.hold = hold; m.speak = speak; m.tail = tail; m.balance = balance; m.dc = dc;
     m.centre = centre; m.offset = offset; m.clarity = clarity; m.rms = rms;
-    m.fade = fade; m.centreStart = centreStart; m.centreEnd = centreEnd;
+    m.fade = fade; m.centreStart = centreStart; m.centreEnd = centreEnd; m.ring = ring;
     return m;
 }
 
@@ -520,6 +530,7 @@ Heard hear (Player& player, Sound& sound)
     }
     h.speakMs = m.speak * 1000.0;
     h.tailSeconds = m.tail;
+    h.ringSeconds = m.ring;
     h.centreHz = m.centre;
     h.startHz = m.centreStart;
     h.endHz = m.centreEnd;

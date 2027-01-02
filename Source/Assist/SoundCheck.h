@@ -42,6 +42,12 @@ juce::StringArray switchOnEdited (Patch& patch, cno::ParamValues& values, const 
 // make sound, or cross modulation from a source that is off.
 juce::StringArray designProblems (const Patch& patch, const cno::ParamValues& values);
 
+// A change to a sound that moved the settings of a module that was off before it and is still
+// off, so that none of it is heard: "more reverb" that doubled reverb_mix and reverb_decay on a
+// reverb left switched off. One line per module. Switching a module on or off is heard, and what
+// moved alongside it is not counted.
+juce::StringArray unheardChanges (const Patch& patchBefore, const cno::ParamValues& before, const Patch& patch, const cno::ParamValues& values);
+
 // A name, category or notes that promise what the sound is not, by the preset style guide's rule
 // (docs/preset-style-guide.md, "No promised instruments"): a real instrument (piano, cello, horn,
 // kick) or the categories Keys, Strings and Brass, unless an oscillator plays a factory sample

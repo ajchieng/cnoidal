@@ -120,6 +120,8 @@ struct Measured
     int root = 60;
     double hold = 1.0, speak = 0.0, tail = 0.0, balance = 0.0, dc = 0.0, centre = 0.0, offset = 0.0, clarity = 0.0, rms = 0.0;
     double fade = 0.0;                              // dB: the last quarter second under the key against the loudest one
+    double ring = 0.0;                              // seconds from the strike until it falls 60 dB under its loudest, tail and all
+                                                    // (for a note that dies away under the key, the one figure of how long it rings)
     double centreStart = 0.0, centreEnd = 0.0;      // brightness as the note begins and as the key is let go
     bool finite = true;                             // false: some of what it played, the tail included, was not a number
 };

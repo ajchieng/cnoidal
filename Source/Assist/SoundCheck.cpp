@@ -39,6 +39,46 @@ namespace
                 return "that module is off";
         return nullptr;
     }
+
+    // The switch of the module a setting belongs to (the same modules as whyUnheard), or -1.
+    int switchOf (int param)
+    {
+        using namespace cno;
+        for (int o = 0; o < kNumOscs; ++o)
+            if (param >= oscParam (o, 0) && param < oscParam (o, OscP::Count)) return oscParam (o, OscP::On);
+        for (int f = 0; f < kNumFilters; ++f)
+            if (param >= filterParam (f, 0) && param < filterParam (f, FltP::Count)) return filterParam (f, FltP::On);
+        if (const int fx = fxOfParam (param); fx >= 0) return fxOnParam (fx);
+        if (param >= pid::SubOn && param <= pid::SubDirect) return pid::SubOn;
+        if (param >= pid::NoiseOn && param <= pid::NoiseDirect) return pid::NoiseOn;
+        return -1;
+    }
+}
+
+juce::StringArray unheardChanges (const Patch& patchBefore, const cno::ParamValues& before, const Patch& patch, const cno::ParamValues& values)
+{
+    using namespace cno;
+    const auto& table = paramTable();
+    std::map<int, juce::StringArray> moved;             // by the module's switch
+    for (int p = 0; p < kNumParams; ++p)
+    {
+        // (as differences() counts a change: a value only read back from a preset is not one)
+        if (std::abs (table[(size_t) p].toNorm (before[p]) - table[(size_t) p].toNorm (values[p])) <= 1.0e-6f)
+            continue;
+        const int on = switchOf (p);
+        if (on >= 0 && whyUnheard (p, before, patchBefore.fxRack) != nullptr && whyUnheard (p, values, patch.fxRack) != nullptr)
+            moved[on].add (paramInfo (p).id);
+    }
+
+    juce::StringArray problems;
+    for (const auto& [on, ids] : moved)
+    {
+        const juce::String sw = paramInfo (on).id;
+        const juce::String list = ids.size() == 1 ? ids[0] : ids.joinIntoString (", ", 0, ids.size() - 1) + " and " + ids[ids.size() - 1];
+        problems.add ("changes " + list + ", but " + sw + " is false before the change and after it, so none of that is heard: set " + sw
+                      + " to true if the request wants more of it, or leave those settings as they were");
+    }
+    return problems;
 }
 
 juce::StringArray bankRuleProblems (const Patch& patch, const cno::ParamValues& values)

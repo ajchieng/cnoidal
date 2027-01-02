@@ -10054,7 +10054,43 @@ int assistCheck (const juce::StringArray& args)
         expect (missing().contains ("rings on only a little less than before"), "a tail cut from 3 s to 2 s, aimed at 1 s, is only a little less (" + missing() + ")");
         aim.tailSeconds = 6.0; is.tailSeconds = 3.5;
         expect (missing().contains ("rings on only a little longer than before"), "and one lengthened to 3.5 s, aimed at 6 s, only a little longer (" + missing() + ")");
+
+        // a note that dies away under the key both times is held to how long it rings from the
+        // strike: "more reverb" on a music box that left the reverb switched off (0 s after the key
+        // both times) is a miss, and so is one whose reverb barely moved
+        aim.heldDb = was.heldDb = is.heldDb = -40.0;
+        aim.tailSeconds = 1.5; was.tailSeconds = is.tailSeconds = 0.0; was.ringSeconds = is.ringSeconds = 0.7;
+        expect (missing().contains ("rings on only a little longer than before") && missing().contains ("from the strike"),
+                "a music box that was to ring on and rings 0.7 s from the strike as before is a miss (" + missing() + ")");
+        is.tailSeconds = 1.2; is.ringSeconds = 2.2;
+        expect (missing().isEmpty(), "one that rings 2.2 s from the strike, its reverb on, is not (" + missing() + ")");
+        aim.tailSeconds = 0.5; is.tailSeconds = 0.0; is.ringSeconds = 0.7;
+        expect (missing().isEmpty(), "an aim of half a second where there was no tail after the key is too loose to hold it to (" + missing() + ")");
+        aim.tailSeconds = 1.8; was.tailSeconds = is.tailSeconds = 0.9; was.ringSeconds = is.ringSeconds = 1.9;
+        expect (missing().contains ("rings on only a little longer than before"), "and one whose reverb tail stayed at 0.9 s, aimed at twice that, is a miss (" + missing() + ")");
+        aim.tailSeconds = 1.5; was.tailSeconds = 3.0; was.ringSeconds = 4.0; is.tailSeconds = 2.5; is.ringSeconds = 3.5;
+        expect (missing().contains ("rings on only a little less than before"), "as is one cut from 4 s to 3.5 s from the strike, aimed at half the tail (" + missing() + ")");
+        is.tailSeconds = 1.5; is.ringSeconds = 2.5;
+        expect (missing().isEmpty(), "but not one cut to 2.5 s (" + missing() + ")");
+        aim.heldDb = was.heldDb = is.heldDb = 0.0; was.ringSeconds = is.ringSeconds = 0.0;
         was.tailSeconds = 0.0; is.tailSeconds = 0.3; aim.tailSeconds = 0.3;
+
+        // a change that moves the settings of a module it leaves switched off is sent back: none of it is heard
+        {
+            assist::Sound off = blank;
+            off.values[cno::pid::ReverbOn] = 0.0f; off.values[cno::pid::ReverbMix] = 0.3f; off.values[cno::pid::ReverbDecay] = 2.8f;
+            assist::Sound more = off;
+            more.values[cno::pid::ReverbMix] = 0.6f; more.values[cno::pid::ReverbDecay] = 5.6f;
+            const juce::StringArray unheard = assist::unheardChanges (off.patch, off.values, more.patch, more.values);
+            expect (unheard.size() == 1 && unheard[0].contains ("reverb_mix") && unheard[0].contains ("reverb_decay") && unheard[0].contains ("reverb_on is false"),
+                    "more reverb on a reverb left switched off is not heard (" + unheard.joinIntoString ("; ") + ")");
+            more.values[cno::pid::ReverbOn] = 1.0f;
+            expect (assist::unheardChanges (off.patch, off.values, more.patch, more.values).isEmpty(), "switched on with them, they are");
+            assist::Sound dry = more;
+            dry.values[cno::pid::ReverbOn] = 0.0f; dry.values[cno::pid::ReverbMix] = 0.1f;
+            expect (assist::unheardChanges (more.patch, more.values, dry.patch, dry.values).isEmpty(), "and what moves as it is switched off is not counted");
+            expect (assist::unheardChanges (off.patch, off.values, off.patch, off.values).isEmpty(), "nothing changed is nothing unheard");
+        }
 
         // a reply that misses its aim is sent back once, with the figures, and held to the aim it gave first
         const auto init = std::find_if (catalog.begin(), catalog.end(), [] (const assist::CatalogEntry& e) { return e.name == "Init"; });
