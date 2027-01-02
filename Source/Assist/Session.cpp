@@ -265,6 +265,10 @@ void Session::cancel()
                 return;
             }
         cancelled.store (true);
+        // A starting sound on its way to the message thread is not put in after CANCEL has
+        // returned (it was: the patch changed a moment after CANCEL, with the message saying it
+        // had been left as it was). One already in the synth stays, as the manual says.
+        early.reset();
     }
     client->cancel();                       // the request under way, whichever wait it is in
     notify();
@@ -364,7 +368,7 @@ void Session::handleAsyncUpdate()
     juce::String startStep;
     {
         const juce::ScopedLock sl (lock);
-        if (early.has_value() && (! soundRevision || soundRevision() == earlyRevision))
+        if (early.has_value() && ! cancelled.load() && (! soundRevision || soundRevision() == earlyRevision))
         {
             start.swap (early);
             startStep = earlyName;
@@ -810,6 +814,8 @@ void Session::performAsk (Job& job)
     }
 
     setStage ("prepare");
+    if (pauseForTests)
+        pauseForTests ("prepare");
     if (! prepareTools (job.factory))
     {
         if (! threadShouldExit())           // (closing is not an error, and nobody is left to read it)
@@ -843,8 +849,12 @@ void Session::performAsk (Job& job)
     const auto putIn = [&] (const Sound& sound, const juce::String& name)
     {
         start = name;
+        if (pauseForTests)
+            pauseForTests ("start");
         {
             const juce::ScopedLock sl (lock);
+            if (cancelled.load())           // (CANCEL, or another candidate, since: it is not handed over)
+                return;
             shown.candidateChosen = name;
             startUnderWay = name;
             early = sound;
@@ -996,33 +1006,51 @@ void Session::performAsk (Job& job)
             requests.removeRange (0, requests.size() - SoundDesigner::kMaxEarlier);
         const juce::int64 print = fingerprint (sound);
 
+        // Handed over only if the request has not been called off since it was looked at above,
+        // and in one step with the page going idle: a CANCEL before this is obeyed (nothing is
+        // handed over, and the conversation says so), and one after it finds nothing under way.
+        bool calledOff = false;
         {
             const juce::ScopedLock sl (lock);
-            reply.seconds = (now() - shown.busySince) / 1000.0;
-            shown.log.push_back (std::move (reply));
-            shown.changes = std::move (list);
-            shown.heard = turn.heard;
-            shown.heardName = sound.patch.name;
-
-            delivered.push_back ({ print, sound.patch.name, requests });
-            while ((int) delivered.size() > kMaxDelivered)
-                delivered.pop_front();
-
-            // kept, so that going back to this candidate is instant
-            if (job.mode == Mode::newSound && job.request == shown.candidateRequest)
+            calledOff = cancelled.load();
+            if (! calledOff)
             {
-                made[turn.startedFrom] = { sound, shown.changes, turn.heard, print };
-                for (auto& c : shown.candidates)
-                    if (c.name == turn.startedFrom) c.made = true;
-            }
+                reply.seconds = (now() - shown.busySince) / 1000.0;
+                shown.log.push_back (std::move (reply));
+                shown.changes = std::move (list);
+                shown.heard = turn.heard;
+                shown.heardName = sound.patch.name;
 
-            finished = sound;
-            finishedName = stepNameFor (job.request);
-            finishedRevision = job.revision;
-            finishedJob = number;
+                delivered.push_back ({ print, sound.patch.name, requests });
+                while ((int) delivered.size() > kMaxDelivered)
+                    delivered.pop_front();
+
+                // kept, so that going back to this candidate is instant
+                if (job.mode == Mode::newSound && job.request == shown.candidateRequest)
+                {
+                    made[turn.startedFrom] = { sound, shown.changes, turn.heard, print };
+                    for (auto& c : shown.candidates)
+                        if (c.name == turn.startedFrom) c.made = true;
+                }
+
+                finished = sound;
+                finishedName = stepNameFor (job.request);
+                finishedRevision = job.revision;
+                finishedJob = number;
+                finish();                           // (under the same lock: see above)
+            }
+        }
+        if (calledOff)
+        {
+            if (! designer->undo())                 // (as for a reply that came just as it was called off)
+                designer->startNew();
+            givenUp();
+            finish();
+            return;
         }
         touched();
         triggerAsyncUpdate();
+        return;
     }
     finish();
 }
@@ -1033,7 +1061,7 @@ void Session::performReload (Job& job)
     {
         const juce::ScopedLock sl (lock);
         const auto it = made.find (job.startName);
-        if (it != made.end())
+        if (it != made.end() && ! cancelled.load())         // (called off already: nothing is handed over)
         {
             const Made& m = it->second;
             shown.changes = m.changes;
@@ -1052,6 +1080,12 @@ void Session::performReload (Job& job)
             finishedName = stepNameFor (job.request);
             finishedRevision = job.revision;
             finishedJob = ++requestsTaken;
+        }
+        else if (cancelled.load() && ! switchTo.has_value())
+        {
+            shown.log.push_back (entry (Entry::Kind::note, "Cancelled. The sound in the synth was left as it is."));
+            while ((int) shown.log.size() > kMaxLogEntries)
+                shown.log.erase (shown.log.begin());
         }
     }
     touched();

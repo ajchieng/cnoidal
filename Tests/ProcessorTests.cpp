@@ -1799,6 +1799,114 @@ void askWaitsForHeldControl()
     }
 }
 
+// CANCEL before a new sound's starting sound has gone into the synth: it does not go in, then or
+// later. (It was handed to the message thread after CANCEL had returned and put in, while the
+// conversation said the synth had been left as it was.) The request's thread is held at fixed
+// points, not raced against a clock: while it reads the factory sounds, and with the starting sound
+// chosen and about to be handed over. A starting sound already playing stays, as the manual says;
+// another candidate chosen on the way takes the place of the one given up; and the next request
+// works as usual.
+void askCancelBeforeStart()
+{
+    using namespace askrig;
+    struct Pause
+    {
+        juce::String at;
+        std::atomic<bool> armed { true };
+        juce::WaitableEvent arrived, release;
+        void operator() (const juce::String& point)
+        {
+            if (point == at && armed.exchange (false))
+            {
+                arrived.signal();
+                release.wait (600000);
+            }
+        }
+    };
+    const std::vector<juce::String> replies { "{\"start\": \"Init\"}", kPad, kPad, kPad, "{\"start\": \"Init\"}", kPad, kPad, kPad };
+    const auto lastLine = [] (assist::Session& session) { const auto v = session.view(); return v.log.empty() ? juce::String() : v.log.back().text; };
+
+    for (const char* point : { "prepare", "start" })
+    {
+        const juce::String where = juce::String ("CANCEL with the request held at \"") + point + "\"";
+        Pause pause;
+        pause.at = point;
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        const juce::String undoBefore = rig.proc.undoName();
+        auto& session = scripted (rig, replies, 50);
+        session.pauseForTests = [&pause] (const juce::String& at) { pause (at); };
+        expect (session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig)), "(" + where + ": the request is taken)");
+        const bool there = pause.arrived.wait ((int) test::timeLimit (120000.0));
+        const bool busy = session.view().busy;
+        session.cancel();
+        const juce::String upon = rig.proc.currentPatchName();
+        pause.release.signal();
+        const bool idle = drain (session);
+        expect (there && busy && idle && upon == "Acid Arp" && rig.proc.currentPatchName() == "Acid Arp" && rig.proc.undoName() == undoBefore
+                    && lastLine (session).contains ("left as it is"),
+                where + ": the sound in the synth and its undo steps are as they were, once everything the request left has been handled (playing "
+                    + rig.proc.currentPatchName() + ", undo \"" + rig.proc.undoName() + "\"; " + said (session) + ")");
+
+        // and the next request goes through as usual
+        session.pauseForTests = nullptr;
+        expect (session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig)) && drain (session) && rig.proc.currentPatchName() == "Slow Harbour"
+                    && rig.proc.undo() && rig.proc.currentPatchName() == "Acid Arp",
+                where + ": a request after it is made and loaded as one step (" + said (session) + ")");
+    }
+
+    // CANCEL after the starting sound went in: it stays, and the conversation says so
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        auto& session = scripted (rig, replies, 700);
+        session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig));
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        while (rig.proc.currentPatchName() != "Init" && ! session.isIdle() && juce::Time::getMillisecondCounterHiRes() - start < test::timeLimit (120000.0))
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        const bool started = rig.proc.currentPatchName() == "Init" && session.view().busy;
+        session.cancel();
+        const bool idle = drain (session);
+        expect (started && idle && rig.proc.currentPatchName() == "Init" && lastLine (session).contains ("stays")
+                    && rig.proc.undo() && rig.proc.currentPatchName() == "Acid Arp",
+                "CANCEL after the starting sound went in leaves it playing, says so, and undo goes back to the sound from before (" + said (session) + ")");
+    }
+
+    // another candidate chosen while the model's pick is about to go in: the pick never goes in
+    {
+        Pause pause;
+        pause.at = "start";
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        auto& session = scripted (rig, replies, 50);
+        session.pauseForTests = [&pause] (const juce::String& at) { pause (at); };
+        session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig));
+        const bool there = pause.arrived.wait ((int) test::timeLimit (120000.0));
+        juce::String other;
+        for (const auto& c : session.view().candidates)
+            if (c.name != "Init" && other.isEmpty())
+                other = c.name;
+        const bool switched = other.isNotEmpty() && session.tryCandidate (other);
+        pause.release.signal();
+        juce::StringArray seen;
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        while (! session.isIdle() && juce::Time::getMillisecondCounterHiRes() - start < test::timeLimit (120000.0))
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+            seen.addIfNotAlreadyThere (rig.proc.currentPatchName());
+        }
+        drain (session);
+        seen.addIfNotAlreadyThere (rig.proc.currentPatchName());
+        expect (there && switched && ! seen.contains ("Init") && seen.contains (other) && rig.proc.currentPatchName() == "Slow Harbour"
+                    && rig.proc.undo() && rig.proc.currentPatchName() == "Acid Arp",
+                "another candidate chosen as the pick was about to go in: the pick never plays, the candidate does, and the answer made from it is one step ("
+                    + seen.joinIntoString (", ") + "; " + said (session) + ")");
+    }
+}
+
 // A block of no samples (a host's flush) that carries a note-off: the note stops.
 void emptyBlockMidi()
 {
@@ -4895,6 +5003,7 @@ const Case cases[] = {
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
     { "controller-overtaken",  controllerOvertakenByAutomation, nullptr },
     { "ask-waits-for-held-control", askWaitsForHeldControl, nullptr },
+    { "ask-cancel-before-start", askCancelBeforeStart, nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },

@@ -140,6 +140,10 @@ public:
     // Shows the model in this state from now on, whatever is really there (for pictures of the page).
     void pinModelForTests (const ModelServer::Status& status, bool reading = false, double gigabytes = 0.0);
     bool isIdle() const;                    // nothing waiting, nothing being worked on, nothing left to hand over
+    // Called on the request's own thread at "prepare" (before the factory sounds are read) and at
+    // "start" (a new sound's starting sound about to be handed over), so that a test can hold the
+    // thread there, CANCEL, and let it go on: a place to stop at, not a guess at a time.
+    std::function<void (const juce::String& point)> pauseForTests;
 
 private:
     struct Job
