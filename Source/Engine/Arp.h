@@ -83,6 +83,17 @@ public:
 
     bool isRunning() const noexcept { return running; }
 
+    // HOLD (the switch, or the pedal while the arpeggiator is on) as it is from now on. Called at
+    // the pedal's own sample as well as at the start of every chunk (sync): a key let go one sample
+    // after the pedal went down was latched or dropped by where the host's block happened to end.
+    void setHold (bool hold) noexcept
+    {
+        if (set.hold && ! hold)
+            for (int i = numKeys - 1; i >= 0; --i)
+                if (! keys[i].down) removeKey (i);
+        set.hold = hold;
+    }
+
     // The keys it holds, in the order they were pressed: f (note, channel, velocity, down). `down`
     // is false for a key that only HOLD or the pedal keeps.
     template <typename F> void forEachKey (F&& f) const noexcept
@@ -94,9 +105,7 @@ public:
     void sync (const Settings& s, double bpm, double sampleRate, bool isPlaying, double ppq) noexcept
     {
         const bool divisionChanged = s.division != set.division;
-        if (set.hold && ! s.hold)
-            for (int i = numKeys - 1; i >= 0; --i)
-                if (! keys[i].down) removeKey (i);
+        setHold (s.hold);
         set = s;
         set.octaves = clampi (set.octaves, 1, 4);
         set.octaveKeys = clampi (set.octaveKeys, 1, 127);

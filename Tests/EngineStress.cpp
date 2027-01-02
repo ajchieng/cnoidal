@@ -2288,6 +2288,87 @@ void modeKeepsHeldKeys()
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
+// NE9 (audit 2027-01-02, 9). With the arpeggiator on, the pedal latches the keys. The engine
+// read the pedal into the arpeggiator once per chunk, so a key let go a sample after the pedal
+// went down was latched when a host block ended between the two (100-sample blocks) and dropped
+// when both fell in one (256): the same song played on or fell silent by the host's buffer size.
+// The pedal let go, and controllers reset, now count from their own sample too. With HOLD on, the
+// pedal changes nothing. Every timeline comes out the same at every block size.
+void pedalLatchByBlockSize()
+{
+    constexpr int total = 36000;
+    struct Timeline { const char* what; std::vector<Event> events; bool playsOnAtEnd; };
+    const auto at = [] (Event::Type type, int number, float value, int offset) { return event (type, number, value, offset); };
+    const Timeline timelines[] = {
+        { "the pedal down a sample before the key is let go",
+          { at (Event::NoteOn, 60, 0.9f, 0), at (Event::Controller, 64, 1.0f, 2099), at (Event::NoteOff, 60, 0.0f, 2100) }, true },
+        // (three keys, one of them latched, so that whether the latched key is still there decides
+        // which key a step plays; begun 5 samples into a control tick, so that with the song
+        // stopped every step falls inside a tick, a sample after the pedal or the reset)
+        { "the pedal let go a sample before a step",
+          { at (Event::NoteOn, 60, 0.9f, 5), at (Event::NoteOn, 64, 0.9f, 5), at (Event::NoteOn, 67, 0.9f, 5), at (Event::Controller, 64, 1.0f, 105),
+            at (Event::NoteOff, 60, 0.0f, 205), at (Event::Controller, 64, 0.0f, 6004), at (Event::NoteOff, 64, 0.0f, 24005), at (Event::NoteOff, 67, 0.0f, 24005) }, false },
+        { "controllers reset a sample before a step",
+          { at (Event::NoteOn, 60, 0.9f, 5), at (Event::NoteOn, 64, 0.9f, 5), at (Event::NoteOn, 67, 0.9f, 5), at (Event::Controller, 64, 1.0f, 105),
+            at (Event::NoteOff, 60, 0.0f, 205), at (Event::Controller, 121, 0.0f, 18004), at (Event::NoteOff, 64, 0.0f, 24005), at (Event::NoteOff, 67, 0.0f, 24005) }, false },
+    };
+    for (const bool songPlays : { true, false })
+    for (const bool hold : { false, true })
+        for (const auto& timeline : timelines)
+        {
+            const auto take = [&] (int block)
+            {
+                ParamValues p;
+                p[pid::ArpOn] = 1.0f;
+                p[pid::ArpHold] = hold ? 1.0f : 0.0f;
+                for (int d = 0; d < kNumDivisions; ++d)
+                    if (std::abs (divisionBeats (d) - 0.25) < 1.0e-9) p[pid::ArpRate] = (float) d;      // 1/16: a step every 6000 samples
+                p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Release)] = 0.01f;
+                auto e = sineEngine (p);
+                Take t;
+                t.l.assign ((size_t) total, 0.0f);
+                t.r.assign ((size_t) total, 0.0f);
+                Transport tr;
+                tr.bpm = 120.0;
+                tr.playing = songPlays;
+                size_t next = 0;
+                for (int pos = 0; pos < total; pos += block)
+                {
+                    const int n = std::min (block, total - pos);
+                    std::vector<Event> local;
+                    while (next < timeline.events.size() && timeline.events[next].offset < pos + n)
+                    {
+                        Event x = timeline.events[next++];
+                        x.offset -= pos;
+                        local.push_back (x);
+                    }
+                    tr.ppq = (double) pos * tr.bpm / (60.0 * 48000.0);      // (the same number at any block size)
+                    e->process (t.l.data() + pos, t.r.data() + pos, n, local.data(), (int) local.size(), tr);
+                }
+                return t;
+            };
+            const std::string what = std::string (timeline.what) + (hold ? ", HOLD on" : ", HOLD off") + (songPlays ? ", the song playing" : ", the song stopped");
+            const Take reference = take (64);
+            const float late = reference.peak ((size_t) total - 6000, (size_t) total);
+            const bool playsOn = timeline.playsOnAtEnd || hold;
+            expect (playsOn ? late > 1.0e-3f : late < 1.0e-4f, what + ": the arpeggio " + (playsOn ? "plays on" : "has stopped") + " at the end (level " + num (late) + ")");
+            for (const int block : { 1, 7, 100, 256, 512 })
+            {
+                const Take other = take (block);
+                double worst = 0.0;
+                size_t first = 0;
+                for (size_t i = 0; i < reference.l.size(); ++i)
+                {
+                    const double d = std::max (std::abs ((double) reference.l[i] - other.l[i]), std::abs ((double) reference.r[i] - other.r[i]));
+                    if (d > 0.0 && worst == 0.0) first = i;
+                    worst = std::max (worst, d);
+                }
+                expect (worst <= 1.0e-6 * std::max (1.0e-3f, reference.peak (0, (size_t) total)),
+                        what + ": the same in blocks of " + num (block) + " as in blocks of 64 (differs by " + num (worst) + ", first at sample " + num ((double) first) + ")");
+            }
+        }
+}
+
 struct Case
 {
     const char* name;
@@ -2329,6 +2410,7 @@ const Case cases[] = {
     { "quality-switch-by-block-size", qualitySwitchByBlockSize, nullptr },
     { "slow-scan",             slowScan,            nullptr },
     { "mode-keeps-held-keys",  modeKeepsHeldKeys,   nullptr },
+    { "pedal-latch-by-block-size", pedalLatchByBlockSize, nullptr },
 };
 } // namespace
 

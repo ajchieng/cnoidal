@@ -128,6 +128,14 @@ void Engine::switchOversample (int factor) noexcept
     lastPitch = pitchBefore;
 }
 
+// With the arpeggiator on, the pedal latches its keys (as HOLD does): from the sample the pedal
+// moved at, not from the start of the next chunk.
+void Engine::latchArp() noexcept
+{
+    if (arpOn)
+        arp.setHold (isOn (baseValue[pid::ArpHold]) || sustainDown);
+}
+
 void Engine::pedalUp() noexcept
 {
     if (sustainDown)
@@ -807,6 +815,7 @@ void Engine::handleEvent (const Event& e) noexcept
                 case 64:
                     if (e.value >= 0.5f) sustainDown = true;
                     else                 pedalUp();
+                    latchArp();
                     break;
                 case 74:  (perNote ? channel[ch] : global).slide = clamp01 (e.value); break;
                 case 121:
@@ -821,6 +830,7 @@ void Engine::handleEvent (const Event& e) noexcept
                         global = ChannelState();
                         modWheelTarget = 0.0f;
                         pedalUp();
+                        latchArp();
                     }
                     for (auto& v : voices)
                         if (v.isActive() && (! ctx.mpe || v.channel() == ch)) v.setPolyPressure (0.0f);
