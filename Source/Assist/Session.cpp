@@ -44,11 +44,14 @@ Session::Session (const PresetManager& p)
 Session::~Session()
 {
     // The thread stops first: until it has, it may still finish a request and ask for the hand-over.
+    // It is waited for however long it takes. Every wait of its own ends when it is told to stop;
+    // and after a limit (it was 30 s) JUCE "kills" a thread that is still running, which on a
+    // starved machine left it reading the factory sounds in a session that was gone.
     cancelled.store (true);
     client->cancel();
     signalThreadShouldExit();
     notify();
-    stopThread (30000);
+    stopThread (-1);
     cancelPendingUpdate();
     server->leave();                        // the last Cnoidal to close takes a model that START began with it
 }
@@ -134,24 +137,106 @@ bool Session::ask (const juce::String& text, Mode mode, const Sound& inTheSynth)
                 job.earlier = match->requests;
         }
 
-        held.reset();                       // asking for something else leaves a sound that was held behind
-        shown.stopNeedsConfirm = false;
-        shown.held = false;
-        shown.heldName.clear();
-
-        shown.busy = true;
-        shown.stage = "prepare";
-        shown.busySince = now();
-        shown.log.push_back (entry (Entry::Kind::request, request));
-        while ((int) shown.log.size() > kMaxLogEntries)
-            shown.log.erase (shown.log.begin());
-        cancelled.store (false);            // before the job can be seen, or an earlier CANCEL could be taken for this one's
-        jobs.push_back (std::move (job));
+        // the candidates were for the last new sound's request: asking for anything else ends them
+        // (a new sound finds its own)
+        shown.candidates.clear();
+        shown.candidateRequest.clear();
+        shown.candidateChosen.clear();
+        made.clear();
+        queue (std::move (job));
     }
 
     touched();
     wake();
     return true;
+}
+
+void Session::queue (Job job)
+{
+    if (job.kind == Job::Kind::ask)
+    {
+        Entry e = entry (Entry::Kind::request, job.request);
+        e.startedFrom = job.startName;
+        shown.log.push_back (std::move (e));
+        while ((int) shown.log.size() > kMaxLogEntries)
+            shown.log.erase (shown.log.begin());
+    }
+
+    held.reset();                           // asking for something else leaves a sound that was held behind
+    shown.stopNeedsConfirm = false;
+    shown.held = false;
+    shown.heldName.clear();
+
+    shown.busy = true;
+    shown.stage = "prepare";
+    shown.busySince = now();
+    cancelled.store (false);                // before the job can be seen, or an earlier CANCEL could be taken for this one's
+    jobs.push_back (std::move (job));
+}
+
+bool Session::tryCandidate (const juce::String& name)
+{
+    Job job;
+    job.kind = Job::Kind::ask;
+    job.mode = Mode::newSound;
+    job.startName = name;
+    job.revision = soundRevision ? soundRevision() : 0;
+    for (const auto& info : presets.presets())
+        if (info.factory)
+            job.factory.add (info);
+
+    bool stopRunning = false;
+    {
+        const juce::ScopedLock sl (lock);
+        const bool known = std::any_of (shown.candidates.begin(), shown.candidates.end(), [&name] (const Candidate& c) { return c.name == name; });
+        if (! known || name == shown.candidateChosen)
+            return false;
+        job.request = shown.candidateRequest;
+        if (made.count (name) > 0)
+            job.kind = Job::Kind::reload;
+
+        if (shown.busy)
+        {
+            // A new sound is still waiting behind START, or being made: this one takes its place.
+            // A change to a sound is not given up on for it.
+            const auto waiting = std::find_if (jobs.begin(), jobs.end(), [] (const Job& j) { return j.kind == Job::Kind::ask || j.kind == Job::Kind::reload; });
+            if (waiting != jobs.end())
+            {
+                if (waiting->mode != Mode::newSound)
+                    return false;
+                jobs.erase (waiting);
+                shown.log.push_back (entry (Entry::Kind::note, "Stopped, to begin from " + name + " instead."));
+                queue (std::move (job));
+            }
+            else if (working && workingOnNewSound)
+            {
+                switchTo = std::move (job);             // taken up as soon as the one under way has stopped (finish)
+                cancelled.store (true);
+                stopRunning = true;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else
+        {
+            queue (std::move (job));
+        }
+        shown.candidateChosen = name;
+    }
+
+    if (stopRunning)
+        client->cancel();                   // the request under way, whichever wait it is in
+    touched();
+    wake();
+    return true;
+}
+
+juce::String Session::switching() const
+{
+    const juce::ScopedLock sl (lock);
+    return switchTo.has_value() ? switchTo->startName : juce::String();
 }
 
 void Session::cancel()
@@ -160,6 +245,11 @@ void Session::cancel()
         const juce::ScopedLock sl (lock);
         if (! shown.busy)
             return;
+        if (switchTo.has_value())           // a candidate waiting to take over is called off with it
+        {
+            switchTo.reset();
+            shown.candidateChosen = startUnderWay;
+        }
 
         // Still waiting behind START: it is taken out of the queue, and the start goes on.
         for (auto it = jobs.begin(); it != jobs.end(); ++it)
@@ -262,7 +352,7 @@ Session::View Session::view() const
 bool Session::isIdle() const
 {
     const juce::ScopedLock sl (lock);
-    return jobs.empty() && ! working && ! shown.busy && ! shown.modelBusy && ! finished.has_value() && ! early.has_value();
+    return jobs.empty() && ! working && ! shown.busy && ! shown.modelBusy && ! finished.has_value() && ! early.has_value() && ! switchTo.has_value();
 }
 
 void Session::handleAsyncUpdate()
@@ -371,6 +461,7 @@ void Session::run()
                 job = std::move (jobs.front());
                 jobs.pop_front();
                 working = true;
+                workingOnNewSound = (job.kind == Job::Kind::ask && job.mode == Mode::newSound) || job.kind == Job::Kind::reload;
             }
         }
 
@@ -414,9 +505,18 @@ void Session::finish()
 {
     {
         const juce::ScopedLock sl (lock);
-        shown.busy = false;
-        shown.stage.clear();
         shown.playing.clear();
+        if (switchTo.has_value())           // another candidate was chosen while this one was being made: its turn
+        {
+            Job next = std::move (*switchTo);
+            switchTo.reset();
+            queue (std::move (next));       // (the page stays busy, with a new request line and clock)
+        }
+        else
+        {
+            shown.busy = false;
+            shown.stage.clear();
+        }
     }
     touched();
 }
@@ -463,6 +563,8 @@ bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
     std::vector<CatalogEntry> catalog;
     for (const auto& info : factory)
     {
+        if (threadShouldExit())             // (the session is closing: it does not read the other 500 first)
+            return false;
         juce::String error;
         Sound sound;
         if (Sound::fromVar (presets.load (info, error), sound, error) && ! usesSequencers (sound))
@@ -501,9 +603,7 @@ bool Session::readReference (bool afterSleep)
     touched();
     if (! reply.ok)
     {
-        if (reply.cancelled || cancelled.load())
-            add (entry (Entry::Kind::note, "Cancelled. The sound in the synth was left as it is."));
-        else
+        if (! reply.cancelled && ! cancelled.load())        // (a cancelled request says so itself: performAsk)
             add (entry (Entry::Kind::error, "The model did not answer: " + reply.error));
         return false;
     }
@@ -578,10 +678,7 @@ bool Session::waitForModel()
             case State::loading:
                 setStage ("wait");
                 if (cancelled.load() || threadShouldExit())
-                {
-                    add (entry (Entry::Kind::note, "Cancelled. The sound in the synth was left as it is."));
-                    return false;
-                }
+                    return false;                               // (a cancelled request says so itself: performAsk)
                 wait (500);
                 continue;
 
@@ -620,6 +717,12 @@ void Session::perform (Job& job)
     if (job.kind == Job::Kind::ask)
     {
         performAsk (job);
+        return;
+    }
+
+    if (job.kind == Job::Kind::reload)
+    {
+        performReload (job);
         return;
     }
 
@@ -700,7 +803,8 @@ void Session::performAsk (Job& job)
     client->resume();
     if (cancelled.load())                   // (looked at after resume(), so a CANCEL in between still reaches the client)
     {
-        add (entry (Entry::Kind::note, gaveUp));
+        if (switching().isEmpty())
+            add (entry (Entry::Kind::note, gaveUp));
         finish();
         return;
     }
@@ -708,17 +812,113 @@ void Session::performAsk (Job& job)
     setStage ("prepare");
     if (! prepareTools (job.factory))
     {
-        add (entry (Entry::Kind::error, "The factory sounds could not be read."));
+        if (! threadShouldExit())           // (closing is not an error, and nobody is left to read it)
+            add (entry (Entry::Kind::error, "The factory sounds could not be read."));
         finish();
         return;
     }
 
+    const juce::int64 number = ++requestsTaken;
+
+    // A request with no model to write it changes nothing (waitForModel says why). Where there is
+    // one, even asleep or still loading, a new sound's start goes in before it is waited for.
+    bool modelThere = true;
     if (! testing)
     {
         server->holdLease();
+        lookAtModel();
+        const juce::ScopedLock sl (lock);
+        using State = ModelServer::State;
+        const State state = shown.model.state;
+        modelThere = state == State::ready || state == State::asleep || state == State::loading;
+    }
+
+    // ---- a new sound begins as the factory sound that best matches its words, or the candidate
+    // the player chose. No model is needed for that, so it goes into the synth at once, before
+    // the model is even waited for: there is something to play straight away.
+    juce::String start;
+    const auto begin = [&]
+    {
+        const auto options = designer->candidates (job.request);
+        const CatalogEntry* chosen = job.startName.isNotEmpty() ? designer->find (job.startName) : nullptr;
+        if (chosen == nullptr && ! options.empty()) chosen = options.front();
+        if (chosen == nullptr) chosen = designer->find ("Init");
+        if (chosen == nullptr)
+            return false;
+        start = chosen->name;
+        {
+            const juce::ScopedLock sl (lock);
+            if (job.startName.isEmpty())    // a request of its own: its own candidates
+            {
+                shown.candidates.clear();
+                for (const auto* o : options)
+                    shown.candidates.push_back ({ o->name, o->category, false });
+                shown.candidateRequest = job.request;
+                made.clear();
+            }
+            shown.candidateChosen = start;
+            startUnderWay = start;
+            early = SoundDesigner::asStart (*chosen);
+            earlyName = stepNameFor (job.request);
+            earlyRevision = job.revision;
+            earlyJob = number;
+        }
+        touched();
+        triggerAsyncUpdate();
+        return true;
+    };
+    const juce::String noStart = "There are no factory sounds to start from.";
+    if (job.mode == Mode::newSound && modelThere && ! begin())
+    {
+        add (entry (Entry::Kind::error, noStart));
+        finish();
+        return;
+    }
+
+    // Once the request is over, a starting sound not loaded yet is not loaded: the answer replaces
+    // it, or there is none. One that went in stays, whatever happened next, and the messages say so.
+    bool startIn = false;
+    const auto over = [&]
+    {
+        const juce::ScopedLock sl (lock);
+        early.reset();
+        startIn = earlyLoadedJob == number;
+    };
+    const auto told = [&] (const juce::String& message)
+    {
+        if (! startIn)
+            return message;
+        const juce::String leftAsItIs = "The sound in the synth was left as it is.";
+        const juce::String stays = "The starting sound, " + start + ", stays in the synth: undo goes back to the sound from before.";
+        if (message.isEmpty())
+            return stays;
+        return message.contains (leftAsItIs) ? message.replace (leftAsItIs, stays) : message + " " + stays;
+    };
+    // Given up on, by CANCEL or for another candidate (which then says so itself).
+    const auto givenUp = [&]
+    {
+        const juce::String next = switching();
+        if (next.isNotEmpty())
+            add (entry (Entry::Kind::note, "Stopped, to begin from " + next + " instead."));
+        else if (! threadShouldExit())
+            add (entry (Entry::Kind::note, told (gaveUp)));
+    };
+    // The model could not be reached, and has said why (or it was cancelled).
+    const auto noModel = [&]
+    {
+        over();
+        if (cancelled.load() || threadShouldExit())
+            givenUp();
+        else if (startIn)
+            add (entry (Entry::Kind::note, told ({})));
+        finish();
+    };
+
+    if (! testing)
+    {
         if (! waitForModel())
         {
-            finish();
+            noModel();
             return;
         }
         ModelServer::Status status;
@@ -730,53 +930,30 @@ void Session::performAsk (Job& job)
         const bool asleep = status.state == ModelServer::State::asleep;
         if ((asleep || readFor != status.pid) && ! readReference (asleep))
         {
-            finish();
+            noModel();
             return;
         }
     }
 
+    if (job.mode == Mode::newSound && start.isEmpty() && ! begin())      // (the model came while it was waited for)
+    {
+        add (entry (Entry::Kind::error, noStart));
+        finish();
+        return;
+    }
     if (job.mode == Mode::newSound)
-        designer->startNew();
+        designer->startNewFrom (start);
     else
         designer->startFrom (job.sound, job.earlier);
 
-    const juce::int64 number = ++requestsTaken;
-    const Turn turn = designer->ask (job.request,
-                                     [this] (const juce::String& stage, const juce::String&) { setStage (stage); },
-                                     [this, &job, number] (const Sound& start)
-                                     {
-                                         {
-                                             const juce::ScopedLock sl (lock);
-                                             early = start;
-                                             earlyName = stepNameFor (job.request);
-                                             earlyRevision = job.revision;
-                                             earlyJob = number;
-                                         }
-                                         triggerAsyncUpdate();
-                                     });
-
-    // A starting sound not loaded yet is not loaded now: the answer replaces it, or there is none.
-    // One that went in stays, whatever happened next, and the messages say so.
-    bool startIn = false;
-    {
-        const juce::ScopedLock sl (lock);
-        early.reset();
-        startIn = earlyLoadedJob == number;
-    }
-    const auto told = [&] (const juce::String& message)
-    {
-        if (! startIn)
-            return message;
-        const juce::String leftAsItIs = "The sound in the synth was left as it is.";
-        const juce::String stays = "The starting sound, " + turn.startedFrom + ", stays in the synth: undo goes back to the sound from before.";
-        return message.contains (leftAsItIs) ? message.replace (leftAsItIs, stays) : message + " " + stays;
-    };
+    const Turn turn = designer->ask (job.request, [this] (const juce::String& stage, const juce::String&) { setStage (stage); });
+    over();
 
     if (turn.cancelled || cancelled.load())
     {
         if (turn.ok && ! designer->undo())          // it finished just as it was called off: forget the result
             designer->startNew();
-        add (entry (Entry::Kind::note, told (gaveUp)));
+        givenUp();
     }
     else if (! turn.ok)
     {
@@ -818,6 +995,14 @@ void Session::performAsk (Job& job)
             while ((int) delivered.size() > kMaxDelivered)
                 delivered.pop_front();
 
+            // kept, so that going back to this candidate is instant
+            if (job.mode == Mode::newSound && job.request == shown.candidateRequest)
+            {
+                made[turn.startedFrom] = { sound, shown.changes, turn.heard, print };
+                for (auto& c : shown.candidates)
+                    if (c.name == turn.startedFrom) c.made = true;
+            }
+
             finished = sound;
             finishedName = stepNameFor (job.request);
             finishedRevision = job.revision;
@@ -826,6 +1011,38 @@ void Session::performAsk (Job& job)
         touched();
         triggerAsyncUpdate();
     }
+    finish();
+}
+
+// A candidate made into a sound earlier goes back into the synth, with no model.
+void Session::performReload (Job& job)
+{
+    {
+        const juce::ScopedLock sl (lock);
+        const auto it = made.find (job.startName);
+        if (it != made.end())
+        {
+            const Made& m = it->second;
+            shown.changes = m.changes;
+            shown.heard = m.heard;
+            shown.heardName = m.sound.patch.name;
+            shown.candidateChosen = job.startName;
+            shown.log.push_back (entry (Entry::Kind::note, "Back to " + m.sound.patch.name + ", made from " + job.startName + "."));
+            while ((int) shown.log.size() > kMaxLogEntries)
+                shown.log.erase (shown.log.begin());
+
+            delivered.push_back ({ m.print, m.sound.patch.name, { job.request } });
+            while ((int) delivered.size() > kMaxDelivered)
+                delivered.pop_front();
+
+            finished = m.sound;
+            finishedName = stepNameFor (job.request);
+            finishedRevision = job.revision;
+            finishedJob = ++requestsTaken;
+        }
+    }
+    touched();
+    triggerAsyncUpdate();
     finish();
 }
 

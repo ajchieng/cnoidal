@@ -37,7 +37,6 @@ namespace
         if (stage == "reference")   return "The model is reading Cnoidal's reference";
         if (stage == "wake")        return "Waking the model";
         if (stage == "listen")      return "Playing and measuring the sound";
-        if (stage == "start")       return "Choosing a starting point";
         if (stage == "write")       return "Writing the sound";
         if (stage == "repair")      return "Repairing the sound";
         return "Getting ready";
@@ -152,6 +151,8 @@ public:
                 case Entry::Kind::request:
                     text.append ("> ", monoFont (12.0f), col::slate);
                     text.append (e.text, uiFont (15.0f, Weight::SemiBold), col::ink);
+                    if (e.startedFrom.isNotEmpty())             // one of 3 MORE
+                        text.append (kDot + "from " + e.startedFrom, uiFont (14.0f, Weight::Medium), col::slate);
                     addBlock (text, 0.0f, blocks.empty() ? 2.0f : 16.0f);
                     break;
 
@@ -299,6 +300,7 @@ AskPage::AskPage (UiContext& c)
 
     styleBox (input);
     input.setComponentID ("askInput");
+    input.setTitle ("Your request");                    // (for a screen reader; "Request" is the NEW / CHANGE switch)
     input.setInputRestrictions (400);
     input.setSelectAllWhenFocused (false);
     input.onReturnKey = [this] { send(); };
@@ -339,11 +341,28 @@ AskPage::AskPage (UiContext& c)
     keepMineButton.setTooltip ("Leave the synth as it is and drop the new sound");
     keepMineButton.onClick = [this] { session.keepMine(); refresh(); };
 
+    for (int i = 0; i < kMore; ++i)
+    {
+        auto& b = moreButtons[(size_t) i];
+        b.setComponentID ("askMore" + juce::String (i + 1));
+        b.onClick = [this, i]
+        {
+            if (i < moreNames.size() && session.tryCandidate (moreNames[i]))
+                refresh();
+        };
+    }
+
     for (auto* b : { &sendButton, &cancelButton, &undoButton, &saveButton, &startButton, &stopButton, &useButton, &loadHeldButton, &keepMineButton })
     {
         b->textHeight = 10.0f;
         b->weight = Weight::SemiBold;
         addChildComponent (*b);
+    }
+    for (auto& b : moreButtons)
+    {
+        b.textHeight = 10.0f;
+        b.weight = Weight::Medium;
+        addChildComponent (b);
     }
     undoButton.setVisible (true);
     saveButton.setVisible (true);
@@ -382,10 +401,22 @@ void AskPage::lookAndFeelChanged()
     refresh();                                          // the conversation's text is laid out in the chart's colours
 }
 
+void AskPage::layOut()
+{
+    // 3 MORE sits between the conversation and the box, under the reply it belongs to
+    const int h = getHeight(), rowY = h - 88 - 8 - 26, labelW = 64;
+    if (h <= 0)
+        return;                                 // (not laid out yet: resized() comes)
+    talkView.setBounds (kTalkX, 36, kTalkW, (moreShown ? rowY - 10 : h - 100) - 36);
+    const int buttonW = (kTalkW - labelW - 8 * (kMore - 1)) / kMore;
+    for (int i = 0; i < kMore; ++i)
+        moreButtons[(size_t) i].setBounds (kTalkX + labelW + i * (buttonW + 8), rowY, buttonW, 26);
+}
+
 void AskPage::resized()
 {
     const int h = getHeight(), by = h - 40;
-    talkView.setBounds (kTalkX, 36, kTalkW, h - 36 - 100);
+    layOut();
     input.setBounds (kTalkX, h - 88, kTalkW, 36);
     mode.setBounds (kTalkX, by, 132, 26);
     sendButton.setBounds (kTalkX + kTalkW - 84, by, 84, 26);
@@ -442,6 +473,31 @@ void AskPage::refresh()
         mode.setSelected (1);
     repliesSeen = replies;
 
+    // 3 MORE: the candidates other than the one the sound began as, best match first
+    moreNames.clear();
+    juce::StringArray moreTips;
+    for (const auto& c : view.candidates)
+        if (c.name != view.candidateChosen && moreNames.size() < kMore)
+        {
+            moreNames.add (c.name);
+            moreTips.add (c.made ? c.category + ". Puts back the sound made from " + c.name + ", at once."
+                                 : c.category + ". Begins \"" + view.candidateRequest + "\" from " + c.name
+                                       + " instead: it plays at once, and the model then writes your request into it.");
+        }
+    if (moreShown != (moreNames.size() > 0))
+    {
+        moreShown = moreNames.size() > 0;
+        layOut();
+    }
+    for (int i = 0; i < kMore; ++i)
+    {
+        auto& b = moreButtons[(size_t) i];
+        b.setVisible (i < moreNames.size());
+        b.setButtonText (moreNames[i]);
+        b.setTooltip (moreTips[i]);
+        b.setTitle (moreNames[i]);
+    }
+
     // the conversation: taken to its end when it was there or has grown, otherwise left where the
     // player has scrolled to (a request under way updates it at every stage)
     const int talkWidth = talkView.getWidth() - talkView.getScrollBarThickness();
@@ -473,6 +529,8 @@ void AskPage::refresh()
     p.set ("stage", view.stage);
     p.set ("model", (int) view.model.state);
     p.set ("lastKind", view.log.empty() ? -1 : (int) view.log.back().kind);
+    p.set ("more", moreNames.joinIntoString ("\n"));
+    p.set ("chosen", view.candidateChosen);
     p.set ("lastText", view.log.empty() ? juce::String() : view.log.back().text);
 
     updateButtons();
@@ -548,6 +606,8 @@ void AskPage::paint (juce::Graphics& g)
     heading ("01", "Conversation", kTalkX, 0, kTalkW);
     drawLabel (g, mode.getSelected() == 0 ? "A new sound replaces the one that is loaded" : "Changes the sound that is loaded",
                juce::Rectangle<float> ((float) kTalkX, 4.0f, (float) kTalkW, 24.0f), col::slate, juce::Justification::centredRight);
+    if (moreShown)
+        drawLabel (g, juce::String (moreNames.size()) + " more", moreButtons[0].getBounds().toFloat().withX ((float) kTalkX).withWidth (60.0f), col::slate);
 
     // 02 Changes
     heading ("02", "Changes", kChangesX, 0, kChangesW);

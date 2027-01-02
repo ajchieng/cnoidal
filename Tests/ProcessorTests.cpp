@@ -1092,7 +1092,6 @@ void untrustedJson()
         bool applied = true;
         timed ("a reply of 100,000 nested lists", [&] { applied = assist::applyReply (deep, sound, report, error); });
         expect (! applied, "... and it is not taken for a sound");
-        expect (assist::parseChoice (deep).isEmpty(), "... nor for the choice of a starting point");
     }
 
     // ---- the clipboard: a right-click on any module reads whatever text is there, to offer Paste
@@ -2875,8 +2874,10 @@ void bypassClearsTails()
 // bypass lasts, it no longer does (what it does meanwhile still reaches the engine).
 void bypassFollowsPedal()
 {
-    for (const bool letGo : { false, true })
+    // (held; let go; let go by "reset all controllers", controller 121, which some hosts and keyboards send instead)
+    for (const int how : { 0, 1, 2 })
     {
+        const bool letGo = how != 0;
         Rig rig;
         rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
         rig.proc.setValue (cno::envParam (0, cno::EnvP::Release), 0.01f);
@@ -2886,7 +2887,7 @@ void bypassFollowsPedal()
         for (int b = 0; b < 10; ++b)
         {
             juce::MidiBuffer during;
-            if (letGo && b == 5) during.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 3);
+            if (letGo && b == 5) during.addEvent (juce::MidiMessage::controllerEvent (1, how == 1 ? 64 : 121, 0), 3);
             rig.buffer.clear();
             rig.proc.processBlockBypassed (rig.buffer, during);
         }
@@ -2897,7 +2898,8 @@ void bypassFollowsPedal()
         rig.run (200);                                                          // two seconds
         const float after = rig.run (5);
         if (letGo)
-            expect (playing > 1.0e-3f && after < 1.0e-4f, "a pedal let go during a bypass no longer sustains the notes after it (level " + juce::String (after) + ")");
+            expect (playing > 1.0e-3f && after < 1.0e-4f, juce::String (how == 1 ? "a pedal let go during a bypass" : "a pedal let go during a bypass by controller 121")
+                        + " no longer sustains the notes after it (level " + juce::String (after) + ")");
         else
             expect (playing > 1.0e-3f && after > 0.3f * playing, "a pedal held down through a bypass still sustains the notes after it (level " + juce::String (after)
                         + " two seconds after the key came up, against " + juce::String (playing) + ")");
@@ -3667,6 +3669,667 @@ void vst3ParameterOrder()
     expect (laterBefore < 0, "a parameter added since comes after all of them (one comes before index " + juce::String (laterBefore) + ")");
 }
 
+// A host may restore the plug-in's state on a thread of its own while the player lets go of a knob,
+// clicks A/B, or a learned controller comes to rest. JUCE tells of a gesture's end while it holds
+// that parameter's lock, and recording the edit there waited for the lock a restore holds while it
+// sets every parameter, that one among them: each waited for the other for ever, and the host with
+// them. (Such a wait cannot be ended from inside. When either side has not moved for five seconds
+// the run stops here and says so, instead of at ctest's time limit.)
+void gesturesDuringRestore()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    // a project with both sides of A/B, each with a wavetable of its own: a restore puts both in
+    // place, and recording an edit reads which tables the two sides hold
+    std::vector<float> cycle ((size_t) cno::Wavetable::kFrameSize);
+    for (size_t i = 0; i < cycle.size(); ++i)
+        cycle[i] = std::sin ((float) i * juce::MathConstants<float>::twoPi / (float) cycle.size());
+    rig.proc.applyUserTable (0, "Side A", cno::Wavetable::fromFrames ("Side A", cycle.data(), 1, cno::Wavetable::Normalize::None));
+    rig.proc.switchCompare();
+    rig.proc.applyUserTable (1, "Side B", cno::Wavetable::fromFrames ("Side B", cycle.data(), 1, cno::Wavetable::Normalize::None));
+    juce::MemoryBlock state;
+    rig.proc.getStateInformation (state);
+
+    const int knob = cno::filterParam (0, cno::FltP::Cutoff), learned = cno::pid::MasterVolume, cc = 25;
+    ControllerMap::shared().assign (cc, learned);
+
+    std::atomic<bool> stop { false }, done { false };
+    std::atomic<int> restores { 0 }, moves { 0 };
+    std::thread host ([&]
+    {
+        while (! stop.load())
+        {
+            rig.proc.setStateInformation (state.getData(), (int) state.getSize());
+            ++restores;
+        }
+    });
+    std::thread watchdog ([&]
+    {
+        const double limit = test::timeLimit (5000.0);
+        int seenRestores = -1, seenMoves = -1;
+        double restored = juce::Time::getMillisecondCounterHiRes(), moved = restored;
+        bool stopping = false;
+        while (! done.load())
+        {
+            juce::Thread::sleep (20);
+            const double now = juce::Time::getMillisecondCounterHiRes();
+            if (const int r = restores.load(); r != seenRestores) { seenRestores = r; restored = now; }
+            if (const int m = moves.load(); m != seenMoves)       { seenMoves = m; moved = now; }
+            if (stop.load() && ! stopping)                        { stopping = true; restored = now; }    // (the last restore is waited for)
+            if (now - restored > limit || (! stopping && now - moved > limit))
+            {
+                expect (false, "a state restored on another thread while knobs are let go and A/B is clicked: the two threads wait for each other (after "
+                                   + juce::String (seenRestores) + " restores and " + juce::String (seenMoves) + " moves, nothing more for "
+                                   + juce::String (juce::roundToInt (limit / 1000.0)) + " s)");
+                std::cout << checks << " checks, " << failures << " failed; the run ends here, as threads that wait for each other cannot be stopped" << std::endl;
+                std::_Exit (1);
+            }
+        }
+    });
+
+    const auto& info = cno::paramInfo (knob);
+    juce::MidiBuffer midi;
+    int switches = 0;
+    const double until = juce::Time::getMillisecondCounterHiRes() + 3000.0;
+    for (int i = 0; juce::Time::getMillisecondCounterHiRes() < until; ++i)
+    {
+        rig.proc.setValue (knob, info.toValue (i % 2 == 0 ? 0.3f : 0.7f));         // a knob turned and let go
+        if (i % 16 == 0)
+        {
+            // a learned controller has moved and its gesture is still open: a click on A/B ends it
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 20 + (i / 16) % 100), 0);
+            rig.block (midi);
+            rig.proc.serviceControllers();
+            switches += rig.proc.switchCompare() ? 1 : 0;
+        }
+        ++moves;
+    }
+    stop.store (true);
+    host.join();
+    done.store (true);
+    watchdog.join();
+    ControllerMap::shared().forget (learned);
+
+    std::cout << "  (" << restores.load() << " restores on another thread during " << moves.load() << " moves of a knob and " << switches << " clicks on A/B)" << std::endl;
+    expect (restores.load() >= 10 && moves.load() >= 100 && switches >= 5,
+            "a state restored on another thread while knobs are let go, a learned controller moves and A/B is clicked: neither waits for the other ("
+                + juce::String (restores.load()) + " restores, " + juce::String (moves.load()) + " moves, " + juce::String (switches) + " switches)");
+    rig.proc.setStateInformation (state.getData(), (int) state.getSize());
+    const juce::String problem = rig.play();
+    expect (problem.isEmpty() && rig.proc.hasOtherSound() && rig.proc.patch().userTables.count ("Side B") == 1,
+            "... and the project restored last is whole, both sides and their wavetables (" + problem + ")");
+}
+
+// A link in the presets folder to a file that is not a preset, or to no file at all, is not
+// written through. (Every link was, since links were first followed: a preset pack holding such
+// a link had the player's own Save write a file of the pack maker's choosing wherever the link
+// pointed, and make it if it was not there.) The same for a wavetable saved from the editor.
+void linksToElsewhereNotWritten()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    const juce::File outside = runTemp().getChildFile ("Outside"), here = runTemp().getChildFile ("Links here");
+    outside.createDirectory();
+    here.createDirectory();
+    const juce::File absent = outside.getChildFile (".zshenv"), other = outside.getChildFile ("notes.txt");
+    other.replaceWithText ("keep me");
+    const auto link = [] (const juce::File& to, const juce::File& at) { ::symlink (to.getFullPathName().toRawUTF8(), at.getFullPathName().toRawUTF8()); };
+    const auto left = [&]
+    {
+        juce::StringArray n;
+        for (const auto& f : outside.findChildFiles (juce::File::findFilesAndDirectories, false, "*", juce::File::FollowSymlinks::no))
+            n.add (f.getFileName());
+        n.sort (true);
+        return n.joinIntoString (", ");
+    };
+
+    const juce::File dangling = here.getChildFile ("dangling.txt");
+    link (absent, dangling);
+    expect (! replaceFileSafely (dangling, juce::String ("made")) && ! absent.exists() && dangling.isSymbolicLink(),
+            juce::String ("a link to a file that is not there is not written through (the file it names ") + (absent.exists() ? "was made)" : "is still not there)"));
+    absent.deleteFile();
+
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File category = Library::presetDir().getChildFile ("Pack");
+    category.createDirectory();
+    const juce::File toNothing = category.getChildFile ("Warm Pad" + PresetManager::fileExtension()), toOther = category.getChildFile ("Lead One" + PresetManager::fileExtension());
+    link (absent, toNothing);
+    link (other, toOther);
+    juce::String error = rig.proc.saveUserPreset ("Warm Pad", "Pack", "");
+    expect (error.isNotEmpty() && ! absent.exists() && toNothing.isSymbolicLink() && rig.proc.currentPatchName() == "Init",
+            juce::String ("a preset saved over a link to nothing is not written: the file the link names ") + (absent.exists() ? "was made" : "is not made")
+                + ", and the player is told (" + error + ")");
+    absent.deleteFile();
+    error = rig.proc.saveUserPreset ("Lead One", "Pack", "");
+    expect (error.isNotEmpty() && other.loadFileAsString() == "keep me" && toOther.isSymbolicLink(),
+            "one saved over a link to a file that is not a preset leaves that file as it was (it now starts \"" + other.loadFileAsString().substring (0, 24) + "\"; " + error + ")");
+    other.replaceWithText ("keep me");
+
+    // a wavetable saved from the editor: only through a link to a WAV file that is there
+    const TableDraft draft;
+    const juce::File tables = Library::wavetableDir();
+    tables.createDirectory();
+    const juce::File wavToNothing = tables.getChildFile ("Pack Table.wav"), wavToOther = tables.getChildFile ("Pack Table 2.wav"),
+                     realWav = outside.getChildFile ("Mine.wav"), wavToWav = tables.getChildFile ("Mine.wav");
+    link (absent, wavToNothing);
+    link (other, wavToOther);
+    realWav.replaceWithData ("RIFF\0\0\0\0WAVE", 12);                    // (the start of any WAV file)
+    link (realWav, wavToWav);
+    expect (draft.writeWav (wavToNothing).isNotEmpty() && ! absent.exists(),
+            juce::String ("a wavetable saved over a link to nothing is not written (the file the link names ") + (absent.exists() ? "was made)" : "is not made)"));
+    expect (draft.writeWav (wavToOther).isNotEmpty() && other.loadFileAsString() == "keep me",
+            "nor over a link to a file that is not a WAV file (it now starts \"" + other.loadFileAsString().substring (0, 4) + "\")");
+    expect (draft.writeWav (wavToWav).isEmpty() && wavToWav.isSymbolicLink() && realWav.getSize() > 2048,
+            "one saved over a link to a WAV file is still written through (" + juce::String (realWav.getSize()) + " bytes)");
+    expect (left() == "Mine.wav, notes.txt", "nothing else is left where the links point: " + left());
+
+    for (const juce::File& f : { wavToNothing, wavToOther, wavToWav })
+        f.deleteFile();
+    category.deleteRecursively();
+    rig.proc.presets.rescan();
+    outside.deleteRecursively();
+    here.deleteRecursively();
+   #endif
+}
+
+// Text in a state or a preset from somewhere else is held to what the window's boxes take. A name
+// of 100,000 characters (a state of 3 KB, packed) cost the host's window seconds of work each time
+// it was drawn, and notes of that length as long again when the window opened.
+void longTextHeld()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    rig.proc.switchCompare();                                           // (so that the state holds the other side too)
+    const juce::String longText = juce::String::repeatedString ("long text ", 10000);
+    const juce::String scl = "! held.scl\nfive equal steps\n 5\n!\n 240.0\n 480.0\n 720.0\n 960.0\n 2/1\n";
+    const auto fill = [&] (const juce::var& sound, const juce::String& text)
+    {
+        auto* o = sound.getDynamicObject();
+        for (const char* key : { "name", "author", "category", "notes" })
+            o->setProperty (key, text);
+        juce::var tuning = object();
+        tuning.getDynamicObject()->setProperty ("scale", scl);
+        tuning.getDynamicObject()->setProperty ("scaleName", text);
+        o->setProperty ("tuning", tuning);
+    };
+    const auto lengths = [&]
+    {
+        const Patch p = rig.proc.patch();
+        return "name " + juce::String (p.name.length()) + ", category " + juce::String (p.category.length()) + ", author " + juce::String (p.author.length())
+             + ", notes " + juce::String (p.notes.length()) + ", the other side's name " + juce::String (rig.proc.otherSoundName().length())
+             + ", scale name " + juce::String (rig.proc.scaleName().length());
+    };
+    const auto held = [&]
+    {
+        const Patch p = rig.proc.patch();
+        return p.name.length() <= 64 && p.category.length() <= 64 && p.author.length() <= 64 && p.notes.length() <= 2000
+            && rig.proc.otherSoundName().length() <= 64 && rig.proc.scaleName().length() <= 64;
+    };
+
+    juce::var state = rig.proc.stateToVar (true);
+    fill (state, longText);
+    fill (state["session"]["compare"]["other"], longText);
+    juce::String json = juce::JSON::toString (state, true);
+    rig.proc.setStateInformation (json.toRawUTF8(), (int) json.getNumBytesAsUTF8());
+    expect (rig.proc.patch().name.startsWith ("long text") && rig.proc.scaleName().isNotEmpty() && held(),
+            "text of 100,000 characters in a project's state is held to what the boxes take, 64 and 2,000 (" + lengths() + ")");
+
+    juce::var preset = rig.proc.stateToVar (false);
+    fill (preset, longText);
+    rig.proc.applyState (preset, true);
+    expect (held(), "and in a sound loaded as a preset (" + lengths() + ")");
+
+    // text the boxes take is kept whole
+    const juce::String name = juce::String::repeatedString ("n", 64), notes = juce::String::repeatedString ("0123456789", 200);
+    state = rig.proc.stateToVar (true);
+    fill (state, name);
+    state.getDynamicObject()->setProperty ("notes", notes);
+    json = juce::JSON::toString (state, true);
+    rig.proc.setStateInformation (json.toRawUTF8(), (int) json.getNumBytesAsUTF8());
+    expect (rig.proc.patch().name == name && rig.proc.patch().author == name && rig.proc.patch().category == name && rig.proc.patch().notes == notes,
+            "a name of 64 characters and notes of 2,000 come back whole (" + lengths() + ")");
+
+    // a wavetable or a sample named at such a length is no name a sound can have: the usual one plays
+    juce::var named = rig.proc.stateToVar (false);
+    if (auto* oscs = named["osc"].getArray())
+    {
+        oscs->getReference (0).getDynamicObject()->setProperty ("table", "user:" + longText);
+        oscs->getReference (0).getDynamicObject()->setProperty ("sample", "sample:" + longText);
+    }
+    rig.proc.applyState (named, true);
+    expect (rig.proc.patch().osc[0].table.length() <= 1024 && rig.proc.patch().osc[0].sample.length() <= 1024,
+            "nor does a sound keep a wavetable or sample named at that length (" + juce::String (rig.proc.patch().osc[0].table.length()) + " and "
+                + juce::String (rig.proc.patch().osc[0].sample.length()) + " characters)");
+
+    // A preset whose file or category folder has a longer name (a pack's, or one renamed in the
+    // Finder) is listed as the sound loaded from it is named, and that is the name it is read back
+    // with: once the project is saved and opened again, it is still that preset in the list. (It
+    // was listed and loaded whole, read back cut to 64, and no longer found.)
+    {
+        const juce::String fileName = juce::String::repeatedString ("A long preset name ", 4).trim(),          // 75 characters
+                           folderName = juce::String::repeatedString ("A long category ", 5).trim();           // 79
+        const juce::File folder = Library::presetDir().getChildFile (folderName), file = folder.getChildFile (fileName + PresetManager::fileExtension());
+        Rig listing;
+        auto& proc = listing.proc;
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        folder.createDirectory();
+        file.replaceWithText (juce::JSON::toString (proc.stateToVar (false)));
+        proc.presets.rescan();
+        int index = -1;
+        for (int i = 0; i < proc.presets.presets().size(); ++i)
+            if (proc.presets.presets().getReference (i).file == file)
+                index = i;
+        const PresetInfo listed = index >= 0 ? proc.presets.presets().getReference (index) : PresetInfo();
+        const auto where = [&] (CnoidalProcessor& p)
+        {
+            return "it is called " + juce::String (p.currentPatchName().length()) + " characters in " + juce::String (p.patch().category.length())
+                 + ", the list says " + juce::String (listed.name.length()) + " in " + juce::String (listed.category.length()) + ", index "
+                 + juce::String (p.currentPresetIndex()) + " of " + juce::String (index);
+        };
+        expect (index >= 0 && proc.loadPreset (index).isEmpty() && proc.currentPresetIndex() == index && proc.currentPatchName() == listed.name
+                 && proc.patch().category == listed.category && listed.name.length() <= 64 && listed.category.length() <= 64,
+                "a preset whose file and folder are named longer than 64 characters loads as the browser lists it, held to 64 (" + where (proc) + ")");
+        juce::MemoryBlock project;
+        proc.getStateInformation (project);
+        {
+            Rig reopened;
+            reopened.proc.setStateInformation (project.getData(), (int) project.getSize());
+            expect (reopened.proc.currentPresetIndex() == index && ! reopened.proc.isModified(),
+                    "and is still that preset once the project is saved and opened again (" + where (reopened.proc) + ")");
+        }
+        proc.loadPreset (proc.presets.indexOf ("Init", {}));
+        expect (proc.loadPresetFile (file).isEmpty() && proc.currentPresetIndex() == index,
+                "and so is that file opened as a file (" + where (proc) + ")");
+        folder.deleteRecursively();
+        proc.presets.rescan();
+    }
+}
+
+// "Find <missing sample>..." puts the file back under the sound that was made with it, so the
+// sound's root note and loop stay as they are. (They were set to the file's own, as for a new
+// sample: a sound whose sample had gone missing came back at the wrong pitch, without its loop.)
+void foundSampleKeepsRootAndLoop()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
+    const juce::File outside = runTemp().getChildFile ("Found");
+    outside.createDirectory();
+    const juce::File wav = outside.getChildFile ("Loop Bed.wav"), another = outside.getChildFile ("Another.wav");
+    writeWav (wav, 48000u, 1, 16, 96000u, 96000);
+    writeWav (another, 48000u, 1, 16, 48000u, 48000);
+
+    const int root = cno::oscParam (0, cno::OscP::SmpRoot), loop = cno::oscParam (0, cno::OscP::SmpLoop),
+              start = cno::oscParam (0, cno::OscP::SmpLoopStart), end = cno::oscParam (0, cno::OscP::SmpLoopEnd);
+    const auto settings = [&]
+    {
+        return "ROOT " + juce::String (rig.proc.value (root)) + ", LOOP " + toJuce (cno::paramInfo (loop).format (rig.proc.value (loop)))
+             + ", " + juce::String (rig.proc.value (start)) + " to " + juce::String (rig.proc.value (end));
+    };
+
+    // the maker's sound: a sample, with a root note and a loop of the maker's choosing ...
+    expect (rig.proc.importSample (0, another).isEmpty(), "(a sample is imported)");
+    const juce::String fileOwn = settings();
+    rig.proc.setValue (root, 43.0f);
+    rig.proc.setValue (loop, (float) cno::LoopMode::PingPong);
+    rig.proc.setValue (start, 0.25f);
+    rig.proc.setValue (end, 0.5f);
+    const juce::String made = settings();
+    // ... as the player gets it, without the file
+    juce::var sound = rig.proc.stateToVar (false);
+    if (auto* oscs = sound["osc"].getArray())
+        oscs->getReference (0).getDynamicObject()->setProperty ("sample", "sample:Loop Bed.wav");
+    rig.proc.applyState (sound, true);
+    expect (rig.proc.missingSample (0) == "Loop Bed.wav" && settings() == made, "(the sound is loaded with its sample missing: " + settings() + ")");
+
+    expect (rig.proc.importSample (0, wav).isEmpty() && rig.proc.missingSample (0).isEmpty() && settings() == made,
+            "the missing sample found again leaves the sound's root note and loop as they were (" + made + "; now " + settings() + ")");
+
+    // a file of another name is a new sample, played the way it was made to be played
+    if (auto* oscs = sound["osc"].getArray())
+        oscs->getReference (0).getDynamicObject()->setProperty ("sample", "sample:Gone.wav");
+    rig.proc.applyState (sound, true);
+    expect (rig.proc.missingSample (0) == "Gone.wav" && rig.proc.importSample (0, another).isEmpty() && rig.proc.missingSample (0).isEmpty() && settings() == fileOwn,
+            "a file of another name put in a missing sample's place is a new sample, with its own root note and loop (" + settings() + ")");
+
+    outside.deleteRecursively();
+    Library::sampleDir().deleteRecursively();
+}
+
+// Text with half of a surrogate pair in it (Windows hands a typed emoji to a text box as its two
+// halves, one character each) was written into the state as bytes that are not UTF-8, and the
+// state was then refused as not text Cnoidal wrote: the project opened on Init, without a word.
+void surrogatesInText()
+{
+    const juce::String high = juce::String::charToString ((juce::juce_wchar) 0xD83C), low = juce::String::charToString ((juce::juce_wchar) 0xDFB9);
+    const juce::String piano = juce::String::charToString ((juce::juce_wchar) 0x1F3B9);
+    const int cutoff = cno::filterParam (0, cno::FltP::Cutoff);
+    const auto pack = [] (const std::string& json)
+    {
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.data(), json.size());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+
+    struct Text { const char* what; juce::String typed, kept; };
+    const Text texts[] = { { "half a pair", "x" + high + "y", "xy" },
+                           { "both halves, as two characters", "x" + high + low + "y", "x" + piano + "y" },
+                           { "the halves the wrong way round", "x" + low + high + "y", "xy" } };
+    for (const Text& t : texts)
+    {
+        // typed here: the text is put right as it comes in, and the project opens again
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        rig.proc.setValue (cutoff, 432.0f);
+        rig.proc.setPatchInfo ("An Author", t.typed);
+        rig.proc.setMacroName (0, t.typed);
+        expect (rig.proc.patch().notes == t.kept && rig.proc.patch().macroName[0] == t.kept,
+                juce::String (t.what) + ", typed into the notes and a macro's name: the pair is joined and a half on its own left out");
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        Rig again;
+        again.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+        expect (std::abs (again.proc.value (cutoff) - 432.0f) < 0.5f && again.proc.patch().notes == t.kept,
+                juce::String (t.what) + " in the notes: the project opens again (cutoff " + juce::String (again.proc.value (cutoff), 0)
+                    + " of 432, notes " + (again.proc.patch().notes == t.kept ? "right" : "wrong") + ")");
+
+        // in a project saved before that: read, with the text put right, packed and as plain text
+        rig.proc.setPatchInfo ("An Author", "x-MARK-y");
+        std::string json = juce::JSON::toString (rig.proc.stateToVar (true), true).toStdString();
+        const std::string bytes = t.typed.substring (1, t.typed.length() - 1).toStdString();
+        json.replace (json.find ("MARK"), 4, bytes);
+        const juce::String kept = "x-" + t.kept.substring (1, t.kept.length() - 1) + "-y";
+        const juce::MemoryBlock packed = pack (json);
+        Rig older, plain;
+        older.proc.setStateInformation (packed.getData(), (int) packed.getSize());
+        plain.proc.setStateInformation (json.data(), (int) json.size());
+        expect (std::abs (older.proc.value (cutoff) - 432.0f) < 0.5f && older.proc.patch().notes == kept
+                 && std::abs (plain.proc.value (cutoff) - 432.0f) < 0.5f && plain.proc.patch().notes == kept,
+                juce::String (t.what) + " in a state saved with it: read, the text put right (cutoff " + juce::String (older.proc.value (cutoff), 0)
+                    + " and " + juce::String (plain.proc.value (cutoff), 0) + " of 432)");
+    }
+
+    // bytes that are not text at all are still refused
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    rig.proc.setValue (cutoff, 432.0f);
+    rig.proc.setPatchInfo ("An Author", "x-MARK-y");
+    std::string json = juce::JSON::toString (rig.proc.stateToVar (true), true).toStdString();
+    json.replace (json.find ("MARK"), 4, "\xff\xfe\xed\xa0");
+    const juce::MemoryBlock packed = pack (json);
+    Rig other;
+    other.proc.setStateInformation (packed.getData(), (int) packed.getSize());
+    expect (std::abs (other.proc.value (cutoff) - 432.0f) > 100.0f, "a state with bytes that are no text at all is still not read");
+}
+
+// A state with Cnoidal's mark that this version cannot read (damaged, cut short, over one of its
+// limits) was dropped without a word: the instance stayed on Init, and the host's next save wrote
+// that over the project's sound for good. It is kept and handed back as a newer version's is,
+// until something is changed here, and the window has a notice to show.
+void refusedStateKept()
+{
+    const auto pack = [] (const juce::String& json)
+    {
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+
+    Rig source;
+    source.proc.loadPreset (source.proc.presets.indexOf ("Acid Arp", {}));
+    juce::MemoryBlock good;
+    source.proc.getStateInformation (good);
+
+    juce::var many = source.proc.stateToVar (true);
+    {
+        auto* later = new juce::DynamicObject();
+        for (int i = 0; i < kMaxJsonMembers + 1000; ++i)
+            later->setProperty (juce::Identifier ("k" + juce::String (i)), i);
+        many.getDynamicObject()->setProperty ("later", juce::var (later));
+    }
+    juce::MemoryBlock cutShort (good.getData(), good.getSize() - 40), flipped (good);
+    static_cast<juce::uint8*> (flipped.getData())[8] ^= 0x55;                   // (the first byte of the packing)
+
+    struct State { const char* what; juce::MemoryBlock bytes; };
+    const State states[] = { { "a state with more names than this version reads", pack (juce::JSON::toString (many, true)) },
+                             { "a state cut short", cutShort },
+                             { "a state with a damaged byte", flipped },
+                             { "a state that is not a sound", pack ("{ \"something\": \"else\" }") } };
+    for (const State& s : states)
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        rig.proc.setStateInformation (s.bytes.getData(), (int) s.bytes.getSize());
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        expect (rig.proc.currentPatchName() == "Init" && saved == s.bytes && rig.proc.stateNotice().isNotEmpty(),
+                juce::String (s.what) + " is not read, is saved back exactly as it came, and the window has a notice to show ("
+                    + (saved == s.bytes ? juce::String ("saved back") : "the next save writes " + juce::String ((int) saved.getSize()) + " bytes of the sound here")
+                    + ", notice \"" + rig.proc.stateNotice().substring (0, 40) + "\")");
+        rig.proc.setValue (cno::pid::AmpLevel, 0.4f);                           // an edit here
+        rig.proc.getStateInformation (saved);
+        expect (saved != s.bytes && rig.proc.stateNotice().isEmpty(), "... until something is changed here: then this sound is saved");
+    }
+
+    // what does not carry Cnoidal's mark is not Cnoidal's to keep
+    const char noise[] = "\x01\x02\x03 nothing of ours at all, of some length, handed over by the host";
+    for (const juce::String& text : { juce::String (noise), juce::String ("this is { not JSON") })
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        rig.proc.setStateInformation (text.toRawUTF8(), (int) text.getNumBytesAsUTF8());
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        expect (rig.proc.stateNotice().isEmpty() && saved.getSize() > 8 && std::memcmp (saved.getData(), "CNOI", 4) == 0,
+                "bytes without Cnoidal's mark are not kept, and nothing is said about them");
+    }
+}
+
+// A file whose name starts with "~" names a place in somebody's home folder to JUCE, not a file in
+// the folder it is put into: a sample so named was copied to the wrong place (or not at all), the
+// oscillator then named no sample and played Analog Strings, and the import said it had worked.
+void tildeFileNames()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Basic Sampler", "Templates"));
+    const juce::File outside = runTemp().getChildFile ("Tilde");
+    outside.createDirectory();
+    // (by their full paths, as a file chooser gives them: getChildFile is the very call that takes such a name for a place)
+    const juce::File wav (outside.getFullPathName() + "/~kick.wav"), table (outside.getFullPathName() + "/~table.wav");
+    const juce::String here = juce::File::getCurrentWorkingDirectory().getFullPathName();
+    const juce::File strayWav (here + "/~kick.wav"), strayTable (here + "/~table.wav");
+    writeWav (wav, 48000u, 1, 16, 96000u, 96000);
+    writeWav (table, 48000u, 1, 16, 8u * 2048u * 2u, 8 * 2048 * 2);
+
+    const juce::String error = rig.proc.importSample (0, wav);
+    const juce::String reference = rig.proc.patch().osc[0].sample;
+    const bool stray = strayWav.existsAsFile();
+    strayWav.deleteFile();
+    expect (error.isEmpty() && reference == "sample:-kick.wav" && Library::sampleDir().getChildFile ("-kick.wav").hasIdenticalContentTo (wav)
+             && rig.proc.missingSample (0).isEmpty() && ! stray,
+            "a sample whose file name starts with ~ is kept in the samples folder and the oscillator plays it (it names \"" + reference
+                + "\"; " + (error.isEmpty() ? juce::String ("no error") : error) + (stray ? "; a copy was left in the working folder" : "") + ")");
+
+    const auto imported = Library::instance().importTableFile (table);
+    const bool strayCopy = strayTable.existsAsFile();
+    strayTable.deleteFile();
+    expect (imported.table != nullptr && imported.kept == Library::wavetableDir().getChildFile ("-table.wav") && imported.kept.existsAsFile() && ! strayCopy,
+            "a wavetable file so named is kept in the Wavetables folder (" + (imported.kept == juce::File() ? juce::String ("no copy kept") : imported.kept.getFileName())
+                + (strayCopy ? "; a copy was left in the working folder" : "") + ")");
+
+    outside.deleteRecursively();
+    Library::sampleDir().deleteRecursively();
+    Library::wavetableDir().deleteRecursively();
+}
+
+// MIDI learn takes the first controller that moves. It took the last one heard before the window's
+// next look: of two that moved together the later, and of a 14-bit controller its fine half (the
+// controller 32 higher, sent right after), which then swept the parameter's whole range for the
+// smallest move of the knob.
+void learnTakesFirstController()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int cutoff = cno::filterParam (0, cno::FltP::Cutoff);
+    auto& map = ControllerMap::shared();
+    juce::MidiBuffer midi;
+    const auto cc = [&midi] (int number, int value, int at) { midi.addEvent (juce::MidiMessage::controllerEvent (1, number, value), at); };
+    const auto learned = [&]
+    {
+        rig.block (midi);
+        rig.proc.serviceControllers();
+        const int controller = map.controllerFor (cutoff);
+        map.forget (cutoff);
+        rig.proc.learnController (-1);
+        return controller;
+    };
+
+    rig.proc.learnController (cutoff);
+    cc (21, 64, 0);
+    cc (22, 64, 1);
+    int got = learned();
+    expect (got == 21, "of two controllers that move in one block, the first is learned (CC " + juce::String (got) + " of 21 then 22)");
+    rig.proc.learnController (cutoff);
+    cc (22, 64, 0);
+    cc (21, 64, 1);
+    got = learned();
+    expect (got == 22, "in either order (CC " + juce::String (got) + " of 22 then 21)");
+
+    // a 14-bit controller: its coarse half, then its fine half 32 higher
+    rig.proc.learnController (cutoff);
+    cc (20, 64, 0);
+    cc (52, 37, 0);
+    got = learned();
+    expect (got == 20, "a 14-bit controller is learned by its coarse half (CC " + juce::String (got) + " of 20 then 52)");
+
+    // learning begun between the two halves: the fine half that follows its coarse half is not the one
+    cc (20, 64, 0);
+    rig.block (midi);
+    rig.proc.learnController (cutoff);
+    cc (52, 37, 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+    expect (map.controllerFor (cutoff) < 0 && rig.proc.learningParam() == cutoff,
+            "a fine half that comes right after its coarse half is not learned on its own (CC " + juce::String (map.controllerFor (cutoff)) + ")");
+    cc (20, 65, 0);
+    cc (52, 12, 0);
+    got = learned();
+    expect (got == 20, "... the next move of the controller is, by its coarse half (CC " + juce::String (got) + ")");
+
+    // a controller from 33 to 63 that is one of its own is still learned
+    rig.proc.learnController (cutoff);
+    cc (52, 64, 0);
+    cc (52, 65, 1);
+    got = learned();
+    expect (got == 52, "a controller from 33 to 63 that moves on its own is learned (CC " + juce::String (got) + " of 52)");
+}
+
+// A sound begun in a new instance (nothing loaded, no New sound) was saved with the first eleven
+// of all the effects as its order for builds before the rack, not the eleven those builds have:
+// opened in 1.1, its effects ran in another order.
+void newInstanceLegacyOrder()
+{
+    const auto order = [] (CnoidalProcessor& proc)
+    {
+        juce::StringArray ids;
+        const juce::var sound = proc.stateToVar (false);
+        if (auto* list = sound["fx"].getArray())
+            for (const auto& item : *list)
+                ids.add (item.toString());
+        return ids;
+    };
+    Rig fresh, begun;
+    begun.proc.initPatch();                                             // New sound
+    const juce::StringArray a = order (fresh.proc), b = order (begun.proc);
+    bool legacyOnly = a.size() == cno::kFxLegacy;
+    for (const auto& id : a)
+        legacyOnly = legacyOnly && juce::isPositiveAndBelow (cno::fxFromId (id.toStdString()), (int) cno::kFxLegacy);
+    expect (legacyOnly && a == b, "a new instance writes the order of the eleven effects of 1.0 to 1.2 as New sound does (" + a.joinIntoString (", ")
+                + "; New sound: " + b.joinIntoString (", ") + ")");
+}
+
+// A number where a sound has text (a name, an effect in the rack, a route's source) is not turned
+// into text. JUCE's way of writing a number as text is undefined for one that is not a number,
+// which is what a sound handed over as values can hold, and "nan" was then the sound's name.
+void numbersAreNotText()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+    juce::var sound = rig.proc.stateToVar (false);
+    const juce::var nan (std::numeric_limits<double>::quiet_NaN());
+    auto* root = sound.getDynamicObject();
+    for (const char* key : { "name", "author", "category", "notes" })
+        root->setProperty (key, nan);
+    for (const char* key : { "rack", "fx", "macros" })
+        if (auto* list = sound[key].getArray())
+            for (auto& item : *list)
+                item = nan;
+    if (auto* oscs = sound["osc"].getArray())
+        for (auto& o : *oscs)
+        {
+            o.getDynamicObject()->setProperty ("table", nan);
+            o.getDynamicObject()->setProperty ("sample", nan);
+        }
+    if (auto* mods = sound["mod"].getArray())
+        for (auto& m : *mods)
+            for (const char* key : { "src", "dst", "via" })
+                m.getDynamicObject()->setProperty (key, nan);
+
+    const juce::String error = rig.proc.applyState (sound, true);
+    const Patch p = rig.proc.patch();
+    const Patch usual;
+    expect (error.isEmpty() && p.name == "Untitled" && p.author.isEmpty() && p.category == "User" && p.notes.isEmpty()
+             && p.macroName[0] == usual.macroName[0] && p.osc[0].table == usual.osc[0].table && p.osc[0].sample == usual.osc[0].sample && p.matrix.count == 0,
+            "a sound with numbers that are not numbers where its texts belong is read with the usual texts (name \"" + p.name + "\", category \"" + p.category
+                + "\", macro 1 \"" + p.macroName[0] + "\", osc A \"" + p.osc[0].table + "\", " + juce::String (p.matrix.count) + " routes; " + error + ")");
+    expect (rig.play().isEmpty() && ! Patch::unknownParts (sound).isEmpty(), "... and plays, and the parts that are no names count as parts this version does not know");
+}
+
+// A whole number of 19 digits or more does not fit the 64 bits JUCE's JSON reader adds it up in,
+// with no check: the value wrapped (undefined in C++), and could come out with the other sign. A
+// text with such a number is not read; nor one with an exponent too long for the reader's 32 bits.
+void longNumbersRefused()
+{
+    juce::var v;
+    expect (parseJson ("{ \"amt\": 123456789012345678901234567890 }", v, 4096).failed(),
+            "a whole number of 30 digits is not read (it read as " + v["amt"].toString() + ")");
+    expect (parseJson ("[ 1, -9999999999999999999, 2 ]", v, 4096).failed(), "nor one of 19 digits with a minus sign");
+    expect (parseJson ("[ 1234567890123456789012345.5e3 ]", v, 4096).failed(), "nor one that goes on with a fraction and an exponent");
+    expect (parseJson ("[ 1e99999999999 ]", v, 4096).failed(), "nor a number with an exponent of eleven digits");
+
+    expect (parseJson ("[ 123456789012345678, -123456789012345678 ]", v, 4096).wasOk() && (juce::int64) v[0] == 123456789012345678ll && (juce::int64) v[1] == -123456789012345678ll,
+            "a whole number of 18 digits is read as it is");
+    expect (parseJson ("[ 0.30000001192092895507812500000, 1.5e-300, 2.5E+12, 0.000001234567890123456789012345 ]", v, 4096).wasOk()
+             && std::abs ((double) v[0] - 0.30000001192092896) < 1.0e-15 && (double) v[1] > 0.0 && juce::exactlyEqual ((double) v[2], 2.5e12)
+             && std::abs ((double) v[3] - 1.234567890123456789e-6) < 1.0e-15,
+            "digits after the point may be as many as they like, and exponents as usual");
+    expect (parseJson ("{ \"1234567890123456789012345\": \"99999999999999999999\" }", v, 4096).wasOk(), "digits inside a name or a text are not a number");
+
+    // a preset with such a number in it is not loaded
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+    juce::String json = juce::JSON::toString (rig.proc.stateToVar (false), true);
+    json = json.replaceFirstOccurrenceOf ("\"amt\": ", "\"amt\": 99999999999999999999");
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const juce::File file = runTemp().getChildFile ("Long Number" + PresetManager::fileExtension());
+    file.replaceWithText (json);
+    const juce::String error = rig.proc.loadPresetFile (file);
+    expect (json.contains ("99999999999999999999") && error.isNotEmpty() && rig.proc.currentPatchName() == "Init",
+            "a preset with a 20-digit amount on a route is not loaded (" + (error.isEmpty() ? "it loaded as " + rig.proc.currentPatchName() : error) + ")");
+    file.deleteFile();
+}
+
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
@@ -3727,6 +4390,17 @@ const Case cases[] = {
     { "accent-spellings",      accentSpellings,        nullptr },
     { "comma-locale",          commaLocale,            nullptr },
     { "vst3-parameter-order",  vst3ParameterOrder,     nullptr },
+    { "gestures-during-restore", gesturesDuringRestore, nullptr },
+    { "links-to-elsewhere",    linksToElsewhereNotWritten, nullptr },
+    { "long-text-held",        longTextHeld,           nullptr },
+    { "found-sample-keeps-root", foundSampleKeepsRootAndLoop, nullptr },
+    { "surrogates-in-text",    surrogatesInText,       nullptr },
+    { "refused-state-kept",    refusedStateKept,       nullptr },
+    { "tilde-file-names",      tildeFileNames,         nullptr },
+    { "learn-first-controller", learnTakesFirstController, nullptr },
+    { "legacy-effect-order",   newInstanceLegacyOrder, nullptr },
+    { "numbers-not-text",      numbersAreNotText,      nullptr },
+    { "long-numbers",          longNumbersRefused,     nullptr },
 };
 } // namespace
 

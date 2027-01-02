@@ -4,6 +4,7 @@
 #include "PresetManager.h"
 #include "FactoryBank.h"
 #include "Library.h"
+#include "Patch.h"
 #include "SafeFile.h"
 #include "SafeJson.h"
 
@@ -173,10 +174,13 @@ void PresetManager::rescan()
     const juce::ScopedLock sl (scanLock);
     list = factoryPresets();
     foldersRead.clear();
+    moreThanListed = false;
 
     // The categories are folders one level down. Only the folder and those are read, one at a
     // time (so a link that loops back leads nowhere), and every entry counts towards the limit,
-    // preset or not, so a folder with a great many files is read only so far.
+    // preset or not, so a folder with a great many files is read only so far. With the list full
+    // (kMaxUserPresets) the reading goes on just until it meets one more sound, so that the
+    // browser can say that some are left out: it stopped there without a word.
     const juce::File dir = Library::presetDir();
     foldersRead.emplace_back (dir, folderTime (dir));      // (a folder made later counts as a change)
     if (dir.isDirectory())
@@ -189,7 +193,7 @@ void PresetManager::rescan()
                 foldersRead.emplace_back (folder, folderTime (folder));
             for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*", juce::File::findFilesAndDirectories))
             {
-                if (++looked > kMaxEntriesRead || found >= kMaxUserPresets)
+                if (++looked > kMaxEntriesRead || moreThanListed)
                     return;
                 const juce::File f = entry.getFile();
                 if (entry.isDirectory())
@@ -204,13 +208,25 @@ void PresetManager::rescan()
                 info.factory = false;
                 info.file = f;
                 info.modified = entry.getModificationTime();
-                info.name = f.getFileNameWithoutExtension();
-                info.category = top ? juce::String ("User") : folder.getFileName();
+                const juce::String fileName = f.getFileNameWithoutExtension(), folderName = top ? juce::String ("User") : folder.getFileName();
+                // Listed as the sound loaded from it is named, held to the length a sound's name and
+                // category are read back with (Patch::fromVar). A file or folder named longer (a
+                // pack's, or one renamed in the Finder) was listed whole and, once the project was
+                // saved and opened again, no longer found as the preset it had loaded.
+                info.name = fileName.substring (0, Patch::kMaxNameLength);
+                info.category = folderName.substring (0, Patch::kMaxNameLength);
                 // "X" loose in the folder and "User/X" would otherwise be two of the same. The one in
                 // the User folder is the one saving as User / X writes, so it is the one listed: the
                 // loose one used to hide a preset that had just been saved. (Looked up by name: going
                 // through the list for each file took millions of comparisons with thousands of them.)
-                const auto [at, isNew] = userIndex.try_emplace (info.category + "/" + info.name, list.size());
+                // By the whole names: two files alike in their first 64 letters are two presets.
+                const juce::String key = folderName + "/" + fileName;
+                if (found >= kMaxUserPresets)
+                {
+                    moreThanListed = userIndex.count (key) == 0;       // (one listed already, from its other place, is not one more)
+                    continue;
+                }
+                const auto [at, isNew] = userIndex.try_emplace (key, list.size());
                 if (isNew)
                 {
                     list.add (info);
@@ -306,9 +322,10 @@ juce::var PresetManager::load (const PresetInfo& info, juce::String& error) cons
 
 juce::String PresetManager::legalName (const juce::String& name)
 {
-    // No control characters at all.
+    // No control characters at all. (And no half of a surrogate pair: see joinSurrogates.)
+    const juce::String typed = withSurrogatesJoined (name);
     juce::String plain;
-    for (auto p = name.getCharPointer(); ! p.isEmpty();)
+    for (auto p = typed.getCharPointer(); ! p.isEmpty();)
     {
         const juce::juce_wchar c = p.getAndAdvance();
         if (c >= 0x20 && c != 0x7f)
@@ -393,6 +410,21 @@ juce::File PresetManager::save (const juce::String& name, const juce::String& ca
     }
 
     const juce::File file = dir.getChildFile (cleanName + fileExtension());
+    // A link is saved through only to a preset that is there already: one kept in a synced folder
+    // and linked in. A link to any other file, or to none, is not the player's preset but
+    // something that came with the folder's contents, and saving through it wrote a file of
+    // someone else's choosing, anywhere the player may write (see replaceFileSafely).
+    if (file.isSymbolicLink())
+    {
+        juce::var there;
+        if (parseJsonFile (file, there, kMaxPresetBytes).failed() || ! there.isObject()
+             || ! (there.hasProperty ("cnoidal") || there.hasProperty ("soliton")))
+        {
+            error = "\"" + cleanName + "\" in " + cleanCategory + " is a link to something that is not a Cnoidal preset, so the sound was not saved over it. "
+                    "Save it under another name.";
+            return {};
+        }
+    }
     if (! replaceFileSafely (file, juce::JSON::toString (data, false)))
     {
         error = "Could not write " + file.getFullPathName();

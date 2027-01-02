@@ -203,13 +203,19 @@ std::string ParamInfo::format (float value) const
     return fmt ("%.2f", v);
 }
 
+// (By hand, and for ASCII only. The C library's isspace and tolower go by the locale the host has
+// set, one byte at a time: under a UTF-8 locale on macOS they take the second byte of the degree
+// sign for a space and change its first, so a PHASE typed back as it is shown (90 and the sign)
+// was refused. As under the C locale, a byte outside ASCII is neither a space nor a capital.)
 static std::string lowerTrim (const std::string& s)
 {
+    const auto isSpace = [] (char c) { return c == ' ' || (c >= '\t' && c <= '\r'); };
     size_t a = 0, b = s.size();
-    while (a < b && std::isspace ((unsigned char) s[a])) ++a;
-    while (b > a && std::isspace ((unsigned char) s[b - 1])) --b;
+    while (a < b && isSpace (s[a])) ++a;
+    while (b > a && isSpace (s[b - 1])) --b;
     std::string r = s.substr (a, b - a);
-    for (auto& c : r) c = (char) std::tolower ((unsigned char) c);
+    for (auto& c : r)
+        if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
     return r;
 }
 

@@ -570,6 +570,7 @@ WavetableEditor::WavetableEditor (UiContext& c, int oscIndex, bool startBlank, s
     bars->setComponentID ("wavetableBars");
     strip->setComponentID ("wavetableFrames");
     nameBox.setComponentID ("wavetableName");
+    nameBox.setTitle ("Wavetable name");                // (for a screen reader)
     hear.setComponentID ("wavetableHear");
     hear.setTitle ("Hear");
     undoButton.setComponentID ("wavetableUndo");

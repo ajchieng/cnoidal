@@ -4,11 +4,14 @@
 // Cnoidal - a conversation that ends in a sound.
 //
 // "Warm pad that opens slowly", then "brighter", then "less reverb": each request is one turn.
-// A turn asks the model for changes, applies them, holds the result to the factory bank's rules,
-// plays it offline and measures it, and sends anything broken back to the model to repair.
+// A new sound begins as the factory sound whose description shares the most words with the
+// request (no model is asked for that: the next three are offered beside it). A turn asks the
+// model for changes, applies them, holds the result to the factory bank's rules, plays it offline
+// and measures it, and sends anything broken back to the model to repair.
 #pragma once
 
 #include "ModelClient.h"
+#include "Synonyms.h"
 #include "SoundSpec.h"
 
 #include <optional>
@@ -70,6 +73,7 @@ struct Turn
     juce::String error;
     juce::String request;
     juce::String startedFrom;       // for a new sound: the factory sound it began as
+    juce::StringArray candidates;   // for a new sound: the factory sounds it could begin as (see candidates()), best first
     ApplyReport report;             // the plan, what changed, what could not be used
     std::vector<Change> changes;    // how the finished sound differs from the one the request began with
     Aim aim;                        // what the model said the sound should measure as
@@ -89,7 +93,7 @@ class SoundDesigner
 public:
     SoundDesigner (ModelClient& model, std::vector<CatalogEntry> factorySounds, Listener listener);
 
-    // stage: "start" (choosing a starting point), "write" (writing the changes) or "repair".
+    // stage: "write" (writing the changes) or "repair".
     using Progress = std::function<void (const juce::String& stage, const juce::String& replySoFar)>;
 
     // Has the model read the fixed part of every request (the reference), so that the first real
@@ -101,19 +105,41 @@ public:
     juce::String warmUpText() const;
 
     // The factory sounds a new request is offered to start from: the kShortlist that share the
-    // most words with it (in name, category, tags, notes and pack), the rest of the places taken
-    // by one sound of each category in turn, and Init. The whole bank would make every request
-    // tens of thousands of words long.
+    // most words with it (in name, category, tags, notes and pack), directly or through the
+    // synonym table at half weight, the rest of the places taken by one sound of each category in
+    // turn, and Init. The whole bank would make every request tens of thousands of words long.
     std::vector<const CatalogEntry*> shortlist (const juce::String& request) const;
     static constexpr int kShortlist = 30;
 
-    // One request. With no sound yet it first picks a factory sound to start from, and `started`,
-    // when given, is told that sound as soon as it is chosen, before any changes are written (so
-    // that it can be played while they are).
-    using Started = std::function<void (const Sound& startingSound)>;
-    Turn ask (const juce::String& request, const Progress& progress = {}, const Started& started = {});
+    // The same list with why each sound is on it (CnoidalTool shortlist --why, ask-bench retrieval).
+    struct Listed
+    {
+        const CatalogEntry* entry = nullptr;
+        int words = 0;                  // its score from the request's own words
+        int synonyms = 0;               // and from the words the synonym table reaches; both 0: it only fills a place
+        juce::StringArray why;          // where each was found, as "pad: category +6, notes +2" or "mellow -> warm: tags +2"
+    };
+    std::vector<Listed> listed (const juce::String& request) const;
+
+    // The factory sounds a new sound may begin as: the first kCandidates of the shortlist. The
+    // first is the one a request begins as unless another is chosen (startNewFrom). No model is
+    // asked: on the bench its choice was no better than the best word match (9 to 10 s for
+    // nothing), while the nearest of the first four was far nearer than either.
+    std::vector<const CatalogEntry*> candidates (const juce::String& request) const;
+    static constexpr int kCandidates = 4;
+
+    // A factory sound by name, or nullptr (also for one left out).
+    const CatalogEntry* find (const juce::String& name) const;
+
+    // A factory sound as a new sound begins from it: out of the factory's pack, and without its tags.
+    static Sound asStart (const CatalogEntry& entry);
+
+    // One request. With no sound yet it begins as the best of candidates(), or as the factory
+    // sound startNewFrom() chose.
+    Turn ask (const juce::String& request, const Progress& progress = {});
 
     void startNew();                                                     // the next request begins a new sound
+    void startNewFrom (const juce::String& factoryName);                 // the same, as this factory sound (the musician's choice)
     void startFrom (const Sound& sound);                                 // the next request changes this one
 
     // The same, for a sound that is already part of a conversation: `earlier` is what was asked
@@ -145,18 +171,23 @@ public:
     // its words and hand it back unchanged.
     juce::StringArray leaveOut;
 
+    // What people type mapped to the bank's words (Assets/Assist/synonyms.txt). nullptr: the
+    // request's own words only (CnoidalTool ask-bench retrieval --no-synonyms).
+    const SynonymTable* synonyms = &SynonymTable::factory();
+
 private:
     struct Step { Sound sound; Heard heard; juce::StringArray requests; };
 
     void count (Turn& turn, const ModelReply& reply) const;
-    const CatalogEntry* find (const juce::String& name) const;
 
     ModelClient& model;
     std::vector<CatalogEntry> factory;
+    juce::StringArray categoryWords;                                     // the bank's categories as matchWords reads them
     Listener listen;
     juce::String system, grammar, changeGrammar;        // the reply to a new sound, and to a change to one
 
     std::optional<Sound> current;
+    juce::String startName;                                              // a new sound's starting point, chosen by the musician
     Heard lastHeard;
     juce::StringArray requests;                                          // this sound's requests so far, oldest first
     std::vector<Step> undoSteps;

@@ -4,7 +4,9 @@
 // Cnoidal - the ASK page: text to sound.
 //
 // Type a description and a language model running on this computer writes the sound into the
-// synth; type again to change it. 01 Conversation, 02 Changes (what the last reply changed),
+// synth; type again to change it. A new sound begins as the factory sound that best matches the
+// words, which plays at once while the model works on it; the next three matches wait under the
+// conversation (3 MORE), each a click away. 01 Conversation, 02 Changes (what the last reply changed),
 // 03 Sound (what is loaded, and how the last reply measured), 04 Model (the program that holds
 // the model: its state, START and STOP).
 //
@@ -18,6 +20,8 @@
 
 #include "Assist/Session.h"
 #include "Widgets.h"
+
+#include <array>
 
 namespace cnoidal
 {
@@ -43,6 +47,7 @@ private:
 
     void patchChanged() override;
     void tick() override;
+    void layOut();                              // the conversation's height, and the 3 MORE row under it when there is one
     void refresh();                             // take a new copy of what the session has to show
     void send();
     void updateButtons();
@@ -64,6 +69,12 @@ private:
     FlatButton sendButton { "SEND" }, cancelButton { "CANCEL" }, undoButton { "UNDO" }, saveButton { "SAVE AS..." };
     FlatButton startButton { "START" }, stopButton { "STOP" }, useButton { "USE IT" };
     FlatButton loadHeldButton { "LOAD IT" }, keepMineButton { "KEEP MINE" };       // for a sound that arrived after the synth's own had changed
+
+    // 3 MORE: the new sound's other candidates, the best match first
+    static constexpr int kMore = assist::SoundDesigner::kCandidates - 1;
+    std::array<FlatButton, kMore> moreButtons;
+    juce::StringArray moreNames;                // what each shows, the first ones used
+    bool moreShown = false;
 
     std::vector<float> wave;
     juce::String waveFor;

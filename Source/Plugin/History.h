@@ -83,6 +83,11 @@ public:
     // and the other states it has been through (back to where it was loaded) are not.
     void markSaved();
 
+    // The sound has just been changed by something that is no step of undo (a tuning chosen): the
+    // change stays through undo and redo of the steps around it, so none of the states they lead
+    // to is the saved sound any more. Up to a load on either side, which puts a whole sound back.
+    void markChanged();
+
     // Milliseconds, for deciding which edits belong together. Tests give a clock of their own, so
     // they can step time forward instead of waiting for it. Empty: the system's clock.
     std::function<juce::uint32()> clock;

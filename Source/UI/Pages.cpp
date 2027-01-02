@@ -2352,6 +2352,8 @@ MatrixPage::MatrixPage (UiContext& c)
     }
     author.setComponentID ("author");
     notes.setComponentID ("notes");
+    author.setTitle ("Author");                         // (what a screen reader says: without one, only "edit text")
+    notes.setTitle ("Notes");
     author.setInputRestrictions (64);
     author.onReturnKey = [this] { commitInfo (true); };
     notes.setMultiLine (true, true);

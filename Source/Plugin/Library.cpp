@@ -320,6 +320,14 @@ static bool copyWhole (const juce::File& source, const juce::File& target, juce:
     return ok;
 }
 
+// A file's name as the name of its copy in one of the user's folders. One that starts with "~" is
+// a place in somebody's home folder to juce::File::getChildFile, not a file in the folder: the
+// copy went to the wrong place, or nowhere. It gets a "-" there instead.
+static juce::String nameForCopy (const juce::String& fileName)
+{
+    return fileName.startsWithChar ('~') ? "-" + fileName.substring (1) : fileName;
+}
+
 Library::ImportedTable Library::importTableFile (const juce::File& file)
 {
     ImportedTable result;
@@ -351,7 +359,7 @@ Library::ImportedTable Library::importTableFile (const juce::File& file)
     const juce::File folder = wavetableDir();
     if (! file.isAChildOf (folder) && folder.createDirectory().wasOk())
     {
-        const juce::File copy = folder.getChildFile (file.getFileName());
+        const juce::File copy = folder.getChildFile (nameForCopy (file.getFileName()));
         if (! copy.exists() && copyWhole (file, copy, kMaxTableFileBytes))
             result.kept = copy;
     }
@@ -468,8 +476,9 @@ juce::File Library::keepSample (const juce::File& linked, juce::String& error, c
 
     // "Kick.wav", or "Kick 2.wav" if a different Kick.wav is there already. A ':' or '\' cannot be
     // in a sound's name for a sample ("Kick 12/8" as the Finder shows it is "Kick 12:8"), so the
-    // copy has a '-' for each: it used to be kept, and then could not be used.
-    const juce::String base = linked.getFileNameWithoutExtension().replaceCharacters (":\\", "--");
+    // copy has a '-' for each: it used to be kept, and then could not be used. (The same for a
+    // '~' at the start: see nameForCopy.)
+    const juce::String base = nameForCopy (linked.getFileNameWithoutExtension().replaceCharacters (":\\", "--"));
     juce::File target = folder.getChildFile (base + extension);
     for (int n = 2; target.exists() && ! target.hasIdenticalContentTo (content); ++n)
     {

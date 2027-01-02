@@ -143,6 +143,19 @@ void EditHistory::markSaved()
     boundary = true;
 }
 
+void EditHistory::markChanged()
+{
+    // The reverse of markSaved. A step other than a load puts back only what it changed, so the
+    // change is still there on both sides of it, and the sound still differs from the one saved.
+    // (The mark was taken from the step put back: after a save, a scale chosen, then an undo and a
+    // redo, showed the sound unchanged.) A load puts back a whole sound, as it was then, without
+    // the change: the flags on its far side, and of the state it leads to, stay as they were.
+    for (auto it = undoStack.rbegin(); it != undoStack.rend() && ! it->isLoad; ++it)
+        it->modifiedBefore = it->modifiedAfter = true;
+    for (auto it = redoStack.rbegin(); it != redoStack.rend() && ! it->isLoad; ++it)
+        it->modifiedBefore = it->modifiedAfter = true;
+}
+
 void EditHistory::trim (const std::set<const cno::Wavetable*>& inUse)
 {
     while ((int) undoStack.size() > kMaxSteps)

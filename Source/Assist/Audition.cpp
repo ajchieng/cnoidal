@@ -273,10 +273,10 @@ Measured measureNote (Player& player, const juce::String& c, int noteOption)
 
     // how long it rings after the key is let go (down to -60 dB of its loudest moment)
     double tail = 0.0;
-    for (int step = 0; step < 300; ++step)                                    // at most 15 s
+    for (int step = 0; step < kTailSteps; ++step)                             // at most kLongestTail
     {
         const size_t before = l.size();
-        player.run ((int) (0.05 * kRate / kBlock) + 1, &l, &r);
+        player.run (kTailStepBlocks, &l, &r);
         if (rmsOf (before, l.size()) > 0.001 * loudest)
             tail = (double) (l.size() - held) / kRate;
         else if ((double) (l.size() - held) / kRate > tail + 1.0)
@@ -406,6 +406,41 @@ namespace
         }
         return longest;
     }
+
+    // The same for a rise that an LFO makes instead of an envelope: an LFO that begins with the
+    // note (Trigger, One Shot) and comes in late or fades in, or that runs once from its start to
+    // its end (One Shot, with the swell shape say), routed to a level, a cutoff or anything else
+    // that is not an oscillator's pitch. A late vibrato is left out on purpose: it changes no
+    // level, fourteen of the bank's leads have one, and playing those held as well would set
+    // them 0.5 to 2 dB lower than the bank does.
+    double lfoArrival (const Sound& sound)
+    {
+        using namespace cno;
+        double longest = 0.0;
+        for (int l = 0; l < kNumLfos; ++l)
+        {
+            const int mode = juce::roundToInt (sound.values[lfoParam (l, LfoP::Mode)]);
+            if (mode == LfoMode::Free)              // (runs on across notes, and has no delay or fade)
+                continue;
+            bool used = false;
+            for (int i = 0; i < sound.patch.matrix.count; ++i)
+            {
+                const auto& c = sound.patch.matrix.c[i];
+                const int inOsc = c.dest >= pid::OscBase && c.dest < pid::OscBase + kNumOscs * OscP::Count ? (c.dest - pid::OscBase) % OscP::Count : -1;
+                const bool pitch = inOsc == OscP::Octave || inOsc == OscP::Semi || inOsc == OscP::Fine || inOsc == OscP::Coarse;
+                used = used || (! pitch && (c.source == ModSrc::Lfo1 + l || c.via == ModSrc::Lfo1 + l));
+            }
+            if (! used)
+                continue;
+            // (the audition plays at 120 bpm)
+            const double once = sound.values[lfoParam (l, LfoP::Sync)] > 0.5f
+                                    ? divisionBeats (juce::roundToInt (sound.values[lfoParam (l, LfoP::Div)])) * 60.0 / 120.0
+                                    : 1.0 / juce::jmax (0.01, (double) sound.values[lfoParam (l, LfoP::Rate)]);
+            longest = juce::jmax (longest, (double) sound.values[lfoParam (l, LfoP::Delay)] + (double) sound.values[lfoParam (l, LfoP::Fade)],
+                                  mode == LfoMode::OneShot ? once : 0.0);
+        }
+        return longest;
+    }
 }
 
 double slowStart (const Sound& sound)
@@ -436,13 +471,16 @@ Heard hear (Player& player, Sound& sound)
     // them alone it measured quiet and was set loud, and played held, as a swell is, it came out up
     // to 13 dB over the target. It is played with held notes as well, and the louder counts. The
     // bank's own levelling plays its category's phrase alone, and is not changed by this.
-    if (const double rise = arrival (sound); ! playedHeld (category) && slow <= 0.0 && rise > 0.1 && a.finite && a.loud >= 1.0e-4f
-                                             && ! player.stopping())
+    // The rise may be an LFO's (lfoArrival). And a sound that has not begun at all when the short
+    // notes are let go (an envelope delay of half a second) is silent on them: the held notes are
+    // played then too, and it is silent only if they are.
+    if (const double rise = juce::jmax (arrival (sound), lfoArrival (sound)); ! playedHeld (category) && slow <= 0.0 && rise > 0.1 && a.finite
+                                                                               && ! player.stopping())
     {
-        const Audition held = audition (player, category, rise + 0.5);
+        const Audition held = audition (player, category, juce::jmin (rise + 0.5, 30.0));    // (30 s: the longest slowStart holds one, too)
         if (! held.finite)
             a.finite = false;
-        else if (held.loud >= 1.0e-4f && gainFor (held) < gainFor (a))
+        else if (held.loud >= 1.0e-4f && (a.loud < 1.0e-4f || gainFor (held) < gainFor (a)))
             a = held;
     }
 

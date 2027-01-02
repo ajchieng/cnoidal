@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace cno
 {
@@ -292,14 +293,25 @@ const std::vector<BuiltInScale>& builtInScales()
             for (const char* r : steps) s += " " + std::string (r) + "\n";
             return s;
         };
+        // (Each step is given a point whatever the locale: printf writes the decimal mark of the
+        // locale the host has set, and a step is read as cents only when it has a point. Under a
+        // locale with a comma these four scales were refused when picked from the tuning menu,
+        // "note 1 (63,15789) is neither cents nor a ratio". The mark printf is using is found by
+        // writing a half, as for the parameters' text.)
         const auto equal = [] (const char* description, int count, double periodCents)
         {
             std::string s = "! Cnoidal\n" + std::string (description) + "\n " + std::to_string (count) + "\n!\n";
-            char buf[48];
+            char buf[48], half[16];
+            std::snprintf (half, sizeof (half), "%.1f", 0.5);
+            const size_t halfLength = std::strlen (half);
+            const std::string mark = halfLength > 2 ? std::string (half + 1, halfLength - 2) : std::string (".");
             for (int i = 1; i <= count; ++i)
             {
                 std::snprintf (buf, sizeof (buf), " %.5f\n", periodCents * i / count);
-                s += buf;
+                std::string step (buf);
+                if (const size_t at = step.find (mark); mark != "." && at != std::string::npos)
+                    step.replace (at, mark.size(), ".");
+                s += step;
             }
             return s;
         };

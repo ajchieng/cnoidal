@@ -2,7 +2,9 @@
 // with the additional terms under its section 7 that NOTICE.md sets out.
 
 #include "SoundDesigner.h"
+#include "Synonyms.h"
 
+#include <array>
 #include <map>
 #include <set>
 
@@ -153,98 +155,135 @@ SoundDesigner::SoundDesigner (ModelClient& m, std::vector<CatalogEntry> factoryS
     // once and keeps it. The factory sounds a request may start from go with the request itself
     // (see shortlist).
     system = referenceText();
-}
-
-namespace
-{
-    // A text's words for matching: lower case, letters and digits only, a plural's "s" taken off,
-    // and the words that say nothing about a sound left out.
-    juce::StringArray matchWords (const juce::String& text)
-    {
-        static const juce::StringArray empty { "a", "an", "and", "the", "of", "with", "for", "to", "in", "on", "that", "is", "it", "its", "like",
-                                               "some", "very", "more", "less", "sound", "sounds", "synth", "patch", "preset", "make", "me", "my",
-                                               "i", "want", "need", "something", "kind", "sort", "really", "bit", "little", "but", "not", "no",
-                                               "this", "be", "as", "at", "by", "or", "from", "into", "up", "down", "m1", "m2", "m3", "m4", "plays",
-                                               "play", "adds", "add", "sets", "set", "one", "two" };
-        juce::StringArray words;
-        juce::String word;
-        const auto flush = [&]
-        {
-            if (word.length() > 3 && word.endsWithChar ('s') && ! word.endsWith ("ss"))
-                word = word.dropLastCharacters (1);
-            if (word.isNotEmpty() && ! empty.contains (word))
-                words.addIfNotAlreadyThere (word);
-            word.clear();
-        };
-        const juce::String lower = text.toLowerCase();
-        for (auto p = lower.getCharPointer(); ! p.isEmpty();)
-        {
-            const juce::juce_wchar c = p.getAndAdvance();
-            if (juce::CharacterFunctions::isLetterOrDigit (c)) word += c;
-            else flush();
-        }
-        flush();
-        return words;
-    }
-
-    // Words a musician uses for a category, beside its own name.
-    juce::String categoryFor (const juce::String& word)
-    {
-        static const std::map<juce::String, juce::String> said {
-            { "piano", "keys" }, { "organ", "keys" }, { "ep", "keys" }, { "key", "keys" }, { "violin", "strings" }, { "cello", "strings" },
-            { "string", "strings" }, { "orchestra", "strings" }, { "orchestral", "strings" }, { "horn", "brass" }, { "trumpet", "brass" },
-            { "drum", "drums" }, { "kick", "drums" }, { "snare", "drums" }, { "hat", "drums" }, { "percussion", "drums" },
-            { "choir", "vocal" }, { "voice", "vocal" }, { "vox", "vocal" }, { "riser", "fx" }, { "sweep", "fx" }, { "impact", "cinematic" },
-            { "arpeggio", "arp" }, { "arpeggiated", "arp" }, { "drone", "texture" }, { "atmosphere", "texture" }, { "ambience", "texture" },
-            { "bell", "bells" }, { "mallet", "bells" }, { "sequence", "sequence" }, { "sequenced", "sequence" }, { "chord", "chords" },
-            { "stab", "chords" }, { "sub", "bass" }, { "808", "bass" } };
-        const auto it = said.find (word);
-        return it != said.end() ? it->second : word;
-    }
+    for (const auto& e : factory)
+        for (const auto& w : matchWords (e.category))
+            categoryWords.addIfNotAlreadyThere (w);
 }
 
 std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& request) const
 {
-    const juce::StringArray asked = matchWords (request);
-    // The category each asked word names, in the form a category's name is matched in ("keys" is
-    // matched as "key"), so that "piano" finds Keys and "kick" Drums.
-    juce::StringArray said;
-    for (const auto& w : asked)
+    std::vector<const CatalogEntry*> chosen;
+    for (const auto& l : listed (request))
+        chosen.push_back (l.entry);
+    return chosen;
+}
+
+std::vector<SoundDesigner::Listed> SoundDesigner::listed (const juce::String& request) const
+{
+    // The request's own words (less those it turns around: "reverb" in "no reverb"), and the
+    // bank's words it reaches through the synonym table, grouped by the word or phrase they came from.
+    const juce::StringArray asked = SynonymTable::askedWords (request);
+    std::vector<std::vector<SynonymTable::Expansion>> reached;
+    std::set<size_t> categoryLines;         // the table's lines that name only categories ("piano = keys")
+    if (synonyms != nullptr)
     {
-        const auto words = matchWords (categoryFor (w));
-        said.add (words.isEmpty() ? w : words[0]);
+        for (auto& e : synonyms->expand (request))
+        {
+            if (reached.empty() || reached.back().front().from != e.from) reached.emplace_back();
+            reached.back().push_back (std::move (e));
+        }
+        for (const auto& group : reached)
+        {
+            bool only = true;
+            for (const auto& w : synonyms->groups()[group.front().group].means)
+                only = only && matchWords (w).size() == 1 && categoryWords.contains (matchWords (w)[0]);
+            if (only) categoryLines.insert (group.front().group);
+        }
     }
-    std::vector<std::pair<int, size_t>> scored;           // score, place in the bank
-    for (size_t i = 0; i < factory.size(); ++i)
+
+    // A sound's score from its words and from synonyms, and with `why` where each was found. A word
+    // of the request counts in every field it is in; through synonyms it counts half as much, once,
+    // in the best field any of its synonyms reaches, and not at all where it was found itself. A
+    // line of the table that names only categories ("piano = keys") stands for those categories:
+    // it counts as much as the category's own name would, in the category alone.
+    struct Score { int words = 0, synonyms = 0; };
+    const auto scoreOf = [&asked, &reached, &categoryLines] (const CatalogEntry& e, juce::StringArray* why)
     {
-        const auto& e = factory[i];
-        if (leaveOut.contains (e.name))
-            continue;
         const auto name = matchWords (e.name), notes = matchWords (e.notes), pack = matchWords (e.pack);
         const auto category = matchWords (e.category);
         juce::StringArray tags;
         for (const auto& t : e.tags)
             tags.addArray (matchWords (t.replaceCharacter ('-', ' ') + " " + t.removeCharacters ("-")));
-        int score = 0;
-        for (int k = 0; k < asked.size(); ++k)
+        const std::array<const juce::StringArray*, 5> fields { &name, &category, &tags, &notes, &pack };
+        static constexpr std::array<int, 5> points { 8, 6, 4, 2, 2 };
+        static constexpr std::array<const char*, 5> fieldName { "name", "category", "tags", "notes", "pack" };
+
+        Score score;
+        juce::StringArray found;                // the asked words this sound has
+        for (const auto& w : asked)
         {
-            const auto& w = asked[k];
-            if (name.contains (w))                                                              score += 4;
-            if (category.contains (w) || category.contains (said[k]))                           score += 3;
-            if (tags.contains (w))                                                              score += 2;
-            if (notes.contains (w))                                                             score += 1;
-            if (pack.contains (w))                                                              score += 1;
+            juce::StringArray where;
+            for (size_t f = 0; f < fields.size(); ++f)
+                if (fields[f]->contains (w))
+                {
+                    score.words += points[f];
+                    where.add (juce::String (fieldName[f]) + " +" + juce::String (points[f]));
+                }
+            if (! where.isEmpty())
+            {
+                found.add (w);
+                if (why != nullptr) why->add (w + ": " + where.joinIntoString (", "));
+            }
         }
-        scored.emplace_back (score, i);
-    }
+        for (const auto& group : reached)
+        {
+            const auto& fromWords = group.front().fromWords;
+            if (categoryLines.count (group.front().group) == 1)
+            {
+                bool itself = false;
+                for (const auto& w : fromWords) itself = itself || category.contains (w);
+                for (const auto& x : group)
+                    if (! itself && x.parts.size() == 1 && category.contains (x.parts[0]))
+                    {
+                        score.synonyms += points[1];
+                        if (why != nullptr) why->add (x.from + " -> " + x.word + ": category +" + juce::String (points[1]));
+                        break;
+                    }
+                continue;
+            }
+            bool itself = ! fromWords.isEmpty();
+            for (const auto& w : fromWords) itself = itself && found.contains (w);
+            if (itself) continue;
+            int best = 0;
+            juce::String bestText;
+            for (const auto& x : group)
+                for (size_t f = 0; f < fields.size(); ++f)
+                {
+                    bool has = ! x.parts.isEmpty();
+                    for (const auto& part : x.parts) has = has && fields[f]->contains (part);
+                    has = has || (x.joined.isNotEmpty() && fields[f]->contains (x.joined));
+                    if (has && points[f] / 2 > best)
+                    {
+                        best = points[f] / 2;
+                        bestText = x.from + " -> " + x.word + ": " + fieldName[f] + " +" + juce::String (best);
+                    }
+                }
+            score.synonyms += best;
+            if (why != nullptr && best > 0) why->add (bestText);
+        }
+        return score;
+    };
+
+    std::vector<std::pair<int, size_t>> scored;           // score, place in the bank
+    for (size_t i = 0; i < factory.size(); ++i)
+        if (! leaveOut.contains (factory[i].name))
+        {
+            const Score sc = scoreOf (factory[i], nullptr);
+            scored.emplace_back (sc.words + sc.synonyms, i);
+        }
     std::stable_sort (scored.begin(), scored.end(), [] (const auto& a, const auto& b) { return a.first > b.first; });
 
-    std::vector<const CatalogEntry*> chosen;
+    std::vector<Listed> chosen;
     std::set<size_t> taken;
     for (const auto& [score, i] : scored)
     {
         if (score <= 0 || (int) chosen.size() >= kShortlist) break;
-        chosen.push_back (&factory[i]);
+        Listed l;
+        l.entry = &factory[i];
+        const Score sc = scoreOf (factory[i], &l.why);
+        l.words = sc.words;
+        l.synonyms = sc.synonyms;
+        chosen.push_back (l);
         taken.insert (i);
     }
 
@@ -256,15 +295,39 @@ std::vector<const CatalogEntry*> SoundDesigner::shortlist (const juce::String& r
         for (size_t i = 0; i < factory.size() && (int) chosen.size() < kShortlist; ++i)
             if (taken.count (i) == 0 && ! leaveOut.contains (factory[i].name) && thisRound.insert (factory[i].category).second)
             {
-                chosen.push_back (&factory[i]);
+                chosen.push_back ({ &factory[i], 0, 0, {} });
                 taken.insert (i);
                 added = true;
             }
     }
 
-    if (const auto* init = find ("Init"); init != nullptr && std::find (chosen.begin(), chosen.end(), init) == chosen.end())
-        chosen.push_back (init);
+    if (const auto* init = find ("Init"); init != nullptr
+        && std::none_of (chosen.begin(), chosen.end(), [init] (const Listed& l) { return l.entry == init; }))
+    {
+        Listed l;
+        l.entry = init;
+        const Score sc = scoreOf (*init, &l.why);   // always listed, whatever it scores
+        l.words = sc.words;
+        l.synonyms = sc.synonyms;
+        chosen.push_back (l);
+    }
     return chosen;
+}
+
+std::vector<const CatalogEntry*> SoundDesigner::candidates (const juce::String& request) const
+{
+    auto list = shortlist (request);
+    if ((int) list.size() > kCandidates)
+        list.resize ((size_t) kCandidates);
+    return list;
+}
+
+Sound SoundDesigner::asStart (const CatalogEntry& entry)
+{
+    Sound sound = entry.sound;
+    sound.patch.pack.clear();                       // the new sound is not in the factory's pack, and its tags were the old sound's
+    sound.patch.tags.clear();
+    return sound;
 }
 
 const CatalogEntry* SoundDesigner::find (const juce::String& name) const
@@ -288,9 +351,16 @@ void SoundDesigner::count (Turn& turn, const ModelReply& reply) const
 void SoundDesigner::startNew()
 {
     current.reset();
+    startName.clear();
     lastHeard = {};
     requests.clear();
     undoSteps.clear();
+}
+
+void SoundDesigner::startNewFrom (const juce::String& factoryName)
+{
+    startNew();
+    startName = factoryName;
 }
 
 void SoundDesigner::startFrom (const Sound& sound)
@@ -349,7 +419,7 @@ juce::String SoundDesigner::warmUpText() const
 }
 
 // =============================================================================================
-Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, const Started& startedWith)
+Turn SoundDesigner::ask (const juce::String& request, const Progress& progress)
 {
     Turn turn;
     turn.request = request;
@@ -373,54 +443,21 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
     Sound working;
     Heard heardNow = lastHeard;
     const bool fresh = ! current.has_value();
+    bool chosenStart = false;                   // the musician chose the starting point, not the words
 
     if (fresh)
     {
-        // ---- which factory sound to begin from ------------------------------------------------
-        const auto candidates = shortlist (request);
-        juce::StringArray names;
-        juce::String listed;
-        for (const auto* entry : candidates)
-        {
-            names.add (entry->name);
-            listed << "  " << entry->name << " (" << entry->category << "): " << entry->notes << "\n";
-        }
-        if (names.isEmpty())
-            return done (false, "There are no factory sounds to start from.");
-
-        ModelRequest q;
-        q.messages.push_back ({ "system", system });
-        q.messages.push_back ({ "user", "A musician asks for a new sound: \"" + request + "\"\n\n"
-                                        "FACTORY SOUNDS that could be a starting point, as name (category): description\n" + listed + "\n"
-                                        "Which of these factory sounds is the best starting point? Pick one that is already close in character, "
-                                        "so that few settings need to change. Pick \"Init\" (a single plain oscillator, no filter, no "
-                                        "effects) only if nothing is close.\n"
-                                        "Reply as {\"start\": \"<name>\"}." });
-        q.grammar = choiceGrammar (names);
-        q.maxTokens = 60;
-        q.temperature = 0.2;
-        q.seed = seed;
-        q.timeLimitMs = timeLeft();
-        if (q.timeLimitMs <= 0)
-            return done (false, tooLong);
-
-        if (progress) progress ("start", {});
-        const ModelReply reply = model.complete (q, [&progress] (const juce::String& text) { if (progress) progress ("start", text); });
-        count (turn, reply);
-        if (! reply.ok)
-        {
-            turn.cancelled = reply.cancelled;
-            return done (false, reply.timedOut && timeLeft() <= 0 ? tooLong : reply.error);
-        }
-
-        const CatalogEntry* entry = find (parseChoice (reply.text));
+        // ---- which factory sound to begin from: the best word match, or the musician's choice --
+        for (const auto* entry : candidates (request))
+            turn.candidates.add (entry->name);
+        const CatalogEntry* entry = startName.isNotEmpty() ? find (startName) : nullptr;
+        chosenStart = entry != nullptr;
+        if (entry == nullptr && turn.candidates.size() > 0) entry = find (turn.candidates[0]);
         if (entry == nullptr) entry = find ("Init");
-        if (entry == nullptr) entry = &factory.front();
+        if (entry == nullptr)
+            return done (false, "There are no factory sounds to start from.");
         turn.startedFrom = entry->name;
-        working = entry->sound;
-        working.patch.pack.clear();                 // the new sound is not in the factory's pack, and its tags were the old sound's
-        working.patch.tags.clear();
-        if (startedWith) startedWith (working);
+        working = asStart (*entry);
         heardNow = listen ? listen (working) : Heard();
         if (heardNow.stopped)
         {
@@ -452,7 +489,8 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         else if (fresh)
         {
             ask << "A musician asks for a new sound: \"" << request << "\"\n"
-                << "You chose the factory sound \"" << turn.startedFrom << "\" as the starting point because it is close. Decide what the "
+                << "The starting point is the factory sound \"" << turn.startedFrom << "\", "
+                << (chosenStart ? "which the musician chose" : "whose description shares the most words with the request") << ". Decide what the "
                    "sound they asked for should measure as (the aim). Then make every quality the request names unmistakable in the "
                    "result, changing the settings that produce it by as much as that takes, and leave alone the parts of the starting "
                    "sound that the request says nothing about. A starting sound that already is what they asked for needs very little. "
@@ -536,7 +574,9 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
         working = candidate;
         rulesBroken = bankRuleProblems (working.patch, working.values);
         rulesBroken.addArray (designProblems (working.patch, working.values));
-        rulesBroken.addArray (nameProblems (working.patch, working.values, fresh ? nullptr : &began.patch));
+        // (with what the musician typed, now and earlier about this sound: a name they chose is theirs)
+        rulesBroken.addArray (nameProblems (working.patch, working.values, fresh ? nullptr : &began.patch, fresh ? nullptr : &began.values,
+                                            requests.joinIntoString ("\n") + "\n" + request));
         std::vector<Miss> misses;
         if (listen)
         {

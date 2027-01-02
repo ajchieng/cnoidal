@@ -10,10 +10,13 @@
 #                  ASK page keeps compiling and working
 #   sanitizers     scripts/sanitize.sh with the address sanitizer (every test) and the thread
 #                  sanitizer (the tests where threads meet)
-#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Both pass,
-#                  but Cnoidal has not been used in a host on either, so a failure there is shown
-#                  but does not fail the run. Cnoidal does not claim to support either until
-#                  someone has run it there.
+#   Windows, Linux the VST3, CLAP and standalone builds and ctest (on Linux under xvfb). Both
+#                  passed every test in the run of 1 January 2027 (31 of 31 each). The Linux job
+#                  prints what each effect costs there (fx-cpu), since Pad / Glacier's Spectral
+#                  effect once went over the bank's CPU rule there and nowhere else.
+#                  Cnoidal has not been used in a host on either, so a failure there is shown but
+#                  does not fail the run. Cnoidal does not claim to support either until someone
+#                  has run it there.
 #
 # Everything runs on GitHub's machines; nothing is installed on anyone's own Mac. Actions are pinned
 # by commit, and pluginval by version and checksum.
@@ -226,6 +229,13 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure -C Release
           else ctest --output-on-failure -C Release; fi
+
+      - name: What each effect costs (Linux)
+        # Printed, not judged: which effect is dear on Linux. Pad / Glacier, the one factory sound
+        # with the Spectral effect, was over the bank's CPU rule here and nowhere else until the
+        # effect was made cheaper (1.0 % of a core here since).
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: xvfb-run -a build/CnoidalTool_artefacts/Release/CnoidalTool fx-cpu
 
       - name: Pack the bundles
         shell: bash

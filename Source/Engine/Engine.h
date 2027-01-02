@@ -192,6 +192,7 @@ private:
     void updateParams() noexcept;
     void setOversample (int factor) noexcept;
     void switchOversample (int factor) noexcept;
+    void switchVoiceMode (int from, int to) noexcept;
     void pedalUp() noexcept;
     void beginTick() noexcept;
     void restSources() noexcept;                    // globalSrc as it is with no voice sounding

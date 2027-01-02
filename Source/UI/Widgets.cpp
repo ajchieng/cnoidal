@@ -150,7 +150,8 @@ void UiContext::timerCallback()
         if (showMessage && juce::isPositiveAndBelow (param, cno::kNumParams))
             showMessage ("MIDI controller " + juce::String (proc.lastLearnedController()) + " now moves " + toJuce (cno::paramInfo (param).name));
     }
-    // a sound from a newer version has just loaded: say that part of it is not used here
+    // a sound has just loaded that the player is to hear of: one from a newer version, part of
+    // which is not used here, or a preset that changed the tuning they had set
     if (const int notices = proc.loadNoticeCount(); notices != seenLoadNotices)
     {
         seenLoadNotices = notices;
@@ -429,6 +430,7 @@ void ParamControl::startTextEntry()
 
     closing = false;
     entry = std::make_unique<juce::TextEditor>();
+    entry->setTitle (toJuce (info.name));               // (for a screen reader: the control's own name)
     entry->setFont (monoFont (12.0f));
     entry->setJustification (juce::Justification::centred);
     entry->setIndents (2, 2);

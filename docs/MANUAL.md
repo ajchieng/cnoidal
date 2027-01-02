@@ -671,10 +671,10 @@ the rack opens with the effects it had switched on, in their old order.
 | **Shifter** | MODE Shift moves every frequency by the same number of hertz (FREQ, up or down), which makes harmonic sounds clang; Ring multiplies the sound by a sine (both directions at once). FEEDBACK, STEREO (the right side moves the other way), MIX |
 | **Pitch** | A copy SEMI semitones and FINE cents away. GRAIN is the length of the pieces it is cut into (short: grainy and quick; long: smoother but smeared). FEEDBACK sends the copy back in, so it climbs or falls in steps; TONE darkens it. MIX |
 | **Vowel** | Three formant filters that make the sound say A, E, I, O or U (VOWEL, and the shades between). SHIFT moves them up or down, RES sharpens them. RATE and DEPTH move the vowel by an LFO of its own, FOLLOW by how loud the sound is. MIX |
-| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording once it holds enough of the sound (after a reset it records on until then), so the grains keep playing what they hold |
+| **Grains** | Small pieces of the last few seconds, played back over each other. TIME (or a note length, with SYNC) is how far back they start, SIZE their length, DENSITY how many a second, PITCH, SPRAY (scatter in time and across the sides), FEEDBACK, MIX. **FREEZE** stops the recording once it holds enough of the sound (after a reset it records on until then), so the grains keep playing what they hold. A sound saved with FREEZE on holds the sound as it is once it has stopped growing louder, not its first moment |
 | **Stutter** | Time is cut into slices of LENGTH, REPEATS of them to a group. At the start of each group a weighted coin (CHANCE) decides whether it stutters: if it does, the first slice plays and then repeats for the rest of the group, each repeat quieter (DECAY) and lower (DROP). The same place in a song always decides the same way. MIX |
 | **Resonator** | Four tuned strings the sound rings through. FOLLOW Keys tunes them to the key played most recently, Fixed to NOTE. CHORD: Unison, Octave, Fifth, Major, Minor, Sus. DECAY (how long they ring), BRIGHT, MIX |
-| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it (once a full window of sound has come in), TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
+| **Spectral** | Works on the spectrum. BLUR smears it over time, FREEZE holds it (once a full window of sound has come in; a sound saved with FREEZE on holds the sound as it is once it has stopped growing louder), TILT leans it darker or brighter about 1 kHz, SHIFT moves it up or down in semitones. MIX. Its effect arrives 43 ms late, so at a low MIX it sounds like a short echo |
 
 After the effects comes the **MASTER** volume and then a **limiter** that stops the output
 from clipping. On the VOICE page, an orange line in the output meter (in 03 OUT) grows from the
@@ -687,7 +687,7 @@ In the Play row at the bottom left:
 
 | Control | What it does |
 | --- | --- |
-| MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note, also on a key still held that it goes back to when the newer one is let go. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes, and slides back the same way |
+| MODE | **Poly** plays chords. **Mono** plays one note at a time and restarts the envelopes on every note, also on a key still held that it goes back to when the newer one is let go. **Legato** plays one note at a time and, when notes overlap, slides to the new one without restarting the envelopes, and slides back the same way. Changed while keys are held, they play on: from Poly the newest key goes on and the others wait behind it; to Poly every held key sounds |
 | VOICES | The most notes that can sound at once in Poly mode, 1 to 32. When more are played, a note that is already dying away makes room, or else the oldest one; a note that makes room fades out over a few milliseconds |
 | GLIDE | Time to slide from one note's pitch to the next |
 | LEGATO | Glide only between overlapping notes |
@@ -850,8 +850,11 @@ kept in memory and not as the program's own.
 **Asking.** Type in the box and press Return or SEND. The switch under the box decides what the
 request is about:
 
-- **NEW** makes a new sound. The model picks the factory sound closest to what you described
-  and changes it. The result replaces the sound that is loaded.
+- **NEW** makes a new sound. It begins as the factory sound whose name, category, tags and
+  notes share the most words with what you typed, or with words that mean the same to
+  musicians ("mellow" also finds warm sounds), and the model changes that. The result
+  replaces the sound that is loaded. The next three matches wait under the conversation
+  (3 MORE, below).
 - **CHANGE** changes the sound that is loaded, whichever it is: a factory preset, one of your
   own, or the last answer with everything you have moved by hand since. After the first
   answer the switch moves to CHANGE by itself.
@@ -861,10 +864,11 @@ one about 10, and longer when the sound has to be sent back (the longest of thir
 requests took 48 seconds). The answer is worked out at a low priority so that the music comes
 first: on a Mac busy with other work, a large session playing say, it can take several times
 as long. The line under your request says what is happening
-(choosing a starting point, writing the sound, playing and measuring it, repairing it) and for
-how long. For a new sound, the factory sound the model begins from goes into the synth as soon
-as it is chosen, about 7 seconds in, so there is something to play while the rest is written; the line says
-"playing" and its name. The finished sound then takes its place, and undo treats the two as one
+(waiting for the model, writing the sound, playing and measuring it, repairing it) and for
+how long. For a new sound, the factory sound it begins from goes into the synth at once,
+before the model is even asked (while it wakes or loads, too), so there is something to play
+while the rest is written; the line says "playing" and its name. With no model running, a
+request changes nothing and the conversation says to press START. The finished sound then takes its place, and undo treats the two as one
 step. You can go on playing and use the other pages meanwhile; the request carries on with
 the window closed. CANCEL gives up. It leaves the sound as it is, or, once a starting sound has
 gone in, leaves that one in the synth: undo goes back to the sound from before. One request
@@ -874,6 +878,13 @@ while you wait (move a control, choose another preset, undo), the answer is not 
 arrives. It waits, and the page offers two buttons: LOAD IT puts the answer in the synth in
 place of what is there now, as one step for undo; KEEP MINE drops it and leaves the synth as
 it is. Sending another request drops it too.
+
+**3 MORE.** After a new sound, a row under the conversation shows the three factory sounds
+that matched your words next best. Click one to hear it at once, as it is; the model then
+writes your request into it, as it did for the first, and the result takes its place as one
+undo step. One that has been made already comes back at once, with no wait. Choosing another
+while one is still being written gives that one up for it. The row stays until you ask for
+something else.
 
 **What comes back.** **01 CONVERSATION** shows the model's own account of what it did, the
 name it gave the sound, how many things it changed and how long it took. **02 CHANGES** lists
@@ -894,11 +905,14 @@ oscillator A, its notes, and what the answer measured as:
 Before an answer reaches the synth, Cnoidal holds it to the rules the factory sounds follow,
 plays it silently and measures it, and sets its level to match the factory sounds (a slow
 swell in a kind the bank plays in short notes, such as chords, is also played held, and levelled
-on the louder of the two). One of
+on the louder of the two, whether an envelope or an LFO makes the swell; a sound that starts late
+is heard the same way). One of
 those rules is about names: a synth sound is not named, described or filed (Keys, Strings,
 Brass) as a real instrument such as a piano, a cello or a horn unless it plays a factory sample
 of that instrument ("keys" asks for an organ, "strings" for the string ensemble), and never after
-a maker or a model. No factory sample counts as a piano (Felt Piano does not sound like one), so
+a maker or a model. Nor may a name use tine, mallet, nylon, finger, fanfare, tubular or ensemble.
+A name you give yourself in the request ("call it Midnight Piano") is kept as you typed it. No
+factory sample counts as a piano (Felt Piano does not sound like one), so
 ask for a piano and you get a struck, piano-like sound with a name of its own. A sound
 that is silent or breaks a rule goes back to the model with the reason, up to twice ("repaired
 once"). Anything that is still wrong after that is listed in the conversation under "Still

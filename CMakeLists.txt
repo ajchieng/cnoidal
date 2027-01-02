@@ -137,6 +137,7 @@ juce_add_binary_data(CnoidalAssets
         Assets/Fonts/IBMPlexMono-SemiBold.ttf
         "Assets/Manual/Cnoidal Manual.html"
         "${CNOIDAL_LICENCES_FILE}"
+        Assets/Assist/synonyms.txt
         Assets/Bank/factory.cnobank)
 set_target_properties(CnoidalAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

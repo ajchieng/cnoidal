@@ -15,7 +15,9 @@ that can be checked are checked: `CnoidalTool presets` refuses to write a bank t
   a horn, an electric piano, a clav, a kick drum) is usually the weakest sound in a pack: in the
   Core II listening, most of the drops and renames were exactly these. Name or describe a sound
   as a real instrument only when it is built on a factory sample of that instrument (Brass
-  Ensemble, Marimba, Felt Piano, the drum samples, ...) and sounds like it. The same holds for
+  Ensemble, Marimba, Kalimba, the drum samples, ...) and sounds like it. No sample makes a sound
+  a piano: Felt Piano, listened to, did not sound like one (31 December 2026), so a sound built on
+  it names and promises no piano, and the bank refuses one that does. The same holds for
   the categories Keys, Strings and Brass, and for those words in a name: "Synth Brass" still
   promises brass. A sound that is not the instrument goes in the category of what it does, with
   a name that names no instrument: in Core II the cello patch became the Lead "Lone Lament", the
@@ -80,17 +82,22 @@ One pack of about 50 sounds at a time, one session each.
 `docs/presets-500-plan.md` holds every sound made after it to more than the rules above. A sound
 counts as new when its name is not in `Tests/reference/pre-plan-sounds.txt` (the 510 sounds of
 the bank when the plan was made, written once by `CnoidalTool pre-plan --write`; the
-`presets-pre-plan` test fails if one of them leaves the bank). The shipped sounds keep their
-names and settings.
+`presets-pre-plan` test fails if one of them leaves the bank, or if the list no longer holds 510
+names). The shipped sounds keep their names and settings.
 
 - **Names.** No genre, scene or culture word (`genreWords()` in `Source/Plugin/NameRules.h`,
   rule R3), and no real instrument unless the sound plays that instrument's sample (the rule
   ASK's sounds keep). The bank refuses the sound when it is written.
 - **Solid.** `check` plays each new sound at its saved settings, with M3 and M4 at zero, and fails
   it when it speaks, stops or holds outside its category's limits (the plan's "Solid by default"
-  table; `quality::solidLimits` in `Tools/BankQuality.cpp`).
+  table; `quality::solidLimits` in `Tools/BankQuality.cpp`). A template stands for a role, so it
+  is judged as the category its line in `Tests/reference/new-sound-allowances.txt` names
+  ("Basic Slide Sub: role: Bass"); a new sound in a category with no row, a template without a
+  role included, fails.
 - **Polished.** `check` also measures body (100–500 Hz) for Pad, Chords, Bass and Vocal, a tone
-  that moves inside a held note, three takes of a note that do not sound the same, no fizz at
+  that moves inside a held note (its first half second against its last; a sound that is over
+  within a second, the first half of it against the second), three takes of a note that do not
+  sound the same, no fizz at
   3–8 kHz above 0.5–2 kHz, the mono sum and the low end below 200 Hz, and no single bare
   oscillator, at the limits in `quality::Thresholds` (`Tools/BankQuality.h`). A miss fails the
   build, as a solid miss does. Drums, FX and Cinematic are held only to the mono check, Bells are

@@ -304,6 +304,7 @@ private:
     float dragStart = 0.0f;
     std::unique_ptr<juce::TextEditor> entry;
     bool closing = false;
+    bool menuPress = false;                 // the press was a right-click: not the start of a drag
 };
 
 // The Play row along the bottom of the window: voice settings and the keyboard.
