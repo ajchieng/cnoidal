@@ -619,5 +619,6 @@ void addDubChambers (Bank&);       // Tools/Bank/DubChambers.cpp: one-key chords
 void addWallOfFuzz (Bank&);        // Tools/Bank/WallOfFuzz.cpp: fuzz walls, tremolo shred, octave fuzz and feedback, reverb only on M4
 void addTapeWorkshop (Bank&);      // Tools/Bank/TapeWorkshop.cpp: radiophonic and tape-studio sounds, lab oscillators, early computer music, long sequences
 void addMicrosound (Bank&);        // Tools/Bank/Microsound.cpp: clicks, grains, stutters, dropouts and data noise, each on a body
+void addConsoleEra (Bank&);        // Tools/Bank/ConsoleEra.cpp: game-console and home-computer chip sounds finished over a full body
 
 } // namespace cnoidal::bank
