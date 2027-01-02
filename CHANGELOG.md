@@ -155,6 +155,21 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
+25 more factory sounds, 535 in all, in a new pack held to the solid, polished and novelty checks
+of `docs/presets-500-plan.md`. **Mirrorball** is for disco, Italo and hi-NRG, boogie and
+electro-funk, filter house and nu-disco, city pop and future funk: an octave bass in rolling
+sixteenths, a square bass whose filter pops only on hard notes, an envelope-wah bass on the Vowel
+effect following its own level, a bubbling sine-square bass; a chord loop pumping through the
+Filter effect, sixteenth steps through a slow flanger, a space pulse of octaves and a fifth, and a
+gated chord with ghost notes; a flanged stab, glassy FM city-pop chords and chords chopped by
+Stutter as if from a record; vocoder-band, spinning-speaker (the Rotary), phased and long-gliding
+leads; a glittering, a plush and a silky FM pad; arps with flanger and ping-pong, with every step
+gliding (the arpeggiator driving a legato voice) and in thirty-second FM glints; a muted scratch
+and an FM glint pluck; and two risers. Every sound has a body layer an octave down, Tape and a
+mono low end, and no more than a short room until M4; the loops and arps play rhythm on the
+chord or note you hold, never a chord change or a tune. The plan's Velour Pad is called Plush Pad,
+since Soft Focus has a Velour Pad.
+
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,

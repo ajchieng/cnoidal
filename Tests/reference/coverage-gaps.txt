@@ -4,7 +4,6 @@
 sample/Tape Loop
 tag/afro
 tag/breakbeat
-tag/disco
 tag/dub
 tag/game
 tag/garage
