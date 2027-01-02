@@ -420,6 +420,20 @@ listed in `Tests/reference/pre-plan-sounds.txt`, are measured and reported, neve
   one built to meet it) and `presets-pre-plan`. Two design notes wait for the owner:
   `docs/design-preset-tuning.md` and `docs/design-new-material.md`.
 
+A new pack, **Dub Chambers** (25 sounds, 535 in all), pack 8 of the plan, for dub, dub techno and
+minimal: echoes and rooms played as instruments, and whole chords from one key. Six mono chords
+each play a minor seventh, a minor ninth, a sus chord or a just seventh from a single key, so a
+run of keys is a run of chords; with them come four basses (a sub pushed by the Transient effect,
+a woody bass whose filter follows the key all the way, a sub with one echo above 300 Hz, a square
+in a slow phaser), four effects (a runaway echo throw, a spring crash, an echo whose time dives
+and one whose repeats climb through the Shifter), three pads, three beds (tape hiss, random
+drips, a breathing comb), three sequences and two plucks. Every sound starts dry or with one
+short echo and stops within its category's limits: the long throws are on M3 and the rooms on M4.
+A new wavetable, **Just Stack** (Spectral; 113 in all), plays a just chord from one key: the
+played note and its octave under harmonics 4 to 7 (the root, 5:4, 3:2 and 7:4), with 9:8 and 11:8
+coming in along the table. `material` now holds every table made after the plan 4 dB from every
+other table, as it holds samples.
+
 The effects are now a rack of up to eight, chosen from a pool of 24: the eleven there were and
 thirteen new ones.
 

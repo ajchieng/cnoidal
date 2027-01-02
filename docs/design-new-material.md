@@ -12,6 +12,12 @@ frames long, so each reduced copy the oscillator plays high halves it evenly (Ta
 keeps 4 dB from every other table, heard as its frames' harmonics at C3 (one patch, carried alike
 by every pack that builds a table). Rubber and Rubber Squeak (2027-01-02, for pack 4): Rubber is
 4.81 dB from Soliton Train, its nearest; Rubber Squeak, 0.5 s on E5, is 13.2 dB from Choir Aah.
+**Built so far:** Tape Loop (2027-01-01, for pack 1) and Just Stack (2027-01-02, for pack 8). The check is `CnoidalTool material`
+(test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
+keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
+frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
+93,952 frames, 256 cycles 0.3 cents under C3). Tables are measured too: every table not listed
+there keeps 4 dB from every other factory table, each heard as its frames' harmonics at C3.
 
 ## Rules for the material
 
@@ -39,7 +45,7 @@ by every pack that builds a table). Rubber and Rubber Squeak (2027-01-02, for pa
 | Plate Modes | Inharmonic modes of a struck plate (ratios from a square plate's modes) over a soft fundamental | 17 Resonant Bodies; 7 |
 | Tube Air | Odd harmonics of a closed tube with breath noise in the upper partials | 17; 18 |
 | Jawari Buzz | A string-and-bridge buzz: rich, slightly inharmonic upper partials that bloom across frames over a full root | 15 Buzzing Drone, Hex Drone |
-| Just Stack | Root, 5:4, 3:2 and 7:4 in one cycle, frames adding 9:8 and 11:8: a just chord on one key | 16 one-key just chords; 8 one-key dub chords |
+| Just Stack (built) | Root, 5:4, 3:2 and 7:4 in one cycle, frames adding 9:8 and 11:8: a just chord on one key. As built: 48 frames (Spectral); the played note and its octave as the root, no third harmonic, then the chord two octaves up as harmonics 4 to 7, each a soft tone with partials of its own; 9 comes in over the first half of the table and 11 over the second, and the partials brighten a little. 10.9 dB from the nearest older table (Gauss Pulse) | 16 one-key just chords; 8 one-key dub chords |
 | Fuzz Stack | Hard-clipped saw and square blends with a smooth low end: density for a wall | 9 Wall of Fuzz |
 | Gloss Saw | A saw whose top is softened and lifted in alternating bands, bright without fizz at 3–8 kHz | 19 Gloss Pop; 13 Mirrorball |
 

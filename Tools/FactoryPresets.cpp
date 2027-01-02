@@ -228,6 +228,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addRaveScience (all);
     bank::addGrimeGarage (all);
     bank::addConcreteSteel (all);
+    bank::addDubChambers (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
