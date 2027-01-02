@@ -771,6 +771,7 @@ juce::String CnoidalProcessor::missingSample (int osc) const
 
 void CnoidalProcessor::markModified()
 {
+    edited();
     modified.store (true);
     patchChanged.sendChangeMessage();
     if (onMessageThread())
@@ -1320,11 +1321,14 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
         }
 
         // A/B: the other side comes back too; one that cannot be read is let go, and A plays
+        // (and setStateInformation keeps the state as it came, so that saving does not lose it)
         setOtherSound (nullptr);
         compareAt.store (0);
+        otherSideRefused = false;
         const juce::var compare = session.isObject() ? session["compare"] : juce::var();
         if (compare.isObject())
         {
+            otherSideRefused = true;
             auto kept = std::make_shared<KeptSound>();
             kept->values.resize ((size_t) cno::kNumParams);
             juce::String ignored;
@@ -1339,6 +1343,7 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
                 kept->modified = (bool) compare.getProperty ("otherModified", false);
                 setOtherSound (std::move (kept));
                 compareAt.store (compare.getProperty ("playing", "A").toString() == "B" ? 1 : 0);
+                otherSideRefused = false;
             }
         }
     }
@@ -1388,10 +1393,18 @@ void CnoidalProcessor::applySound (Patch p, const float* values, const juce::var
     }
 }
 
-juce::String CnoidalProcessor::stateNotice() const
+bool CnoidalProcessor::keepingUnreadable() const
 {
     const juce::ScopedLock state (stateLock);
-    return unreadableState.isEmpty() ? juce::String() : unreadableNotice;
+    return ! unreadableState.isEmpty() && revision() == unreadableAt;
+}
+
+juce::String CnoidalProcessor::stateNotice() const
+{
+    // (said only while it is still what a save hands back: once anything has been changed, the
+    // save writes the sound as it is here, and the window says it is changed instead)
+    const juce::ScopedLock state (stateLock);
+    return keepingUnreadable() ? unreadableNotice : juce::String();
 }
 
 void CnoidalProcessor::getStateInformation (juce::MemoryBlock& destData)
@@ -1402,7 +1415,7 @@ void CnoidalProcessor::getStateInformation (juce::MemoryBlock& destData)
         const juce::ScopedLock state (stateLock);
         if (! unreadableState.isEmpty())
         {
-            if (historyChanges.load() + stateEpoch.load() == unreadableAt)
+            if (keepingUnreadable())
             {
                 destData = unreadableState;
                 return;
@@ -1488,12 +1501,24 @@ void CnoidalProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (! newer && applyState (parsed, false).isEmpty())
     {
         // Read, but with parts only a newer version knows (its new controls, choices, routes or
-        // effects): what this one knows plays, and the original is what is saved back, so that
-        // opening the project here and saving it does not take those parts away. (Kept after the
-        // sound is in place: that change is not the player's.)
-        if (! Patch::unknownParts (parsed).isEmpty())
+        // effects, in the rack as well as in the older list): what this one knows plays, and the
+        // original is what is saved back, so that opening the project here and saving it does not
+        // take those parts away. (Kept after the sound is in place: that change is not the
+        // player's.) The other side of A/B is a whole sound too, and is looked at the same way:
+        // it was rebuilt from what this version knows of it, or let go whole when it needed a
+        // newer version to read it, and the next save wrote the project without it.
+        juce::StringArray unknown = Patch::unknownParts (parsed);
+        if (const juce::var other = parsed["session"]["compare"]["other"]; other.isObject())
+            for (const auto& part : Patch::unknownParts (other))
+                unknown.add ("the other side's " + part);
+        bool otherRefused = false;
         {
-            keepUnreadable (data, sizeInBytes, Unread::newerInPart);
+            const juce::ScopedLock state (stateLock);
+            otherRefused = otherSideRefused;
+        }
+        if (otherRefused || ! unknown.isEmpty())
+        {
+            keepUnreadable (data, sizeInBytes, otherRefused ? Unread::otherSide : Unread::newerInPart);
             return;
         }
         const juce::ScopedLock state (stateLock);
@@ -1513,12 +1538,15 @@ void CnoidalProcessor::keepUnreadable (const void* data, int sizeInBytes, Unread
     unreadableNotice = why == Unread::newerInPart
         ? "This project's sound was saved by a newer version of Cnoidal, and some of its settings are not used here, "
           "so it may sound different. It is saved back as it came, as long as nothing is changed here."
+        : why == Unread::otherSide
+        ? "The other sound of this project's A/B was saved by a newer version of Cnoidal, or is damaged, and cannot be played here: "
+          "the sound playing is the one this version can read. The project is saved back as it came, as long as nothing is changed here."
         : why == Unread::newer
         ? "This project's sound was saved by a newer version of Cnoidal, which this one cannot read. "
           "It is kept as it was, and saved back unchanged, as long as nothing is changed here."
         : "This project's sound could not be read: it is damaged, or holds more than this version of Cnoidal takes. "
           "It is kept as it was, and saved back unchanged, as long as nothing is changed here.";
-    unreadableAt = historyChanges.load() + stateEpoch.load();
+    unreadableAt = revision();
 }
 
 juce::String CnoidalProcessor::loadNotice() const
@@ -1771,6 +1799,7 @@ void CnoidalProcessor::addEdit (Edit&& edit)
         history.add (std::move (edit), inUse);
     }
     ++historyChanges;
+    edited();
 }
 
 void CnoidalProcessor::clearHistory()
@@ -1892,6 +1921,7 @@ bool CnoidalProcessor::undo()
     }
     restore (e, true);
     ++historyChanges;
+    edited();
     return true;
 }
 
@@ -1912,6 +1942,7 @@ bool CnoidalProcessor::redo()
     }
     restore (e, false);
     ++historyChanges;
+    edited();
     return true;
 }
 
@@ -2210,6 +2241,7 @@ juce::String CnoidalProcessor::saveUserPreset (const juce::String& name, const j
             history.markSaved();
         }
         ++historyChanges;
+        edited();
         patchChanged.sendChangeMessage();
         // the sound's name is the program's name: a host showing it is told it may have changed
         if (onMessageThread())
@@ -2808,13 +2840,11 @@ assist::Session& CnoidalProcessor::assistSession()
         {
             loadSound (sound.toVar(), stepName, sameStep);
         };
-        // different after any edit by hand, undo or redo, and after any whole sound put in place
-        // (a preset, a project's state): what tells a finished request that the sound it was
-        // sent from is not the one in the synth any more
-        assist->soundRevision = [this]
-        {
-            return ((juce::int64) stateEpoch.load() << 32) | (juce::int64) (juce::uint32) historyChanges.load();
-        };
+        // different after any edit by hand (from the first move of a control, while the mouse is
+        // still down), undo or redo, a tuning chosen, and after any whole sound put in place (a
+        // preset, a project's state): what tells a finished request that the sound it was sent
+        // from is not the one in the synth any more
+        assist->soundRevision = [this] { return revision(); };
     }
     return *assist;
 }

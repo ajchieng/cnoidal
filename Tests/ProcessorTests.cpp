@@ -2421,6 +2421,195 @@ void newerPartsKept()
     expect (flagged == 0, "no factory sound is taken for a newer version's (" + juce::String (flagged) + "; " + first + ")");
 }
 
+// The same for the parts that were not looked at: the other side of A/B (a whole sound, in
+// "session") and the rack (only the older "fx" list was). A new control on the other side was
+// rebuilt away, a side that needed a newer reader was dropped whole, and a new effect in the rack
+// alone was left out, each without a word, and the next save wrote the project without it. With
+// either side playing, as the packed state a host saves and as plain text.
+void newerPartsElsewhereKept()
+{
+    const auto packed = [] (const juce::var& v, bool binary)
+    {
+        const juce::String json = juce::JSON::toString (v, true);
+        juce::MemoryOutputStream out;
+        if (! binary)
+        {
+            out.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+            return out.getMemoryBlock();
+        }
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const auto copyOf = [] (const juce::var& v) { return juce::JSON::parse (juce::JSON::toString (v)); };
+
+    // a project with both sides: "Playing Side" (Init) plays, "Other Side" (Acid Arp) is kept
+    juce::var base;
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.copyToOtherSide();
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        base = rig.proc.stateToVar (true);
+        base.getDynamicObject()->setProperty ("name", "Playing Side");
+        base["session"]["compare"]["other"].getDynamicObject()->setProperty ("name", "Other Side");
+    }
+    expect (Patch::unknownParts (base).isEmpty() && Patch::unknownParts (base["session"]["compare"]["other"]).isEmpty()
+                && base["rack"].isArray() && base["session"]["compare"]["other"]["rack"].isArray(),
+            "(a project with two sides, each with a rack, and nothing unknown in either)");
+
+    struct Variant { const char* what; std::function<void (juce::var&)> change; bool otherPlays; };
+    const Variant variants[] = {
+        { "a new control on the side playing",          [] (juce::var& v) { v["params"].getDynamicObject()->setProperty ("future_control", 2); }, true },
+        { "a new control on the other side alone",      [] (juce::var& v) { v["session"]["compare"]["other"]["params"].getDynamicObject()->setProperty ("future_control", 2); }, true },
+        { "a new key on the other side alone",          [] (juce::var& v) { v["session"]["compare"]["other"].getDynamicObject()->setProperty ("future_control", 2); }, true },
+        { "another side that needs a newer reader",     [] (juce::var& v) { v["session"]["compare"]["other"].getDynamicObject()->setProperty ("reader", 2); }, false },
+        { "a new effect in the rack alone",             [] (juce::var& v) { v["rack"].getArray()->set (0, "future_effect"); }, true },
+        { "a ninth effect slot in the rack",            [] (juce::var& v)
+                                                        {
+                                                            auto* r = v["rack"].getArray();     // (effects this version has, one slot more than it has)
+                                                            for (int fx = 0; fx < cno::Fx::Count && r->size() <= cno::kRackSlots; ++fx)
+                                                                if (! r->contains (juce::var (cno::fxId (fx))))
+                                                                    r->add (cno::fxId (fx));
+                                                        }, true },
+        { "a new effect in the other side's rack",      [] (juce::var& v) { v["session"]["compare"]["other"]["rack"].getArray()->set (0, "future_effect"); }, true },
+    };
+    for (const auto& variant : variants)
+        for (const bool playingB : { false, true })
+            for (const bool binary : { true, false })
+            {
+                juce::var data = copyOf (base);
+                data["session"]["compare"].getDynamicObject()->setProperty ("playing", playingB ? "B" : "A");
+                variant.change (data);
+                const juce::MemoryBlock future = packed (data, binary);
+                const juce::String what = juce::String ("a project with ") + variant.what + (playingB ? ", B playing, " : ", A playing, ")
+                                        + (binary ? "as the host saves it" : "as plain text");
+
+                Rig r;
+                r.proc.loadPreset (r.proc.presets.indexOf ("Init", {}));
+                r.proc.setStateInformation (future.getData(), (int) future.getSize());
+                for (int i = 0; i < 5; ++i)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+                juce::MemoryBlock saved;
+                r.proc.getStateInformation (saved);
+                // (with no other side to switch to, the one playing is shown as A, as before)
+                const bool sidesRight = r.proc.currentPatchName() == "Playing Side" && r.proc.compareSlot() == (playingB && variant.otherPlays ? 1 : 0)
+                                     && r.proc.hasOtherSound() == variant.otherPlays
+                                     && (! variant.otherPlays || r.proc.otherSoundName() == "Other Side");
+                expect (sidesRight && saved == future && r.proc.stateNotice().isNotEmpty(),
+                        what + ": the side this version can read plays, the project is saved back as it came, and there is a notice ("
+                            + r.proc.currentPatchName() + ", other " + r.proc.otherSoundName() + ", same bytes " + juce::String ((int) (saved == future)) + ")");
+
+                // saved and opened again, still: nothing lost on the way
+                Rig again;
+                again.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+                juce::MemoryBlock twice;
+                again.proc.getStateInformation (twice);
+                expect (twice == future && again.proc.stateNotice().isNotEmpty(), what + ": opened again and saved, it is still as it came");
+
+                // the first change made here is the player's: from then on this version's sound is saved
+                r.proc.setValue (cno::pid::AmpLevel, 0.4f);
+                r.proc.getStateInformation (saved);
+                Rig after;
+                after.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+                expect (saved != future && r.proc.stateNotice().isEmpty() && after.proc.stateNotice().isEmpty()
+                            && std::abs (after.proc.value (cno::pid::AmpLevel) - 0.4f) < 1.0e-3f,
+                        what + ": after a change here the sound as it is here is saved, and reads back without a notice");
+            }
+
+    // a preset with a new effect in its rack alone says, as it loads, that saving over it loses it
+    {
+        const juce::File folder = Library::presetDir().getParentDirectory().getChildFile ("Newer Rack");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        juce::var preset = copyOf (base);
+        preset.getDynamicObject()->removeProperty ("session");
+        preset["rack"].getArray()->set (0, "future_effect");
+        const juce::File file = folder.getChildFile ("Later Rack" + PresetManager::fileExtension());
+        file.replaceWithText (juce::JSON::toString (preset, true));
+        Rig r;
+        const int before = r.proc.loadNoticeCount();
+        const juce::String error = r.proc.loadPresetFile (file);
+        expect (error.isEmpty() && r.proc.loadNoticeCount() == before + 1 && r.proc.loadNotice().contains ("newer version"),
+                "a preset with a new effect in its rack loads, and the window is told that saving over it would lose it (" + r.proc.loadNotice() + ")");
+        folder.deleteRecursively();
+    }
+}
+
+// A tuning chosen in a project from a later version (one kept to be saved back as it came) is a
+// change of the player's like any other: it is saved. It is no step of undo, and what decided
+// whether to save the original counted only undo steps and whole sounds: the scale was played,
+// the sound marked changed, and the save handed back the old bytes, without it.
+void tuningKeptInNewerProject()
+{
+    const auto pack = [] (const juce::var& v)
+    {
+        const juce::String json = juce::JSON::toString (v, true);
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const juce::String seven = "Seven\n 7\n200.0\n400.0\n500.0\n700.0\n900.0\n1100.0\n2/1\n";
+    const juce::String whiteKeys = "! white keys\n12\n0\n127\n60\n69\n440.0\n7\n0\nx\n1\nx\n2\n3\nx\n4\nx\n5\nx\n6\n";
+
+    juce::var plainProject, tunedProject;
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        plainProject = rig.proc.stateToVar (true);
+        expect (rig.proc.setScale (seven, "Seven").isEmpty() && rig.proc.setKeyMap (whiteKeys, "White keys").isEmpty(), "(a scale and a mapping)");
+        tunedProject = rig.proc.stateToVar (true);
+    }
+    for (auto* v : { &plainProject, &tunedProject })
+    {
+        v->getDynamicObject()->setProperty ("future_control", 2);          // a later version's: kept as it came
+        (*v)["session"].getDynamicObject()->setProperty ("modified", false);  // (as saved untouched)
+    }
+
+    struct Step { const char* what; bool fromTuned; std::function<juce::String (CnoidalProcessor&)> change;
+                  std::function<bool (CnoidalProcessor&)> reopened; };
+    const Step steps[] = {
+        { "a scale chosen",        false, [&] (CnoidalProcessor& p) { return p.setScale (seven, "NewScale"); },
+                                          [] (CnoidalProcessor& p) { return p.scaleName() == "NewScale"; } },
+        { "a mapping chosen",      true,  [&] (CnoidalProcessor& p) { return p.setKeyMap ("! all\n0\n0\n127\n60\n69\n440.0\n7\n", "All Keys"); },
+                                          [] (CnoidalProcessor& p) { return p.keyMapName() == "All Keys" && p.scaleName() == "Seven"; } },
+        { "the scale reset",       true,  [] (CnoidalProcessor& p) { p.resetScale(); return juce::String(); },
+                                          [] (CnoidalProcessor& p) { return p.scaleName().isEmpty(); } },
+        { "the mapping reset",     true,  [] (CnoidalProcessor& p) { p.resetKeyMap(); return juce::String(); },
+                                          [] (CnoidalProcessor& p) { return p.keyMapName().isEmpty() && p.scaleName() == "Seven"; } },
+    };
+    for (const auto& step : steps)
+    {
+        const juce::MemoryBlock future = pack (step.fromTuned ? tunedProject : plainProject);
+        Rig rig;
+        rig.proc.setStateInformation (future.getData(), (int) future.getSize());
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        expect (saved == future && rig.proc.stateNotice().isNotEmpty() && ! rig.proc.isModified(),
+                juce::String ("(") + step.what + ": the project, untouched, is saved back as it came, unchanged)");
+
+        const juce::String error = step.change (rig.proc);
+        rig.proc.getStateInformation (saved);
+        Rig again;
+        again.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+        expect (error.isEmpty() && rig.proc.isModified() && saved != future && rig.proc.stateNotice().isEmpty() && step.reopened (again.proc),
+                juce::String (step.what) + " in a later version's project is marked changed and saved, and is there when the project is opened again ("
+                    + error + ", same bytes " + juce::String ((int) (saved == future)) + ", scale \"" + again.proc.scaleName()
+                    + "\", mapping \"" + again.proc.keyMapName() + "\")");
+    }
+}
+
 // A preset, the settings or a sample that is not a plain file: a pipe nobody writes to, a link to a
 // device that never ends. Their size reads as 0, so the size limits never stopped them: the pipe
 // held whatever read it for good (the preset loader, or the message thread for a preset dropped on
@@ -4431,6 +4620,8 @@ const Case cases[] = {
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
     { "newer-state-kept",      newerStateKept,         nullptr },
     { "newer-parts-kept",      newerPartsKept,         nullptr },
+    { "newer-parts-elsewhere", newerPartsElsewhereKept, nullptr },
+    { "tuning-in-newer-project", tuningKeptInNewerProject, nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },

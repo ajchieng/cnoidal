@@ -637,6 +637,15 @@ juce::StringArray Patch::unknownParts (const juce::var& data)
     longer (data["lfo"], cno::kNumLfos, "LFOs");
     longer (data["seq"], cno::kNumSeqs, "sequencers");
     longer (data["macros"], cno::kNumMacros, "macros");
+
+    // The rack, as the sound plays it (fromVar skips an effect it does not have, and any past its
+    // last slot). Only the older "fx" list was looked at: a new effect in the rack alone was
+    // dropped without a word, and saving the project or the preset here lost it.
+    if (auto* rack = data["rack"].getArray())
+        for (const auto& item : *rack)
+            if (cno::fxFromId (textOf (item).toStdString()) < 0)
+                unknown.add ("effect " + textOf (item) + " in the rack");
+    longer (data["rack"], cno::kRackSlots, "effect slots");
     if (auto* seqList = data["seq"].getArray())
         for (const auto& entry : *seqList)
             for (const char* key : { "v", "c" })
