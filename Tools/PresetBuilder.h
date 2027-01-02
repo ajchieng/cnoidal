@@ -606,5 +606,6 @@ void addMotionArps (Bank&);        // Tools/Bank/MotionArps.cpp: arpeggios, step
 void addHipHopRnB (Bank&);         // Tools/Bank/HipHopRnB.cpp: hip-hop and R&B: pure vinyl pads, drill, pluggnb
 void addLeadsExpressive (Bank&);   // Tools/Bank/LeadsExpressive.cpp: mono and gliding leads and plucks, most of them MPE
 void addDrumsLab (Bank&);          // Tools/Bank/DrumsLab.cpp: hip-hop drums on the sampled kit, and drum patterns
+void addTapeWorkshop (Bank&);      // Tools/Bank/TapeWorkshop.cpp: radiophonic and tape-studio sounds, lab oscillators, early computer music, long sequences
 
 } // namespace cnoidal::bank
