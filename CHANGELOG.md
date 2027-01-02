@@ -476,6 +476,11 @@ first run was listened to).
   current sound's routes are shown to the model the same way, and a route repeated as it was
   shown keeps its exact depth. Every other destination keeps the fraction, and a reply written
   with fractions still reads as before.
+- A sound too quiet to be levelled up to the others, even with the overall level as high as it
+  goes, is sent back to the model to be made louder at its source: listening round 2 heard a
+  rimshot ASK made "way too soft", a 50 ms tick through a narrow band-pass. The reference says
+  how a rimshot, a clap or a snare is built. The ASK bench's clip for a sound that glides plays
+  its notes overlapping, so the slide is heard; played apart, as before, it never slid.
 - The reference has a section on changes that are heard: more or less reverb, delay, release,
   vibrato, movement and distortion at least double or halve what makes them, with sizes for each.
   A pluck's "longer release" lengthens its decay, since the note has died before the key is let

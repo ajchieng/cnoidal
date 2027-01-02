@@ -8,6 +8,7 @@
 #include <map>
 #include <set>
 
+#include "Audition.h"
 #include "SoundCheck.h"
 
 namespace cnoidal::assist
@@ -635,7 +636,11 @@ Turn SoundDesigner::ask (const juce::String& request, const Progress& progress, 
             if (! heardNow.played || ! heardNow.finite || heardNow.silent)
                 rulesBroken.add (heardNow.asText());
             else
+            {
+                if (const juce::String quiet = tooQuiet (heardNow, working); quiet.isNotEmpty())
+                    rulesBroken.add (quiet);
                 misses = aimMisses (turn.aim, heardBefore, heardNow, working);
+            }
         }
         turn.missed.clear();
         for (const auto& m : misses) turn.missed.add (m.what);
