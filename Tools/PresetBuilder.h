@@ -618,5 +618,6 @@ void addConcreteSteel (Bank&);     // Tools/Bank/ConcreteSteel.cpp: industrial b
 void addDubChambers (Bank&);       // Tools/Bank/DubChambers.cpp: one-key chords, echoes and rooms as instruments, for dub and dub techno
 void addWallOfFuzz (Bank&);        // Tools/Bank/WallOfFuzz.cpp: fuzz walls, tremolo shred, octave fuzz and feedback, reverb only on M4
 void addTapeWorkshop (Bank&);      // Tools/Bank/TapeWorkshop.cpp: radiophonic and tape-studio sounds, lab oscillators, early computer music, long sequences
+void addMicrosound (Bank&);        // Tools/Bank/Microsound.cpp: clicks, grains, stutters, dropouts and data noise, each on a body
 
 } // namespace cnoidal::bank

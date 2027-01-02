@@ -22,6 +22,13 @@ there keeps 4 dB from every other factory table, each heard as its frames' harmo
 first new table built; with it `material` measures tables too: each is heard as its frames'
 harmonics at C3, summed over the whole table, in the same 24 bands, and a new table keeps 4 dB
 from every other table. As built, Fuzz Stack is 4.97 dB from Soliton Train, its nearest.
+**Built so far:** Tape Loop (2027-01-01, for pack 1); Periodic Noise and Modem (2027-01-02, for
+pack 11). The check is `CnoidalTool material`
+(test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
+keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
+frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
+93,952 frames, 256 cycles 0.3 cents under C3). Tables are held to the same 4 dB from every
+other table, each heard as its frames' harmonics at C3 in the same 24 bands.
 
 ## Rules for the material
 

@@ -264,6 +264,23 @@ pads (one orbiting on the Stereo effect's PAN, a Ladder LP12 sweep, a wire recor
 basses (driving eighths, a bass and lab lead split by the Key source, a bass with a spring boing).
 FREEZE is a switch no route can move, so where the plan asked for it on the wheel, the wheel holds
 the sound by turning the Grains feedback or the Spectral blur up instead.
+25 more factory sounds, 535 in all, made after `docs/presets-500-plan.md` and held to its solid,
+polished and novelty checks. **Microsound** is sounds made of very small things, for the clicks
+and cuts end of electronic music and for beats that want a digital edge: four beds (five
+millisecond grains of a struck glass, a quiet bed of soft clicks and air, data errors, a warm bed
+that drops out), five hits (a sine thump and click, a snare cut to 40 ms and downsampled, a hat of
+static, a pop in steps, a crumb of fire crackle), four plucks (15 ms grains, an FM ping that
+stutters, a water drop in steps, a bitwise pluck), four patterns (a seven-step line against a
+sixteen-step one, a random matrix, ratchets that roll and stutter, bursts of data noise), three
+effects (a freeze that crumbles, a modem line corrupting, falling stepped blips), two pads (8 ms
+grains at nearly 200 a second, a pad through an unsteady lo-fi clock), two leads (one that
+stutters into each note, one on a random place in the Fractal table) and a bass whose bits fall
+as you play harder. Every click sits on a body (a low thump, a sine an octave down, a warm
+triangle, tape or a tube), and no sequence carries a tune. Two pieces of new material come with
+it: the **Periodic Noise** wavetable (Digital; one cycle of seeded noise over its root and
+octave, frames from a pitched buzz to a hiss) and the **Modem** sample (Machines, on C4; a dial
+tone, key tones, an answer tone, a handshake and data hiss, through a telephone line's band).
+`material` now measures tables too: each made after the plan keeps 4 dB from every other table.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

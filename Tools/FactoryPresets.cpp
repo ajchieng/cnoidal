@@ -231,6 +231,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addDubChambers (all);
     bank::addWallOfFuzz (all);
     bank::addTapeWorkshop (all);
+    bank::addMicrosound (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
