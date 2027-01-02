@@ -616,5 +616,6 @@ void addRaveScience (Bank&);       // Tools/Bank/RaveScience.cpp: rave stabs, di
 void addGrimeGarage (Bank&);       // Tools/Bank/GrimeGarage.cpp: grime and UK garage: pitch-drop squares, talking basses, stabs, 2-step gates
 void addConcreteSteel (Bank&);     // Tools/Bank/ConcreteSteel.cpp: industrial basses, metal drums, noise beds, cold leads
 void addDubChambers (Bank&);       // Tools/Bank/DubChambers.cpp: one-key chords, echoes and rooms as instruments, for dub and dub techno
+void addWallOfFuzz (Bank&);        // Tools/Bank/WallOfFuzz.cpp: fuzz walls, tremolo shred, octave fuzz and feedback, reverb only on M4
 
 } // namespace cnoidal::bank

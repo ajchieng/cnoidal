@@ -18,6 +18,10 @@ keeps 4 dB from every other factory sample, and every sample made to loop is a m
 frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
 93,952 frames, 256 cycles 0.3 cents under C3). Tables are measured too: every table not listed
 there keeps 4 dB from every other factory table, each heard as its frames' harmonics at C3.
+93,952 frames, 256 cycles 0.3 cents under C3). Fuzz Stack (2027-01-02, for pack 9) is the
+first new table built; with it `material` measures tables too: each is heard as its frames'
+harmonics at C3, summed over the whole table, in the same 24 bands, and a new table keeps 4 dB
+from every other table. As built, Fuzz Stack is 4.97 dB from Soliton Train, its nearest.
 
 ## Rules for the material
 
@@ -47,6 +51,8 @@ there keeps 4 dB from every other factory table, each heard as its frames' harmo
 | Jawari Buzz | A string-and-bridge buzz: rich, slightly inharmonic upper partials that bloom across frames over a full root | 15 Buzzing Drone, Hex Drone |
 | Just Stack (built) | Root, 5:4, 3:2 and 7:4 in one cycle, frames adding 9:8 and 11:8: a just chord on one key. As built: 48 frames (Spectral); the played note and its octave as the root, no third harmonic, then the chord two octaves up as harmonics 4 to 7, each a soft tone with partials of its own; 9 comes in over the first half of the table and 11 over the second, and the partials brighten a little. 10.9 dB from the nearest older table (Gauss Pulse) | 16 one-key just chords; 8 one-key dub chords |
 | Fuzz Stack | Hard-clipped saw and square blends with a smooth low end: density for a wall | 9 Wall of Fuzz |
+| Just Stack | Root, 5:4, 3:2 and 7:4 in one cycle, frames adding 9:8 and 11:8: a just chord on one key | 16 one-key just chords; 8 one-key dub chords |
+| Fuzz Stack (built) | Hard-clipped saw and square blends with a smooth low end: density for a wall. As built: 64 frames in Analog, a saw leaning into a square with a saw an octave up stacked on it, clipped 1.3 to 13 times over along the table; a clean root and octave added after the clipper; the clipped partials lifted towards the middle and falling away steeply above the 26th | 9 Wall of Fuzz |
 | Gloss Saw | A saw whose top is softened and lifted in alternating bands, bright without fizz at 3–8 kHz | 19 Gloss Pop; 13 Mirrorball |
 
 ## Samples (10)

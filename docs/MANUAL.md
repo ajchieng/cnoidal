@@ -785,6 +785,7 @@ lists those sounds.
 | Grime & Garage | 25 | Pitch-drop square and sine basses, talking and gargling basses, glassy plucks, square leads, a vocal-chop lead, 2-step drums, stab chords, vocal chops, pads and gated chords |
 | Concrete & Steel | 25 | Industrial and cold sounds: rolling and gated basses, metal drums with weight under them, noise and machinery beds, cold leads, dark pads, metal loops, a surge and a slam |
 | Dub Chambers | 25 | Whole chords from one key, echoes and rooms played as instruments, for dub, dub techno and minimal: stabs, chops, subs, pads, beds and throws |
+| Wall of Fuzz | 25 | Walls of fuzz, tremolo shred, octave-up and howling leads, power fifths, fuzz over clean subs: big from density, with the reverb on M4 |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 
