@@ -10,6 +10,14 @@ frames long, so each reduced copy the oscillator plays high halves it evenly (Ta
 93,952 frames, 256 cycles 0.3 cents under C3). Tables are not measured by it yet; the first new
 table (Rubber, pack 4) brings their half of the check.
 
+**Jawari Buzz** (2027-01-02, for pack 15) is a table of 64 frames in the Spectral group: a root
+and octave that stay full under a band of upper partials that blooms from a nearly plain tone at
+the start to a full buzz at the end, its centre climbing from the 8th harmonic to about the 20th,
+with moving notches from the point of contact, partials shared between neighbouring harmonics as a
+stiff wire's run sharp, the 3rd to 6th harmonics kept low, and a roll-off above the 26th harmonic
+so it does not fizz. `material`, with the table half the table-building packs share, puts it
+4.80 dB from its nearest factory table, Neuro, and 5.71 dB from Wobble.
+
 ## Rules for the material
 
 - **Made in code, as Phase B's were.** Tables go in `Source/Engine/WavetableFactory.cpp` and

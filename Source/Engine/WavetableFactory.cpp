@@ -1251,6 +1251,50 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ================= made for the 500-sound plan (docs/design-new-material.md) =================
+    // new ones go on the end, so no table moves in the list
+
+    { "Jawari Buzz", "Spectral", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // A held note on a wide, curved bridge that the vibrating wire grazes once a cycle (a
+        // jawari): the grazing knocks the upper partials up into a bright, buzzing band. Along the
+        // table the band blooms, from a nearly plain, warm tone to a full buzz whose centre climbs
+        // from the 8th harmonic to about the 20th, with notches from the point of contact moving
+        // through it. A stiff wire's partials run a little sharp of the harmonics, more the higher
+        // they go (B n^2); one cycle cannot hold them there, so each one is shared between the two
+        // harmonics it falls between, which leaves the band uneven, and their phases run as a
+        // stiff wire's do, so the slap spreads into a short chirp instead of a click. The root and
+        // its octave stay full under all of it, the 3rd to 6th harmonics stay low so that the buzz
+        // stands apart from the body, and the top falls away above the 26th harmonic, so the buzz
+        // sits at 1-3 kHz on a middle note and does not fizz.
+        static const auto jitter = []
+        {
+            std::array<double, 97> v {};
+            Rng rng (0x7A4A11u);
+            for (auto& x : v) x = 0.72 + 0.56 * rng.uni();
+            return v;
+        }();
+        const double bloom = 0.12 + 0.88 * smooth01 (1.15 * t);
+        const double centre = 8.0 * std::pow (2.0, 1.3 * t);
+        const double contact = 1.0 / (7.3 + 3.1 * t);
+        const double stiffness = 0.00025 + 0.0005 * t;
+        sp.sine (1, 1.0);
+        sp.sine (2, -0.8);
+        sp.sine (3, 0.1);
+        for (int n = 3; n <= 96; ++n)
+        {
+            const double band = gauss (std::log2 (n / centre) / 0.6);
+            const double notch = 0.3 + 0.7 * std::abs (std::sin (kPi * n * contact));
+            const double amp = std::pow ((double) n, -0.85) * (0.04 + 6.0 * bloom * band) * notch * jitter[(size_t) n]
+                             * std::abs (lowpass2 (n / 26.0, 0.7));
+            const double f = n * std::sqrt (1.0 + stiffness * n * n);
+            const int low = (int) std::floor (f);
+            const double share = f - low, phase = 0.9 * n + 0.018 * n * n;
+            sp.polar (low, amp * (1.0 - share), phase);
+            sp.polar (low + 1, amp * share, phase);
+        }
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));
