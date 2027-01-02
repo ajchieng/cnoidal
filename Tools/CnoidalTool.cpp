@@ -1159,6 +1159,30 @@ int writePresets (const juce::StringArray& given)
         return 1;
     }
 
+    // A folder that holds presets the bank does not name is somebody's own (or the bank has
+    // renamed a sound): it is written over only when --replace says so. Looked at before anything
+    // is written (the lock beside the folder included), and again once a stopped run is put right.
+    std::set<juce::String> named;
+    for (const auto& preset : bank)
+        named.insert (presetFileName (preset.patch));
+    const auto refusedFolder = [&]
+    {
+        if (replace || ! target.isDirectory())
+            return false;
+        juce::StringArray strangers;
+        for (const auto& f : target.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
+            if (named.count (f.getFileName()) == 0)
+                strangers.add (f.getFileName());
+        if (strangers.isEmpty())
+            return false;
+        strangers.sort (true);
+        std::cerr << target.getFullPathName() << " holds " << strangers.size() << " preset(s) the factory bank does not name ("
+                  << strangers.joinIntoString (", ").substring (0, 200) << "). Add --replace to write the bank over all of them." << std::endl;
+        return true;
+    };
+    if (refusedFolder())
+        return 1;
+
     // One run at a time for this folder; then the run a record beside it describes, if one was
     // stopped part-way, is undone or finished, from the paths it names alone.
     const BankLock lock (target);
@@ -1180,26 +1204,8 @@ int writePresets (const juce::StringArray& given)
         if (const auto others = bankLookalikes (target, bankFile); ! others.isEmpty())
             std::cout << "Left alone (no run of this tool's says they are its own): " << others.joinIntoString (", ") << "." << std::endl;
     }
-
-    // A folder that holds presets the bank does not name is somebody's own (or the bank has
-    // renamed a sound): it is written over only when --replace says so.
-    if (! replace && target.isDirectory())
-    {
-        std::set<juce::String> named;
-        for (const auto& preset : bank)
-            named.insert (presetFileName (preset.patch));
-        juce::StringArray strangers;
-        for (const auto& f : target.findChildFiles (juce::File::findFiles, false, "*" + PresetManager::fileExtension()))
-            if (named.count (f.getFileName()) == 0)
-                strangers.add (f.getFileName());
-        if (! strangers.isEmpty())
-        {
-            strangers.sort (true);
-            std::cerr << target.getFullPathName() << " holds " << strangers.size() << " preset(s) the factory bank does not name ("
-                      << strangers.joinIntoString (", ").substring (0, 200) << "). Add --replace to write the bank over all of them." << std::endl;
-            return 1;
-        }
-    }
+    if (refusedFolder())
+        return 1;
 
     // The bank is built beside the folder and swapped in only when every sound has succeeded: a
     // failure half-way leaves the folder as it was, and nothing in it is deleted before then. What
@@ -15487,8 +15493,9 @@ int toolChecks (const juce::StringArray& args)
         expect (run ({ target.getFullPathName(), "--pack", "No Such Pack" }) == 1, "presets: a pack that does not exist is refused");
         expect (run ({ target.getFullPathName() }) == 1, "presets: a folder holding a preset the bank does not name is refused without --replace");
         expect (lookalikesStay() && target.getChildFile ("unrelated.cnopreset").loadFileAsString() == "mine"
-                    && ! BankTransaction::recordFor (target).exists(),
-                "presets: a refused command deletes nothing: not the folder's own presets, and not folders and files that only look like left-overs");
+                    && ! BankTransaction::recordFor (target).exists() && ! target.getSiblingFile ("Presets.bank-lock").exists(),
+                "presets: a refused command touches nothing: not the folder's own presets, not folders and files that only look like left-overs, "
+                "and it writes no record or lock of its own");
 
        #if ! JUCE_WINDOWS
         // a second run for the same folder, while a first holds it, stops and touches nothing
