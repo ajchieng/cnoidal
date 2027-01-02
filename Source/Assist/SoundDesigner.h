@@ -14,10 +14,14 @@
 #include "Synonyms.h"
 #include "SoundSpec.h"
 
+#include <functional>
+#include <memory>
 #include <optional>
 
 namespace cnoidal::assist
 {
+
+class SoundMap;
 
 // A sound the model may start from.
 struct CatalogEntry
@@ -73,7 +77,8 @@ struct Turn
     juce::String error;
     juce::String request;
     juce::String startedFrom;       // for a new sound: the factory sound it began as
-    juce::StringArray candidates;   // for a new sound: the one it began as, then the best word matches besides it (kCandidates in all)
+    juce::StringArray candidates;   // for a new sound: the one it began as, then 3 MORE besides it (kCandidates in all)
+    bool bySound = false;           // for a new sound: whether the sounds offered were found by sound as well as by words
     ApplyReport report;             // the plan, what changed, what could not be used
     std::vector<Change> changes;    // how the finished sound differs from the one the request began with
     Aim aim;                        // what the model said the sound should measure as
@@ -110,6 +115,7 @@ public:
     // turn, and Init. The whole bank would make every request tens of thousands of words long.
     std::vector<const CatalogEntry*> shortlist (const juce::String& request) const;
     static constexpr int kShortlist = 30;
+    // (With a sound map and its server, the shortlist ASK offers is blend(request).offered instead.)
 
     // The same list with why each sound is on it (CnoidalTool shortlist --why, ask-bench retrieval).
     struct Listed
@@ -119,7 +125,32 @@ public:
         int synonyms = 0;               // and from the words the synonym table reaches; both 0: it only fills a place
         juce::StringArray why;          // where each was found, as "pad: category +6, notes +2" or "mellow -> warm: tags +2"
     };
-    std::vector<Listed> listed (const juce::String& request) const;
+    // `most`: how many before Init (kShortlist; the whole bank for the word ranking of all of it).
+    std::vector<Listed> listed (const juce::String& request, int most = kShortlist) const;
+
+    // ---- by sound as well (SoundSearch.h) ----
+    // The sound map, and a way to ask CLAP's text half for a request's vector (Session: its
+    // server). Without either, or with an empty answer, ASK goes by words alone, as before.
+    void useSoundMap (std::shared_ptr<const SoundMap> map);
+    std::function<std::vector<float> (const juce::String& request)> hearRequest;
+
+    // The factory sounds a new request is offered, by words and, where it can, by sound: words
+    // decide the type when the request names one, and inside it the word ranking and the ranking by
+    // sound are fused (blend::fuse), the other types after. `offered` is the kShortlist the model
+    // picks from, and Init; without sound it is the shortlist exactly.
+    struct Blend
+    {
+        std::vector<const CatalogEntry*> offered;
+        std::vector<size_t> ranked;                 // the whole fused order, as places in the bank
+        std::vector<double> score;                  // each sound's fused score, by place in the bank
+        juce::StringArray types;                    // the types the request named
+        bool bySound = false;
+    };
+    Blend blend (const juce::String& request) const;
+
+    // 3 MORE: besides `chosen`, kCandidates - 1 more, the next of `b.offered`; by sound, the best
+    // of the fused order kept apart by how they sound (blend::spread).
+    juce::StringArray more (const Blend& b, const CatalogEntry* chosen) const;
 
     // The best word matches for a new sound: the first kCandidates of the shortlist. Besides the
     // one the model picks, the first three of these are offered to begin from instead (3 MORE).
@@ -184,6 +215,8 @@ private:
     ModelClient& model;
     std::vector<CatalogEntry> factory;
     juce::StringArray categoryWords;                                     // the bank's categories as matchWords reads them
+    std::shared_ptr<const SoundMap> soundMap;
+    std::vector<const float*> soundVectors;                              // each factory sound's place in the map, or nullptr
     Listener listen;
     juce::String system, grammar, changeGrammar;        // the reply to a new sound, and to a change to one
 

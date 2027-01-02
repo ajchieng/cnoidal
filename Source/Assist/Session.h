@@ -90,6 +90,13 @@ public:
         juce::String modelName;
         juce::String modelProgram;      // what START runs
         double modelGigabytes = 0.0;
+
+        // The sound search (SoundSearch.h), which has ASK find factory sounds by how they sound as
+        // well as by words: its server's state as last looked at, and whether its file is on this
+        // computer at all. START starts it beside the model when it is; without it, words alone.
+        ModelServer::Status search;
+        bool searchInstalled = false;
+        bool searchesBySound() const noexcept       { return search.answers() && ! search.trusted; }
     };
 
     explicit Session (const PresetManager& presets);
@@ -137,6 +144,8 @@ public:
     // ---- for the tests ----
     // Replies come from `client` and no server is looked for; `config` says where a server would be.
     void useForTests (std::unique_ptr<ModelClient> client, const ModelServer::Config& config);
+    // There is no sound search in tests until this says where its server would be.
+    void useSearchForTests (const ModelServer::Config& config);
     // Shows the model in this state from now on, whatever is really there (for pictures of the page).
     void pinModelForTests (const ModelServer::Status& status, bool reading = false, double gigabytes = 0.0);
     bool isIdle() const;                    // nothing waiting, nothing being worked on, nothing left to hand over
@@ -178,6 +187,7 @@ private:
     juce::String savedReadName() const;     // that file's name: it changes with the reference, the model and the program
     void forgetOtherReads (const juce::String& keep) const;
     void lookAtModel();
+    std::vector<float> soundOf (const juce::String& request);          // SoundDesigner::hearRequest, from the sound search's server
     void setStage (const juce::String& stage);
     void add (Entry entry);
     void finish();
@@ -188,6 +198,7 @@ private:
     // ---- the worker's own ----
     std::unique_ptr<ModelClient> client;
     std::unique_ptr<ModelServer> server;
+    std::unique_ptr<ModelServer> searchServer;                          // the sound search's; null in tests until asked for
     std::unique_ptr<EnginePlayer> player;
     std::unique_ptr<SoundDesigner> designer;
     bool testing = false;                   // replies are scripted: there is no server to wait for

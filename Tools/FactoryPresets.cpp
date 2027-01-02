@@ -221,6 +221,26 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addDrumsLab (all);
     bank::addWeight (all);
     bank::addSoftFocus (all);
+    bank::addSlowedDown (all);
+    bank::addBlownOut (all);
+    bank::addKnockShuffle (all);
+    bank::addClubRap (all);
+    bank::addRaveScience (all);
+    bank::addGrimeGarage (all);
+    bank::addConcreteSteel (all);
+    bank::addDubChambers (all);
+    bank::addWallOfFuzz (all);
+    bank::addTapeWorkshop (all);
+    bank::addMicrosound (all);
+    bank::addConsoleEra (all);
+    bank::addMirrorball (all);
+    bank::addLatinPulse (all);
+    bank::addDroneOrnament (all);
+    bank::addBetweenKeys (all);
+    bank::addResonantBodies (all);
+    bank::addBodyVoice (all);
+    bank::addGlossPop (all);
+    bank::addCreaturesMachines (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;

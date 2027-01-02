@@ -47,6 +47,13 @@ bool EnginePlayer::load (const Sound& sound)
     engine->setFxRack (patch.fxRack);
     engine->setResources (std::move (resources));
     engine->collectGarbage();
+
+    // A sound's own tuning, as the plug-in puts a preset's in place; one that cannot be made plays
+    // as usual, as there
+    cno::Tuning tuning;
+    patch.tuning.toEngine (tuning);
+    engine->setTuning (tuning);
+
     values = sound.values;
     return true;
 }
@@ -522,6 +529,22 @@ Heard hear (Player& player, Sound& sound)
     h.pitchOffset = m.offset;
     h.clarity = m.clarity;
     return h;
+}
+
+juce::String tooQuiet (const Heard& heard, const Sound& sound)
+{
+    if (! heard.played || ! heard.finite || heard.silent || heard.stopped)
+        return {};
+    const float top = cno::paramInfo (cno::pid::MasterVolume).max;
+    if (sound.values[cno::pid::MasterVolume] < top - 0.05f)
+        return {};
+    const float room = juce::jmin (kTargetLoudness - heard.loudDb, kTargetPeak - heard.peakDb);
+    if (room < kTooQuietDb)
+        return {};
+    return "it plays " + juce::String (juce::roundToInt (room)) + " dB quieter than the other sounds even with the overall level as "
+           "high as it goes, so next to them it is hardly heard. Its sources are too quiet, filtered away or over too soon: raise "
+           "the levels of the sources that play, open the filter or widen a narrow band-pass (high resonance on a band-pass throws "
+           "most of the sound away), let a note that is over almost at once last a little longer, or add drive";
 }
 
 } // namespace cnoidal::assist

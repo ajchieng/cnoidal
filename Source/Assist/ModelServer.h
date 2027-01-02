@@ -39,6 +39,11 @@ class ModelServer
 public:
     struct Config
     {
+        // chat: the language model that writes sounds. search: CLAP's text half (SoundSearch.h),
+        // which says how near each factory sound is in sound to a request, for ASK's choices.
+        enum class Kind { chat, search };
+        Kind kind = Kind::chat;
+
         juce::File program;             // llama-server
         juce::File model;               // the .gguf file
         juce::File pidFile, logFile;    // in a folder only this user can read
@@ -51,6 +56,12 @@ public:
         // otherwise Homebrew's llama-server, the model file scripts/ai-server.sh expects and the
         // folder it uses.
         static Config fromEnvironment();
+
+        // CLAP's server, beside the chat model's: the same program and folder, its own files
+        // (cnoidal-clap-server.pid and the rest) and port (8092, or CNOIDAL_CLAP_PORT), and the
+        // model file clap-htsat-unfused-text-f16.gguf beside the chat model's (in a development
+        // build CNOIDAL_CLAP_MODEL). START starts it only if that file is there.
+        static Config searchFromEnvironment();
 
         juce::File keyFile() const                  { return pidFile.withFileExtension ("key"); }
         juce::File leaseFile() const                { return pidFile.withFileExtension ("users"); }

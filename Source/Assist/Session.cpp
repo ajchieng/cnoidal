@@ -3,6 +3,8 @@
 
 #include "Session.h"
 
+#include "SoundSearch.h"
+
 namespace cnoidal::assist
 {
 
@@ -32,10 +34,12 @@ namespace
 
 // =============================================================================================
 Session::Session (const PresetManager& p)
-    : juce::Thread ("Cnoidal ask"), presets (p), server (std::make_unique<ModelServer>())
+    : juce::Thread ("Cnoidal ask"), presets (p), server (std::make_unique<ModelServer>()),
+      searchServer (std::make_unique<ModelServer> (ModelServer::Config::searchFromEnvironment()))
 {
     client = std::make_unique<LocalServerClient> (server->config().port);
     server->giveUpWhen ([this] { return threadShouldExit(); });       // (so closing the window does not wait for a STOP or a slow look)
+    searchServer->giveUpWhen ([this] { return threadShouldExit(); });
     shown.modelName = server->modelName();
     shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
@@ -54,6 +58,8 @@ Session::~Session()
     stopThread (-1);
     cancelPendingUpdate();
     server->leave();                        // the last Cnoidal to close takes a model that START began with it
+    if (searchServer != nullptr)
+        searchServer->leave();              // and the sound search beside it
 }
 
 void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelServer::Config& config)
@@ -66,12 +72,20 @@ void Session::useForTests (std::unique_ptr<ModelClient> scripted, const ModelSer
         client = std::move (scripted);
     else
         client = std::make_unique<LocalServerClient> (config.port);
+    searchServer.reset();
 
     const juce::ScopedLock sl (lock);
     shown.modelName = server->modelName();
     shown.modelProgram = server->programPath();
     shown.modelGigabytes = server->modelGigabytes();
     shown.modelKnown = false;
+}
+
+void Session::useSearchForTests (const ModelServer::Config& config)
+{
+    jassert (! isThreadRunning());
+    searchServer = std::make_unique<ModelServer> (config);
+    searchServer->giveUpWhen ([this] { return threadShouldExit(); });
 }
 
 void Session::pinModelForTests (const ModelServer::Status& status, bool reading, double gigabytes)
@@ -536,10 +550,29 @@ void Session::lookAtModel()
     const bool settled = status.state != ModelServer::State::loading;
     nextLook = now() + (settled ? 2500.0 : 700.0);
 
+    // The sound search: only looked at, and only used, as a server that START or the script began
+    // (there is no USE IT for it). One left asleep with nobody using it goes, as above.
+    ModelServer::Status search;
+    bool searchInstalled = false;
+    if (searchServer != nullptr)
+    {
+        search = searchServer->check();
+        if (! testing && searchServer->retireIfOrphaned (search))
+            search = searchServer->check();
+        searchInstalled = searchServer->config().model.existsAsFile();
+    }
+
     {
         const juce::ScopedLock sl (lock);
+        const bool searchSame = shown.search == search && shown.searchInstalled == searchInstalled;
+        shown.search = search;
+        shown.searchInstalled = searchInstalled;
         if (shown.modelKnown && shown.model == status)
+        {
+            if (! searchSame)
+                touched();
             return;
+        }
         if (! shown.modelKnown || shown.model.state != status.state)
         {
             shown.modelSince = now();
@@ -553,6 +586,20 @@ void Session::lookAtModel()
         shown.modelGigabytes = server->modelGigabytes();
     }
     touched();
+}
+
+// A request's place in the sound map, from the sound search's server, for the sounds ASK offers.
+// Empty when there is none to ask (not installed, stopped, a stranger on its port, no answer within
+// 2 s) or no map: ASK then goes by words alone.
+std::vector<float> Session::soundOf (const juce::String& request)
+{
+    const auto map = SoundMap::factory();
+    if (searchServer == nullptr || map == nullptr)
+        return {};
+    const ModelServer::Status search = searchServer->check();
+    if (! search.answers() || search.trusted || search.pid <= 0)
+        return {};
+    return map->requestVector (firstTokenOf (search.port, searchServer->key(), request, 2000));
 }
 
 bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
@@ -580,6 +627,8 @@ bool Session::prepareTools (const juce::Array<PresetInfo>& factory)
         setStage ("listen");
         return hear (*player, sound);
     });
+    designer->useSoundMap (SoundMap::factory());
+    designer->hearRequest = [this] (const juce::String& request) { return soundOf (request); };
     return true;
 }
 
@@ -733,6 +782,14 @@ void Session::perform (Job& job)
             client->cancel();
         server->holdLease();                // this Cnoidal uses the model from now on
         const juce::String error = server->start();
+
+        // The sound search beside it, where its file is. Quietly: without it, ASK goes by words
+        // alone, and the page says so.
+        if (error.isEmpty() && searchServer != nullptr && searchServer->config().model.existsAsFile())
+        {
+            searchServer->holdLease();
+            searchServer->start();
+        }
         lookAtModel();
         if (error.isNotEmpty())
             add (entry (Entry::Kind::error, error));
@@ -783,6 +840,8 @@ void Session::perform (Job& job)
     if (job.kind == Job::Kind::stop)
     {
         const juce::String error = server->stop();
+        if (searchServer != nullptr)
+            searchServer->stop();           // (what it says does not matter: ASK goes by words without it)
         readFor = -1;
         stopAsked.store (false);
         lookAtModel();

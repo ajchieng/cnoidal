@@ -46,6 +46,7 @@ set(CNOIDAL_ASSIST_SOURCES
     Source/Assist/ModelClient.cpp
     Source/Assist/SoundDesigner.cpp
     Source/Assist/Synonyms.cpp
+    Source/Assist/SoundSearch.cpp
     Source/Assist/Audition.cpp
     Source/Assist/ModelServer.cpp
     Source/Assist/Session.cpp)
