@@ -155,6 +155,18 @@ sound Felt Piano is gone: listened to, it did not sound like a felt piano. The F
 stays, and so do the sounds made from it. The manual's Presets section says what each pack
 holds.
 
+25 new factory sounds in the pack Wall of Fuzz (535 in all): the synth roles of shoegaze, dream
+pop, post-rock, slowcore, doom and noise pop, and of the hip-hop and R&B that borrow their walls.
+The wall comes from density, not from a tail: drive, Hyper, the Tremolo, the Pitch effect and the
+Resonator, with every sound quick to speak and quick to stop and the reverb at zero until M4
+brings it in. Eight pads, four leads, three chords, three basses, three textures, two effects
+and two sequences. They use a new wavetable, **Fuzz Stack** (in Analog): a saw leaning into a
+square, with a saw an octave up stacked on it, hard-clipped harder along the table, with a clean
+root and octave added after the clipper and the top falling away as through a speaker, so each
+voice is fuzzed on its own and a chord keeps its notes. `CnoidalTool material` now measures
+wavetables as it does samples: a table made after the plan keeps 4 dB from every other table (the
+older ones are listed in `Tests/reference/pre-plan-material.txt`). No existing sound changes.
+
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
 named, described or filed as a piano, organ, harpsichord, clav, strings, brass, horns,

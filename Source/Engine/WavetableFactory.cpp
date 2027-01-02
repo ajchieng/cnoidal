@@ -1251,6 +1251,24 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ==================== made after docs/presets-500-plan.md (docs/design-new-material.md) ======
+    { "Fuzz Stack", "Analog", 64, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // A saw leaning into a square, with a saw an octave up stacked on it, driven into a hard
+        // clipper that grips ten times harder along the table: from a warm, lightly clipped edge to a
+        // dense, flat-topped wall. A clean sine at the root and its octave, added after the clipper,
+        // keep the low end round at any drive; the clipped partials are lifted towards the middle
+        // and fall away steeply above the 26th, as through a speaker, so the fuzz is thick, not fizzy.
+        const double lean = smooth01 (1.4 * t), drive = 1.3 * std::pow (10.0, t);
+        sp.fromFunction ([lean, drive] (double p)
+        {
+            const double saw = 2.0 * frac (p + 0.5) - 1.0, square = frac (p) < 0.5 ? 1.0 : -1.0, octave = 2.0 * frac (2.0 * p + 0.5) - 1.0;
+            const double x = drive * ((1.0 - lean) * saw + 0.8 * lean * square + 0.5 * octave);
+            return std::clamp (x, -1.0, 1.0) + 0.6 * std::sin (kTwoPi * p) + 0.6 * std::sin (2.0 * kTwoPi * p);
+        });
+        sp.shape ([] (int h) { return (h < 3 ? 1.0 : std::pow (h / 3.0, 0.7)) / std::sqrt (1.0 + std::pow (h / 26.0, 12.0)); });
+    }, true },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));
