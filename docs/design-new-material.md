@@ -55,6 +55,9 @@ frames long, so each reduced copy the oscillator plays high halves it evenly (Ta
 93,952 frames, 256 cycles 0.3 cents under C3). It measures tables too: every table not listed
 there keeps 4 dB from every other factory table, each heard as its frames' harmonics at C3 in the
 same bands (one change, carried alike by every pack that builds a table).
+93,952 frames, 256 cycles 0.3 cents under C3). Tables are measured too (2027-01-02): every table
+not in the list keeps 4 dB from every other table, heard as its frames' harmonics at C3 summed into
+the same 24 bands. Gloss Saw (2027-01-02, for pack 19) is 5.4 dB from its nearest, Strings.
 
 ## Rules for the material
 
@@ -89,6 +92,7 @@ same bands (one change, carried alike by every pack that builds a table).
 | Just Stack | Root, 5:4, 3:2 and 7:4 in one cycle, frames adding 9:8 and 11:8: a just chord on one key | 16 one-key just chords; 8 one-key dub chords |
 | Fuzz Stack (built) | Hard-clipped saw and square blends with a smooth low end: density for a wall. As built: 64 frames in Analog, a saw leaning into a square with a saw an octave up stacked on it, clipped 1.3 to 13 times over along the table; a clean root and octave added after the clipper; the clipped partials lifted towards the middle and falling away steeply above the 26th | 9 Wall of Fuzz |
 | Gloss Saw | A saw whose top is softened and lifted in alternating bands, bright without fizz at 3–8 kHz | 19 Gloss Pop; 13 Mirrorball |
+| Gloss Saw (built) | A saw whose top is softened and lifted in alternating bands, bright without fizz at 3–8 kHz. As built: 48 frames; a gentle slope from the 12th harmonic (the 24th by the last frame), and octave-wide bands lifted on the root's octaves and dipped between them (the 3rd harmonic about 25 dB under the root), moving a tenth of an octave up along the table; root and octave whole | 19 Gloss Pop; 13 Mirrorball |
 
 ## Samples (10)
 

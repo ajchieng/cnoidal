@@ -626,5 +626,6 @@ void addDroneOrnament (Bank&);     // Tools/Bank/DroneOrnament.cpp: drones, orna
 void addBetweenKeys (Bank&);       // Tools/Bank/BetweenKeys.cpp: just intonation, the harmonic series and tunings between the keys
 void addResonantBodies (Bank&);    // Tools/Bank/ResonantBodies.cpp: struck, plucked, rubbed and blown objects: combs, the Resonator, plates
 void addBodyVoice (Bank&);         // Tools/Bank/BodyVoice.cpp: mouth and body percussion, throat, whisper, chant, growl and scream
+void addGlossPop (Bank&);          // Tools/Bank/GlossPop.cpp: pack 19 of the 500-sound plan, bright but full pop: chirps, squares, glossy chords
 
 } // namespace cnoidal::bank

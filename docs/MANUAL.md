@@ -795,6 +795,7 @@ lists those sounds.
 | Between the Keys | 25 | Just intonation and the harmonic series: one-key pure chords, undertones, beating and pure-interval drones, and sounds in Bohlen-Pierce, 7, 19 and 31 equal steps and other tunings |
 | Resonant Bodies | 25 | Struck, plucked, rubbed and blown objects (glass, springs, wire, plates, tubes, clay, cardboard, water) on combs and the Resonator, each with a body under its ring |
 | Body & Voice | 25 | Voices and the body as instruments: mouth and body percussion, chant, whispers, hums, a throat's rasp, a growl and a scream, leads that croon and crack, pads of hums and vowels |
+| Gloss Pop | 25 | Bright but full pop: rubbery and chirping drums, square and FM plucks, stacked, squeaky and glitching leads, springy and crunchy basses, glossy chords, pitched-up voices, glitter and zips |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

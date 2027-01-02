@@ -239,6 +239,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addBetweenKeys (all);
     bank::addResonantBodies (all);
     bank::addBodyVoice (all);
+    bank::addGlossPop (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
