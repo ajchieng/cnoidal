@@ -348,6 +348,26 @@ steps the Spectral shift through pure intervals. Five carry their own tuning: Bo
 equal steps, seven equal steps and the overtone scale on the white keys, and a five-step scale
 from septimal ratios on C, D, E, G and A. Each is tagged `microtonal` where it plays off the
 twelve steps.
+25 more factory sounds, 535 in all, in **Resonant Bodies**: objects and materials struck,
+plucked, rubbed and blown, held to the solid, polished and novelty checks of
+`docs/presets-500-plan.md`. Six plucks (a glass rod on a high-Q comb, a spring that boings into
+the note, a fence wire whose two combs beat and choke on release, a hollow tube on a key-tracked
+Comb −, a ceramic tab, a ruler twanged over a desk), four drums (a clay pot, a cardboard box, a
+stretched skin, a metal bin into the Resonator), three bells (a steel plate, a water glass, a
+brake drum), four textures (rain on a tin roof, a creaking door, wind on a wire, a simmering
+pot), three pads (a room ringing the chord back, a rubbed metal rim, pulsing plate resonances),
+two leads (a blown bottle, and a whirled tube whose pitch the mod wheel, or an MPE slide, jumps
+up its harmonics), two effects (a snapping cable, a dropped tray spinning to rest) and a bass
+with a water tank's short ring. They play the engine's resonant parts, which the bank had hardly
+used: the Resonator, Comb + and Comb −, Peak and Morph. Each object has a body under its ring (a
+low mode, a thump or a fuller strike), so none is a tinny ping.
+
+Two new pieces of material, made in code for the pack: the **Plate Modes** wavetable (Spectral;
+113 tables in all), a square plate's modes over a soft body, its frames moving the strike from
+the centre to near a corner; and the **Spring Tank** sample (Cinematic, one-shot, on C4; 57
+samples in all), a spring tank struck once, whose drips fall from about 3 kHz to the bass and
+grow longer with every pass along the springs. `material` now holds new wavetables apart too:
+each keeps 4 dB from every other table, heard as its frames' harmonics at C3.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

@@ -237,6 +237,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addLatinPulse (all);
     bank::addDroneOrnament (all);
     bank::addBetweenKeys (all);
+    bank::addResonantBodies (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;
