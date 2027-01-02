@@ -3,10 +3,14 @@
 /build-*/
 /dist/
 
-# what `CnoidalTool presets` builds beside the presets folder and the bank, and swaps in at the
-# end: left behind only by a run that was stopped part-way (the next run clears it)
-*.building-*
-*.previous-*
+# what `CnoidalTool presets` builds beside the presets folder and the bank and swaps in at the
+# end, its record of them and its lock: left behind only by a run that was stopped part-way (the
+# next run finishes or undoes it, from the record). Only the names it makes, with a token of 16 hex
+# digits: a folder of one's own called Presets.previous-personal is not hidden.
+*.building-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]
+*.previous-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]
+*.bank-transaction
+*.bank-lock
 
 # dependencies fetched by scripts/bootstrap.sh (no slash at the end, so that a link to a copy kept
 # elsewhere, as a git worktree has, is left out too)

@@ -13,7 +13,9 @@
 //   CnoidalTool presets  <output folder> [--replace] [--pack <name>] [--jobs <n>] [--bank <file>]
 //                                                 write the factory bank's review files and the packed bank (built beside
 //                                                 them, swapped in when all of it succeeded); a folder with presets the
-//                                                 bank does not name needs --replace; --pack levels only that pack
+//                                                 bank does not name needs --replace; --pack levels only that pack; one
+//                                                 run at a time per folder, and a run stopped part-way is undone or
+//                                                 finished by the next from its record (<folder>.bank-transaction)
 //   CnoidalTool bank                              the preset files built into the plug-in are the bank the code describes
 //   CnoidalTool check [--verbose]                 play every factory preset; check its level against the bank's targets
 //   CnoidalTool state                             save / restore round trip of every preset
@@ -112,6 +114,7 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
 #include <iostream>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <thread>
 #include <tuple>
@@ -121,7 +124,10 @@ namespace cnoidal { int assistServerTests (const juce::StringArray& args); }  //
  #include <objc/runtime.h>
 #endif
 #if ! JUCE_WINDOWS
+ #include <fcntl.h>
  #include <signal.h>
+ #include <sys/file.h>
+ #include <unistd.h>
 #endif
 #if JUCE_LINUX
  #include <dlfcn.h>
@@ -867,28 +873,264 @@ struct Shard
     juce::String text() const                        { return n > 1 ? " (part " + juce::String (k) + " of " + juce::String (n) + ")" : juce::String(); }
 };
 
-// What a `presets` run that was stopped part-way left behind (Ctrl-C, a closed pipe: its own
-// tidying-up is a destructor, which a signal does not run): the bank it was building beside the
-// folder, and the bank file it was writing beside its place. Both are unfinished and are removed
-// before the next run builds its own. A folder that was moved aside for the swap is removed if the
-// new one took its place, and put back if nothing did: the folder as it was. Returns what it did.
-juce::StringArray clearUnfinishedBank (const juce::File& target, const juce::File& bankFile)
+// ---- writing the bank: one run at a time for a folder, and a record of exactly what a run owns
+//
+// A `presets` run builds the new review folder and compressed bank beside the old ones, then swaps
+// them in by renaming. Before it makes anything it writes down, beside the folder, the exact
+// names it will build under and move the old ones aside to (BankTransaction, in
+// "<folder>.bank-transaction"). A run stopped part-way (Ctrl-C, a closed pipe, a crash) is undone
+// or finished by the next one from that record alone: it touches the paths named there and
+// nothing else. The old clean-up went by name patterns, before even looking at the command: a run
+// that then refused its folder had already deleted a folder of someone's own that happened to be
+// called Presets.previous-personal, and a second run deleted the folder a first was still
+// building. Now a second run for the same folder stops at once (BankLock), and anything that only
+// looks like a left-over is said and left alone.
+
+// One run at a time for a folder. Not a wait: the other run takes minutes. (A lock on a file beside
+// the folder, taken per opening of that file, so two runs in one process keep out of each other too.)
+struct BankLock
 {
-    juce::StringArray done;
-    for (const auto& left : target.getParentDirectory().findChildFiles (juce::File::findDirectories, false, target.getFileName() + ".building-*"))
-        if (left.deleteRecursively()) done.add ("removed " + left.getFileName());
-    for (const auto& left : bankFile.getParentDirectory().findChildFiles (juce::File::findFiles, false, bankFile.getFileName() + ".building-*"))
-        if (left.deleteFile()) done.add ("removed " + left.getFileName());
-    for (const auto& aside : target.getParentDirectory().findChildFiles (juce::File::findDirectories, false, target.getFileName() + ".previous-*"))
+    explicit BankLock (const juce::File& target)
     {
-        if (! target.exists())
-        {
-            if (aside.moveFileTo (target)) done.add ("put " + aside.getFileName() + " back as " + target.getFileName());
-        }
-        else if (aside.deleteRecursively())
-            done.add ("removed " + aside.getFileName());
+       #if JUCE_WINDOWS
+        named = std::make_unique<juce::InterProcessLock> ("CnoidalBank-" + juce::String::toHexString (target.getFullPathName().hashCode64()));
+        held = named->enter (0);
+       #else
+        const juce::File f = target.getSiblingFile (target.getFileName() + ".bank-lock");
+        if (f.getParentDirectory().createDirectory().wasOk())
+            fd = ::open (f.getFullPathName().toRawUTF8(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        held = fd >= 0 && ::flock (fd, LOCK_EX | LOCK_NB) == 0;
+       #endif
     }
-    return done;
+    ~BankLock()
+    {
+       #if JUCE_WINDOWS
+        if (held) named->exit();
+       #else
+        if (fd >= 0) ::close (fd);
+       #endif
+    }
+    bool held = false;
+   #if JUCE_WINDOWS
+    std::unique_ptr<juce::InterProcessLock> named;
+   #else
+    int fd = -1;
+   #endif
+    JUCE_DECLARE_NON_COPYABLE (BankLock)
+};
+
+// What one run owns, and how far it has got.
+struct BankTransaction
+{
+    juce::File target, bankFile;                // the review folder and the compressed bank
+    juce::File staging, stagingBank;            // the new ones, being built beside them
+    juce::File previous, previousBank;          // where the old ones go while the new ones are put in place
+    bool committing = false;                    // both new ones are complete, and the swap has begun
+
+    static juce::File recordFor (const juce::File& target) { return target.getSiblingFile (target.getFileName() + ".bank-transaction"); }
+    juce::File record() const                   { return recordFor (target); }
+
+    // New names, each with a token of its own, beside the folder and the bank.
+    static BankTransaction begin (const juce::File& target, const juce::File& bankFile)
+    {
+        // (16 hex digits always: .gitignore leaves out these names, and only these)
+        const auto token = [] { return juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()).paddedLeft ('0', 16); };
+        BankTransaction t;
+        t.target = target;
+        t.bankFile = bankFile;
+        t.staging = target.getSiblingFile (target.getFileName() + ".building-" + token());
+        t.stagingBank = bankFile.getSiblingFile (bankFile.getFileName() + ".building-" + token());
+        t.previous = target.getSiblingFile (target.getFileName() + ".previous-" + token());
+        t.previousBank = bankFile.getSiblingFile (bankFile.getFileName() + ".previous-" + token());
+        return t;
+    }
+
+    bool save() const
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("target", target.getFullPathName());
+        o->setProperty ("bank", bankFile.getFullPathName());
+        o->setProperty ("staging", staging.getFullPathName());
+        o->setProperty ("stagingBank", stagingBank.getFullPathName());
+        o->setProperty ("previous", previous.getFullPathName());
+        o->setProperty ("previousBank", previousBank.getFullPathName());
+        o->setProperty ("committing", committing);
+        return record().replaceWithText (juce::JSON::toString (juce::var (o), false));      // (written beside it and renamed into place)
+    }
+    void forget() const                         { record().deleteFile(); }
+
+    // The record beside this folder, if there is one. It is acted on only if every path in it is one
+    // this tool would have chosen for this folder and bank: a name beside them, of the form begin()
+    // gives. Anything else is not this tool's, and `why` says so.
+    static std::optional<BankTransaction> load (const juce::File& target, const juce::File& bankFile, juce::String& why)
+    {
+        const juce::File file = recordFor (target);
+        if (! file.existsAsFile())
+            return std::nullopt;
+        juce::var v;
+        if (parseJsonFile (file, v, 64 * 1024).failed() || ! v.isObject())
+        {
+            why = file.getFileName() + " cannot be read";
+            return std::nullopt;
+        }
+        const auto ours = [] (const juce::var& path, const juce::File& beside, const char* kind) -> juce::File
+        {
+            const juce::File f (path.toString());
+            const juce::String start = beside.getFileName() + kind;
+            const juce::String token = f.getFileName().fromFirstOccurrenceOf (start, false, false);
+            const bool formed = juce::File::isAbsolutePath (path.toString()) && f.getParentDirectory() == beside.getParentDirectory()
+                             && f.getFileName().startsWith (start) && token.length() == 16 && token.containsOnly ("0123456789abcdef");
+            return formed ? f : juce::File();
+        };
+        BankTransaction t;
+        t.target = target;
+        t.bankFile = bankFile;
+        t.staging = ours (v["staging"], target, ".building-");
+        t.stagingBank = ours (v["stagingBank"], bankFile, ".building-");
+        t.previous = ours (v["previous"], target, ".previous-");
+        t.previousBank = ours (v["previousBank"], bankFile, ".previous-");
+        t.committing = (bool) v["committing"];
+        if (juce::File (v["target"].toString()) != target || juce::File (v["bank"].toString()) != bankFile
+             || t.staging == juce::File() || t.stagingBank == juce::File() || t.previous == juce::File() || t.previousBank == juce::File())
+        {
+            why = file.getFileName() + " names paths that are not this run's to touch";
+            return std::nullopt;
+        }
+        return t;
+    }
+};
+
+// A rename that never writes over anything (juce::File::moveFileTo deletes a file in the way first).
+bool renameOnly (const juce::File& from, const juce::File& to)
+{
+    return from.exists() && ! to.exists() && ! to.isSymbolicLink() && from.moveFileTo (to);
+}
+using BankRename = std::function<bool (const juce::File& from, const juce::File& to)>;
+
+// The swap: the old folder and the old bank are moved aside, the new ones are moved in, and only
+// then are the old ones deleted. A rename that fails puts back what had been moved, so the folder
+// and the bank are the old pair or the new pair, never one of each. Returns false, with a reason,
+// if the new pair is not in place. Leaves `staging` and `stagingBank` for the caller when it fails;
+// the record is kept whenever something could not be put back, for the next run.
+bool commitBank (BankTransaction& t, const BankRename& rename, juce::String& error)
+{
+    t.committing = true;
+    if (! t.save())
+    {
+        error = "could not write " + t.record().getFullPathName();
+        t.committing = false;
+        return false;
+    }
+    const bool hadFolder = t.target.exists(), hadBank = t.bankFile.exists();
+    struct Step { juce::File from, to; };
+    std::vector<Step> done;
+    const auto move = [&] (const juce::File& from, const juce::File& to)
+    {
+        if (! rename (from, to))
+            return false;
+        done.push_back ({ from, to });
+        return true;
+    };
+    const bool moved = (! hadFolder || move (t.target, t.previous))
+                    && (! hadBank || move (t.bankFile, t.previousBank))
+                    && move (t.staging, t.target)
+                    && move (t.stagingBank, t.bankFile);
+    if (moved)
+    {
+        t.previous.deleteRecursively();
+        t.previousBank.deleteFile();
+        t.forget();
+        return true;
+    }
+
+    bool back = true;
+    for (auto it = done.rbegin(); it != done.rend(); ++it)
+        back = rename (it->to, it->from) && back;
+    if (back)
+    {
+        t.committing = false;
+        t.save();                                   // (what is left to clear is the new pair, still beside)
+        error = "could not put the new bank in place; the folder and the bank were left as they were";
+    }
+    else
+        error = "could not put the new bank in place, nor put everything back: " + t.record().getFullPathName()
+              + " says where each is, and the next run finishes or undoes it";
+    return false;
+}
+
+// Finishes or undoes the run the record beside the folder describes, from the paths it names and
+// nothing else. False, with a reason, if it could not (everything is then left as it is). `done`
+// says what it did.
+bool recoverBank (const juce::File& target, const juce::File& bankFile, juce::StringArray& done, juce::String& error)
+{
+    juce::String why;
+    const auto found = BankTransaction::load (target, bankFile, why);
+    if (! found.has_value())
+    {
+        if (why.isNotEmpty())
+        {
+            error = why + ", so it was left alone, and so is everything it may name. Look at it, and remove it once nothing it names is needed.";
+            return false;
+        }
+        return true;
+    }
+    const BankTransaction& t = *found;
+    const auto removed = [&done] (const juce::File& f) { if (f.exists() && f.deleteRecursively()) done.add ("removed " + f.getFileName()); };
+    const auto putBack = [&] (const juce::File& from, const juce::File& to)
+    {
+        if (! from.exists() || to.exists())
+            return true;
+        if (! renameOnly (from, to))
+            return false;
+        done.add ("put " + from.getFileName() + " back as " + to.getFileName());
+        return true;
+    };
+
+    if (t.committing && ! t.staging.exists())
+    {
+        // The new folder is in place: the swap is finished (the new bank, if it had not been moved
+        // in yet, goes in), and the old pair goes.
+        if (t.stagingBank.exists() && ! putBack (t.stagingBank, t.bankFile))
+        {
+            error = "could not move " + t.stagingBank.getFullPathName() + " to " + t.bankFile.getFullPathName();
+            return false;
+        }
+        if (t.stagingBank.exists())
+        {
+            error = t.bankFile.getFullPathName() + " is there, and so is the new bank a stopped run made, " + t.stagingBank.getFileName()
+                  + ": which to keep is not this tool's to guess";
+            return false;
+        }
+        removed (t.previous);
+        removed (t.previousBank);
+    }
+    else
+    {
+        // The new pair was not finished, or not put in place: the old one goes back where it was.
+        if (! putBack (t.previous, t.target) || ! putBack (t.previousBank, t.bankFile))
+        {
+            error = "could not put the folder or the bank a stopped run had moved aside back in place";
+            return false;
+        }
+        removed (t.staging);
+        removed (t.stagingBank);
+    }
+    t.forget();
+    return true;
+}
+
+// Names beside the folder and the bank that look like what a run leaves behind but are not in any
+// record: said, and left alone.
+juce::StringArray bankLookalikes (const juce::File& target, const juce::File& bankFile)
+{
+    juce::StringArray found;
+    for (const auto& [folder, pattern] : { std::pair { target.getParentDirectory(), target.getFileName() + ".building-*" },
+                                           std::pair { target.getParentDirectory(), target.getFileName() + ".previous-*" },
+                                           std::pair { bankFile.getParentDirectory(), bankFile.getFileName() + ".building-*" },
+                                           std::pair { bankFile.getParentDirectory(), bankFile.getFileName() + ".previous-*" } })
+        for (const auto& f : folder.findChildFiles (juce::File::findFilesAndDirectories, false, pattern))
+            found.add (f.getFileName());
+    return found;
 }
 
 // Writes the factory bank: a .cnopreset file per sound into the folder given (for review and
@@ -909,12 +1151,38 @@ int writePresets (const juce::StringArray& given)
     const juce::String onlyPack = option (args, "--pack");
     const int jobs = juce::jlimit (1, 16, option (args, "--jobs", juce::String (juce::jmax (1, juce::SystemStats::getNumPhysicalCpus() / 2))).getIntValue());
 
-    if (const auto cleared = clearUnfinishedBank (target, bankFile); ! cleared.isEmpty())
-        std::cout << "An earlier run was stopped part-way: " << cleared.joinIntoString (", ") << "." << std::endl;
+    // Everything the command says is checked before anything on disk is touched.
+    const auto bank = buildFactoryPresets();
+    if (onlyPack.isNotEmpty() && std::none_of (bank.begin(), bank.end(), [&] (const FactoryPreset& p) { return listedPack (p.patch) == onlyPack; }))
+    {
+        std::cerr << "no sound is in a pack called " << onlyPack << std::endl;
+        return 1;
+    }
+
+    // One run at a time for this folder; then the run a record beside it describes, if one was
+    // stopped part-way, is undone or finished, from the paths it names alone.
+    const BankLock lock (target);
+    if (! lock.held)
+    {
+        std::cerr << "another presets run is writing " << target.getFullPathName() << "; nothing was changed" << std::endl;
+        return 1;
+    }
+    {
+        juce::StringArray done;
+        juce::String problem;
+        if (! recoverBank (target, bankFile, done, problem))
+        {
+            std::cerr << "An earlier run was stopped part-way, and " << problem << std::endl;
+            return 1;
+        }
+        if (! done.isEmpty())
+            std::cout << "An earlier run was stopped part-way: " << done.joinIntoString (", ") << "." << std::endl;
+        if (const auto others = bankLookalikes (target, bankFile); ! others.isEmpty())
+            std::cout << "Left alone (no run of this tool's says they are its own): " << others.joinIntoString (", ") << "." << std::endl;
+    }
 
     // A folder that holds presets the bank does not name is somebody's own (or the bank has
     // renamed a sound): it is written over only when --replace says so.
-    const auto bank = buildFactoryPresets();
     if (! replace && target.isDirectory())
     {
         std::set<juce::String> named;
@@ -934,18 +1202,32 @@ int writePresets (const juce::StringArray& given)
     }
 
     // The bank is built beside the folder and swapped in only when every sound has succeeded: a
-    // failure half-way leaves the folder as it was, and nothing in it is deleted before then.
-    const juce::File folder = target.getSiblingFile (target.getFileName() + ".building-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    // failure half-way leaves the folder as it was, and nothing in it is deleted before then. What
+    // this run builds and moves is written down before it makes any of it (BankTransaction), and
+    // what it leaves on the way out is its own, by those exact names.
+    BankTransaction transaction = BankTransaction::begin (target, bankFile);
+    if (! target.getParentDirectory().createDirectory() || ! transaction.save())
+    {
+        std::cerr << "could not write " << transaction.record().getFullPathName() << std::endl;
+        return 1;
+    }
+    struct Cleanup
+    {
+        const BankTransaction& t;
+        bool committed = false;
+        ~Cleanup()
+        {
+            if (committed || t.committing)      // (in place, or not all put back: the record stays for the next run)
+                return;
+            t.staging.deleteRecursively();
+            t.stagingBank.deleteFile();
+            t.forget();
+        }
+    } cleanup { transaction };
+    const juce::File folder = transaction.staging;
     if (! folder.createDirectory())
     {
         std::cerr << "could not create " << folder.getFullPathName() << std::endl;
-        return 1;
-    }
-    struct Cleanup { juce::File f; ~Cleanup() { f.deleteRecursively(); } } cleanup { folder };
-
-    if (onlyPack.isNotEmpty() && std::none_of (bank.begin(), bank.end(), [&] (const FactoryPreset& p) { return listedPack (p.patch) == onlyPack; }))
-    {
-        std::cerr << "no sound is in a pack called " << onlyPack << std::endl;
         return 1;
     }
 
@@ -1070,16 +1352,15 @@ int writePresets (const juce::StringArray& given)
         std::cerr << "could not create " << bankFile.getParentDirectory().getFullPathName() << std::endl;
         return 1;
     }
-    const juce::File bankBuilding = bankFile.getSiblingFile (bankFile.getFileName() + ".building-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
-    const Cleanup bankCleanup { bankBuilding };
-    if (! bankBuilding.replaceWithData (bankBytes.getData(), bankBytes.getSize()))
+    if (! transaction.stagingBank.replaceWithData (bankBytes.getData(), bankBytes.getSize()))
     {
         std::cerr << "could not write the bank" << std::endl;
         return 1;
     }
 
-    // Whatever else the folder holds goes with the new bank, and then the two folders change
-    // places by being renamed: the folder holds the old bank or the new one, never part of each.
+    // Whatever else the folder holds goes with the new bank, and then the new folder and bank take
+    // the old ones' places by being renamed (commitBank): the two hold the old bank or the new one,
+    // never part of each, and neither old one is deleted until both new ones are in place.
     if (target.isDirectory())
         for (const auto& other : target.findChildFiles (juce::File::findFilesAndDirectories, false, "*"))
             if (! (other.existsAsFile() && other.hasFileExtension (PresetManager::fileExtension())))
@@ -1091,26 +1372,13 @@ int writePresets (const juce::StringArray& given)
                     return 1;
                 }
             }
-    const juce::File previous = target.getSiblingFile (target.getFileName() + ".previous-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
-    const bool hadOne = target.exists();
-    if (hadOne && ! target.moveFileTo (previous))
+    juce::String problem;
+    if (! commitBank (transaction, renameOnly, problem))
     {
-        std::cerr << "could not move " << target.getFullPathName() << " aside to put the new bank in its place" << std::endl;
+        std::cerr << problem << std::endl;
         return 1;
     }
-    if (! folder.moveFileTo (target))
-    {
-        if (hadOne)
-            previous.moveFileTo (target);
-        std::cerr << "could not put the new bank in place at " << target.getFullPathName() << "; it was left as it was" << std::endl;
-        return 1;
-    }
-    previous.deleteRecursively();
-    if (! bankBuilding.moveFileTo (bankFile))
-    {
-        std::cerr << "could not move the bank to " << bankFile.getFullPathName() << " (the presets folder already holds the new bank)" << std::endl;
-        return 1;
-    }
+    cleanup.committed = true;
 
     std::cout << bank.size() << " presets written to " << target.getFullPathName() << " (" << toMeasure.size() << " levelled), and the bank to "
               << bankFile.getFullPathName() << " (" << juce::String ((double) bankBytes.getSize() / 1024.0, 1) << " KB)" << std::endl;
@@ -15178,29 +15446,157 @@ int toolChecks (const juce::StringArray& args)
                 "what the test allows is as it was: 0.8 dB of level is beyond it, the sound as recorded is not");
     }
 
-    // ---- presets: what a run that was stopped part-way left is cleared before the next builds its own
+    // ---- presets: a run touches only what it owns. A command that is refused touches nothing;
+    // a second run for the same folder stops; the swap keeps the old folder and bank until both new
+    // ones are in place, whichever rename fails; and a run stopped at any point is undone or
+    // finished by the next from its record, leaving the old pair or the new pair whole. Names that
+    // only look like left-overs (someone's own folders and files) stay, whatever happens.
     {
         const juce::File root = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                                    .getChildFile ("cnoidal-tool-check-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+                                    .getChildFile ("cnoidal-tool-check-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
         const juce::File target = root.getChildFile ("Presets"), bankFile = root.getChildFile ("Bank/factory.cnobank");
-        const auto put = [&root] (const char* path) { const auto f = root.getChildFile (path); f.getParentDirectory().createDirectory(); f.replaceWithText ("x"); return f; };
-        const auto kept = put ("Presets/Kept.cnopreset"), bank = put ("Bank/factory.cnobank"), beside = put ("Presets Mine/Own.cnopreset"),
-                   notOne = put ("Presets.building-notes.txt");
-        const auto half = put ("Presets.building-1a2b3c/Half.cnopreset"), halfBank = put ("Bank/factory.cnobank.building-4d5e6f"),
-                   swapped = put ("Presets.previous-778899/Old.cnopreset");
-        const auto cleared = clearUnfinishedBank (target, bankFile);
-        expect (! half.exists() && ! half.getParentDirectory().exists() && ! halfBank.exists() && ! swapped.getParentDirectory().exists(),
-                "the bank a stopped run was building, its bank file and the folder it had moved aside are removed (" + cleared.joinIntoString (", ") + ")");
-        expect (kept.existsAsFile() && bank.existsAsFile() && beside.existsAsFile() && notOne.existsAsFile(),
-                "and the presets folder, the bank, a folder beside them and a file that only begins like one stay");
-        expect (clearUnfinishedBank (target, bankFile).isEmpty(), "with nothing left over, nothing is done");
+        const auto put = [&root] (const char* path, const juce::String& text = "x")
+        {
+            const auto f = root.getChildFile (path);
+            f.getParentDirectory().createDirectory();
+            f.replaceWithText (text);
+            return f;
+        };
+        // someone's own, named like what a run leaves behind, and files that only begin like them
+        const juce::File lookalikes[] = { put ("Presets.previous-personal/marker"), put ("Presets.building-test/marker"),
+                                          put ("Bank/factory.cnobank.building-notes"), put ("Bank/factory.cnobank.previous-mine"),
+                                          put ("Presets.building-notes.txt"), put ("Presets Mine/Own.cnopreset") };
+        const auto lookalikesStay = [&lookalikes]
+        {
+            for (const auto& f : lookalikes)
+                if (f.loadFileAsString() != "x")
+                    return false;
+            return true;
+        };
+        const auto run = [] (const juce::StringArray& given)
+        {
+            std::cout << "  (presets " << given.joinIntoString (" ") << ")" << std::endl;
+            juce::StringArray all { "presets" };
+            all.addArray (given);
+            return writePresets (all);
+        };
 
-        // stopped between the two renames of the swap: the folder is gone and the old one stands aside
-        target.deleteRecursively();
-        const auto old = put ("Presets.previous-aabbcc/Old.cnopreset");
-        clearUnfinishedBank (target, bankFile);
-        expect (target.getChildFile ("Old.cnopreset").existsAsFile() && ! old.getParentDirectory().exists(),
-                "a folder moved aside with nothing in its place is put back: the presets folder as it was");
+        // refused: every way the command itself is wrong, and a folder holding presets of someone's own
+        put ("Presets/unrelated.cnopreset", "mine");
+        expect (run ({}) == 2 && run ({ "--replace" }) == 2, "presets: a command with no folder is refused");
+        expect (run ({ target.getFullPathName(), "--pack", "No Such Pack" }) == 1, "presets: a pack that does not exist is refused");
+        expect (run ({ target.getFullPathName() }) == 1, "presets: a folder holding a preset the bank does not name is refused without --replace");
+        expect (lookalikesStay() && target.getChildFile ("unrelated.cnopreset").loadFileAsString() == "mine"
+                    && ! BankTransaction::recordFor (target).exists(),
+                "presets: a refused command deletes nothing: not the folder's own presets, and not folders and files that only look like left-overs");
+
+       #if ! JUCE_WINDOWS
+        // a second run for the same folder, while a first holds it, stops and touches nothing
+        {
+            const BankLock first (target);
+            const auto live = put ("Presets.building-00001a2b3c4d5e6f/Half.cnopreset");     // what the first run is building
+            expect (first.held && run ({ target.getFullPathName(), "--replace" }) == 1 && live.existsAsFile() && lookalikesStay(),
+                    "presets: a second run for a folder another run is writing stops, and leaves what the first is building");
+            live.getParentDirectory().deleteRecursively();
+        }
+       #endif
+
+        // the swap, with each rename failing in turn, and with the run stopped after each
+        const auto fixture = [&]
+        {
+            target.deleteRecursively();
+            put ("Presets/Old One.cnopreset", "old one");
+            put ("Presets/Old Two.cnopreset", "old two");
+            put ("Bank/factory.cnobank", "old bank");
+            BankTransaction t = BankTransaction::begin (target, bankFile);
+            t.save();
+            t.staging.createDirectory();
+            t.staging.getChildFile ("New One.cnopreset").replaceWithText ("new one");
+            t.stagingBank.replaceWithText ("new bank");
+            return t;
+        };
+        const auto oldPair = [&] { return target.getChildFile ("Old One.cnopreset").loadFileAsString() == "old one"
+                                          && target.getChildFile ("Old Two.cnopreset").loadFileAsString() == "old two"
+                                          && ! target.getChildFile ("New One.cnopreset").exists() && bankFile.loadFileAsString() == "old bank"; };
+        const auto newPair = [&] { return target.getChildFile ("New One.cnopreset").loadFileAsString() == "new one"
+                                          && ! target.getChildFile ("Old One.cnopreset").exists() && bankFile.loadFileAsString() == "new bank"; };
+        const auto nothingLeft = [&] (const BankTransaction& t)
+        {
+            return ! t.staging.exists() && ! t.stagingBank.exists() && ! t.previous.exists() && ! t.previousBank.exists() && ! t.record().exists();
+        };
+        {
+            BankTransaction t = fixture();
+            juce::String error;
+            expect (commitBank (t, renameOnly, error) && newPair() && nothingLeft (t) && lookalikesStay(),
+                    "presets: the swap puts the new folder and bank in place, and then deletes the old ones (" + error + ")");
+        }
+        for (int failAt = 0; failAt < 4; ++failAt)
+        {
+            BankTransaction t = fixture();
+            int calls = 0;
+            juce::String error;
+            const bool done = commitBank (t, [&] (const juce::File& a, const juce::File& b) { return calls++ == failAt ? false : renameOnly (a, b); }, error);
+            // what writePresets does after a failed swap: the new pair, still beside, goes
+            t.staging.deleteRecursively();
+            t.stagingBank.deleteFile();
+            t.forget();
+            expect (! done && oldPair() && nothingLeft (t) && lookalikesStay(),
+                    "presets: rename " + juce::String (failAt + 1) + " of the swap failing leaves the old folder and bank as they were (" + error + ")");
+        }
+        struct Stopped {};
+        for (int stopAfter = 0; stopAfter < 4; ++stopAfter)
+        {
+            BankTransaction t = fixture();
+            int calls = 0;
+            juce::String error;
+            try
+            {
+                commitBank (t, [&] (const juce::File& a, const juce::File& b)
+                {
+                    if (calls++ == stopAfter) throw Stopped();          // the process ends here: nothing after it runs
+                    return renameOnly (a, b);
+                }, error);
+            }
+            catch (const Stopped&) {}
+            juce::StringArray did;
+            const bool recovered = recoverBank (target, bankFile, did, error);
+            const bool whole = stopAfter < 3 ? oldPair() : newPair();    // (the new folder in place: the swap is finished)
+            expect (recovered && whole && nothingLeft (t) && lookalikesStay(),
+                    "presets: a run stopped after rename " + juce::String (stopAfter) + " of the swap is " + (stopAfter < 3 ? "undone" : "finished")
+                        + " by the next, from its record (" + did.joinIntoString (", ") + error + ")");
+        }
+        {
+            // stopped after all four renames, before the old pair was deleted: finished
+            BankTransaction t = fixture();
+            t.committing = true;
+            t.save();
+            const bool moved = renameOnly (target, t.previous) && renameOnly (bankFile, t.previousBank)
+                            && renameOnly (t.staging, target) && renameOnly (t.stagingBank, bankFile);
+            juce::StringArray did;
+            juce::String error;
+            expect (moved && recoverBank (target, bankFile, did, error) && newPair() && nothingLeft (t) && lookalikesStay(),
+                    "presets: a run stopped after the last rename of the swap is finished by the next (" + did.joinIntoString (", ") + error + ")");
+        }
+        {
+            // stopped while building (the record written, the new pair half made): undone
+            BankTransaction t = fixture();
+            juce::StringArray did;
+            juce::String error;
+            expect (recoverBank (target, bankFile, did, error) && oldPair() && nothingLeft (t) && lookalikesStay(),
+                    "presets: a run stopped while building is undone by the next (" + did.joinIntoString (", ") + ")");
+            expect (recoverBank (target, bankFile, did, error) && error.isEmpty(), "presets: with no record, nothing is done");
+        }
+        {
+            // a record naming a path this run would never have chosen is not acted on
+            BankTransaction t = fixture();
+            const juce::File own = root.getChildFile ("Presets.previous-personal");
+            t.previous = own;
+            t.save();
+            juce::StringArray did;
+            juce::String error;
+            expect (! recoverBank (target, bankFile, did, error) && error.isNotEmpty() && own.getChildFile ("marker").existsAsFile() && t.staging.exists(),
+                    "presets: a record that names a path not of this tool's making is left alone, and so is everything it names (" + error + ")");
+        }
         root.deleteRecursively();
     }
 
