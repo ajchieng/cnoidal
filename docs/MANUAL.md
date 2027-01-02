@@ -778,6 +778,7 @@ lists those sounds.
 | Weight | 22 | Slide, ringing, split and kick-bass subs, round R&B basses, FM knocks, a sub boom and half-time bass patterns |
 | Soft Focus | 20 | FM and warm poly chords, pure dry pads and lusher pads, soft bells, soft leads and two vowel pads on the voices |
 | Slowed Down | 25 | Pads, chords, voices and basses that drag, slur and smear: copies pitched down under them, tape that slows, spectral blur, a slow rotary, grains frozen or run backwards |
+| Blown Out | 25 | The harsh camp of phonk, Brazilian funk and rage: clipped, folded and rectified leads and subs, clanging metal tones, blown-out chords and drums, and a signal blast, an engine rev and a mute before the drop |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

@@ -178,6 +178,20 @@ built as keys or an electric piano. Seven more were built and dropped after list
 both quick comping chords and the lo-fi chords. ASK's shortlist now has Pale Bell first for a soft
 pluggnb bell, Breathy Line first for a breathy pluggnb lead, Candle Pad second for a lush R&B pad
 and Porcelain Chords third for bell-like FM chords.
+25 more factory sounds, 535 in all, held to the solid, polished and novelty checks of
+`docs/presets-500-plan.md`. **Blown Out** is the harsh camp of rap and club music: drift and
+Memphis-revival phonk, Brazilian funk, rage's distorted side, jerk and digicore. It has 5 leads (a
+clipped squeal that whips up into each note, a folded and crushed saw stack whose tails sag a
+semitone, a formant square that flicks into each note, a pulse that splinters into grains and
+stutters, a siren that whoops three semitones every eighth note), 4 basses (a rectified sub that
+rattles, a quarter-second folded knock, a downsampled ladder high-pass over a clean sub, a legato
+slide bass through tape and Multiband), 4 metal tones for melodies, 4 drums on the factory samples
+(a kick clipped toward a square, a six-bit clap, a glass knock, a downsampled hat that rolls on
+M1), 2 blown-out chords, 3 effects (a one-bar dive into silence, a blast fired three times, an
+engine revved with the mod wheel), a pitched-up shout and 2 patterns on the held key. It leans on
+the drives the bank had barely used (Rectify, Sine Fold, Wavefold, Multiband, Transient and the
+Shifter) and keeps a clean sine or triangle under every driven layer so the low end stays whole.
+Needle Squeal and Smoke Bass switch MPE on, which keeps the bank's MPE share at 5 %.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

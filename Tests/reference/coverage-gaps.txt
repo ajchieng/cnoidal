@@ -8,5 +8,4 @@ tag/dub
 tag/game
 tag/garage
 tag/industrial
-tag/latin
 tag/microtonal
