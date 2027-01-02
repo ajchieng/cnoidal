@@ -1339,6 +1339,95 @@ Stereo tapeLoop()
     return s;
 }
 
+// A spring reverb's tank struck once: the click and thump of the strike, then the springs' boing and
+// drip. Each of two springs (one to each ear, a quarter of each in the other) is a feedback loop
+// round a chain of stretched all-pass filters, (a + z^-K) / (1 + a z^-K) with a below zero, which
+// hold the low notes back longest: a pass along the spring smears the click into a chirp that falls
+// from about 3 kHz to the bass over some 40 ms, and every pass smears it further, so the drips grow
+// longer and darker as they die away. The springs sway after the strike, which wobbles their length
+// by a fraction of a millisecond, and the transducers hear only about 100 Hz to 4.5 kHz. Two and a
+// half seconds, on C4; it is 20 dB down in a third of a second and 60 dB down in about 1.4.
+Stereo springTank()
+{
+    const int n = (int) (2.5 * kRate);
+    constexpr int kStages = 84, kStretch = 6;
+    constexpr double kAllpass = -0.62;
+    struct Spring
+    {
+        double loopMs, gain, swayHz, swayMs;
+        std::vector<double> xs, ys, loop;               // each stage's last K inputs and outputs; the loop
+        int at = 0;
+    };
+    Spring springs[2] = { { 37.0, 0.75, 2.7, 0.35, {}, {}, {}, 0 }, { 43.5, 0.73, 3.4, 0.3, {}, {}, {}, 0 } };
+    const int loopLength = (int) (0.06 * kRate);
+    for (auto& sp : springs)
+    {
+        sp.xs.assign ((size_t) (kStages * kStretch), 0.0);
+        sp.ys.assign ((size_t) (kStages * kStretch), 0.0);
+        sp.loop.assign ((size_t) loopLength, 0.0);
+    }
+
+    // the strike: a click, a few milliseconds of scrape, and a low thump under them
+    Rng rng (0x5B12u);
+    std::vector<double> strike ((size_t) (0.03 * kRate), 0.0);
+    strike[0] = 1.0;
+    for (size_t i = 0; i < strike.size(); ++i)
+    {
+        const double t = (double) i / kRate;
+        if (t < 0.004) strike[i] += 0.35 * rng.bi() * (1.0 - t / 0.004);
+        if (t < 0.008) strike[i] += 0.3 * std::sin (kPi * t / 0.008);
+    }
+
+    Stereo s (n);
+    Svf loopLow[2], loopHigh[2];
+    for (int c = 0; c < 2; ++c) { loopLow[c].set (4200.0, kButterworth); loopHigh[c].set (90.0, kButterworth); }
+    int p = 0;                                          // where in its last K each stage is
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = (double) i / kRate;
+        const double in = i < (int) strike.size() ? strike[(size_t) i] : 0.0;
+        double out[2];
+        for (int c = 0; c < 2; ++c)
+        {
+            auto& sp = springs[c];
+            // what comes back round the spring, its length swaying
+            const double back = (sp.loopMs + sp.swayMs * std::sin (kTwoPi * sp.swayHz * t) * std::exp (-t / 0.8)) * 0.001 * kRate;
+            const double r = (double) sp.at - back + loopLength;
+            const int ri = (int) r;
+            const double f = r - ri;
+            const double fromLoop = (1.0 - f) * sp.loop[(size_t) (ri % loopLength)] + f * sp.loop[(size_t) ((ri + 1) % loopLength)];
+            double x = in + sp.gain * loopHigh[c].hp (loopLow[c].lp (fromLoop));
+
+            // the chain: y = a x + x[-K] - a y[-K], stage after stage
+            for (int k = 0; k < kStages; ++k)
+            {
+                const size_t at = (size_t) (k * kStretch + p);
+                const double y = kAllpass * x + sp.xs[at] - kAllpass * sp.ys[at];
+                sp.xs[at] = x;
+                sp.ys[at] = y;
+                x = y;
+            }
+            sp.loop[(size_t) sp.at] = x;
+            sp.at = (sp.at + 1) % loopLength;
+            out[c] = x;
+        }
+        p = (p + 1) % kStretch;
+        s.l[(size_t) i] = (float) (out[0] + 0.25 * out[1] + 0.3 * in);
+        s.r[(size_t) i] = (float) (out[1] + 0.25 * out[0] + 0.3 * in);
+    }
+
+    // the transducers' band
+    Svf high[2], low[2];
+    for (int c = 0; c < 2; ++c) { high[c].set (100.0, kButterworth); low[c].set (4500.0, kButterworth); }
+    for (int i = 0; i < n; ++i)
+    {
+        s.l[(size_t) i] = (float) low[0].lp (high[0].hp (s.l[(size_t) i]));
+        s.r[(size_t) i] = (float) low[1].lp (high[1].hp (s.r[(size_t) i]));
+    }
+    fadeOut (s, (int) (0.3 * kRate));
+    return s;
+}
+
 struct Def
 {
     FactorySampleInfo info;
@@ -1404,6 +1493,7 @@ const Def kDefs[] = {
     { { "Cowbell",        "Drums",       60.0f, false }, cowbell,      true },
     // made for the 500-sound plan; new ones go on the end, so no sample moves in the list
     { { "Tape Loop",      "Pads",        48.0f, true }, tapeLoop,      false },
+    { { "Spring Tank",    "Cinematic",   60.0f, false }, springTank,   true },
 };
 
 constexpr int kNumDefs = (int) (sizeof (kDefs) / sizeof (kDefs[0]));

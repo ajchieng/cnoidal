@@ -1251,6 +1251,37 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ============================= made for the 500-sound plan ==============================
+    // (docs/design-new-material.md), each just before the pack that first plays it. New ones go
+    // on the end, so no table moves in the list.
+
+    // A struck square plate over a soft body. A square plate held at its edges rings in modes (m, n)
+    // at frequencies in the ratio m^2 + n^2, so with the cycle's own fundamental an octave under the
+    // plate's lowest mode, (1, 1), every mode lands on a whole harmonic: 2, 5, 8, 10, 13, 17, 18,
+    // 20, 25 ... an inharmonic ring that needs no detuning, under which harmonic 1 stays a plain
+    // body. Along the table the strike moves from the plate's centre, which rings only the modes odd
+    // both ways (round and hollow), out towards a corner, which rings them all, and the plate grows
+    // brighter. Modes (m, n) and (n, m) ring at one frequency and are added; every mode has a phase
+    // of its own, so the cycle has no single spike in it. The lowest mode never falls under about
+    // two thirds of the body, wherever the plate is struck: the table keeps its first two harmonics.
+    { "Plate Modes", "Spectral", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        sp.sine (1, 0.85);
+        const double x = mix (0.5, 0.13, t), y = mix (0.5, 0.31, t);           // where the plate is struck
+        const double fall = mix (1.35, 0.75, t);                                  // how fast the modes fall with frequency
+        for (int m = 1; m <= 14; ++m)
+            for (int n = m; n <= 14; ++n)
+            {
+                const int h = m * m + n * n;
+                if (h > 160) continue;
+                double a = std::sin (kPi * m * x) * std::sin (kPi * n * y);
+                if (n != m) a += std::sin (kPi * n * x) * std::sin (kPi * m * y);
+                a = std::abs (a) * std::pow (0.5 * h, -fall) * std::exp (-h / 120.0);
+                if (h == 2) a = std::max (a, 0.55);
+                sp.polar (h, a, 0.9 + 2.39996 * (m * 17 + n));
+            }
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));

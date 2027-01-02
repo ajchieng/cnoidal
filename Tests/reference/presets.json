@@ -1441,6 +1441,26 @@
       "partial": 988.89,
       "lead": 9.77
     },
+    "Bass / Tank Bass": {
+      "level": -18.26,
+      "peak": -11.98,
+      "speak": 6.88,
+      "tail": -80.0,
+      "bands": [
+        -39.78,
+        -15.93,
+        -0.17,
+        -23.03,
+        -21.46,
+        -32.18,
+        -61.28,
+        -76.01
+      ],
+      "balance": 0.0,
+      "side": -80.0,
+      "partial": 330.33,
+      "lead": 15.48
+    },
     "Bass / Thin Line": {
       "level": -17.8,
       "peak": -3.6,
@@ -1640,6 +1660,26 @@
       "side": -14.95,
       "partial": 329.69,
       "lead": 4.57
+    },
+    "Lead / Bottle Blow": {
+      "level": -17.1,
+      "peak": -8.63,
+      "speak": 19.77,
+      "tail": -40.88,
+      "bands": [
+        -36.99,
+        -13.69,
+        -0.23,
+        -21.13,
+        -33.21,
+        -41.3,
+        -48.19,
+        -57.18
+      ],
+      "balance": -0.74,
+      "side": -19.94,
+      "partial": 329.1,
+      "lead": 12.85
     },
     "Lead / Chip Lead": {
       "level": -17.45,
@@ -2741,6 +2781,26 @@
       "partial": 988.89,
       "lead": 0.36
     },
+    "Lead / Whirled Tube": {
+      "level": -17.06,
+      "peak": -8.83,
+      "speak": 18.42,
+      "tail": -41.81,
+      "bands": [
+        -14.86,
+        -6.55,
+        -1.34,
+        -22.84,
+        -24.41,
+        -26.67,
+        -34.23,
+        -49.07
+      ],
+      "balance": -0.42,
+      "side": -23.81,
+      "partial": 329.19,
+      "lead": 5.52
+    },
     "Lead / Whistler": {
       "level": -18.79,
       "peak": -10.43,
@@ -3761,6 +3821,26 @@
       "partial": 261.49,
       "lead": 4.37
     },
+    "Pad / Pulsing Plate": {
+      "level": -17.56,
+      "peak": -5.87,
+      "speak": 14.17,
+      "tail": -40.51,
+      "bands": [
+        -7.51,
+        -4.44,
+        -7.54,
+        -6.28,
+        -15.57,
+        -17.4,
+        -23.53,
+        -43.15
+      ],
+      "balance": 0.11,
+      "side": -11.28,
+      "partial": 130.67,
+      "lead": 3.23
+    },
     "Pad / Pure Fifths": {
       "level": -19.98,
       "peak": -8.54,
@@ -3841,6 +3921,26 @@
       "partial": 2090.32,
       "lead": 1.34
     },
+    "Pad / Resonant Room": {
+      "level": -16.58,
+      "peak": -5.0,
+      "speak": 19.79,
+      "tail": -40.51,
+      "bands": [
+        -4.79,
+        -3.54,
+        -8.39,
+        -14.08,
+        -15.52,
+        -18.82,
+        -29.84,
+        -56.09
+      ],
+      "balance": 0.07,
+      "side": -11.09,
+      "partial": 131.02,
+      "lead": 0.7
+    },
     "Pad / Rounded Vowel": {
       "level": -19.34,
       "peak": -6.95,
@@ -3860,6 +3960,26 @@
       "side": -25.23,
       "partial": 391.1,
       "lead": 0.82
+    },
+    "Pad / Rubbed Rim": {
+      "level": -17.55,
+      "peak": -7.12,
+      "speak": 17.35,
+      "tail": -35.59,
+      "bands": [
+        -13.71,
+        -2.97,
+        -5.3,
+        -10.08,
+        -13.08,
+        -22.9,
+        -24.05,
+        -29.52
+      ],
+      "balance": 0.18,
+      "side": -14.11,
+      "partial": 130.77,
+      "lead": 1.45
     },
     "Pad / Scoring Stage": {
       "level": -19.85,
@@ -4541,6 +4661,26 @@
       "partial": 523.25,
       "lead": 0.19
     },
+    "Pluck / Ceramic Pluck": {
+      "level": -23.51,
+      "peak": -4.48,
+      "speak": 7.63,
+      "tail": -80.0,
+      "bands": [
+        -9.73,
+        -2.89,
+        -7.57,
+        -11.76,
+        -9.29,
+        -18.27,
+        -23.43,
+        -44.87
+      ],
+      "balance": -0.04,
+      "side": -30.6,
+      "partial": 130.95,
+      "lead": 4.15
+    },
     "Pluck / Chop Pluck": {
       "level": -28.94,
       "peak": -4.38,
@@ -4741,6 +4881,26 @@
       "partial": 196.23,
       "lead": 2.48
     },
+    "Pluck / Glass Rod": {
+      "level": -20.38,
+      "peak": -5.66,
+      "speak": 7.75,
+      "tail": -61.26,
+      "bands": [
+        -3.66,
+        -2.73,
+        -14.46,
+        -40.39,
+        -46.29,
+        -66.17,
+        -80.0,
+        -76.51
+      ],
+      "balance": -0.01,
+      "side": -35.96,
+      "partial": 130.71,
+      "lead": 1.61
+    },
     "Pluck / Hammered Wire": {
       "level": -30.45,
       "peak": -5.9,
@@ -4780,6 +4940,26 @@
       "side": -17.62,
       "partial": 392.42,
       "lead": 0.39
+    },
+    "Pluck / Hollow Tube": {
+      "level": -22.53,
+      "peak": -4.08,
+      "speak": 9.06,
+      "tail": -80.0,
+      "bands": [
+        -23.31,
+        -4.59,
+        -5.84,
+        -7.16,
+        -8.29,
+        -13.34,
+        -40.63,
+        -76.59
+      ],
+      "balance": 0.04,
+      "side": -29.57,
+      "partial": 130.75,
+      "lead": 0.69
     },
     "Pluck / Jangle Pluck": {
       "level": -23.63,
@@ -5061,6 +5241,26 @@
       "partial": 130.83,
       "lead": 0.43
     },
+    "Pluck / Ruler Twang": {
+      "level": -23.12,
+      "peak": -6.7,
+      "speak": 7.56,
+      "tail": -80.0,
+      "bands": [
+        -10.43,
+        -5.59,
+        -4.04,
+        -8.92,
+        -10.79,
+        -15.78,
+        -34.29,
+        -65.61
+      ],
+      "balance": -0.0,
+      "side": -33.5,
+      "partial": 255.71,
+      "lead": 0.11
+    },
     "Pluck / Shard Pluck": {
       "level": -25.22,
       "peak": -5.86,
@@ -5141,6 +5341,26 @@
       "partial": 130.85,
       "lead": 0.91
     },
+    "Pluck / Spring Coil": {
+      "level": -20.92,
+      "peak": -6.13,
+      "speak": 7.02,
+      "tail": -75.98,
+      "bands": [
+        -4.07,
+        -2.58,
+        -12.78,
+        -25.75,
+        -32.57,
+        -42.36,
+        -52.88,
+        -63.82
+      ],
+      "balance": 0.0,
+      "side": -33.52,
+      "partial": 130.72,
+      "lead": 2.59
+    },
     "Pluck / Stutter Pluck": {
       "level": -28.08,
       "peak": -6.79,
@@ -5200,6 +5420,26 @@
       "side": -15.78,
       "partial": 130.66,
       "lead": 4.86
+    },
+    "Pluck / Tense Wire": {
+      "level": -19.42,
+      "peak": -7.45,
+      "speak": 7.08,
+      "tail": -59.51,
+      "bands": [
+        -3.41,
+        -2.85,
+        -16.14,
+        -34.95,
+        -37.44,
+        -44.74,
+        -56.74,
+        -69.57
+      ],
+      "balance": -0.01,
+      "side": -40.79,
+      "partial": 130.71,
+      "lead": 1.1
     },
     "Pluck / Thumb Pluck": {
       "level": -24.01,
@@ -6241,6 +6481,26 @@
       "partial": 261.55,
       "lead": 0.58
     },
+    "Bells / Brake Drum": {
+      "level": -21.81,
+      "peak": -8.16,
+      "speak": 7.17,
+      "tail": -38.71,
+      "bands": [
+        -10.84,
+        -2.61,
+        -5.95,
+        -40.19,
+        -12.67,
+        -13.01,
+        -19.71,
+        -71.33
+      ],
+      "balance": -0.08,
+      "side": -21.92,
+      "partial": 164.82,
+      "lead": 1.9
+    },
     "Bells / Bronze Clang": {
       "level": -22.74,
       "peak": -6.23,
@@ -6701,6 +6961,26 @@
       "partial": 130.8,
       "lead": 0.18
     },
+    "Bells / Steel Plate": {
+      "level": -24.37,
+      "peak": -7.63,
+      "speak": 7.44,
+      "tail": -42.94,
+      "bands": [
+        -10.44,
+        -11.35,
+        -5.14,
+        -3.32,
+        -13.37,
+        -17.61,
+        -30.53,
+        -34.32
+      ],
+      "balance": 0.67,
+      "side": -14.76,
+      "partial": 659.31,
+      "lead": 1.47
+    },
     "Bells / Struck Tube": {
       "level": -32.07,
       "peak": -10.3,
@@ -6800,6 +7080,26 @@
       "side": -15.9,
       "partial": 261.66,
       "lead": 4.04
+    },
+    "Bells / Water Glass": {
+      "level": -20.69,
+      "peak": -4.02,
+      "speak": 7.56,
+      "tail": -61.73,
+      "bands": [
+        -58.94,
+        -2.82,
+        -3.27,
+        -23.36,
+        -26.16,
+        -80.0,
+        -80.0,
+        -76.55
+      ],
+      "balance": -0.08,
+      "side": -28.25,
+      "partial": 196.31,
+      "lead": 1.63
     },
     "Bells / Wind Chime": {
       "level": -22.74,
@@ -8001,6 +8301,26 @@
       "partial": 196.69,
       "lead": 0.3
     },
+    "Texture / Aeolian Wire": {
+      "level": -17.76,
+      "peak": -5.91,
+      "speak": 46.4,
+      "tail": -36.88,
+      "bands": [
+        -5.78,
+        -6.04,
+        -19.21,
+        -4.86,
+        -9.31,
+        -15.18,
+        -34.65,
+        -53.25
+      ],
+      "balance": 1.0,
+      "side": -10.69,
+      "partial": 657.32,
+      "lead": 1.19
+    },
     "Texture / Air Choir": {
       "level": -26.32,
       "peak": -9.2,
@@ -8020,6 +8340,26 @@
       "side": 1.0,
       "partial": 258.48,
       "lead": 1.54
+    },
+    "Texture / Creaking Door": {
+      "level": -17.76,
+      "peak": -4.01,
+      "speak": 40.35,
+      "tail": -43.91,
+      "bands": [
+        -3.65,
+        -4.15,
+        -20.4,
+        -15.98,
+        -14.21,
+        -12.39,
+        -13.62,
+        -19.98
+      ],
+      "balance": 0.05,
+      "side": -26.07,
+      "partial": 97.88,
+      "lead": 0.63
     },
     "Texture / Cricket Field": {
       "level": -24.85,
@@ -8301,6 +8641,26 @@
       "partial": 995.27,
       "lead": 2.94
     },
+    "Texture / Rain on Tin": {
+      "level": -17.17,
+      "peak": -5.91,
+      "speak": 43.6,
+      "tail": -30.29,
+      "bands": [
+        -3.69,
+        -4.43,
+        -13.91,
+        -8.32,
+        -18.2,
+        -22.19,
+        -26.98,
+        -34.83
+      ],
+      "balance": 0.18,
+      "side": -20.31,
+      "partial": 98.11,
+      "lead": 1.8
+    },
     "Texture / Rain Room": {
       "level": -24.92,
       "peak": -6.07,
@@ -8360,6 +8720,26 @@
       "side": -0.96,
       "partial": 25.58,
       "lead": 0.39
+    },
+    "Texture / Simmer": {
+      "level": -18.68,
+      "peak": -6.22,
+      "speak": 47.75,
+      "tail": -37.21,
+      "bands": [
+        -6.2,
+        -3.26,
+        -9.24,
+        -9.42,
+        -14.41,
+        -17.61,
+        -28.85,
+        -68.02
+      ],
+      "balance": -0.06,
+      "side": -15.43,
+      "partial": 164.84,
+      "lead": 1.33
     },
     "Texture / Singing Wind": {
       "level": -25.44,
@@ -8941,6 +9321,26 @@
       "partial": 870.2,
       "lead": 1.12
     },
+    "FX / Dropped Tray": {
+      "level": -25.38,
+      "peak": -2.83,
+      "speak": 6.77,
+      "tail": -28.65,
+      "bands": [
+        -23.98,
+        -24.51,
+        -20.37,
+        -12.17,
+        -9.21,
+        -1.54,
+        -10.4,
+        -20.15
+      ],
+      "balance": 0.3,
+      "side": -17.26,
+      "partial": 1978.89,
+      "lead": 6.44
+    },
     "FX / Glass Shatter": {
       "level": -14.58,
       "peak": -0.3,
@@ -9180,6 +9580,26 @@
       "side": -12.21,
       "partial": 138.31,
       "lead": 0.06
+    },
+    "FX / Snapping Cable": {
+      "level": -21.85,
+      "peak": -0.3,
+      "speak": 6.58,
+      "tail": -60.76,
+      "bands": [
+        -9.18,
+        -11.19,
+        -4.8,
+        -5.24,
+        -8.12,
+        -17.26,
+        -42.65,
+        -73.85
+      ],
+      "balance": -0.01,
+      "side": -16.57,
+      "partial": 393.22,
+      "lead": 1.01
     },
     "FX / Sonar Ping": {
       "level": -13.87,
@@ -9701,6 +10121,26 @@
       "partial": 230.9,
       "lead": 0.68
     },
+    "Drums / Cardboard Box": {
+      "level": -12.48,
+      "peak": -0.3,
+      "speak": 6.92,
+      "tail": -80.0,
+      "bands": [
+        -0.58,
+        -9.06,
+        -44.62,
+        -52.95,
+        -59.56,
+        -68.23,
+        -80.0,
+        -76.5
+      ],
+      "balance": -0.0,
+      "side": -38.94,
+      "partial": 97.41,
+      "lead": 26.19
+    },
     "Drums / Clap": {
       "level": -32.4,
       "peak": -5.09,
@@ -9720,6 +10160,26 @@
       "side": 0.36,
       "partial": 1233.59,
       "lead": 0.92
+    },
+    "Drums / Clay Pot": {
+      "level": -17.81,
+      "peak": -0.3,
+      "speak": 6.69,
+      "tail": -80.0,
+      "bands": [
+        -2.56,
+        -3.51,
+        -39.2,
+        -48.22,
+        -57.5,
+        -67.31,
+        -80.0,
+        -76.5
+      ],
+      "balance": 0.0,
+      "side": -43.67,
+      "partial": 98.23,
+      "lead": 0.52
     },
     "Drums / Cowbell": {
       "level": -19.98,
@@ -9961,6 +10421,26 @@
       "partial": 190.68,
       "lead": 4.76
     },
+    "Drums / Metal Bin": {
+      "level": -14.03,
+      "peak": -0.53,
+      "speak": 6.77,
+      "tail": -80.0,
+      "bands": [
+        -3.64,
+        -3.06,
+        -12.05,
+        -26.26,
+        -23.4,
+        -25.19,
+        -31.3,
+        -38.95
+      ],
+      "balance": -0.39,
+      "side": -17.87,
+      "partial": 164.39,
+      "lead": 0.32
+    },
     "Drums / Reverse Snare": {
       "level": -23.56,
       "peak": -3.02,
@@ -10080,6 +10560,26 @@
       "side": -2.86,
       "partial": 1270.47,
       "lead": 2.0
+    },
+    "Drums / Taut Membrane": {
+      "level": -18.11,
+      "peak": -0.3,
+      "speak": 6.69,
+      "tail": -80.0,
+      "bands": [
+        -2.74,
+        -3.5,
+        -16.61,
+        -48.1,
+        -61.9,
+        -61.25,
+        -76.88,
+        -76.5
+      ],
+      "balance": 0.0,
+      "side": -41.02,
+      "partial": 98.26,
+      "lead": 0.56
     },
     "Drums / Tom": {
       "level": -18.72,

@@ -3,12 +3,14 @@
 Written 2026-12-31 for decision 5 of `docs/presets-500-plan.md`, which the owner approved. Each
 table and sample is built just before the pack that first needs it.
 
-**Built so far:** Tape Loop (2027-01-01, for pack 1). The check is `CnoidalTool material`
+**Built so far:** Tape Loop (2027-01-01, for pack 1); Plate Modes and Spring Tank (2027-01-02, for
+pack 17, Resonant Bodies). The check is `CnoidalTool material`
 (test `material-apart`): every sample not listed in `Tests/reference/pre-plan-material.txt`
 keeps 4 dB from every other factory sample, and every sample made to loop is a multiple of 32
 frames long, so each reduced copy the oscillator plays high halves it evenly (Tape Loop is
-93,952 frames, 256 cycles 0.3 cents under C3). Tables are not measured by it yet; the first new
-table (Rubber, pack 4) brings their half of the check.
+93,952 frames, 256 cycles 0.3 cents under C3). It measures tables too: every table not listed
+there keeps 4 dB from every other factory table, each heard as its frames' harmonics at C3 in the
+same bands (one change, carried alike by every pack that builds a table).
 
 ## Rules for the material
 
@@ -33,7 +35,7 @@ table (Rubber, pack 4) brings their half of the check.
 | Periodic Noise | One cycle of seeded noise, low-passed and with a fundamental mixed in, frames from pitched buzz to hiss | 12 Noise Bass, Noise Tick; 11 |
 | Soft 4-bit | Sine, triangle and soft pulse quantised to 16 levels on the upper frames only; the first frame stays smooth | 12 Wave Channel Lead, Triangle Channel |
 | Rubber | A stretched, bending wave (two partials whose ratio slides from 1:2 to 1:2.4 across frames), for squeaks and bounces | 4 Spring Squeak; 14 Squeak Pluck; 19 |
-| Plate Modes | Inharmonic modes of a struck plate (ratios from a square plate's modes) over a soft fundamental | 17 Resonant Bodies; 7 |
+| Plate Modes (built) | Inharmonic modes of a struck plate (ratios from a square plate's modes) over a soft fundamental. As built: Spectral, 48 frames; harmonic 1 a plain body, the modes (m, n) on harmonics m² + n² (2, 5, 8, 10, 13 ...) up to 160, the lowest never under about two thirds of the body; along the table the strike moves from the centre (only the modes odd both ways) to near a corner (all of them) and the plate brightens; 14.4 dB from the nearest table (Even Bloom) | 17 Resonant Bodies; 7 |
 | Tube Air | Odd harmonics of a closed tube with breath noise in the upper partials | 17; 18 |
 | Jawari Buzz | A string-and-bridge buzz: rich, slightly inharmonic upper partials that bloom across frames over a full root | 15 Buzzing Drone, Hex Drone |
 | Just Stack | Root, 5:4, 3:2 and 7:4 in one cycle, frames adding 9:8 and 11:8: a just chord on one key | 16 one-key just chords; 8 one-key dub chords |
@@ -44,7 +46,7 @@ table (Rubber, pack 4) brings their half of the check.
 
 | Sample | What it is | For |
 |---|---|---|
-| Spring Tank | A spring reverb's boing and drip, from a dispersive all-pass chain struck by a click | 8 Spring Chord, Spring Crash, Spring Bass; 17 Spring Coil |
+| Spring Tank (built) | A spring reverb's boing and drip, from a dispersive all-pass chain struck by a click. As built: Cinematic, one-shot on C4, 2.5 s; two springs (one to each ear), each 84 stretched all-passes (K 6, a −0.62) in a loop of 37 or 43.5 ms that sways a little; drips fall from about 3 kHz to the bass over some 40 ms and lengthen each pass; 100 Hz to 4.5 kHz; 20 dB down in a third of a second, 60 dB in about 1.4 s; 11.0 dB from the nearest sample (Deep Drone) | 8 Spring Chord, Spring Crash, Spring Bass; 17 Spring Coil |
 | Mains Hum | 50 Hz hum and its harmonics with slow drift, buzz and a little crackle (loops; the key sets the base) | 20 Mains Hum; 7 |
 | Bird Chirps | Several FM chirp calls with random contours, one-shot set, cut for grains | 20 Songbird, Dawn Chorus |
 | Frog and Insect | A croak (pulsed formant) and a stridulating click train | 20 Creatures |

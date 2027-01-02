@@ -23,10 +23,10 @@ The user manual is in [docs/MANUAL.md](docs/MANUAL.md). It is also built into th
 ## What is in it
 
 - **Three oscillators**, each one a wavetable, sample or granular source.
-  - Wavetable: 112 built-in tables, import of your own (including Serum-format files), a
+  - Wavetable: 113 built-in tables, import of your own (including Serum-format files), a
     wavetable editor (draw frames, set harmonics, morph between frames, save as a file), ten
     warp modes, up to 16 unison voices, FM / AM / ring modulation between oscillators.
-  - Sample: 55 built-in multi-second textures and one-shots, import of WAV, AIFF, FLAC and Ogg
+  - Sample: 57 built-in multi-second textures and one-shots, import of WAV, AIFF, FLAC and Ogg
     Vorbis files (on a Mac also CAF, AAC and MP3), loop with cross-fade, ping-pong loop, reverse,
     unison.
   - Granular: position, size, density, spray, pitch scatter, scan, reverse, grain shape.
