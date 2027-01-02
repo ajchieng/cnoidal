@@ -236,6 +236,36 @@ else()
     set_tests_properties(manual-page PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP")
 endif()
 
+# scripts/build.sh and scripts/sanitize.sh configure the tests in, and fail when ctest finds none to
+# run (a folder configured without them, a name that matches none), with a stand-in for cmake
+# (Tests/runner-test.sh).
+if(NOT WIN32)
+    add_test(NAME runner-scripts COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/runner-test.sh" "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/test-runners")
+    set_tests_properties(runner-scripts PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()
+
+# macOS: every bundle the build made passes `codesign --verify --strict`, as built and as a copy out
+# of a tar file (Tests/signature-test.sh). Only the VST3 used to (audit of 2 January 2027, 13).
+if(APPLE)
+    set(CNOIDAL_SIGNED_BUNDLES "")
+    foreach(format_target Cnoidal_AU Cnoidal_VST3 Cnoidal_CLAP Cnoidal_Standalone)
+        if(TARGET ${format_target})
+            list(APPEND CNOIDAL_SIGNED_BUNDLES "$<TARGET_BUNDLE_DIR:${format_target}>")
+        endif()
+    endforeach()
+    add_test(NAME bundle-signatures COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/signature-test.sh" "${CMAKE_BINARY_DIR}/test-signatures"
+                                            ${CNOIDAL_SIGNED_BUNDLES})
+endif()
+
+# macOS: scripts/install-local.sh with a home folder of its own (nothing real is touched): a build
+# installs and passes the strict check, and a copy, signature, check or rename that fails leaves
+# what was installed as it was, with status 1 (Tests/install-test.sh).
+if(APPLE)
+    add_test(NAME install-local COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/install-test.sh" "${CMAKE_SOURCE_DIR}/scripts/install-local.sh"
+                                        "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/test-install")
+    set_tests_properties(install-local PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()
+
 # The uninstaller, on a folder that stands in for / (nothing real is touched).
 if(APPLE)
     add_test(NAME uninstaller COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/uninstall-test.sh" "${CMAKE_SOURCE_DIR}/scripts/uninstall-macos.sh"

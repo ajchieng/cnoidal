@@ -194,6 +194,7 @@ private:
     void switchOversample (int factor) noexcept;
     void switchVoiceMode (int from, int to) noexcept;
     void pedalUp() noexcept;
+    void latchArp() noexcept;                   // the arpeggiator's HOLD, from the pedal's own sample
     void beginTick() noexcept;
     void restSources() noexcept;                    // globalSrc as it is with no voice sounding
     void renderVoices (int chunk, int blockPos, const Event* events, int numEvents, int& eventIndex) noexcept;

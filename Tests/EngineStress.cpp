@@ -2288,6 +2288,163 @@ void modeKeepsHeldKeys()
 // =============================================================================================
 // A case whose `pending` names a step is a fault that is known and not fixed yet: it is listed and
 // not run. The commit that fixes the fault clears the field, and the case runs from then on.
+// NE9 (audit 2027-01-02, 9). With the arpeggiator on, the pedal latches the keys. The engine
+// read the pedal into the arpeggiator once per chunk, so a key let go a sample after the pedal
+// went down was latched when a host block ended between the two (100-sample blocks) and dropped
+// when both fell in one (256): the same song played on or fell silent by the host's buffer size.
+// The pedal let go, and controllers reset, now count from their own sample too. With HOLD on, the
+// pedal changes nothing. Every timeline comes out the same at every block size.
+void pedalLatchByBlockSize()
+{
+    constexpr int total = 36000;
+    struct Timeline { const char* what; std::vector<Event> events; bool playsOnAtEnd; };
+    const auto at = [] (Event::Type type, int number, float value, int offset) { return event (type, number, value, offset); };
+    const Timeline timelines[] = {
+        { "the pedal down a sample before the key is let go",
+          { at (Event::NoteOn, 60, 0.9f, 0), at (Event::Controller, 64, 1.0f, 2099), at (Event::NoteOff, 60, 0.0f, 2100) }, true },
+        // (three keys, one of them latched, so that whether the latched key is still there decides
+        // which key a step plays; begun 5 samples into a control tick, so that with the song
+        // stopped every step falls inside a tick, a sample after the pedal or the reset)
+        { "the pedal let go a sample before a step",
+          { at (Event::NoteOn, 60, 0.9f, 5), at (Event::NoteOn, 64, 0.9f, 5), at (Event::NoteOn, 67, 0.9f, 5), at (Event::Controller, 64, 1.0f, 105),
+            at (Event::NoteOff, 60, 0.0f, 205), at (Event::Controller, 64, 0.0f, 6004), at (Event::NoteOff, 64, 0.0f, 24005), at (Event::NoteOff, 67, 0.0f, 24005) }, false },
+        { "controllers reset a sample before a step",
+          { at (Event::NoteOn, 60, 0.9f, 5), at (Event::NoteOn, 64, 0.9f, 5), at (Event::NoteOn, 67, 0.9f, 5), at (Event::Controller, 64, 1.0f, 105),
+            at (Event::NoteOff, 60, 0.0f, 205), at (Event::Controller, 121, 0.0f, 18004), at (Event::NoteOff, 64, 0.0f, 24005), at (Event::NoteOff, 67, 0.0f, 24005) }, false },
+    };
+    for (const bool songPlays : { true, false })
+    for (const bool hold : { false, true })
+        for (const auto& timeline : timelines)
+        {
+            const auto take = [&] (int block)
+            {
+                ParamValues p;
+                p[pid::ArpOn] = 1.0f;
+                p[pid::ArpHold] = hold ? 1.0f : 0.0f;
+                for (int d = 0; d < kNumDivisions; ++d)
+                    if (std::abs (divisionBeats (d) - 0.25) < 1.0e-9) p[pid::ArpRate] = (float) d;      // 1/16: a step every 6000 samples
+                p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Release)] = 0.01f;
+                auto e = sineEngine (p);
+                Take t;
+                t.l.assign ((size_t) total, 0.0f);
+                t.r.assign ((size_t) total, 0.0f);
+                Transport tr;
+                tr.bpm = 120.0;
+                tr.playing = songPlays;
+                size_t next = 0;
+                for (int pos = 0; pos < total; pos += block)
+                {
+                    const int n = std::min (block, total - pos);
+                    std::vector<Event> local;
+                    while (next < timeline.events.size() && timeline.events[next].offset < pos + n)
+                    {
+                        Event x = timeline.events[next++];
+                        x.offset -= pos;
+                        local.push_back (x);
+                    }
+                    tr.ppq = (double) pos * tr.bpm / (60.0 * 48000.0);      // (the same number at any block size)
+                    e->process (t.l.data() + pos, t.r.data() + pos, n, local.data(), (int) local.size(), tr);
+                }
+                return t;
+            };
+            const std::string what = std::string (timeline.what) + (hold ? ", HOLD on" : ", HOLD off") + (songPlays ? ", the song playing" : ", the song stopped");
+            const Take reference = take (64);
+            const float late = reference.peak ((size_t) total - 6000, (size_t) total);
+            const bool playsOn = timeline.playsOnAtEnd || hold;
+            expect (playsOn ? late > 1.0e-3f : late < 1.0e-4f, what + ": the arpeggio " + (playsOn ? "plays on" : "has stopped") + " at the end (level " + num (late) + ")");
+            for (const int block : { 1, 7, 100, 256, 512 })
+            {
+                const Take other = take (block);
+                double worst = 0.0;
+                size_t first = 0;
+                for (size_t i = 0; i < reference.l.size(); ++i)
+                {
+                    const double d = std::max (std::abs ((double) reference.l[i] - other.l[i]), std::abs ((double) reference.r[i] - other.r[i]));
+                    if (d > 0.0 && worst == 0.0) first = i;
+                    worst = std::max (worst, d);
+                }
+                expect (worst <= 1.0e-6 * std::max (1.0e-3f, reference.peak (0, (size_t) total)),
+                        what + ": the same in blocks of " + num (block) + " as in blocks of 64 (differs by " + num (worst) + ", first at sample " + num ((double) first) + ")");
+            }
+        }
+}
+
+// NE10 (audit 2027-01-02, 10). MPE: the same pitch held on two member channels is two keys, in
+// Mono, Legato and Arp as in Poly. Letting go of one (either first) left Mono, Legato and the
+// arpeggiator silent while the other hand still held its note. Each key keeps its own bend, the
+// pedal holds the note once both are let go, and without MPE the same pitch on two channels is
+// still the one key it always was.
+void mpeSamePitch()
+{
+    // the frequency over a stretch of a sine, from the times it rises through zero (placed between
+    // samples by where the line between them crosses)
+    const auto hertz = [] (const Take& t, size_t from, size_t to)
+    {
+        double first = -1.0, last = -1.0;
+        int rises = 0;
+        for (size_t i = from + 1; i < to; ++i)
+            if (t.l[i - 1] < 0.0f && t.l[i] >= 0.0f)
+            {
+                const double when = (double) (i - 1) + (double) (-t.l[i - 1] / (t.l[i] - t.l[i - 1]));
+                if (first < 0.0) first = when;
+                last = when;
+                ++rises;
+            }
+        return rises > 1 ? (double) (rises - 1) * 48000.0 / (last - first) : 0.0;
+    };
+    const auto on = [] (int channel, int offset) { Event e = event (Event::NoteOn, 60, 0.9f, offset); e.channel = (uint8_t) channel; return e; };
+    const auto off = [] (int channel, int offset) { Event e = event (Event::NoteOff, 60, 0.0f, offset); e.channel = (uint8_t) channel; return e; };
+    const auto bend = [] (int channel, float value, int offset) { Event e = event (Event::PitchBend, 0, value, offset); e.channel = (uint8_t) channel; return e; };
+    const auto pedal = [] (float value, int offset) { Event e = event (Event::Controller, 64, value, offset); e.channel = 0; return e; };
+    enum Mode { poly, mono, legato, arp };
+    const char* const names[] = { "Poly", "Mono", "Legato", "Arp" };
+    const auto engineFor = [] (int mode, bool mpe)
+    {
+        ParamValues p;
+        p[pid::MpeOn] = mpe ? 1.0f : 0.0f;
+        p[pid::VoiceMode] = (float) (mode == mono ? VoiceMode::Mono : mode == legato ? VoiceMode::Legato : VoiceMode::Poly);
+        p[pid::ArpOn] = mode == arp ? 1.0f : 0.0f;
+        p[pid::ArpGate] = 1.0f;                                          // (legato steps: the arpeggio sounds without gaps)
+        p[envParam (0, EnvP::Attack)] = 0.0f; p[envParam (0, EnvP::Sustain)] = 1.0f; p[envParam (0, EnvP::Release)] = 0.02f;
+        p[pid::GlideTime] = 0.0f;
+        return sineEngine (p);
+    };
+    constexpr int total = 48000;
+    for (int mode = poly; mode <= arp; ++mode)
+        for (const bool secondFirst : { false, true })
+        {
+            const std::string what = std::string ("MPE, ") + names[mode] + ", the same pitch on channels 2 and 3, channel " + (secondFirst ? "3" : "2") + " let go first";
+            auto e = engineFor (mode, true);
+            const Take t = record (*e, { on (1, 0), on (2, 4800), off (secondFirst ? 2 : 1, 9600), off (secondFirst ? 1 : 2, 28800) }, total);
+            const float held = t.peak (14400, 26400), after = t.peak (40000, total);
+            expect (held > 0.05f && after < 1.0e-4f, what + ": the other hand's note sounds on until it too is let go (level " + num (held) + " while held, "
+                                                          + num (after) + " after)");
+
+            auto plain = engineFor (mode, false);
+            const Take u = record (*plain, { on (1, 0), on (2, 4800), off (secondFirst ? 2 : 1, 9600), off (secondFirst ? 1 : 2, 28800) }, total);
+            expect (u.peak (14400, 26400) < 1.0e-3f, std::string ("without MPE, ") + names[mode] + ": the same pitch on two channels is still one key, let go by either (level "
+                                                          + num (u.peak (14400, 26400)) + ")");
+        }
+
+    for (const int mode : { (int) mono, (int) legato })
+    {
+        // each key's own bend: the one sounding is bent, the other's bend waits until it is sounded
+        auto e = engineFor (mode, true);
+        const Take t = record (*e, { on (1, 0), on (2, 4800), bend (1, 0.05f, 9600), off (2, 24000) }, 38400);
+        const double plainHz = hertz (t, 4800 + 1200, 9600), otherBent = hertz (t, 9600 + 1200, 24000), fallenBack = hertz (t, 24000 + 2400, 38400);
+        expect (std::abs (otherBent / plainHz - 1.0) < 0.005 && fallenBack / plainHz > 1.05,
+                std::string ("MPE, ") + names[mode] + ": a bend on the key not sounding leaves the note alone, and is heard once the note falls back to that key ("
+                    + num (plainHz) + " Hz, " + num (otherBent) + " Hz, " + num (fallenBack) + " Hz)");
+
+        // the pedal: both let go with it down, the note goes on; the pedal up ends it
+        auto f = engineFor (mode, true);
+        const Take u = record (*f, { on (1, 0), on (2, 4800), pedal (1.0f, 6000), off (2, 9600), off (1, 14400), pedal (0.0f, 28800) }, 43200);
+        expect (u.peak (19200, 27600) > 0.05f && u.peak (36000, 43200) < 1.0e-4f,
+                std::string ("MPE, ") + names[mode] + ": both keys let go with the pedal down, the note is held; the pedal up ends it (level "
+                    + num (u.peak (19200, 27600)) + ", then " + num (u.peak (36000, 43200)) + ")");
+    }
+}
+
 struct Case
 {
     const char* name;
@@ -2329,6 +2486,8 @@ const Case cases[] = {
     { "quality-switch-by-block-size", qualitySwitchByBlockSize, nullptr },
     { "slow-scan",             slowScan,            nullptr },
     { "mode-keeps-held-keys",  modeKeepsHeldKeys,   nullptr },
+    { "pedal-latch-by-block-size", pedalLatchByBlockSize, nullptr },
+    { "mpe-same-pitch",        mpeSamePitch,        nullptr },
 };
 } // namespace
 

@@ -187,7 +187,12 @@ public:
     void stepPresetSoon (int direction, std::function<void (const juce::String&)> then = {});
     int presetBeingLoaded() const noexcept          { return pendingPreset; }      // -1 if none
     void initPatch();
-    juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author);
+    // Saves the sound as a user preset, where PresetManager::destination says. `agreedToReplace`
+    // is for the Save dialog: the preset it said SAVE would replace (an invalid File: none), and
+    // any other found there as the file is written is left alone (PresetManager::save). Without
+    // it, one there is replaced.
+    juce::String saveUserPreset (const juce::String& name, const juce::String& category, const juce::String& author,
+                                 const juce::File* agreedToReplace = nullptr);
     juce::String loadPresetFile (const juce::File& file);
 
     // Puts a whole new sound in place as one step of its own for undo, called `stepName`. The
@@ -339,7 +344,7 @@ public:
     juce::var stateToVar (bool forSession) const;
     // naming: the name, category and kind a preset is loaded as, put in place before the host is
     // told (it read the name inside the file otherwise, where the file had been renamed)
-    struct Naming { juce::String name, category; bool keepCategory = false, user = false; };
+    struct Naming { juce::String name, category; bool keepCategory = false; PresetOrigin origin; };
     // Which tuning a sound loaded as a preset plays in: its own (twelve equal steps if it has none),
     // its own unless the player keeps theirs (keepsTuning), or the one already set.
     enum class TuningOnLoad { sound, unlessKept, current };
@@ -367,7 +372,7 @@ private:
     void clearHistory();
     void restore (const Edit& edit, bool back);
     void gestureChanged (int parameterIndex, bool starting);
-    void valueMoved (int parameterIndex);
+    void valueMoved (int parameterIndex, float newValue01);
 
     // controllers
     bool controllerMoved (int controller, float value01, cno::ParamValues& target, bool mpe) noexcept;
@@ -386,7 +391,7 @@ private:
     mutable juce::CriticalSection stateLock;        // held for the whole of any change to the patch, and to read it whole
     mutable juce::CriticalSection patchLock;        // held briefly, to read or swap the members below
     Patch current;
-    bool userPreset = false;                        // the patch came from the user's folder, not from the factory bank
+    PresetOrigin origin;                            // where the patch came from: the factory bank, the user's folder (which file), elsewhere
     std::shared_ptr<const cno::Resources> currentResources;
     juce::String missing[cno::kNumOscs];
     std::atomic<bool> modified { false };
@@ -428,6 +433,15 @@ private:
     std::function<juce::uint32()> clock;            // (see setClockForTests)
     juce::uint32 millisecondsNow() const            { return clock ? clock() : juce::Time::getMillisecondCounter(); }
     std::atomic<int> historyChanges { 0 };
+    // Goes up with every change the player makes to what is saved, whether undo holds it or not:
+    // an edit on the panel or from a learned controller (from its first move, before the mouse is
+    // let go), undo and redo, a tuning chosen, A/B copied across, a preset saved. Never while a
+    // sound or a session is being put in place, which stateEpoch counts. Together they say
+    // whether the sound is still the one it was (revision()): for a state kept to be handed back
+    // as it came, and for ASK's answers.
+    std::atomic<int> editRevision { 0 };
+    juce::int64 revision() const noexcept   { return ((juce::int64) stateEpoch.load() << 32) | (juce::int64) (juce::uint32) editRevision.load(); }
+    void edited() noexcept                  { ++editRevision; }
     std::atomic<bool> restoring { false };          // an undo or redo is being put back: nothing is recorded
     std::atomic<bool> editActive { false };         // a change is being collected into pendingEdit (message thread)
     int  editDepth = 0;                             // (stateLock)
@@ -435,7 +449,9 @@ private:
     Edit pendingEdit;
     std::atomic<int> stateEpoch { 0 };              // goes up whenever a whole sound is put in place
     std::vector<float> gestureStart;                // parameter values when their gestures began (message thread)
+    std::vector<float> gestureLast;                 // ... and where they last moved to in them, 0..1
     std::vector<char>  gestureOpen, gestureWasModified;
+    std::vector<char>  gestureMoved;                // the gesture has moved its parameter: an edit, from that move on
     std::vector<int>   gestureEpoch;
     bool controllerGesture = false;                 // the gesture being opened or closed belongs to a MIDI controller
     std::atomic<bool> transportRunning { false };   // the host's song is playing (audio thread writes)
@@ -451,7 +467,17 @@ private:
         std::atomic<bool> writing { false };
         std::atomic<juce::uint32> writes { 0 };
         std::atomic<float> wrote { 0.0f };
+        // The parameter's own value when the controller last moved, and `writes` then (set by the
+        // audio thread before `posted` goes up); and the `posted` that a newer write of the
+        // parameter overtook (automation, a restored value, the panel), once the audio thread saw
+        // it. See overtaken.
+        std::atomic<float> found { 0.0f };
+        std::atomic<juce::uint32> foundWrites { 0 }, superseded { 0 };
     };
+    // A controller value not passed on yet (`posted` is `seq`), overtaken by a newer write of the
+    // parameter itself: the parameter's own value then stands in the engine, in a saved state and
+    // at the next tick. A later move of the controller is newer again, and wins. Any thread.
+    bool overtaken (int id, juce::uint32 seq) const noexcept;
     std::unique_ptr<ControllerValue[]> controllerValues;       // one per parameter
     std::atomic<bool> controllersDirty { false };
     std::atomic<int> learnTarget { -1 }, heardController { -1 };
@@ -486,7 +512,8 @@ private:
     bool echoingKeys = false;                       // (message thread) the display is being told; not a note to play
     void showPlayedKeys();                          // message thread: notes the host played, onto the keyboard
 
-    static constexpr int kMaxEvents = 4096;
+    static constexpr int kMaxEvents = 4096;                 // the list's length: a full one is played and started again (processBlock)
+    static constexpr int kMaxOptionalEvents = kMaxEvents - 512;     // events that stop no note, in one block: a flood past this is cut off
     std::vector<cno::Event> events;
     std::vector<float> scratch;
     int scratchSize = 0;
@@ -506,14 +533,17 @@ private:
 
     // a state this version could not read, kept to be handed back as it was (stateLock). Why not:
     // a newer version's (in part: what plays is what this one knows of it), or one of this
-    // version's that is damaged, cut short or over one of its limits
-    enum class Unread { newer, newerInPart, damaged };
+    // version's that is damaged, cut short or over one of its limits. otherSide: the sound playing
+    // is read, and the other side of A/B is one this version cannot read at all
+    enum class Unread { newer, newerInPart, otherSide, damaged };
     void keepUnreadable (const void* data, int sizeInBytes, Unread why);
+    bool keepingUnreadable() const;                 // one is kept, and nothing has been changed since (stateLock)
     juce::MemoryBlock unreadableState;
     juce::String unreadableNotice;
     std::atomic<int> loadNotices { 0 };
     juce::String lastLoadNotice;                    // (stateLock)
-    int unreadableAt = 0;                           // historyChanges + stateEpoch when it came: any edit moves it
+    juce::int64 unreadableAt = 0;                   // revision() when it came: any edit, of any kind, moves it
+    bool otherSideRefused = false;                  // (stateLock) the session last put in place had another side of A/B that could not be read
     double loadSmoothed = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CnoidalProcessor)

@@ -7,6 +7,10 @@
 #   scripts/build.sh                 native build in ./build
 #   scripts/build.sh --universal     arm64 + x86_64 (macOS) in ./build-release, as shipped
 #   scripts/build.sh --no-tests      skip the test run
+#
+# With the tests run, the build folder is configured with them (CNOIDAL_BUILD_TESTS=ON: a folder
+# configured without them kept that setting, and ctest then found nothing and passed), and a run
+# that finds no test fails. --no-tests leaves the setting as the folder has it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,11 +35,14 @@ else
     JOBS=("$(getconf _NPROCESSORS_ONLN)")
 fi
 
-cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=$UNIVERSAL
+WITH_TESTS=()
+if [ "$TESTS" = 1 ]; then WITH_TESTS=(-DCNOIDAL_BUILD_TESTS=ON); fi
+
+cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=Release -DCNOIDAL_UNIVERSAL=$UNIVERSAL ${WITH_TESTS[@]+"${WITH_TESTS[@]}"}
 cmake --build "$DIR" --config Release --parallel ${JOBS[@]+"${JOBS[@]}"}
 
 if [ "$TESTS" = 1 ]; then
-    (cd "$DIR" && ctest --output-on-failure -C Release)
+    (cd "$DIR" && ctest --output-on-failure --no-tests=error -C Release)
 fi
 
 echo

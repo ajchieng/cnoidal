@@ -13,6 +13,7 @@
 // Nothing here opens a window. Worth running under the sanitizers too (-DCNOIDAL_SANITIZE=address).
 
 #include "Assist/ModelServer.h"
+#include "Assist/Session.h"
 #include "Assist/SoundSpec.h"
 #include "Engine/Scala.h"
 #include "Engine/WavetableFactory.h"
@@ -35,6 +36,7 @@
 #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
  #include <fcntl.h>
  #include <signal.h>
+ #include <sys/file.h>
  #include <sys/resource.h>
  #include <spawn.h>
  #include <sys/stat.h>
@@ -1461,6 +1463,41 @@ struct HostEar : public juce::AudioProcessorListener
     juce::String programNameHeard;                      // the program's name when the host was told it changed
 };
 
+// Copying A to B changes the project (it holds both sides) and nothing that plays: the host is
+// told, as it is of the undo. Only the window's own broadcaster heard of it, so a host relying on
+// the notice could close the project without asking to save the copy.
+void copyToOtherSideTellsHost()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+    rig.proc.switchCompare();                                         // (B, a copy of A)
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));      // (B is now Init; A is Acid Arp)
+    rig.proc.switchCompare();                                         // (A playing)
+    std::vector<float> playing;
+    for (int i = 0; i < cno::kNumParams; ++i)
+        playing.push_back (rig.proc.value (i));
+
+    juce::MemoryBlock before, after, undone;
+    rig.proc.getStateInformation (before);
+    HostEar ear (rig.proc);
+    rig.proc.copyToOtherSide();
+    rig.proc.getStateInformation (after);
+    bool samePlaying = true;
+    for (int i = 0; i < cno::kNumParams; ++i)
+        samePlaying = samePlaying && juce::exactlyEqual (playing[(size_t) i], rig.proc.value (i));
+    expect (after != before && rig.proc.otherSoundName() == "Acid Arp" && samePlaying && ear.stateChanges == 1,
+            "copying A to B changes what is saved and nothing that plays, and the host is told once (" + juce::String (ear.stateChanges) + " times)");
+
+    ear.stateChanges = 0;
+    expect (rig.proc.undo() && rig.proc.otherSoundName() == "Init" && ear.stateChanges >= 1, "and undoing it tells the host too");
+    rig.proc.getStateInformation (undone);
+    juce::MemoryBlock redone;
+    ear.stateChanges = 0;
+    expect (rig.proc.redo() && rig.proc.otherSoundName() == "Acid Arp" && ear.stateChanges >= 1, "and so does redoing it");
+    rig.proc.getStateInformation (redone);
+    expect (redone == after && undone != after, "the saved project follows: the copy, back, and the copy again");
+}
+
 // A learned controller while the song plays is most likely recorded data being played back: it
 // moves its parameter, and adds no undo steps, opens no gestures and does not make the sound
 // "modified". Stopped, it is someone's hand. Host automation never counts as editing.
@@ -1597,6 +1634,280 @@ void controllerHoldLetsGo()
     ControllerMap::shared().forget (id);
 }
 
+// A learned controller's value waits for the message thread to pass it on. Automation that comes
+// meanwhile is newer: the engine played it, but the value waiting was still taken as the sound's,
+// saved with the project and then passed on at the next tick, over the automation (and so heard
+// again in the next block). A move of the controller after the automation is newer still, and wins.
+void controllerOvertakenByAutomation()
+{
+    Rig rig;
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+    const int id = cno::filterParam (0, cno::FltP::Cutoff);
+    const int cc = 22;
+    const auto& info = cno::paramInfo (id);
+    const juce::String key (info.id);
+    juce::MidiBuffer midi;
+    rig.proc.learnController (id);
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 64), 0);
+    rig.block (midi);
+    rig.proc.serviceControllers();
+    expect (ControllerMap::shared().paramFor (cc) == id, "(the controller is learned)");
+    juce::Thread::sleep (450);
+    rig.proc.serviceControllers();                                    // (its gesture comes to rest)
+
+    const float heard = info.toValue (20.0f / 127.0f), automated = rig.proc.param (id).convertFrom0to1 (0.8f);
+    const auto engine = [&] { return rig.proc.engine().params().v[id]; };
+    const auto saved = [&] { return (float) (double) rig.proc.stateToVar (true)["params"].getProperty (juce::Identifier (key), 0.0); };
+    const auto near = [] (float a, float b) { return std::abs (a - b) <= std::max (1.0f, std::abs (b) * 1.0e-3f); };
+
+    for (const bool blockBetween : { true, false })
+    {
+        const juce::String when = blockBetween ? " (a block played between)" : " (no block between: a host saving at once)";
+        rig.proc.param (id).setValueNotifyingHost (0.1f);             // (somewhere else first)
+        rig.block (midi);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 20), 0);
+        rig.block (midi);                                             // the controller: heard, not passed on yet
+        expect (near (engine(), heard), "(the controller is heard at once: " + juce::String (engine()) + " Hz)");
+
+        rig.proc.param (id).setValueNotifyingHost (0.8f);             // automation, newer
+        if (blockBetween)
+        {
+            rig.block (midi);
+            expect (near (engine(), automated), "the engine plays the automation that came after the controller" + when);
+        }
+        expect (near (saved(), automated), "a state saved now holds the automation, not the older controller value" + when
+                                               + " (" + juce::String (saved()) + " Hz)");
+        rig.proc.serviceControllers();
+        rig.block (midi);
+        expect (near (rig.proc.value (id), automated) && near (engine(), automated),
+                "the next tick does not put the older controller value over the automation, and the next block plays the automation" + when
+                    + " (parameter " + juce::String (rig.proc.value (id)) + " Hz, engine " + juce::String (engine()) + " Hz)");
+
+        // a later move of the controller is newer than the automation: it wins everywhere
+        const float later = info.toValue (100.0f / 127.0f);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, 100), 0);
+        rig.block (midi);
+        const float savedLater = saved();
+        rig.proc.serviceControllers();
+        rig.block (midi);
+        expect (near (savedLater, later) && near (rig.proc.value (id), later) && near (engine(), later),
+                "a controller moved after the automation wins, in a saved state, at the tick and in the engine" + when
+                    + " (saved " + juce::String (savedLater) + ", parameter " + juce::String (rig.proc.value (id)) + ", engine " + juce::String (engine()) + ")");
+        juce::Thread::sleep (450);
+        rig.proc.serviceControllers();
+    }
+    ControllerMap::shared().forget (id);
+}
+
+// ---- ASK and the sound in the synth (a scripted model: no model has to be running) ----------------
+namespace askrig
+{
+    // The changes the scripted model makes: a pad that opens slowly, called Slow Harbour.
+    const char* const kPad =
+        "{\"plan\": \"Slowed the attack to two seconds, lowered the filter so the sound opens as it swells, and lengthened the hall.\", "
+        "\"name\": \"Slow Harbour\", \"category\": \"Pad\", "
+        "\"notes\": \"A warm pad that opens over two seconds. M1 tone, M2 ensemble, M3 phaser, M4 hall.\", "
+        "\"set\": {\"env1_attack\": 2.0, \"env1_release\": 2.2, \"flt2_cutoff\": 1600.0, \"reverb_decay\": 4.5, \"reverb_mix\": 0.3, \"oscB_level\": 0.55, \"env2_attack\": 2.5}, "
+        "\"mod\": [{\"src\": \"env2\", \"dst\": \"flt2_cutoff\", \"amt\": 0.35}]}";
+
+    assist::Session& scripted (Rig& rig, std::vector<juce::String> replies, int delayMs)
+    {
+        auto& session = rig.proc.assistSession();
+        auto script = std::make_unique<assist::ScriptedClient>();
+        script->replies = std::move (replies);
+        script->delayMs = delayMs;
+        session.useForTests (std::move (script), assist::ModelServer::Config{});
+        return session;
+    }
+
+    assist::Sound inTheSynth (Rig& rig)
+    {
+        assist::Sound sound;
+        juce::String why;
+        assist::Sound::fromVar (rig.proc.stateToVar (false), sound, why);
+        return sound;
+    }
+
+    // The conversation's lines, for a check that fails.
+    juce::String said (const assist::Session& session)
+    {
+        juce::StringArray lines;
+        for (const auto& e : session.view().log)
+            lines.add (e.text.substring (0, 120));
+        return lines.joinIntoString (" | ");
+    }
+
+    bool drain (assist::Session& session, double ms = 120000.0)
+    {
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        while (! session.isIdle() && juce::Time::getMillisecondCounterHiRes() - start < test::timeLimit (ms))
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        for (int i = 0; i < 5; ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);       // (whatever it posted last)
+        return session.isIdle();
+    }
+}
+
+// A control held and moved while ASK works is an edit from that move on, before the mouse is let
+// go: the answer (and, for a new sound, the starting sound) is held for the player to choose, not
+// put over the move. The undo step the move records is the move, one step, once the mouse is let
+// go. A press that moves nothing holds nothing back, and is no step.
+void askWaitsForHeldControl()
+{
+    using namespace askrig;
+    const int level = cno::pid::AmpLevel;
+    for (const bool newSound : { false, true })
+    {
+        const juce::String what = newSound ? "a new sound" : "a change to the sound";
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        // (a reply or two more than the request takes: it may ask again to check or repair its sound)
+        auto& session = newSound ? scripted (rig, { "{\"start\": \"Init\"}", kPad, kPad, kPad }, 400) : scripted (rig, { kPad, kPad, kPad }, 400);
+        auto& knob = rig.proc.param (level);
+        const float original = knob.getValue();
+        const juce::String undoBefore = rig.proc.undoName();
+        expect (session.ask ("warm pad that opens slowly", newSound ? assist::Session::Mode::newSound : assist::Session::Mode::changeSound, inTheSynth (rig)),
+                "(" + what + ": the request is taken)");
+        knob.beginChangeGesture();
+        knob.setValueNotifyingHost (0.242f);                           // held, and moved
+        const bool idle = drain (session);
+        expect (idle && session.view().held && rig.proc.currentPatchName() == "Acid Arp" && std::abs (knob.getValue() - 0.242f) < 1.0e-4f,
+                what + ": with a control held and moved, the answer is held, not loaded over the move (held " + juce::String ((int) session.view().held)
+                    + ", playing " + rig.proc.currentPatchName() + ", level " + juce::String (knob.getValue(), 3) + "; " + said (session) + ")");
+        knob.endChangeGesture();
+        expect (rig.proc.undoName() == juce::String (cno::paramInfo (level).name) && rig.proc.undo()
+                    && std::abs (knob.getValue() - original) < 1.0e-4f && rig.proc.undoName() == undoBefore,
+                what + ": letting go records the move as one step, which one undo takes back");
+        session.loadHeld();
+        expect (rig.proc.currentPatchName() == "Slow Harbour", what + ": and LOAD IT then puts the answer in");
+    }
+
+    // a press that moves nothing
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        auto& session = scripted (rig, { kPad, kPad, kPad }, 200);
+        auto& knob = rig.proc.param (level);
+        session.ask ("warm pad that opens slowly", assist::Session::Mode::changeSound, inTheSynth (rig));
+        knob.beginChangeGesture();
+        const bool idle = drain (session);
+        const juce::String step = rig.proc.undoName();
+        knob.endChangeGesture();
+        expect (idle && ! session.view().held && rig.proc.currentPatchName() == "Slow Harbour",
+                "a control pressed and not moved holds nothing back: the answer is loaded");
+        expect (rig.proc.undoName() == step && step.startsWith ("Ask"), "and letting go of it adds no step (\"" + rig.proc.undoName() + "\")");
+    }
+}
+
+// CANCEL before a new sound's starting sound has gone into the synth: it does not go in, then or
+// later. (It was handed to the message thread after CANCEL had returned and put in, while the
+// conversation said the synth had been left as it was.) The request's thread is held at fixed
+// points, not raced against a clock: while it reads the factory sounds, and with the starting sound
+// chosen and about to be handed over. A starting sound already playing stays, as the manual says;
+// another candidate chosen on the way takes the place of the one given up; and the next request
+// works as usual.
+void askCancelBeforeStart()
+{
+    using namespace askrig;
+    struct Pause
+    {
+        juce::String at;
+        std::atomic<bool> armed { true };
+        juce::WaitableEvent arrived, release;
+        void operator() (const juce::String& point)
+        {
+            if (point == at && armed.exchange (false))
+            {
+                arrived.signal();
+                release.wait (600000);
+            }
+        }
+    };
+    const std::vector<juce::String> replies { "{\"start\": \"Init\"}", kPad, kPad, kPad, "{\"start\": \"Init\"}", kPad, kPad, kPad };
+    const auto lastLine = [] (assist::Session& session) { const auto v = session.view(); return v.log.empty() ? juce::String() : v.log.back().text; };
+
+    for (const char* point : { "prepare", "start" })
+    {
+        const juce::String where = juce::String ("CANCEL with the request held at \"") + point + "\"";
+        Pause pause;
+        pause.at = point;
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        const juce::String undoBefore = rig.proc.undoName();
+        auto& session = scripted (rig, replies, 50);
+        session.pauseForTests = [&pause] (const juce::String& at) { pause (at); };
+        expect (session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig)), "(" + where + ": the request is taken)");
+        const bool there = pause.arrived.wait ((int) test::timeLimit (120000.0));
+        const bool busy = session.view().busy;
+        session.cancel();
+        const juce::String upon = rig.proc.currentPatchName();
+        pause.release.signal();
+        const bool idle = drain (session);
+        expect (there && busy && idle && upon == "Acid Arp" && rig.proc.currentPatchName() == "Acid Arp" && rig.proc.undoName() == undoBefore
+                    && lastLine (session).contains ("left as it is"),
+                where + ": the sound in the synth and its undo steps are as they were, once everything the request left has been handled (playing "
+                    + rig.proc.currentPatchName() + ", undo \"" + rig.proc.undoName() + "\"; " + said (session) + ")");
+
+        // and the next request goes through as usual
+        session.pauseForTests = nullptr;
+        expect (session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig)) && drain (session) && rig.proc.currentPatchName() == "Slow Harbour"
+                    && rig.proc.undo() && rig.proc.currentPatchName() == "Acid Arp",
+                where + ": a request after it is made and loaded as one step (" + said (session) + ")");
+    }
+
+    // CANCEL after the starting sound went in: it stays, and the conversation says so
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        auto& session = scripted (rig, replies, 700);
+        session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig));
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        while (rig.proc.currentPatchName() != "Init" && ! session.isIdle() && juce::Time::getMillisecondCounterHiRes() - start < test::timeLimit (120000.0))
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        const bool started = rig.proc.currentPatchName() == "Init" && session.view().busy;
+        session.cancel();
+        const bool idle = drain (session);
+        expect (started && idle && rig.proc.currentPatchName() == "Init" && lastLine (session).contains ("stays")
+                    && rig.proc.undo() && rig.proc.currentPatchName() == "Acid Arp",
+                "CANCEL after the starting sound went in leaves it playing, says so, and undo goes back to the sound from before (" + said (session) + ")");
+    }
+
+    // another candidate chosen while the model's pick is about to go in: the pick never goes in
+    {
+        Pause pause;
+        pause.at = "start";
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.endUndoGroup();
+        auto& session = scripted (rig, replies, 50);
+        session.pauseForTests = [&pause] (const juce::String& at) { pause (at); };
+        session.ask ("warm pad", assist::Session::Mode::newSound, inTheSynth (rig));
+        const bool there = pause.arrived.wait ((int) test::timeLimit (120000.0));
+        juce::String other;
+        for (const auto& c : session.view().candidates)
+            if (c.name != "Init" && other.isEmpty())
+                other = c.name;
+        const bool switched = other.isNotEmpty() && session.tryCandidate (other);
+        pause.release.signal();
+        juce::StringArray seen;
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        while (! session.isIdle() && juce::Time::getMillisecondCounterHiRes() - start < test::timeLimit (120000.0))
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+            seen.addIfNotAlreadyThere (rig.proc.currentPatchName());
+        }
+        drain (session);
+        seen.addIfNotAlreadyThere (rig.proc.currentPatchName());
+        expect (there && switched && ! seen.contains ("Init") && seen.contains (other) && rig.proc.currentPatchName() == "Slow Harbour"
+                    && rig.proc.undo() && rig.proc.currentPatchName() == "Acid Arp",
+                "another candidate chosen as the pick was about to go in: the pick never plays, the candidate does, and the answer made from it is one step ("
+                    + seen.joinIntoString (", ") + "; " + said (session) + ")");
+    }
+}
+
 // A block of no samples (a host's flush) that carries a note-off: the note stops.
 void emptyBlockMidi()
 {
@@ -1614,6 +1925,119 @@ void emptyBlockMidi()
     rig.run (200);                                                      // two seconds
     const float after = rig.run (5);
     expect (playing > 1.0e-3f && after < 1.0e-4f, "a note-off in a block of no samples stops the note (level " + juce::String (after) + " two seconds later)");
+}
+
+// More events in one block than the processor's list holds (4096). It kept 512 places for events
+// that stop notes and then dropped everything: a note-off after 4096 others never came, and its
+// note played on for good. A full list is now played up to where the next event falls and started
+// again, so nothing that stops a note is lost: a note-off, the pedal let go, All Notes Off, an
+// on-screen key let go, in a block of samples or of none. What else floods in is still cut off at
+// a limit, and a note played after the flood still plays.
+void eventFlood()
+{
+    const auto stopped = [] (Rig& rig)
+    {
+        rig.run (400);                                                  // four seconds and more: any release has ended
+        return rig.proc.engine().display().activeVoices.load() == 0 && rig.run (2) < 1.0e-4f;
+    };
+    for (const int count : { 4095, 4096, 10000 })
+    {
+        const juce::String before = juce::String (count) + " note-offs for another key ";
+        const auto flood = [count] (juce::MidiBuffer& midi, int at)
+        {
+            for (int j = 0; j < count; ++j)
+                midi.addEvent (juce::MidiMessage::noteOff (1, 61), at);
+        };
+
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            rig.block (midi);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 1);
+            rig.block (midi);
+            expect (stopped (rig), before + "and then the note's own: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+            rig.block (midi);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 1);
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 2);
+            rig.block (midi);
+            expect (stopped (rig), before + "and the note's own with the pedal down, then the pedal let go: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            rig.block (midi);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::allNotesOff (1), 3);
+            rig.block (midi);
+            expect (stopped (rig), before + "and then All Notes Off: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            rig.block (midi);
+            juce::AudioBuffer<float> nothing (2, 0);
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+            rig.proc.processBlock (nothing, midi);
+            midi.clear();
+            expect (stopped (rig), before + "and the note's own, in a block of no samples: the note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            rig.proc.keyboardState.noteOn (CnoidalProcessor::kClickChannel, 60, 0.9f);
+            rig.block (midi);
+            rig.proc.keyboardState.noteOff (CnoidalProcessor::kClickChannel, 60, 0.0f);
+            flood (midi, 0);
+            rig.block (midi);
+            expect (stopped (rig), before + "from the host, with a key of the on-screen keyboard let go: its note stops");
+        }
+        {
+            Rig rig;
+            rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+            juce::MidiBuffer midi;
+            flood (midi, 0);
+            midi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.9f), 5);
+            const float peak = juce::jmax (rig.block (midi), rig.run (4));
+            expect (peak > 1.0e-3f, before + "and then a note: the note plays (level " + juce::String (peak) + ")");
+        }
+    }
+
+    // bypassed: the pedal let go after a flood of bends still reaches the engine, so the notes
+    // after the bypass are not held by a pedal nobody is pressing
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+        rig.block (midi);
+        for (int j = 0; j < 5000; ++j)
+            midi.addEvent (juce::MidiMessage::pitchWheel (1, 8192), 0);
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 1);
+        rig.proc.processBlockBypassed (rig.buffer, midi);
+        midi.clear();
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+        rig.block (midi);
+        midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        rig.block (midi);
+        expect (stopped (rig), "bypassed, the pedal let go after 5000 bends is heard: a note after the bypass stops when its key is let go");
+    }
 }
 
 // The on-screen keyboard: its notes are played, the host's notes are shown on it and not played a
@@ -2030,6 +2454,149 @@ void damagedSettingsKept()
     if (before.isNotEmpty()) f.replaceWithText (before); else f.deleteFile();
 }
 
+// The Save dialog and the save work out where a preset goes the same way (PresetManager::
+// destination), and the save replaces only the preset the dialog said it would. A category of
+// three spaces looked to the dialog like the top folder, where nothing was, while the save went
+// into User and wrote over User / Twin without a word.
+void presetReplaceNeedsAgreement()
+{
+    Rig rig;
+    const juce::File user = Library::presetDir().getChildFile ("User");
+    const juce::File twin = user.getChildFile ("Twin" + PresetManager::fileExtension());
+    expect (rig.proc.saveUserPreset ("Twin", "User", "one").isEmpty() && twin.existsAsFile(), "(User / Twin is saved, by \"one\")");
+    const juce::String original = twin.loadFileAsString();
+
+    // every spelling of the category that cleans to nothing, or differs only in capitals and
+    // spaces, is that same file, there already
+    for (const char* category : { "   ", "...", "/", " . ", "user", "USER", "  User  ", "" })
+    {
+        const auto where = PresetManager::destination ("  Twin ", category);
+        expect (where.error.isEmpty() && where.file == twin && where.exists && where.category == "User" && where.name == "Twin",
+                "the category \"" + juce::String (category) + "\" goes to User / Twin, there already (it goes to "
+                    + where.file.getFullPathName().fromLastOccurrenceOf (Library::presetDir().getFileName(), false, false) + ")");
+    }
+
+    // a save told of no preset to replace leaves the one there as it is, byte for byte
+    const juce::File none;
+    juce::String error = rig.proc.saveUserPreset ("Twin", "   ", "two", &none);
+    expect (error.isNotEmpty() && twin.loadFileAsString() == original,
+            "a save that was not told it replaces User / Twin leaves it as it was (\"" + error + "\")");
+    error = rig.proc.saveUserPreset ("Twin", "user", "two", &none);
+    expect (error.isNotEmpty() && twin.loadFileAsString() == original, "the same with the category \"user\"");
+
+    // ... and replaces it once told that it does
+    const auto where = PresetManager::destination ("Twin", "   ");
+    error = rig.proc.saveUserPreset ("Twin", "   ", "two", &where.file);
+    expect (error.isEmpty() && twin.loadFileAsString() != original && rig.proc.patch().author == "two" && rig.proc.patch().category == "User",
+            "told that it replaces User / Twin, the save does (" + error + ")");
+
+    // A preset that comes after the dialog looked (saved from another window): not replaced
+    const auto fresh = PresetManager::destination ("Fresh", "User");
+    expect (! fresh.exists, "(User / Fresh is not there when the dialog looks)");
+    const juce::String theirs = "{\"cnoidal\": 1, \"name\": \"Fresh\", \"author\": \"another window\"}";
+    fresh.file.replaceWithText (theirs);
+    const juce::File agreedNone = fresh.exists ? fresh.file : juce::File();
+    error = rig.proc.saveUserPreset ("Fresh", "User", "me", &agreedNone);
+    expect (error.isNotEmpty() && fresh.file.loadFileAsString() == theirs,
+            "a preset that came after the dialog looked is not written over (\"" + error + "\")");
+    const auto now = PresetManager::destination ("Fresh", "User");
+    error = rig.proc.saveUserPreset ("Fresh", "User", "me", now.exists ? &now.file : &agreedNone);
+    expect (error.isEmpty() && fresh.file.loadFileAsString() != theirs, "and is, once the dialog has said so (" + error + ")");
+
+    // Without the dialog (the tools, a script), a preset there is replaced as before
+    error = rig.proc.saveUserPreset ("Twin", "User", "three");
+    expect (error.isEmpty() && rig.proc.patch().author == "three", "saving with no dialog replaces as it always has");
+
+    user.deleteRecursively();
+    rig.proc.presets.rescan();
+}
+
+// The browser's SHOW FILE and DELETE act on the list's entry for the sound playing. That entry was
+// looked up by name and category: an imported "Twin", a sound from ASK called "Twin", or the sound
+// of a user preset whose file had gone, each found the user's own Twin, and a confirmed DELETE
+// went to that file. The entry now follows where the sound came from.
+void presetIdentityByOrigin()
+{
+    Rig rig;
+    const juce::File user = Library::presetDir().getChildFile ("User");
+    const juce::File twin = user.getChildFile ("Twin" + PresetManager::fileExtension());
+    const auto entryFile = [&rig]
+    {
+        const int i = rig.proc.currentPresetIndex();
+        const auto& all = rig.proc.presets.presets();
+        return juce::isPositiveAndBelow (i, all.size()) && ! all.getReference (i).factory ? all.getReference (i).file : juce::File();
+    };
+    rig.proc.setPatchInfo ("one", "");
+    expect (rig.proc.saveUserPreset ("Twin", "User", "one").isEmpty() && entryFile() == twin, "(the user's own User / Twin, saved: its entry is that file)");
+
+    // a file of the same name and category from elsewhere, by someone else
+    const juce::File elsewhere = Library::presetDir().getParentDirectory().getChildFile ("Elsewhere");
+    elsewhere.createDirectory();
+    juce::var theirs = rig.proc.stateToVar (false);
+    theirs.getDynamicObject()->setProperty ("author", "two");
+    const juce::File external = elsewhere.getChildFile ("User").getChildFile ("Twin" + PresetManager::fileExtension());
+    external.getParentDirectory().createDirectory();
+    external.replaceWithText (juce::JSON::toString (theirs, true));
+    expect (rig.proc.loadPresetFile (external).isEmpty() && rig.proc.patch().author == "two" && rig.proc.currentPatchName() == "Twin",
+            "(the other Twin, from elsewhere, plays)");
+    expect (rig.proc.currentPresetIndex() < 0 && entryFile() == juce::File(),
+            "an imported namesake of a user preset is no entry of the list: SHOW FILE and DELETE have nothing to act on (index "
+                + juce::String (rig.proc.currentPresetIndex()) + ", " + entryFile().getFullPathName() + ")");
+    {
+        juce::MemoryBlock state;
+        rig.proc.getStateInformation (state);
+        Rig reopened;
+        reopened.proc.setStateInformation (state.getData(), (int) state.getSize());
+        expect (reopened.proc.currentPresetIndex() < 0, "and not once the project is opened again either");
+    }
+    expect (rig.proc.undo() && entryFile() == twin, "undo back to the user's own Twin finds its file again");
+    expect (rig.proc.redo() && rig.proc.currentPresetIndex() < 0, "and redo goes back to the import, which is no entry");
+
+    // a sound from ASK with the same name and category
+    rig.proc.loadSound (theirs, "Ask: twin");
+    expect (rig.proc.currentPresetIndex() < 0, "a sound from ASK named like a user preset is no entry of the list");
+
+    // A/B: each side keeps where it came from
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Twin", "User", true));
+    expect (entryFile() == twin, "(the user's Twin loaded from the list)");
+    rig.proc.switchCompare();
+    rig.proc.loadPresetFile (external);
+    expect (rig.proc.currentPresetIndex() < 0, "(B: the import)");
+    rig.proc.switchCompare();
+    expect (entryFile() == twin, "switching back to A finds the user's file again");
+
+    // a user preset with the name and category of a factory sound: each is its own entry, also
+    // after the list is read again
+    const int factoryAt = rig.proc.presets.indexOf ("Acid Arp", {});
+    const juce::String factoryCategory = rig.proc.presets.presets()[factoryAt].category;
+    rig.proc.loadPreset (factoryAt);
+    expect (rig.proc.saveUserPreset ("Acid Arp", factoryCategory, "me").isEmpty(), "(a user preset called Acid Arp, in the factory sound's category)");
+    const juce::File copy = Library::presetDir().getChildFile (factoryCategory).getChildFile ("Acid Arp" + PresetManager::fileExtension());
+    rig.proc.presets.rescan();
+    expect (entryFile() == copy, "the copy saved is its own file");
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", factoryCategory, false));
+    rig.proc.presets.rescan();
+    const int nowAt = rig.proc.currentPresetIndex();
+    expect (juce::isPositiveAndBelow (nowAt, rig.proc.presets.presets().size()) && rig.proc.presets.presets()[nowAt].factory,
+            "the factory sound of the same name is the factory entry, after the list is read again");
+
+    // a user preset whose file has gone: no entry, not the preset now listed in its place
+    rig.proc.loadPreset (rig.proc.presets.indexOf ("Twin", "User", true));
+    expect (entryFile() == twin, "(the user's Twin again)");
+    const juce::File loose = Library::presetDir().getChildFile ("Twin" + PresetManager::fileExtension());
+    twin.moveFileTo (loose);                                          // (the Finder: moved up out of User)
+    rig.proc.presets.rescan();
+    const int stillAt = rig.proc.presets.indexOf ("Twin", "User", true);
+    expect (stillAt >= 0 && rig.proc.presets.presets()[stillAt].file == loose && rig.proc.currentPresetIndex() < 0 && entryFile() == juce::File(),
+            "a user preset whose file has gone is no entry, though another file is now listed as User / Twin");
+
+    loose.deleteFile();
+    copy.getParentDirectory().deleteRecursively();
+    user.deleteRecursively();
+    elsewhere.deleteRecursively();
+    rig.proc.presets.rescan();
+}
+
 // Names and categories that would lead out of the preset folder, hide the file or are refused by
 // Windows: the preset is saved inside the preset folder all the same, or refused.
 void presetNamesStayInside()
@@ -2362,6 +2929,195 @@ void newerPartsKept()
             }
     }
     expect (flagged == 0, "no factory sound is taken for a newer version's (" + juce::String (flagged) + "; " + first + ")");
+}
+
+// The same for the parts that were not looked at: the other side of A/B (a whole sound, in
+// "session") and the rack (only the older "fx" list was). A new control on the other side was
+// rebuilt away, a side that needed a newer reader was dropped whole, and a new effect in the rack
+// alone was left out, each without a word, and the next save wrote the project without it. With
+// either side playing, as the packed state a host saves and as plain text.
+void newerPartsElsewhereKept()
+{
+    const auto packed = [] (const juce::var& v, bool binary)
+    {
+        const juce::String json = juce::JSON::toString (v, true);
+        juce::MemoryOutputStream out;
+        if (! binary)
+        {
+            out.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+            return out.getMemoryBlock();
+        }
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const auto copyOf = [] (const juce::var& v) { return juce::JSON::parse (juce::JSON::toString (v)); };
+
+    // a project with both sides: "Playing Side" (Init) plays, "Other Side" (Acid Arp) is kept
+    juce::var base;
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Acid Arp", {}));
+        rig.proc.copyToOtherSide();
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        base = rig.proc.stateToVar (true);
+        base.getDynamicObject()->setProperty ("name", "Playing Side");
+        base["session"]["compare"]["other"].getDynamicObject()->setProperty ("name", "Other Side");
+    }
+    expect (Patch::unknownParts (base).isEmpty() && Patch::unknownParts (base["session"]["compare"]["other"]).isEmpty()
+                && base["rack"].isArray() && base["session"]["compare"]["other"]["rack"].isArray(),
+            "(a project with two sides, each with a rack, and nothing unknown in either)");
+
+    struct Variant { const char* what; std::function<void (juce::var&)> change; bool otherPlays; };
+    const Variant variants[] = {
+        { "a new control on the side playing",          [] (juce::var& v) { v["params"].getDynamicObject()->setProperty ("future_control", 2); }, true },
+        { "a new control on the other side alone",      [] (juce::var& v) { v["session"]["compare"]["other"]["params"].getDynamicObject()->setProperty ("future_control", 2); }, true },
+        { "a new key on the other side alone",          [] (juce::var& v) { v["session"]["compare"]["other"].getDynamicObject()->setProperty ("future_control", 2); }, true },
+        { "another side that needs a newer reader",     [] (juce::var& v) { v["session"]["compare"]["other"].getDynamicObject()->setProperty ("reader", 2); }, false },
+        { "a new effect in the rack alone",             [] (juce::var& v) { v["rack"].getArray()->set (0, "future_effect"); }, true },
+        { "a ninth effect slot in the rack",            [] (juce::var& v)
+                                                        {
+                                                            auto* r = v["rack"].getArray();     // (effects this version has, one slot more than it has)
+                                                            for (int fx = 0; fx < cno::Fx::Count && r->size() <= cno::kRackSlots; ++fx)
+                                                                if (! r->contains (juce::var (cno::fxId (fx))))
+                                                                    r->add (cno::fxId (fx));
+                                                        }, true },
+        { "a new effect in the other side's rack",      [] (juce::var& v) { v["session"]["compare"]["other"]["rack"].getArray()->set (0, "future_effect"); }, true },
+    };
+    for (const auto& variant : variants)
+        for (const bool playingB : { false, true })
+            for (const bool binary : { true, false })
+            {
+                juce::var data = copyOf (base);
+                data["session"]["compare"].getDynamicObject()->setProperty ("playing", playingB ? "B" : "A");
+                variant.change (data);
+                const juce::MemoryBlock future = packed (data, binary);
+                const juce::String what = juce::String ("a project with ") + variant.what + (playingB ? ", B playing, " : ", A playing, ")
+                                        + (binary ? "as the host saves it" : "as plain text");
+
+                Rig r;
+                r.proc.loadPreset (r.proc.presets.indexOf ("Init", {}));
+                r.proc.setStateInformation (future.getData(), (int) future.getSize());
+                for (int i = 0; i < 5; ++i)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+                juce::MemoryBlock saved;
+                r.proc.getStateInformation (saved);
+                // (with no other side to switch to, the one playing is shown as A, as before)
+                const bool sidesRight = r.proc.currentPatchName() == "Playing Side" && r.proc.compareSlot() == (playingB && variant.otherPlays ? 1 : 0)
+                                     && r.proc.hasOtherSound() == variant.otherPlays
+                                     && (! variant.otherPlays || r.proc.otherSoundName() == "Other Side");
+                expect (sidesRight && saved == future && r.proc.stateNotice().isNotEmpty(),
+                        what + ": the side this version can read plays, the project is saved back as it came, and there is a notice ("
+                            + r.proc.currentPatchName() + ", other " + r.proc.otherSoundName() + ", same bytes " + juce::String ((int) (saved == future)) + ")");
+
+                // saved and opened again, still: nothing lost on the way
+                Rig again;
+                again.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+                juce::MemoryBlock twice;
+                again.proc.getStateInformation (twice);
+                expect (twice == future && again.proc.stateNotice().isNotEmpty(), what + ": opened again and saved, it is still as it came");
+
+                // the first change made here is the player's: from then on this version's sound is saved
+                r.proc.setValue (cno::pid::AmpLevel, 0.4f);
+                r.proc.getStateInformation (saved);
+                Rig after;
+                after.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+                expect (saved != future && r.proc.stateNotice().isEmpty() && after.proc.stateNotice().isEmpty()
+                            && std::abs (after.proc.value (cno::pid::AmpLevel) - 0.4f) < 1.0e-3f,
+                        what + ": after a change here the sound as it is here is saved, and reads back without a notice");
+            }
+
+    // a preset with a new effect in its rack alone says, as it loads, that saving over it loses it
+    {
+        const juce::File folder = Library::presetDir().getParentDirectory().getChildFile ("Newer Rack");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        juce::var preset = copyOf (base);
+        preset.getDynamicObject()->removeProperty ("session");
+        preset["rack"].getArray()->set (0, "future_effect");
+        const juce::File file = folder.getChildFile ("Later Rack" + PresetManager::fileExtension());
+        file.replaceWithText (juce::JSON::toString (preset, true));
+        Rig r;
+        const int before = r.proc.loadNoticeCount();
+        const juce::String error = r.proc.loadPresetFile (file);
+        expect (error.isEmpty() && r.proc.loadNoticeCount() == before + 1 && r.proc.loadNotice().contains ("newer version"),
+                "a preset with a new effect in its rack loads, and the window is told that saving over it would lose it (" + r.proc.loadNotice() + ")");
+        folder.deleteRecursively();
+    }
+}
+
+// A tuning chosen in a project from a later version (one kept to be saved back as it came) is a
+// change of the player's like any other: it is saved. It is no step of undo, and what decided
+// whether to save the original counted only undo steps and whole sounds: the scale was played,
+// the sound marked changed, and the save handed back the old bytes, without it.
+void tuningKeptInNewerProject()
+{
+    const auto pack = [] (const juce::var& v)
+    {
+        const juce::String json = juce::JSON::toString (v, true);
+        juce::MemoryOutputStream out;
+        out.write ("CNOI", 4);
+        out.writeInt (1);
+        {
+            juce::GZIPCompressorOutputStream zip (out, 6);
+            zip.write (json.toRawUTF8(), json.getNumBytesAsUTF8());
+        }
+        out.flush();
+        return out.getMemoryBlock();
+    };
+    const juce::String seven = "Seven\n 7\n200.0\n400.0\n500.0\n700.0\n900.0\n1100.0\n2/1\n";
+    const juce::String whiteKeys = "! white keys\n12\n0\n127\n60\n69\n440.0\n7\n0\nx\n1\nx\n2\n3\nx\n4\nx\n5\nx\n6\n";
+
+    juce::var plainProject, tunedProject;
+    {
+        Rig rig;
+        rig.proc.loadPreset (rig.proc.presets.indexOf ("Init", {}));
+        plainProject = rig.proc.stateToVar (true);
+        expect (rig.proc.setScale (seven, "Seven").isEmpty() && rig.proc.setKeyMap (whiteKeys, "White keys").isEmpty(), "(a scale and a mapping)");
+        tunedProject = rig.proc.stateToVar (true);
+    }
+    for (auto* v : { &plainProject, &tunedProject })
+    {
+        v->getDynamicObject()->setProperty ("future_control", 2);          // a later version's: kept as it came
+        (*v)["session"].getDynamicObject()->setProperty ("modified", false);  // (as saved untouched)
+    }
+
+    struct Step { const char* what; bool fromTuned; std::function<juce::String (CnoidalProcessor&)> change;
+                  std::function<bool (CnoidalProcessor&)> reopened; };
+    const Step steps[] = {
+        { "a scale chosen",        false, [&] (CnoidalProcessor& p) { return p.setScale (seven, "NewScale"); },
+                                          [] (CnoidalProcessor& p) { return p.scaleName() == "NewScale"; } },
+        { "a mapping chosen",      true,  [&] (CnoidalProcessor& p) { return p.setKeyMap ("! all\n0\n0\n127\n60\n69\n440.0\n7\n", "All Keys"); },
+                                          [] (CnoidalProcessor& p) { return p.keyMapName() == "All Keys" && p.scaleName() == "Seven"; } },
+        { "the scale reset",       true,  [] (CnoidalProcessor& p) { p.resetScale(); return juce::String(); },
+                                          [] (CnoidalProcessor& p) { return p.scaleName().isEmpty(); } },
+        { "the mapping reset",     true,  [] (CnoidalProcessor& p) { p.resetKeyMap(); return juce::String(); },
+                                          [] (CnoidalProcessor& p) { return p.keyMapName().isEmpty() && p.scaleName() == "Seven"; } },
+    };
+    for (const auto& step : steps)
+    {
+        const juce::MemoryBlock future = pack (step.fromTuned ? tunedProject : plainProject);
+        Rig rig;
+        rig.proc.setStateInformation (future.getData(), (int) future.getSize());
+        juce::MemoryBlock saved;
+        rig.proc.getStateInformation (saved);
+        expect (saved == future && rig.proc.stateNotice().isNotEmpty() && ! rig.proc.isModified(),
+                juce::String ("(") + step.what + ": the project, untouched, is saved back as it came, unchanged)");
+
+        const juce::String error = step.change (rig.proc);
+        rig.proc.getStateInformation (saved);
+        Rig again;
+        again.proc.setStateInformation (saved.getData(), (int) saved.getSize());
+        expect (error.isEmpty() && rig.proc.isModified() && saved != future && rig.proc.stateNotice().isEmpty() && step.reopened (again.proc),
+                juce::String (step.what) + " in a later version's project is marked changed and saved, and is there when the project is opened again ("
+                    + error + ", same bytes " + juce::String ((int) (saved == future)) + ", scale \"" + again.proc.scaleName()
+                    + "\", mapping \"" + again.proc.keyMapName() + "\")");
+    }
 }
 
 // A preset, the settings or a sample that is not a plain file: a pipe nobody writes to, a link to a
@@ -2708,6 +3464,66 @@ void settingsFromTwoPrograms()
     expect (map.paramFor (30) == theirs && map.paramFor (31) == mine, "... and this program follows it too");
     map.forget (mine);
     map.forget (theirs);
+}
+
+// A setting is written only holding the lock beside the settings file. A lock that could not be
+// opened, or that another program held past the wait, was written through anyway (over that
+// program's change), and the wait for it had no end. Now: not written, within a bounded time, and
+// the other settings in the file stay as they were.
+void settingsLockHonoured()
+{
+   #if JUCE_MAC || JUCE_LINUX || JUCE_BSD
+    const juce::File f = settings::file();
+    const juce::File lockFile = f.getSiblingFile ("Settings.lock");
+    const juce::String before = f.existsAsFile() ? f.loadFileAsString() : juce::String();
+    f.getParentDirectory().createDirectory();
+    f.replaceWithText ("{\"author\": \"Before\", \"nightChart\": true, \"windowScale\": 1.3}");
+    const auto authorOnDisk = [&f] { return juce::JSON::parse (f.loadFileAsString())["author"].toString(); };
+    const auto othersKept = [&f] { const auto v = juce::JSON::parse (f.loadFileAsString()); return (bool) v["nightChart"] && std::abs ((double) v["windowScale"] - 1.3) < 1.0e-9; };
+    const auto holdLock = [&lockFile]
+    {
+        const int fd = ::open (lockFile.getFullPathName().toRawUTF8(), O_RDWR | O_CREAT, 0600);
+        return fd >= 0 && ::flock (fd, LOCK_EX) == 0 ? fd : -1;
+    };
+
+    // another program holds the lock throughout: nothing is written, and the wait ends
+    {
+        const int other = holdLock();
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        settings::setAuthor ("During");
+        const double waited = juce::Time::getMillisecondCounterHiRes() - start;
+        expect (other >= 0 && authorOnDisk() == "Before" && othersKept() && waited < test::timeLimit (5000.0 + 4000.0),
+                "with another program holding the settings lock, a setting is not written over its change, and the wait ends ("
+                    + juce::String (waited / 1000.0, 1) + " s, author \"" + authorOnDisk() + "\")");
+        if (other >= 0) ::close (other);
+    }
+
+    // ... and lets it go a moment later: the setting is written then
+    {
+        const int other = holdLock();
+        std::thread letGo ([other] { juce::Thread::sleep (300); if (other >= 0) ::close (other); });
+        settings::setAuthor ("After");
+        letGo.join();
+        expect (authorOnDisk() == "After" && othersKept(), "with the lock let go a moment later, the setting is written, and the other settings stay");
+    }
+
+    // a lock that cannot be opened at all: nothing is written
+    {
+        lockFile.deleteFile();
+        const juce::File nowhere = f.getSiblingFile ("no such folder").getChildFile ("Settings.lock");
+        expect (juce::File::createSymbolicLink (lockFile, nowhere.getFullPathName(), true), "(the settings lock is a link to nowhere)");
+        settings::setAuthor ("Unlocked");
+        const bool mapWritten = settings::updateControllers ([] (std::map<int, juce::String>& m) { m[20] = "macro1"; });
+        expect (authorOnDisk() == "After" && ! mapWritten && othersKept() && settings::controllers().count (20) == 0,
+                "a settings lock that cannot be opened: nothing is written (author \"" + authorOnDisk() + "\")");
+        lockFile.deleteFile();
+        settings::setAuthor ("Again");
+        expect (authorOnDisk() == "Again", "and once it can be, settings are written again");
+    }
+
+    lockFile.deleteFile();
+    if (before.isNotEmpty()) f.replaceWithText (before); else f.deleteFile();
+   #endif
 }
 
 // Samples come from the user's samples folder and nowhere else: a file imported from elsewhere is
@@ -4357,13 +5173,20 @@ const Case cases[] = {
     { "bypass-clears-tails",   bypassClearsTails,      nullptr },
     { "bypass-follows-pedal",  bypassFollowsPedal,     nullptr },
     { "controllers-and-automation", controllersAndAutomation, nullptr },
+    { "copy-to-other-side-told", copyToOtherSideTellsHost, nullptr },
     { "controller-hold-lets-go", controllerHoldLetsGo,    nullptr },
+    { "controller-overtaken",  controllerOvertakenByAutomation, nullptr },
+    { "ask-waits-for-held-control", askWaitsForHeldControl, nullptr },
+    { "ask-cancel-before-start", askCancelBeforeStart, nullptr },
     { "empty-block-midi",      emptyBlockMidi,         nullptr },
+    { "event-flood",           eventFlood,             nullptr },
     { "on-screen-keyboard",    onScreenKeyboard,       nullptr },
     { "destroyed-off-thread",  destroyedOffTheMessageThread, nullptr },
     { "destroyed-during-long-call", destroyedDuringLongCall, nullptr },
     { "full-disk",             fullDisk,               nullptr },
     { "preset-names-inside",   presetNamesStayInside,  nullptr },
+    { "preset-replace-agreed", presetReplaceNeedsAgreement, nullptr },
+    { "preset-identity",       presetIdentityByOrigin, nullptr },
     { "damaged-settings",      damagedSettingsKept,    nullptr },
     { "clicks-while-idle",     clicksWhileIdle,        nullptr },
     { "values-stay-put",       valuesStayPut,          nullptr },
@@ -4373,7 +5196,10 @@ const Case cases[] = {
     { "host-told-of-loads",    hostToldOfLoads,        nullptr },
     { "newer-state-kept",      newerStateKept,         nullptr },
     { "newer-parts-kept",      newerPartsKept,         nullptr },
+    { "newer-parts-elsewhere", newerPartsElsewhereKept, nullptr },
+    { "tuning-in-newer-project", tuningKeptInNewerProject, nullptr },
     { "settings-two-programs", settingsFromTwoPrograms, nullptr },
+    { "settings-lock",         settingsLockHonoured,   nullptr },
     { "controllers-without-file", controllersWithoutSettingsFile, nullptr },
     { "preset-scan-shallow",   presetScanStaysShallow, nullptr },
     { "special-files",         specialFiles,           nullptr },

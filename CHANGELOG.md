@@ -1474,6 +1474,72 @@ holds the effect to the old one computed with exact FFTs, with one side silent a
 switched on halfway, and fails when a sign in the split of the two sides is wrong. On the Linux
 CI machine the effect now takes 1.0 % of a core and Glacier is within the CPU rule.
 
+Fixes from an eighth read of the whole code (2027-01-02, of bdd20ca and main). No factory sound
+changes. Each has a test that fails without it.
+
+Saved work:
+
+- The Save dialog and the save work out where a preset goes the same way. A category of spaces
+  or dots looked to the dialog like the top folder while the save went into User and wrote over
+  a preset there without the warning; "user" with another folder "User" could name another file
+  than the one written. The save replaces only the preset the dialog said it would: one saved
+  there from another window after the dialog looked is left alone, and the dialog says it is
+  there, so SAVE again replaces it knowingly.
+- A project saved by a newer Cnoidal is kept whole until you change something, A/B's other side
+  and the rack included: a new control or key on the other side, another side only a newer
+  version can read, and a new effect in the rack alone were dropped by the next save without a
+  word. A preset with a new effect in its rack says, as it loads, that saving over it would lose
+  it.
+- A scale or keyboard mapping chosen (or reset) in such a project is saved with it; the project
+  used to be handed back as it came, without the tuning, though the sound showed as changed.
+- `CnoidalTool presets` checks its command before it touches anything, runs one at a time for a
+  folder, and writes down the exact folder and bank file it builds and the names it moves the
+  old ones to. A stopped run is undone or finished from that record alone. It used to delete
+  anything beside the folder named like Presets.previous-* or Presets.building-* first, and a
+  run that then refused its folder had deleted a folder of someone's own; and it deleted the old
+  review folder before the new bank was in place, so a failure there left the two apart.
+
+Host and editing:
+
+- A learned controller's move that had not been passed on yet no longer wins over automation
+  that came after it: a saved state held the older value, and the next tick put it back.
+- A control held and moved while ASK works counts as a change from its first move: the answer
+  (and a new sound's starting sound) waits for LOAD IT or KEEP MINE instead of replacing the move,
+  and the move is one step of undo when the mouse is let go. A press that moves nothing holds
+  nothing back.
+- The browser's row, SHOW FILE and DELETE follow where the sound came from, not its name: a
+  preset imported from elsewhere, a sound from ASK, or a preset whose file has gone, no longer
+  point at one of your presets with the same name (DELETE could move that one to the Trash).
+- Copying A to B tells the host the project has changed.
+- After CANCEL, a new sound's starting sound never goes into the synth; one already playing
+  stays, as before.
+
+Playing:
+
+- With the arpeggiator on, the pedal latches keys from the sample it moves at, so a key let go
+  just after the pedal goes down is held at every host buffer size (at 256 samples it was
+  dropped, at 100 kept). So does the pedal let go, and Reset All Controllers.
+- MPE: the same pitch held on two channels is two keys in Mono, Legato and Arp, as in Poly;
+  letting go of one no longer stops the other hand's note. Without MPE nothing changes.
+- A block of more than 4096 MIDI events no longer loses note-offs: they are played in batches,
+  so no note is left sounding. A flood of other events is still cut off at the same limit.
+
+Settings, building and installing:
+
+- A setting is written only holding the settings lock, waited for five seconds at most; without
+  it nothing is written (a lock that could not be opened was written through, and the wait had
+  no end).
+- `scripts/install-local.sh` copies each bundle beside where it goes, checks that it is whole,
+  signs it if its signature does not pass `codesign --verify --strict`, checks it strictly, and
+  only then swaps it in, putting the old one back if the swap fails. It used to delete the
+  installed copy first and say "installed" for a bundle that no host could load.
+- Every macOS bundle is signed whole once built (with `CNOIDAL_SIGN_IDENTITY`, ad hoc by default),
+  so the Audio Unit, CLAP and standalone app pass the strict check as well as the VST3, as built
+  and as CI packs them; CI checks the bundles it uploads.
+- `scripts/build.sh` and `scripts/sanitize.sh` switch the tests on in the build folder and fail
+  when ctest finds none to run (a folder configured without them, a name that matches none), as
+  CI's ctest steps now do too.
+
 Fixes from a seventh read of the whole code (2027-01-01, afternoon). No factory sound changes.
 
 Sound:

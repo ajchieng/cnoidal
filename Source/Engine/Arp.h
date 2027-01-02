@@ -42,13 +42,15 @@ public:
         numActive = 0;
     }
 
-    void keyDown (int note, float velocity, int channel) noexcept
+    // `byChannel` (MPE): the same pitch on two channels is two keys, each let go on its own. (One
+    // entry per pitch let go of both when either was, and the other hand's note stopped.)
+    void keyDown (int note, float velocity, int channel, bool byChannel = false) noexcept
     {
         if (set.hold && numDown() == 0)
             numKeys = 0;                                   // a new phrase replaces the latched one
 
         for (int i = 0; i < numKeys; ++i)
-            if (keys[i].note == note) { keys[i].velocity = velocity; keys[i].down = true; return; }
+            if (keys[i].note == note && (! byChannel || keys[i].channel == channel)) { keys[i].velocity = velocity; keys[i].down = true; return; }
 
         if (numKeys >= kMaxKeys)
             return;
@@ -70,10 +72,10 @@ public:
         }
     }
 
-    void keyUp (int note) noexcept
+    void keyUp (int note, int channel = 0, bool byChannel = false) noexcept
     {
         for (int i = 0; i < numKeys; ++i)
-            if (keys[i].note == note)
+            if (keys[i].note == note && (! byChannel || keys[i].channel == channel))
             {
                 if (set.hold) keys[i].down = false;
                 else removeKey (i);
@@ -82,6 +84,17 @@ public:
     }
 
     bool isRunning() const noexcept { return running; }
+
+    // HOLD (the switch, or the pedal while the arpeggiator is on) as it is from now on. Called at
+    // the pedal's own sample as well as at the start of every chunk (sync): a key let go one sample
+    // after the pedal went down was latched or dropped by where the host's block happened to end.
+    void setHold (bool hold) noexcept
+    {
+        if (set.hold && ! hold)
+            for (int i = numKeys - 1; i >= 0; --i)
+                if (! keys[i].down) removeKey (i);
+        set.hold = hold;
+    }
 
     // The keys it holds, in the order they were pressed: f (note, channel, velocity, down). `down`
     // is false for a key that only HOLD or the pedal keeps.
@@ -94,9 +107,7 @@ public:
     void sync (const Settings& s, double bpm, double sampleRate, bool isPlaying, double ppq) noexcept
     {
         const bool divisionChanged = s.division != set.division;
-        if (set.hold && ! s.hold)
-            for (int i = numKeys - 1; i >= 0; --i)
-                if (! keys[i].down) removeKey (i);
+        setHold (s.hold);
         set = s;
         set.octaves = clampi (set.octaves, 1, 4);
         set.octaveKeys = clampi (set.octaveKeys, 1, 127);

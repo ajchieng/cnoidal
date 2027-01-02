@@ -179,14 +179,27 @@ juce_add_plugin(Cnoidal
     PLIST_TO_MERGE              "<plist><dict><key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>${CNOIDAL_PLIST_EXTRA}</dict></plist>"
     COPY_PLUGIN_AFTER_BUILD     ${CNOIDAL_COPY_AFTER_BUILD})
 
-# JUCE signs the VST3 (ad hoc) and only then writes moduleinfo.json into it, which breaks the
-# seal: a copy taken straight from the build, as CI uploads it, fails macOS's check. It is signed
-# again here, after the manifest (commands run in the order they were added).
-if(APPLE AND TARGET Cnoidal_VST3)
-    add_custom_command(TARGET Cnoidal_VST3 POST_BUILD
-        COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:Cnoidal_VST3>"
-        VERBATIM)
-endif()
+# Every bundle is signed whole once it is complete, so that a copy taken straight from the build
+# (as CI keeps them, or scripts/install-local.sh installs them) passes `codesign --verify
+# --strict`. JUCE signs the VST3 and only then writes moduleinfo.json into it, which breaks the
+# seal; the Audio Unit, the CLAP and the standalone app carry only the linker's signature, over
+# the binary alone, which the strict check fails ("code has no resources but signature indicates
+# they must be present"). Signed again here, after JUCE's own steps (commands run in the order
+# they were added; the copy that CNOIDAL_COPY_AFTER_BUILD makes comes before, and
+# scripts/install-local.sh signs what it installs). With the identity given in
+# CNOIDAL_SIGN_IDENTITY, or ad hoc ("-") by default. A release is signed again, with a Developer
+# ID, by scripts/package-macos.sh, which verifies what it signed.
+set(CNOIDAL_SIGN_IDENTITY "-" CACHE STRING "macOS: the codesign identity the built bundles are signed with (\"-\": ad hoc)")
+function(cnoidal_sign_bundle target)
+    if(APPLE AND TARGET ${target})
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND codesign --force --sign "${CNOIDAL_SIGN_IDENTITY}" "$<TARGET_BUNDLE_DIR:${target}>"
+            VERBATIM)
+    endif()
+endfunction()
+foreach(format_target Cnoidal_AU Cnoidal_VST3 Cnoidal_Standalone)
+    cnoidal_sign_bundle(${format_target})
+endforeach()
 
 target_sources(Cnoidal PRIVATE ${CNOIDAL_PLUGIN_SOURCES} ${CNOIDAL_UI_SOURCES})
 if(CNOIDAL_ASSIST)
@@ -229,6 +242,7 @@ if(CNOIDAL_BUILD_CLAP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/clap-juce-extensio
         set_target_properties(Cnoidal_CLAP PROPERTIES
             MACOSX_BUNDLE_COPYRIGHT   "${CNOIDAL_COPYRIGHT}"
             MACOSX_BUNDLE_INFO_STRING "${CNOIDAL_PRODUCT_NAME} ${PROJECT_VERSION}")
+        cnoidal_sign_bundle(Cnoidal_CLAP)
     endif()
 endif()
 

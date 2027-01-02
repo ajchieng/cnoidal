@@ -36,7 +36,8 @@ void setControllers (const std::map<int, juce::String>& map);
 
 // Changes the assignments as the file holds them now, in one step that no other program using
 // the same file can come between (another host, the standalone application). False if the file
-// could not be written.
+// could not be written, or its lock could not be had within a few seconds (another program holds
+// it, or it cannot be opened): then nothing is written. The other setters do the same.
 bool updateControllers (const std::function<void (std::map<int, juce::String>&)>& change);
 
 juce::Time lastChanged();                   // when the file was last written, by anyone

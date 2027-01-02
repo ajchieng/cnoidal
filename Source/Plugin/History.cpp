@@ -61,11 +61,11 @@ void EditHistory::add (Edit&& edit, const std::set<const cno::Wavetable*>& inUse
             if (! top.hasPatch)
             {
                 top.patchBefore = std::move (edit.patchBefore);
-                top.userBefore = edit.userBefore;
+                top.originBefore = edit.originBefore;
                 top.hasPatch = true;
             }
             top.patchAfter = std::move (edit.patchAfter);
-            top.userAfter = edit.userAfter;
+            top.originAfter = edit.originAfter;
         }
         joinParams (top.params, edit.params);
         top.modifiedAfter = edit.modifiedAfter;
