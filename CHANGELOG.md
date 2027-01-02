@@ -215,6 +215,16 @@ kick's tail as a bass, kicks driven in stages on the Kick and Kick Punch samples
 buffer mash and a fall, patterns gated in a break, at 1/16 and at 1/32, a dark stab an octave
 down and a bright one an octave up. Every tonal sound has a body layer under it and a mono low
 end, and its length and space come in on M3 and M4.
+25 more factory sounds, 535 in all, made after `docs/presets-500-plan.md` and held to its solid,
+polished and novelty checks. **Grime & Garage** is for grime and eskibeat, sino-grime, UK garage
+and 2-step, speed garage, bassline, UK funky, wave, future garage and deep 140: seven basses (a
+square and a sine that drop an octave into each note, a sub that dives into the note, a saw that
+says a new vowel on every note, a gargling formant bass, a sub that swings ghost notes, a sub
+that leans once a bar, a soft triangle reese), four plucks, three leads (one opens its filter
+with the pitch bend, note by note with MPE), three drums on the Bowed Metal, Snare and Closed
+Hat samples, two stab chords, two vocal chops, two pads and two gated chord patterns. Each small
+signature sound of the scene, a bare square, a stab, a tick, sits on a body an octave down with
+Tube or Tape saturation. Basses stop within 0.8 s of the key and use no reverb.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,

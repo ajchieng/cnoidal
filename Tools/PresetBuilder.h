@@ -613,5 +613,6 @@ void addBlownOut (Bank&);          // Tools/Bank/BlownOut.cpp: the harsh camp: c
 void addKnockShuffle (Bank&);      // Tools/Bank/KnockShuffle.cpp: knocks, tuned toms, shakers and swung patterns (500-sound plan, pack 3)
 void addClubRap (Bank&);           // Tools/Bank/ClubRap.cpp: club rap and footwork: kick-basses, squeaks, chops, shouts
 void addRaveScience (Bank&);       // Tools/Bank/RaveScience.cpp: rave stabs, dives and hoovers, rolling and distorted basses, hard kicks, risers
+void addGrimeGarage (Bank&);       // Tools/Bank/GrimeGarage.cpp: grime and UK garage: pitch-drop squares, talking basses, stabs, 2-step gates
 
 } // namespace cnoidal::bank
