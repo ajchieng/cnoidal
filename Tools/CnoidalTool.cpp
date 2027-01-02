@@ -50,7 +50,7 @@
 //   CnoidalTool assist-check [--verbose]          the same code checked on prepared replies; needs no model
 //   CnoidalTool assist-show reference|grammar|system|describe "<preset>"
 //                                                 what the model is given
-//   CnoidalTool assist-live ["request"] ["change"] ["change after the sleep"]
+//   CnoidalTool assist-live ["request"] ["change"] ["change after the sleep"] [--more "<request>|<request>..."]
 //                                                 the ASK page's own path against the real model, with no window: START,
 //                                                 a new sound, a change, sleep and wake (if CNOIDAL_AI_IDLE_SECONDS is 120
 //                                                 or less), STOP. Loads the model; begins only if none is running
@@ -8577,6 +8577,18 @@ int assistLive (const juce::StringArray& args)
                 std::cout << "           " << change.asText() << std::endl;
             std::cout << "         heard: " << v.heard.asText().replace ("\n", "\n                ") << std::endl;
         }
+        if (replied && mode == Mode::newSound)
+        {
+            // what the sound search added: 3 MORE as offered, and the word match's own first four beside it
+            juce::StringArray more, byWords;
+            for (const auto& c : v.candidates) more.add (c.name);
+            assist::ScriptedClient nobody;
+            const assist::SoundDesigner words (nobody, factoryCatalog (host.proc), {});
+            for (const auto* e : words.shortlist (text)) if (byWords.size() < 4) byWords.add (e->name);
+            std::cout << "         sound search: " << (v.searchesBySound() ? "running, port " + juce::String (v.search.port) : "not running (words only)") << std::endl
+                      << "         began from + 3 MORE: " << more.joinIntoString (", ") << std::endl
+                      << "         words alone, first four: " << byWords.joinIntoString (", ") << std::endl;
+        }
         const assist::Sound now = soundIn (host.proc);
         expect (taken && replied && now.patch.name == v.heardName && host.proc.undoName().startsWith ("Ask: "),
                 label + ": answered in " + juce::String (seconds, 1) + " s; the synth holds \"" + now.patch.name + "\" (" + now.patch.category
@@ -8586,8 +8598,13 @@ int assistLive (const juce::StringArray& args)
 
     if (view.model.state == State::ready)
     {
-        request (args.size() > 1 ? args[1] : juce::String ("warm pad that opens slowly"), Mode::newSound, "new sound");
-        request (args.size() > 2 ? args[2] : juce::String ("brighter, and a longer tail"), Mode::changeSound, "change");
+        request (args.size() > 1 && ! args[1].startsWith ("--") ? args[1] : juce::String ("warm pad that opens slowly"), Mode::newSound, "new sound");
+        request (args.size() > 2 && ! args[2].startsWith ("--") ? args[2] : juce::String ("brighter, and a longer tail"), Mode::changeSound, "change");
+
+        // --more "<request>|<request>...": further new sounds on the same server
+        for (const auto& more : juce::StringArray::fromTokens (option (args, "--more"), "|", ""))
+            if (more.trim().isNotEmpty())
+                request (more.trim(), Mode::newSound, "new sound");
 
         // ---- sleep and wake ----
         const int idle = session.view().model.idleSeconds;
@@ -8596,7 +8613,7 @@ int assistLive (const juce::StringArray& args)
             const bool slept = waitFor ([] (const auto& v) { return v.model.state == State::asleep; }, idle + 45);
             pump (3000);
             expect (slept, "the model went to sleep by itself after about " + juce::String (idle) + " s idle; memory now " + memoryOf (pid));
-            request (args.size() > 3 ? args[3] : juce::String ("a little more movement"), Mode::changeSound, "change after the sleep");
+            request (args.size() > 3 && ! args[3].startsWith ("--") ? args[3] : juce::String ("a little more movement"), Mode::changeSound, "change after the sleep");
             expect (session.view().model.state == State::ready, "the model shows as ready again after the request; memory " + memoryOf (pid));
         }
         else
