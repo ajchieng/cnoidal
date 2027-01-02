@@ -223,6 +223,7 @@ std::vector<FactoryPreset> buildFactoryPresets()
     bank::addSoftFocus (all);
     bank::addSlowedDown (all);
     bank::addBlownOut (all);
+    bank::addKnockShuffle (all);
 
     std::set<juce::String> names;
     std::vector<FactoryPreset> result;

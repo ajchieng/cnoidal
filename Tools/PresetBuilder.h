@@ -610,5 +610,6 @@ void addWeight (Bank&);            // Tools/Bank/Weight.cpp: slide, ringing, spl
 void addSoftFocus (Bank&);         // Tools/Bank/SoftFocus.cpp: FM and warm poly chords, pure and lush pads, soft bells, soft leads, vowel voices
 void addSlowedDown (Bank&);        // Tools/Bank/SlowedDown.cpp: sounds that drag, slur and smear (pack 1 of the 500-sound plan)
 void addBlownOut (Bank&);          // Tools/Bank/BlownOut.cpp: the harsh camp: clipped subs, metal tones, blown-out leads and drums
+void addKnockShuffle (Bank&);      // Tools/Bank/KnockShuffle.cpp: knocks, tuned toms, shakers and swung patterns (500-sound plan, pack 3)
 
 } // namespace cnoidal::bank

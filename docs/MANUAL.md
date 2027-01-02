@@ -779,6 +779,7 @@ lists those sounds.
 | Soft Focus | 20 | FM and warm poly chords, pure dry pads and lusher pads, soft bells, soft leads and two vowel pads on the voices |
 | Slowed Down | 25 | Pads, chords, voices and basses that drag, slur and smear: copies pitched down under them, tape that slows, spectral blur, a slow rotary, grains frozen or run backwards |
 | Blown Out | 25 | The harsh camp of phonk, Brazilian funk and rage: clipped, folded and rectified leads and subs, clanging metal tones, blown-out chords and drums, and a signal blast, an engine rev and a mute before the drop |
+| Knock & Shuffle | 25 | Knock basses, a gated sub, tuned toms, a granular shaker and a clap in a short room, quick pads, call leads, swung patterns and a rolling build, for amapiano, gqom, afro house and their neighbours |
 
 An orange dot after the name means the sound has been changed since it was loaded or saved.
 

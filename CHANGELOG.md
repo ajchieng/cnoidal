@@ -192,6 +192,18 @@ engine revved with the mod wheel), a pitched-up shout and 2 patterns on the held
 the drives the bank had barely used (Rectify, Sine Fold, Wavefold, Multiband, Transient and the
 Shifter) and keeps a clean sine or triangle under every driven layer so the low end stays whole.
 Needle Squeal and Smoke Bass switch MPE on, which keeps the bank's MPE share at 5 %.
+25 more factory sounds, 535 in all, held to `docs/presets-500-plan.md`'s solid, polished and
+novelty checks. **Knock & Shuffle** carries the synth roles of amapiano, gqom, afro house, kwaito,
+kuduro, singeli, Afrobeats and alte: four FM knock basses at ratios and envelopes of their own (a
+6:1 ping over a sub, a soft triangle knock, a 1:1 knock in Legato that slurs between knocks, a
+growling knock struck from an octave below), a slow round bass through the ladder LP12, a sub the
+step sequencer gates in 3+3+2, the knock voiced high as a pluck, a comb tick, a scooped pluck and a
+frantic stab downsampled only on top, tuned toms with long and velocity-deep pitch drops, the Shaker
+sample in sprayed grains, a clap in a short room with pre-delay, three pads that speak at once
+(a Phaser filter, a pitch shimmer, a Notch filter), a formant cry with a vibrato an envelope brings in, an
+MPE lead whose slide morphs its filter, a square with triplet vibrato, three one-key patterns of
+rhythm, roots, octaves and fifths, soft FM chords auto-panned in eighths, and a rolling build.
+No name carries a genre word.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
