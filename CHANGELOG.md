@@ -249,6 +249,21 @@ root and octave added after the clipper and the top falling away as through a sp
 voice is fuzzed on its own and a chord keeps its notes. `CnoidalTool material` now measures
 wavetables as it does samples: a table made after the plan keeps 4 dB from every other table (the
 older ones are listed in `Tests/reference/pre-plan-material.txt`). No existing sound changes.
+25 more factory sounds, 535 in all, in the pack **Tape Workshop** (pack 10 of
+`docs/presets-500-plan.md`), held to its solid, polished and novelty checks: the old electronic
+studios, built on full bodies with Tape or Tube warmth rather than bare test tones. Four leads (a
+lab sine with AM on the wheel, a ring-modulated vowel voice, a lead that Env 4 sweeps up an octave
+over three seconds, three sines a quarter-tone apart), five sequences (driving eighths whose
+filter rises over 32 steps of the second sequencer, root-fifth-octave runs, a 12-step rhythm
+against a 13-step one, the Tape Loop material as a spliced loop, random steps like early computer
+music), four textures (Grains scattering what is played, a varispeed tape loop, a hum whose
+partials drift one by one, a chord smeared and shifted by Spectral), four effects (a passing
+beacon, a tape snapping off its reel, a ring-modulated swoop, shortwave tuning with the Shifter),
+two bells (an FM bell the Shifter makes inharmonic, an additive chime on Env 3 and Env 4), three
+pads (one orbiting on the Stereo effect's PAN, a Ladder LP12 sweep, a wire recording) and three
+basses (driving eighths, a bass and lab lead split by the Key source, a bass with a spring boing).
+FREEZE is a switch no route can move, so where the plan asked for it on the wheel, the wheel holds
+the sound by turning the Grains feedback or the Spectral blur up instead.
 
 Forty sounds, 36 of them in Core, no longer promise a real instrument they are not made
 from. Each was a synth patch, or made from a sample that does not sound like the instrument,
