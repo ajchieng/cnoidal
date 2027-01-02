@@ -8,6 +8,9 @@
 #   scripts/sanitize.sh thread       data races, in ./build-tsan
 #   scripts/sanitize.sh address -R engine     only the tests whose names match (passed on to ctest)
 #
+# The folder is configured with the tests, and a run in which none is found (a name given that
+# matches none) fails: it used to pass, having checked nothing.
+#
 # Nothing appears on screen. A test can pass while a sanitizer printed a report, so the test log
 # is searched afterwards: any report fails the run, except one raised inside the third-party code
 # that JUCE carries (FLAC, Ogg Vorbis, libpng, libjpeg, zlib, HarfBuzz, SheenBidi), which is
@@ -42,7 +45,7 @@ else
 fi
 
 cmake -S . -B "$DIR" ${GENERATOR[@]+"${GENERATOR[@]}"} -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCNOIDAL_SANITIZE="$KIND" \
-      ${JUCE_PATH:+-DJUCE_PATH="$JUCE_PATH"}
+      -DCNOIDAL_BUILD_TESTS=ON ${JUCE_PATH:+-DJUCE_PATH="$JUCE_PATH"}
 cmake --build "$DIR" --parallel ${JOBS[@]+"${JOBS[@]}"}
 
 # A report must not be lost because a test went on afterwards: the address sanitizer stops at the
@@ -52,7 +55,7 @@ export TSAN_OPTIONS="halt_on_error=0 second_deadlock_stack=1"
 export ASAN_OPTIONS="detect_leaks=0"
 
 STATUS=0
-(cd "$DIR" && ctest --output-on-failure "$@") || STATUS=$?
+(cd "$DIR" && ctest --output-on-failure --no-tests=error "$@") || STATUS=$?
 
 LOG="$DIR/Testing/Temporary/LastTest.log"
 OURS=0

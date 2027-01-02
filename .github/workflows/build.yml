@@ -73,12 +73,12 @@ jobs:
 
       - name: Test (Apple silicon)
         working-directory: build
-        run: ctest --output-on-failure
+        run: ctest --output-on-failure --no-tests=error
 
       - name: Test (Intel, through Rosetta)
         run: |
           cmake -S . -B build -DCNOIDAL_TEST_AS_INTEL=ON
-          cd build && ctest --output-on-failure
+          cd build && ctest --output-on-failure --no-tests=error
 
       - name: Install the Audio Unit
         # pluginval and auval find an Audio Unit only once it is installed.
@@ -236,8 +236,8 @@ jobs:
         shell: bash
         working-directory: build
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure -C Release
-          else ctest --output-on-failure -C Release; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a ctest --output-on-failure --no-tests=error -C Release
+          else ctest --output-on-failure --no-tests=error -C Release; fi
 
       - name: What each effect costs (Linux)
         # Printed, not judged: which effect is dear on Linux. Pad / Glacier, the one factory sound

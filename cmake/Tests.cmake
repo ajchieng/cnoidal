@@ -236,6 +236,14 @@ else()
     set_tests_properties(manual-page PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP")
 endif()
 
+# scripts/build.sh and scripts/sanitize.sh configure the tests in, and fail when ctest finds none to
+# run (a folder configured without them, a name that matches none), with a stand-in for cmake
+# (Tests/runner-test.sh).
+if(NOT WIN32)
+    add_test(NAME runner-scripts COMMAND bash "${CMAKE_SOURCE_DIR}/Tests/runner-test.sh" "${CMAKE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/test-runners")
+    set_tests_properties(runner-scripts PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()
+
 # macOS: every bundle the build made passes `codesign --verify --strict`, as built and as a copy out
 # of a tar file (Tests/signature-test.sh). Only the VST3 used to (audit of 2 January 2027, 13).
 if(APPLE)
