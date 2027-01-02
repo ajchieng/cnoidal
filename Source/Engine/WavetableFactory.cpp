@@ -1251,6 +1251,51 @@ const Def defs[] =
         }
         sp.fromFunction ([&v] (double p) { return v[(size_t) std::min ((int) (p * 32.0), 31)]; });
     } },
+
+    // ================= made for the 500-sound plan (docs/design-new-material.md) =================
+    // new ones go on the end, so no table moves in the list
+
+    { "Undertones", "Vocal", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int)
+    {
+        // the undertone series of a root: the root divided by 2, 3, 4, 6 and 8. One cycle cannot
+        // hold a tone below its own pitch, so the cycle is 24 of the root's periods long: the root is
+        // the 24th harmonic and its undertones fall on whole harmonics (1/2 on the 12th, 1/3 on the
+        // 8th, 1/4 on the 6th, 1/6 on the 4th, 1/8 on the 3rd). The deepest two, 1/24 and 1/12, are
+        // the key and its octave: a firm body, always there. The root sits on top, always there and
+        // faint, a glint four and a half octaves up; along the table its undertones come in one by
+        // one, 1/2 first and 1/8 last, so the stack fills from the top down. Every member is a pure
+        // tone and the harmonics between them stay empty: dark and hollow
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.5);
+        sp.sine (24, 0.11);
+        static const int member[5] = { 12, 8, 6, 4, 3 };                 // 1/2, 1/3, 1/4, 1/6, 1/8 of the root
+        for (int k = 0; k < 5; ++k)
+        {
+            const double in = smooth01 (t * 5.0 - k * 0.9);
+            sp.sine (member[k], alt (member[k]) * in * std::pow ((double) member[k], -0.75));
+        }
+    } },
+
+    { "Tube Air", "Instrument", 48, Normalize::Loudness, [] (Spectrum& sp, double t, int frame)
+    {
+        // a tube closed at one end: odd harmonics over a firm root, the 2nd kept for body, and breath
+        // in the upper partials. The breath is a bed of every harmonic from about the 9th up, each at
+        // a level and phase drawn afresh for every frame, peaking where a blown tube hisses, so that
+        // a moving position makes it shift like air. Along the table the tube is blown harder: the
+        // odd harmonics climb and the air grows
+        sp.sine (1, 1.0);
+        sp.sine (2, 0.28 + 0.06 * t);
+        for (int h = 3; h <= 31; h += 2)
+            sp.sine (h, alt (h) * std::pow ((double) h, -1.7 + 0.8 * t) * std::exp (-(double) h / (6.0 + 14.0 * t)));
+        Rng rng (0x7ABEu + (uint32_t) frame * 7919u);
+        const double air = 0.05 + 0.09 * t;
+        for (int h = 9; h <= 90; ++h)
+        {
+            const double shape = std::exp (-0.5 * std::pow (std::log2 (h / 22.0) / 0.9, 2.0));     // peaks near the 22nd
+            const double a = air * shape * (0.35 + 0.65 * rng.uni()) / std::sqrt ((double) h / 9.0);
+            sp.polar (h, a, kTwoPi * rng.uni());
+        }
+    } },
 };
 
 constexpr int kNumDefs = (int) (sizeof (defs) / sizeof (defs[0]));
